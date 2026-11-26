@@ -208,7 +208,8 @@ Last known result: `700 passed`. A historical Windows-only
 `test_env_override` path failure is unrelated if it reappears.
 
 Run the smallest relevant tests during iteration, then both full gauntpy modes
-before committing.
+before committing, with `tools\check_all.py --affected`: the ROM comparisons, and only the
+lockstep flights that run the ROM routines the change models (`tools/affected.py`).
 
 Every ROM comparison, including twenty-six lockstep flights of the whole game:
 
@@ -218,7 +219,7 @@ $env:GEX_ROM_DIR = (Resolve-Path ..\ROMs).Path
 python -X utf8 tools\check_all.py --flights 26
 ```
 
-It takes about ten minutes. The suite, `check_all.py` and every tool keep to one process
+It takes about ten minutes; `--affected` usually far less. The suite, `check_all.py` and every tool keep to one process
 budget, `GAUNTPY_JOBS` (`tools/jobs.py`), a quarter of the logical CPUs unless set: more
 overheats the owner's laptop. `doc/`'s own consistency checks run with `make check` there.
 

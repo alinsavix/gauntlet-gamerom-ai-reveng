@@ -1,7 +1,11 @@
 """Run every ROM comparison at once and report one line each.
 
     python tools/check_all.py               # every tool, the four demo captures if present
-    python tools/check_all.py --flights 6   # and six lockstep flights of 30,000 frames
+    python tools/check_all.py --flights 6   # and the first six lockstep flights of 30,000 frames
+    python tools/check_all.py --affected    # and the flights the working tree's changes can reach
+
+``--affected REV`` asks ``affected.py`` which standing flights run the ROM routines the changes
+since ``REV`` (HEAD by default) model, from the coverage ``rom_coverage.py`` recorded.
 
 It keeps at most ``--jobs`` processes busy (``GAUNTPY_JOBS``, a quarter of the logical
 CPUs unless set; see ``jobs.py``). The slowest tools get a share of that budget for their
@@ -89,7 +93,7 @@ class _Budget:
             self.ready.notify_all()
 
 
-def _checks(flights: int) -> list[tuple[str, list[str]]]:
+def _checks(flights: list[int]) -> list[tuple[str, list[str]]]:
     checks = [
         ("level loads", ["level_load_check.py"]),
         ("name entry", ["name_entry_check.py"]),
@@ -105,8 +109,8 @@ def _checks(flights: int) -> list[tuple[str, list[str]]]:
              *((poke, _TRACES / "poked" / f"{poke}.txt") for poke in ("families", "lobbers", "death")))
     checks += [(f"demo {poke}", ["demo_compare.py", "compare", str(trace), "--poke", poke])
                for poke, trace in demos if trace.is_file()]
-    checks += [(f"flight {' '.join(args)}", ["game_run.py", "--frames", "30000", *args])
-               for args in _FLIGHTS[:flights]]
+    checks += [(f"flight {' '.join(_FLIGHTS[index])}", ["game_run.py", "--frames", "30000", *_FLIGHTS[index]])
+               for index in flights]
     return checks
 
 
@@ -138,6 +142,8 @@ def main() -> int:
     parser.add_argument("--flights", type=int, default=0,
                         help=f"up to {len(_FLIGHTS)} lockstep flights; past 8 they vary the operator settings, "
                              "past 15 they fight dragons, win secret rooms, stall, carry powers and push walls")
+    parser.add_argument("--affected", nargs="?", const="HEAD", metavar="REV",
+                        help="instead, the flights the changes since REV (HEAD) can reach")
     parser.add_argument("--out", type=Path, default=_ROOT / "check_all_out")
     parser.add_argument("--jobs", type=int, default=default_jobs(),
                         help="processes kept busy at once (GAUNTPY_JOBS; a quarter of the CPUs by default)")
@@ -146,7 +152,17 @@ def main() -> int:
     jobs = max(1, args.jobs)
     budget = _Budget(jobs)
     heavy_share = max(1, jobs // 2)
-    checks = sorted(_checks(args.flights), key=lambda check: check[0] not in _HEAVY)   # heavy first
+    flights = list(range(min(args.flights, len(_FLIGHTS))))
+    if args.affected is not None:
+        import affected
+
+        selection = affected.select(affected.changed_lines(args.affected))
+        flights, notes = affected.affected_flights(_FLIGHTS, selection)
+        print(f"changes since {args.affected} model {len(selection.routines)} ROM routines: "
+              f"{len(flights)} of {len(_FLIGHTS)} flights", flush=True)
+        for note in notes:
+            print(f"  {note}", flush=True)
+    checks = sorted(_checks(flights), key=lambda check: check[0] not in _HEAVY)   # heavy first
     started = time.perf_counter()
     failed = 0
     print(f"{len(checks)} checks, at most {jobs} processes at once", flush=True)

@@ -592,11 +592,15 @@ implementation specification.
 2. Fix that behavior and its tightly coupled causes first. Do not start a
    whole-codebase audit unless the user requests one or the work is an explicit
    audit batch.
-3. Run the smallest targeted tests and affected ROM contract generators during
-   iteration. Run the complete gauntpy suite once at the end; it runs in parallel
-   through pytest-xdist (``-n 0`` runs it serially). ``tools/check_all.py`` runs every
-   ROM comparison, and ``--flights 26`` adds lockstep flights. Both keep to the
-   ``GAUNTPY_JOBS`` budget (``tools/jobs.py``), a quarter of the CPUs by default.
+3. Verify in tiers, matched to what changed. While iterating, run the targeted tests
+   and the flights that exercise the change. Before a commit, run the complete gauntpy
+   suite (about 30 seconds in parallel through pytest-xdist; ``-n 0`` runs it serially)
+   and ``tools/check_all.py --affected``: every ROM comparison but the flights, plus the
+   standing flights that run the ROM routines the change models (``tools/affected.py``,
+   from the coverage ``tools/rom_coverage.py`` recorded). A change to the harness, the
+   pilot, or code the map cannot place selects them all. ``--flights 26`` flies every
+   standing flight regardless, about ten minutes. Both keep to the ``GAUNTPY_JOBS``
+   budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
    `ISSUES.md` once per completed batch instead of repeatedly during iteration.
    For the book, revise the affected explanation as a whole; do not append
