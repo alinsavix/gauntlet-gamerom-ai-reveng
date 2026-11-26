@@ -896,6 +896,28 @@ class TestPlayerVersusPlayer:
         assert state.player_fighting_dir[1] == 0
         assert state.players[1].health == 100      # stun only, no damage
 
+    def test_a_hero_stunned_by_an_earlier_channel_cannot_arm_a_throw(self, monkeypatch):
+        """0x4754A: a free player channel reaches the fire gate at its own turn, so a shot
+        in channel 0 that stuns hero 1 runs first, and 0x47B7E then refuses the press."""
+        from gauntpy.game.subsystems import shots
+
+        state = _make_state()
+        state.level_flags_4 = 0x01                 # ShotStun
+        victim = state.players[1]
+        victim.status = int(PlayerStatus.ALIVE_HERE)
+        victim.health = 100
+        _place_player_mob(state, 310, 1)
+        victim.mob_slot = 310
+        _arm_player_shot(state, 0)
+        state.player_input_raw[1] = 0xFFFF & ~0x02  # Fire held (active low)
+        monkeypatch.setattr(shots, "shot_mob_collision",
+                            lambda state, cell, shooter: 310 if shooter == 0 else -1)
+
+        main_handle_shots(state)
+
+        assert victim.stundelay == 0x28
+        assert state.player_shooting[1] == 0, "the press came after the stun"
+
     def test_stun_clamps_at_0x5a(self):
         state = _make_state()
         state.level_flags_4 = 0x01

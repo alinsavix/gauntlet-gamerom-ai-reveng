@@ -39,8 +39,10 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **No measure of ROM coverage.** The flights reach what the pilot steers them to, and nothing yet records which
-  ROM routines and branches they never execute. That list would show where lockstep has not looked.
+* **What the flights never run** (`tools/rom_coverage.py`, S-233): the attract demo and legend pages (heroes coin
+  in again at once; the MAME demo checks cover the demo, nothing covers the legend), the thief dodging a shot and
+  taking a transporter, a shot hitting object type 26, sound-board faults, and branches across about 130 routines
+  that run otherwise.
 * **MAME replays stop at the first unmodelled overrun** (FIDELITY.md rule 110), before any dragon or secret room
   (S-228). A replay that starts from the harness's RAM later in a flight would reach them.
 * **`thief_tport_timer` boots at -1 in gauntpy and 0 in the ROM** until a thief first appears (0x4DFA2). gauntpy's
@@ -54,6 +56,45 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-234 · the dragon's probe below the bottom row, and the fire gate's turn
+
+The two differences S-233 found are fixed, and both flights now stand in `check_all.py` (21 flights; 314 replaces
+311, which no longer lands a hit on the dragon).
+
+**The dragon's footprint probe reads past the picture table.** `dragon_choose_move_direction` tests its two
+leading cells as `0x902000 + 2 × cell` (0x53FEC, 0x54000). Moving down from the bottom row the cell is 0x400 or
+more, which lands in the H-position table at 0x902800, whose words are almost never the 0x8000 wall marker, so the
+ROM finds the way open and can target a hero there. gauntpy treated such a cell as blocked and published no
+target (seed 314: `dragon_move_state` 0x1044 against the ROM's 0x441).
+
+**The fire gate runs at each player channel's turn.** `main_handle_shots` reaches its held-Fire gate inside the
+channel loop, from a free player channel (0x4754A -> 0x47B1A), after the channels before it. gauntpy ran all four
+gates before any channel, so when hero 0's shot stunned hero 3 (channel 0) while hero 3 pressed Fire, gauntpy
+had already armed hero 3's throw, where the ROM's gate saw the stun and refused it (0x47B7E). A live, consumed or
+removed shot skips the gate on both sides.
+
+### S-233 · which ROM code the flights run
+
+`tools/rom_coverage.py` measures it. radare2 lists the basic blocks of every routine in the function index and
+every jump-table destination: 5,725 blocks in 403 routines. Each flight runs with one Unicorn block hook over the
+game ROM, installed before boot, recording the translated blocks the CPU executes; a mapped block counts as run
+when its first instruction falls inside one. (Thousands of per-address code hooks cost time in proportion to their
+number, and a block hook added after code is translated needs the translation cache flushed, or that code runs on
+unseen.) `all` flies `check_all.py`'s twenty flights and merges them; the report lands in
+`check_all_out/coverage/report.txt`.
+
+The twenty flights run 4,913 of the 5,725 blocks (86%) and enter 335 of the 403 routines. Of the 49 never
+entered, most cannot be: 16 vectors and veneers the OS or hardware enters, boot routines the harness replaces with
+gauntpy's own (`eeprom_load_config`, `highscore_table_init`, `slapstic_verify`), the operator screens, and code with
+no caller in the ROM (`name_entry_step_char_copy`, `moblist_remove`, `random_seeded` and others). The rest are the
+blind spots listed under open issues.
+
+Measuring it found one flight that tested almost nothing: with operator settings 0x6390 a start needs four coins,
+the pilot stopped coining once health reached 500, and all four heroes sat in character select for 30,000 frames
+on both sides. The pilot now coins a hero held there for two seconds, and that flight plays. Six dragon seeds then
+showed that only one lands shots on the dragon, and that flight, and one other, found differences no standing
+flight reaches; they are listed under open issues.
 
 ### S-232 · the ROM's boot values, and the logo's stop bit
 

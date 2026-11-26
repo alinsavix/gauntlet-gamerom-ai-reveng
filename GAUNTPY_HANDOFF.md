@@ -210,12 +210,12 @@ Last known result: `700 passed`. A historical Windows-only
 Run the smallest relevant tests during iteration, then both full gauntpy modes
 before committing.
 
-Every ROM comparison, including twenty lockstep flights of the whole game:
+Every ROM comparison, including twenty-one lockstep flights of the whole game:
 
 ```powershell
 Set-Location gauntpy
 $env:GEX_ROM_DIR = (Resolve-Path ..\ROMs).Path
-python -X utf8 tools\check_all.py --flights 20
+python -X utf8 tools\check_all.py --flights 21
 ```
 
 It takes about ten minutes. The suite, `check_all.py` and every tool keep to one process
@@ -260,7 +260,8 @@ Latest completed commit: see `git log`; the November 2026 work is S-222 to S-231
 The ROM is now checked against gauntpy as a whole game: `tools/game_run.py` runs both in
 lockstep from a cold boot with a scripted pilot and compares records, text, colour, playfield
 and the game RAM listed in `tools/ram_map.py` every frame; `tools/ram_widths.py` reads that
-RAM's widths from the ROM's instructions; `tools/mame_replay.py` replays a flight on MAME.
+RAM's widths from the ROM's instructions; `tools/mame_replay.py` replays a flight on MAME;
+`tools/rom_coverage.py all` reports which ROM code the flights never run.
 FIDELITY.md's workflow describes them.
 
 Work completed before that (September 2026):

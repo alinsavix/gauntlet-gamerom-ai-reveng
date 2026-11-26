@@ -109,8 +109,11 @@ by character first:
 
 4. **Shooting:** `player_shooting` selects `anim_table_shooting` (0x5874A),
    indexed by `(anim_counter/4 & 3, direction, char_type × 32)`. The
-   held-Fire gate in `main_handle_shots` (0x47B72–0x47BF6) resets the counter
-   and arms this state; `main_move_players` increments it and calls
+   held-Fire gate in `main_handle_shots` (0x47B1A–0x47BF6) resets the counter
+   and arms this state. The gate runs inside the channel loop, at each free
+   player channel's turn (0x4754A): a shot in an earlier channel that stuns the
+   hero first makes the gate refuse the press (0x47B7E), and a channel whose
+   shot is live, consumed or removed this frame skips the gate; `main_move_players` increments it and calls
    `player_create_shot` when the prior counter equals that player's
    `fighting_anim_end` word (the shipped values are all 3). The branch then
    ends the throw (0x4ABF4-0x4AC0C): it clears `player_shooting` once the
@@ -1839,7 +1842,10 @@ The obstruction test is also a target-publication gate, not merely a later
 movement veto. At 0x53FE0-0x5400C either leading footprint cell containing
 picture 0x8000 skips that player before its index, direction, or distance can be
 selected. Consequently a close aligned player behind that leading wall does not
-activate sustained flame lock. Directly above/right/below/left maps to compass 0/2/4/6.
+activate sustained flame lock. The test reads `0x902000 + 2 × cell`, so a probe
+past slot 0x3FF (moving down from the bottom row) reads the H-position table
+that follows the picture table; its words are almost never 0x8000, so such a
+cell counts as open. Directly above/right/below/left maps to compass 0/2/4/6.
 No-target state is `4 | facing<<4 | 0x1000`.
 
 The routine at 0x53D10, catalogued as `dragon_update_segments`, moves no segment:

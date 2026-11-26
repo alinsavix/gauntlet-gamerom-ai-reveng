@@ -418,6 +418,19 @@ class TestPoseAndAttack:
         assert state.dragon_anim_ctr == 0
 
 
+class TestFootprintProbe:
+    def test_below_the_bottom_row_the_probe_reads_the_position_table(self):
+        """0x53FEC indexes 0x902000 by slot: past slot 0x3FF that is the H-position table."""
+        from gauntpy.game.subsystems.dragon import _dragon_probe_open
+
+        state = GameState()
+        head = pack_slot(31, 10)                   # bottom row: moving down wraps past 0x3FF
+        state.mobs.hpos[10] = state.mobs.hpos[11] = 0x1234
+        assert _dragon_probe_open(state, head, 4)
+        state.mobs.hpos[11] = 0x8000              # reads as a wall marker
+        assert not _dragon_probe_open(state, head, 4)
+
+
 class TestDamage:
     def _exposed_dragon(self) -> tuple[GameState, int]:
         state = GameState()

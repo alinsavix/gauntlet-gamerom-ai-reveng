@@ -211,10 +211,11 @@ def _player_shooting_input_update_one(state: GameState,
 def player_shooting_input_update(state: GameState) -> None:
     """0x47B72-0x47BF6 -- arm held-Fire shooting actions for all players.
 
-    The ROM places this input gate in ``main_handle_shots`` before the player
-    loop.  ``main_move_players`` also calls it when driven standalone, making
-    headless/direct ticks observe the same action state.  The operation is
-    idempotent while the current four-count throw is still underway.
+    The ROM reaches this gate inside ``main_handle_shots``'s channel loop, at each
+    free player channel's turn (0x4754A -> 0x47B1A); ``main_handle_shots`` calls the
+    per-player half there. This all-players form serves callers that drive the
+    gate on its own. The operation is idempotent while the current four-count
+    throw is still underway.
     """
     for player_index in range(NUM_PLAYERS):
         _player_shooting_input_update_one(state, player_index)

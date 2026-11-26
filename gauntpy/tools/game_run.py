@@ -531,6 +531,7 @@ class Pilot:
         self.last_cell = [0] * 4
         self.still = [0] * 4
         self.fed = [0] * 4
+        self.selecting = [0] * 4      # the frame each hero entered character select, or 0
         self.level = 0
         self.arrived = 0
         self.target = (0, 0)
@@ -661,8 +662,15 @@ class Pilot:
             self.paid = [0] * 4
         for index in range(self.heroes):
             player = state.players[index]
+            # Settings that want several coins before a start hold a hero in character select:
+            # one held there for two seconds gets another coin.
+            if player.status == PlayerStatus.SELECTING:
+                self.selecting[index] = self.selecting[index] or frame
+            else:
+                self.selecting[index] = 0
+            stuck = bool(self.selecting[index]) and frame - self.selecting[index] > 120
             if (
-                frame >= 20 + 10 * index and player.health < 500 and frame >= self.fed[index]
+                frame >= 20 + 10 * index and (player.health < 500 or stuck) and frame >= self.fed[index]
                 and (self.coins is None or self.paid[index] < self.coins)
             ):
                 coins.append(index)

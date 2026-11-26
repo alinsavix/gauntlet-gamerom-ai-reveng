@@ -46,7 +46,8 @@ _FLIGHTS = (
     ("--pilot", "2", "--coins", "2", "--rich", "--warp", "--seed", "205", "--settings", "0x0090"),
     ("--pilot", "3", "--warp", "--seed", "206", "--pricing", "0"),
     ("--pilot", "4", "--coins", "2", "--rich", "--warp", "--seed", "209", "--pricing", "0"),
-    ("--pilot", "3", "--dragon", "--seed", "311"),
+    ("--pilot", "2", "--dragon", "--seed", "314"),       # shoots the dragon (311 stopped landing hits)
+    ("--pilot", "4", "--dragon", "--seed", "317"),       # a hero stunned by another's shot
     ("--pilot", "4", "--secret", "--warp", "--seed", "316"),
     ("--pilot", "2", "--secret", "--warp", "--coins", "2", "--seed", "403"),
     ("--pilot", "2", "--stall", "--powers", "--coins", "2", "--seed", "401"),

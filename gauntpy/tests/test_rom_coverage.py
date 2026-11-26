@@ -1,0 +1,32 @@
+"""tools/rom_coverage.py: merging the translated blocks flights ran over the ROM's block map."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+_TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_coverage.py"
+_SPEC = importlib.util.spec_from_file_location("gauntpy_rom_coverage", _TOOL)
+rom_coverage = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(rom_coverage)
+
+_ROUTINES = [
+    {"entry": 0x40100, "name": "walked", "blocks": [[0x40100, 4], [0x40104, 6], [0x4010A, 2]]},
+    {"entry": 0x40200, "name": "never", "blocks": [[0x40200, 8]]},
+]
+
+
+def test_a_translated_block_covers_every_mapped_block_it_runs_across():
+    """One translated block can run on through several mapped blocks (no branch between them)."""
+    text = rom_coverage.report([{"ran": [[0x40100, 10]]}], show=5, routines=_ROUTINES)
+    assert "2 of 4 blocks run" in text
+    assert "walked: 1 of 3 missed: 0x4010a" in text
+    assert "0x40200 never (1 blocks)" in text
+
+
+def test_runs_merge_and_a_block_ends_before_the_next_start():
+    runs = [{"ran": [[0x40100, 4]]}, {"ran": [[0x4010A, 2], [0x40200, 8]]}]
+    text = rom_coverage.report(runs, show=5, routines=_ROUTINES)
+    assert "3 of 4 blocks run" in text
+    assert "2 of 2 routines entered" in text
+    assert "walked: 1 of 3 missed: 0x40104" in text

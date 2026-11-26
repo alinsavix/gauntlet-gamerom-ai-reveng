@@ -595,7 +595,7 @@ implementation specification.
 3. Run the smallest targeted tests and affected ROM contract generators during
    iteration. Run the complete gauntpy suite once at the end; it runs in parallel
    through pytest-xdist (``-n 0`` runs it serially). ``tools/check_all.py`` runs every
-   ROM comparison, and ``--flights 20`` adds lockstep flights. Both keep to the
+   ROM comparison, and ``--flights 21`` adds lockstep flights. Both keep to the
    ``GAUNTPY_JOBS`` budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
    `ISSUES.md` once per completed batch instead of repeatedly during iteration.
@@ -626,7 +626,9 @@ implementation specification.
    `--powers` and `--walls` steer toward the dragon, secret rooms, walls turning to exits, carried
    powers and movable walls. Besides the records, text, colour and playfield, every frame compares
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
-   flight on MAME, and `tools/check_all.py --flights 20` flies all twenty standing flights.
+   flight on MAME, and `tools/check_all.py --flights 21` flies all twenty-one standing flights.
+   `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, and
+   reports the routines and branches no flight reaches: the places lockstep has not looked.
 
 ## Implementation boundaries
 

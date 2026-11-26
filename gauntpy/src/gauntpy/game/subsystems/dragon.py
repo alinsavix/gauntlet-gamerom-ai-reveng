@@ -349,9 +349,12 @@ def _dragon_probe_open(state: GameState, head_slot: int, direction: int) -> bool
         slots.append((row + col) & 0x7FF)
     if slots[0] < 0x20:
         return False
+    # 0x53FEC/0x54000 read the word at 0x902000 + 2 * slot. Below the bottom row the slot
+    # runs past the picture table into the H-position table that follows it (0x902800),
+    # whose words are almost never the 0x8000 wall marker, so the ROM finds the cell open.
+    mobs = state.mobs
     return all(
-        slot < len(state.mobs.picture)
-        and state.mobs.picture[slot] != 0x8000
+        (mobs.picture[slot] if slot < 0x400 else mobs.hpos[slot - 0x400]) != 0x8000
         for slot in slots
     )
 

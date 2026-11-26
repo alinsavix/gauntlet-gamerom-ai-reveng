@@ -258,15 +258,13 @@ def main_handle_shots(state: GameState) -> None:
 
     Per channel: the collision probe, the animation/lifetime counter and its
     picture, the off-screen window, the class-specific motion, and the depth
-    re-key when the shot crosses into a new maze cell.  Its player-channel
-    input gate first arms the throw animation in ``players.py``, where a fire press
-    re-arms ``reflect_count`` (0x47BC8).
+    re-key when the shot crosses into a new maze cell.  A free player channel runs
+    the input gate that arms a throw in ``players.py`` at its own turn in the loop,
+    where a fire press re-arms ``reflect_count`` (0x47BC8).
     """
-    # 0x47B72-0x47BF6 runs in this ROM routine, before main_move_players selects
+    # 0x47B1A-0x47BF6 runs in this ROM routine, before main_move_players selects
     # that throw's picture.  Keep the state/picture policy in players.py.
-    from .players import player_shooting_input_update
-
-    player_shooting_input_update(state)
+    from .players import _player_shooting_input_update_one
 
     # 0x4750C: the demon/lobber shot cadence timers tick here.
     for i in range(8):
@@ -278,6 +276,10 @@ def main_handle_shots(state: GameState) -> None:
         if state.mobs.picture[slot] == 0:
             if shooter_id < 4:
                 state.shot_owner_mob[shooter_id] = -1
+                # 0x4754A: a free player channel goes to the fire gate at its own turn,
+                # after the channels before it: a fellow hero's shot that stunned this one
+                # a moment earlier keeps the press from arming a throw (0x47B7E).
+                _player_shooting_input_update_one(state, shooter_id)
             continue
 
         cell = state.mobs.depth_key[slot]

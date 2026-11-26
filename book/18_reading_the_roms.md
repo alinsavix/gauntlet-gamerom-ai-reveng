@@ -318,7 +318,9 @@ does model that timing, agrees pass for pass until such an overrun;
 from there the generators, throttled by it, diverge. And a scripted
 player only checks the situations it reaches. Rare paths, such as walls
 turning into exits after a long stall, need deliberate steering before
-the comparison can say anything about them.
+the comparison can say anything about them. Recording which instructions
+the original executes during the runs shows where that steering is still
+missing: the comparison is silent about code that never ran.
 
 Generated catalogs help at another boundary. They can check that a
 table has the bytes, length, pointers, and branch destinations claimed
@@ -522,8 +524,9 @@ we know which chain to take apart.
 - The whole-game comparison is [`game_run.py`](../gauntpy/tools/game_run.py);
   the memory it compares is listed in [`ram_map.py`](../gauntpy/tools/ram_map.py),
   whose sizes [`ram_widths.py`](../gauntpy/tools/ram_widths.py) reads from the
-  instructions, and [`mame_replay.py`](../gauntpy/tools/mame_replay.py) replays
-  a run in MAME. The potion order is `0x41532-0x4172C`; the hint flag is
+  instructions, [`mame_replay.py`](../gauntpy/tools/mame_replay.py) replays
+  a run in MAME, and [`rom_coverage.py`](../gauntpy/tools/rom_coverage.py) records
+  which of the original's code the runs execute. The potion order is `0x41532-0x4172C`; the hint flag is
   `0x90486E`, cleared at `0x44374`. The investigations are in the
   [reconstruction's issue log](../gauntpy/ISSUES.md), S-222 to S-230.
 - Inspection setup: [radare2 loader](../doc/gauntlet_loader.r2);
