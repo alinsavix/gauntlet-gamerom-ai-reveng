@@ -1472,3 +1472,42 @@ class TestCollisionAgainstHighObjectTypes:
             state.mobs.create(slot, 1, encode_hpos(11 * 16),
                               encode_vpos_at_y(10 * 16), obj_type)
             assert thief_handle_tile_collision(state, slot) in (0, -1)
+
+
+class TestRouteEdgesAsTheRomComputesThem:
+    """S-236: cells past the maze edges, as the ROM's unmasked word arithmetic reaches them."""
+
+    def test_a_transport_files_the_escape_route_at_the_cell_it_leaves(self):
+        """0x4FCA2-0x4FCD4: current -> previous, at the current cell, not at the pad."""
+        state = GameState()
+        here, came_from, pad = pack_slot(10, 10), pack_slot(10, 9), pack_slot(20, 20)
+        _thief_at(state, here)
+        state.thief_previous_pos = came_from
+        from gauntpy.game.subsystems.thief import thief_start_tport_anim
+
+        thief_start_tport_anim(state, pad)
+
+        state.thief_mode = THIEF_ESCAPE
+        assert path_grid_get_direction(state, here) == 6       # back to the left
+        assert path_grid_get_direction(state, pad) == 8
+
+    def test_a_cell_above_row_zero_reads_the_link_table(self):
+        """0x5103E divides the word unsigned: cell 0xFFEC lands on 0x9038D4, link word 0x6A's high byte."""
+        state = GameState()
+        state.mobs.link[0x6A] = 0x0300
+        assert path_grid_get_direction(state, 0xFFEC) == 2
+        # Cell 0xFFEB is quotient 1488, remainder 43: 0x90387F, link word 0x3F's low byte.
+        state.mobs.link[0x3F] = 0x0005
+        assert path_grid_get_direction(state, 0xFFEB) == 4
+
+    def test_a_squeeze_up_from_row_zero_takes_its_second_step_from_row_31(self):
+        """0x5001C-0x50094: the first step's word below zero fails ``< 0x20``, and the second
+        step reads that word's row bits as row 31."""
+        from gauntpy.game.subsystems.thief import _thief_corner_squeeze_geometry
+
+        state = GameState()
+        _thief_at(state, pack_slot(1, 11))
+        state.thief_previous_pos = pack_slot(0, 11)
+
+        assert _thief_corner_squeeze_geometry(state, 1) == -2   # up and right
+        assert state.thief_previous_pos == pack_slot(30, 13)

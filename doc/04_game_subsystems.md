@@ -230,7 +230,9 @@ without touching it. Each write names its bank:
 | 0x4148A, 0x410FA | Blank, 0x1709 | A sorcerer blinks out; the Super Sorcerer finishes fading |
 
 Both contact paths (a blocked probe and an occupied destination) join at 0x413B0
-and end at that write, without running the animation tail. Ghost, lobber,
+and end at that write, without running the animation tail. The probe path takes
+the blocker as a hero only by its H palette nibble, 0x0C or more (0x4129A-0x412A6),
+so a hero's cell holding a transport placeholder (palette 0) only blocks. Ghost, lobber,
 Super Sorcerer and IT have null entries at 0x40DDA.
 
 **The `D6` monster-index offset. Confidence: Verified** by disassembly at
@@ -1637,7 +1639,7 @@ Transporter position table: `tport_pos_table` at `0x910700` (word array[32]), po
 
 When a player touches a transporter:
 1. `player_tport` (0x50224) → `tport_player_flash` (0x50616): saves player MOB picture, sets picture to 0x1709 (flash frame)
-2. `tport_player_move` (0x50662): for a pad transport, ignores the cell `player_tport` stored and searches the destination pad's neighbours in the `tport_direction_rotation` order (0x5B71C), starting from the stick direction, or from `getrandom(8)` with the stick centred (0x506BC-0x506F6). With the stick centred and the destination being the source pad, or if nothing is usable, the hero stays put and the arrival sparkle plays there (0x50A82). A corner transport has one candidate, the stored cell. Each candidate must be on screen, then pass `tport_check_dest` (0x50ADE) and `nearby_mob_clearance_test` (0x50D14). That test refuses the cell when a neighbour (offsets 0x578A2/0x578B2) holds another hero's record (hpos palette nibble 0x0C or more, not this player's) within 0x7C0 of the cell's reference in both axes. Only the column wraps: a neighbour cell at or below 0x20 or at or past 0x400 is skipped (0x50DA0-0x50DAC). The distance is a plain difference of the unsigned words (0x50DD2-0x50E18), so at column 0, whose H reference is 0xFE00, a hero at H 0 is 0xFDF3 away. It then handles IT/thief route state, removes the old player record, and resolves a permitted occupant at the landing cell (tricks 1/2/3 win on acid, Death or an exit there, 0x508FA-0x50922; then `resolve_move_tile_interaction`). If that started an exit (status 8) it puts the saved picture on the slot and stops (0x50940-0x50968). Otherwise it recreates the player there unless the cell is an exit, calls `handle_tport` (0x509DE), records the arrival pad for trick 0x56 (0x509E4), and runs `0x50BB8` once per public probe (0x50A18-0x50A66)
+2. `tport_player_move` (0x50662): for a pad transport, ignores the cell `player_tport` stored and searches the destination pad's neighbours in the `tport_direction_rotation` order (0x5B71C), starting from the stick direction, or from `getrandom(8)` with the stick centred (0x506BC-0x506F6). With the stick centred and the destination being the source pad, or if nothing is usable, the hero stays put and the arrival sparkle plays there (0x50A82). A corner transport has one candidate, the stored cell. Each candidate must be on screen, then pass `tport_check_dest` (0x50ADE) and `nearby_mob_clearance_test` (0x50D14). That test refuses the cell when a neighbour (offsets 0x578A2/0x578B2) holds another hero's record (hpos palette nibble 0x0C or more, not this player's) within 0x7C0 of the cell's reference in both axes. Only the column wraps: a neighbour cell at or below 0x20 or at or past 0x400 is skipped (0x50DA0-0x50DAC). The distance is a plain difference of the unsigned words (0x50DD2-0x50E18), so at column 0, whose H reference is 0xFE00, a hero at H 0 is 0xFDF3 away. It then handles IT/thief route state, removes the old player record, and resolves a permitted occupant at the landing cell (tricks 1/2/3 win on acid, Death or an exit there, 0x508FA-0x50922; then `resolve_move_tile_interaction`). If that started an exit (status 8) it puts the saved picture on the slot and stops (0x50940-0x50968). Otherwise it recreates the player there unless the cell is an exit, writing the record afresh (0x50984-0x509C8): picture 0x1709, H `(cell << 11) - 0x200 + 0x0C + player`, V `((cell & 0x3E0) ^ 0x3E0) << 6` plus size bits 0x12, type 0 and the player as its state, whatever the old record held. It then calls `handle_tport` (0x509DE), records the arrival pad for trick 0x56 (0x509E4), and runs `0x50BB8` once per public probe (0x50A18-0x50A66)
 3. `handle_tport` (0x47CFE): copies player position to an animation slot and creates the `tport_create_splodey` effect
 4. `tport_restore_player_picture` (0x50B88), the one-argument completion leaf used when the per-player movement state reaches 0x10, maps the player index through `active_mob_ids` and restores that MOB's picture from `tport_saved_picture[player]`
 
@@ -3269,6 +3271,23 @@ high-nibble setter is disabled while thief-mode bit 1 is set and otherwise
 writes only when that nibble is empty. `calc_direction(from_slot,to_slot)`
 honors the horizontal/vertical wrap flags and returns 0–7, or 8 when the
 positions are equal.
+
+The reader takes the cell word unsigned (`divu.w #44`) and adds the row offset
+as a signed 16-bit word (`asl.w #7`, `adda.w`), so a cell just above row 0 reads
+far outside the grid. `thief_test_move_tile` builds the cell beyond the thief's
+next one without `& 0x3FF` (0x4E860-0x4E886); a step up from row 0 makes it
+0xFFE0-0xFFFF, and the read lands 0x1780 or 0x1800 bytes below 0x905054, in the
+MOB link table at 0x903854-0x9038FF. The thief arm of `corner_squeeze_geometry`
+leaves its first step unmasked too (0x5001C-0x50044): a word below zero fails
+the signed `< 0x20` test, and the second step, built from that word, reads its
+row bits as row 31 before the `& 0x3FF` at 0x50088. A first step down from row
+31 is cell 0x400-0x41F, whose picture read is the H-position table at 0x902800.
+
+`thief_start_tport_anim` (0x4FBFC) ends, when `thief_previous_pos` differs from
+`thief_current_pos`, by writing the escape nibble of the cell the thief leaves,
+`thief_current_pos`, pointing back to `thief_previous_pos` (0x4FCA2-0x4FCD4).
+It first replaces whatever holds the destination with its placeholder (picture
+0x1709, type 0x0F, palette 0, or 1 for a mugger), a hero's record included.
 
 `door_open_start(packed_door_slot, player_index, door_object_type)`
 populates that player's two words in `door_endpoint_pos`/`door_endpoint_dir`.

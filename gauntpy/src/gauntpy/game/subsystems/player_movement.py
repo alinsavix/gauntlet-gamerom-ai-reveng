@@ -53,6 +53,7 @@ _PLAYER_SPEED_BOOST = 0x80
 # Mazes 0x73 and above (the treasure/secret rooms) bypass the tables entirely
 # and run everyone at 0x100 (0x4A920-0x4A962).
 _SPECIAL_MAZE_FIRST = 0x73
+_TPORT_PLACEHOLDER_PICTURE = 0x1709  # what a transporting record shows (0x50652, 0x509BE)
 _SPECIAL_MAZE_SPEED = 0x100
 # POWER_SPEED_BIT (05_data_reference.md §3): player_powers bit 0.
 _POWER_SPEED = int(PlayerPower.SPEED)
@@ -259,7 +260,6 @@ def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
         state.player_tile_or_tport_dest[player_index] = source
         return 0
 
-    picture = state.mobs.picture[source]
     old_h = state.mobs.hpos[source]
     old_v = state.mobs.vpos[source]
     obj_type = state.mobs.obj_type(source)
@@ -290,11 +290,17 @@ def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
                 ]                                                 # 0x50950-0x50962
                 return 2
         if state.mobs.obj_type(slot) != int(MazeObjIds.EXIT):    # 0x5097E
+            # 0x50984-0x509C8 write the picture and position words afresh rather than
+            # copy the old ones: this hero's palette, and the sprite size bits 0x12.
+            # The old record is not always the hero's own: a thief arriving on the
+            # hero's cell overwrites it with its placeholder, palette 0. The type and
+            # state stay gauntpy's own hero-record convention, which the ROM's type 0
+            # and player state stand for.
             state.mobs.create(
                 slot,
-                tile=picture,
-                hpos=replace_position(old_h, encode_hpos(x)),
-                vpos=replace_position(old_v, encode_vpos_at_y(y)),
+                tile=_TPORT_PLACEHOLDER_PICTURE,                  # 0x509BE
+                hpos=(((slot << 11) - 0x200 + 0x0C + player_index) & 0xFFFF),
+                vpos=((((slot & 0x3E0) ^ 0x3E0) << 6) + 0x12) & 0xFFFF,
                 obj_type=obj_type,
                 state=obj_state,
             )                                                     # 0x509C8

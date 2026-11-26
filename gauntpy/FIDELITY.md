@@ -595,7 +595,7 @@ implementation specification.
 3. Run the smallest targeted tests and affected ROM contract generators during
    iteration. Run the complete gauntpy suite once at the end; it runs in parallel
    through pytest-xdist (``-n 0`` runs it serially). ``tools/check_all.py`` runs every
-   ROM comparison, and ``--flights 24`` adds lockstep flights. Both keep to the
+   ROM comparison, and ``--flights 26`` adds lockstep flights. Both keep to the
    ``GAUNTPY_JOBS`` budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
    `ISSUES.md` once per completed batch instead of repeatedly during iteration.
@@ -624,10 +624,11 @@ implementation specification.
    Heroes also walk to keys, doors and movable walls. `--settings` and `--pricing` set the
    operator's word and free play on both sides from boot. `--dragon`, `--secret`, `--stall`,
    `--powers`, `--walls` and `--thief` steer toward the dragon, secret rooms, walls turning to exits,
-   carried powers, movable walls, and the thief in deep mazes with transporters (heroes shoot it and
-   take the pads). Besides the records, text, colour and playfield, every frame compares
+   carried powers, movable walls, and the thief in deep mazes with transporters (heroes shoot it, take
+   the pads with the stick held or let go, and carry Transportability through the transport tricks).
+   With no `--pilot`, attract runs untouched, through the demo, its messages and the legend pages. Besides the records, text, colour and playfield, every frame compares
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
-   flight on MAME, and `tools/check_all.py --flights 24` flies all twenty-four standing flights.
+   flight on MAME, and `tools/check_all.py --flights 26` flies all twenty-six standing flights.
    `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, runs the other
    checks with `GAUNTPY_ROM_COVERAGE` set (every `rom_exec` machine then records too), and reports the
    routines and branches nothing reaches: the places no comparison has looked.

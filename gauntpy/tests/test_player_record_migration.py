@@ -37,6 +37,8 @@ from gauntpy.game.subsystems.player_movement import (
 )
 
 _HERO_PICTURE = 0x1E0D
+# The move milestone writes the transport placeholder (0x509BE); the restore puts the hero back.
+_TPORT_PLACEHOLDER = 0x1709
 
 
 def _spawn(state: GameState, index: int, slot: int) -> object:
@@ -424,12 +426,41 @@ class TestTheTransporterStillRelocatesTheRecord:
         gp.tport_player_move(state, 0)
 
         assert player.mob_slot == landing
-        assert state.mobs.picture[landing] == _HERO_PICTURE
+        assert state.mobs.picture[landing] == _TPORT_PLACEHOLDER   # restored at milestone 0x10
         assert state.mobs.state(landing) == 0
         assert state.mobs.picture[start] == 0
         assert hpos_x(state.mobs.hpos[landing]) == 20 * 16 - 4
         assert vpos_y(state.mobs.vpos[landing]) == 20 * 16
         assert landing in list(state.mobs.iter_chain())
+
+    def test_the_landing_record_takes_the_heros_palette_whatever_the_old_one_held(self):
+        """0x50984-0x509C8 write the H and V words afresh. A thief that transported onto the
+        hero's cell left its placeholder there, palette 0; the landing still shows palette 0x0D."""
+        state = GameState(game_mode=GameMode.NORMAL)
+        start = pack_slot(10, 10)
+        landing = pack_slot(20, 20)
+        player = _spawn(state, 1, start)
+        state.mobs.hpos[start] &= ~0x0F
+        state.player_tile_or_tport_dest[1] = landing
+        scroll_to_slot(state, landing)
+
+        gp.tport_player_move(state, 1)
+
+        assert player.mob_slot == landing
+        assert state.mobs.hpos[landing] & 0x0F == 0x0D
+        assert state.mobs.vpos[landing] & 0x7F == 0x12
+
+    def test_a_transport_placeholder_only_blocks_a_creature(self):
+        """0x4129E reads the palette nibble: palette 0 is not a hero, whoever the record is."""
+        from gauntpy.game.subsystems.monster_movement import _is_player_cell
+
+        state = GameState(game_mode=GameMode.NORMAL)
+        slot = pack_slot(10, 10)
+        _spawn(state, 0, slot)
+        assert _is_player_cell(state, slot)
+        state.mobs.picture[slot] = _TPORT_PLACEHOLDER
+        state.mobs.hpos[slot] &= ~0x0F
+        assert not _is_player_cell(state, slot)
 
     def test_a_treasure_at_the_landing_is_collected_and_replaced(self):
         state = GameState(game_mode=GameMode.NORMAL, level_players_active=1)
@@ -446,7 +477,7 @@ class TestTheTransporterStillRelocatesTheRecord:
 
         assert player.mob_slot == landing
         assert state.mobs.obj_type(landing) == int(MazeObjIds.PLAYERSTART)
-        assert state.mobs.picture[landing] == _HERO_PICTURE
+        assert state.mobs.picture[landing] == _TPORT_PLACEHOLDER   # restored at milestone 0x10
         assert state.player_treascount[0] == 1
         assert player.score == 100
 
@@ -467,7 +498,7 @@ class TestTheTransporterStillRelocatesTheRecord:
 
         assert player.mob_slot == landing
         assert state.mobs.obj_type(landing) == int(MazeObjIds.PLAYERSTART)
-        assert state.mobs.picture[landing] == _HERO_PICTURE
+        assert state.mobs.picture[landing] == _TPORT_PLACEHOLDER   # restored at milestone 0x10
         assert state.mobs.picture[start] == 0
 
     def test_a_thief_at_the_landing_is_removed_and_drops_its_loot(self):

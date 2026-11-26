@@ -104,7 +104,7 @@ def _flight(name: str, argv: list[str]) -> dict:
     parser = argparse.ArgumentParser()
     for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief"):
         parser.add_argument(flag, action="store_true")
-    parser.add_argument("--pilot", type=int, default=2)
+    parser.add_argument("--pilot", type=int, default=0)       # as game_run.py: none, attract untouched
     parser.add_argument("--coins", type=int)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--frames", type=int, default=30000)

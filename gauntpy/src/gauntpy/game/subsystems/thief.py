@@ -133,10 +133,37 @@ def _path_grid_offset(grid_index: int) -> int:
     return (grid_index // _PATH_GRID_COLUMNS) * _PATH_GRID_ROW_STRIDE + grid_index % _PATH_GRID_COLUMNS
 
 
+# ROM: part game:0x5103E | The grid read's address arithmetic for a cell above the top row.
+def _path_grid_stray_byte(state: GameState, grid_index: int) -> int:
+    """The byte 0x5103E reads for a cell word 0xFFE0-0xFFFF, a step above row 0.
+
+    ``divu.w #44`` takes the word unsigned, and ``asl.w #7`` / ``adda.w`` keep the row
+    offset to 16 bits, signed: the read lands 0x1780 or 0x1800 bytes below the grid, in
+    the MOB link table (0x903854-0x9038FF), whose words are big-endian.
+    """
+    row, column = divmod(grid_index & 0xFFFF, _PATH_GRID_COLUMNS)
+    offset = (row << 7) & 0xFFFF
+    offset -= 0x10000 if offset & 0x8000 else 0
+    address = 0x905054 + offset + column
+    if not 0x903800 <= address < 0x904000:
+        raise ValueError(f"path-grid cell out of range: {grid_index:#x}")
+    word = state.mobs.link[(address - 0x903800) >> 1]
+    return (word >> 8) & 0xFF if address % 2 == 0 else word & 0xFF
+
+
+# ROM: helper | The word ``0x902000 + 2 * cell`` reads for a cell 0x20-0x41F, as 0x5004C does.
+def _picture_word(state: GameState, cell: int) -> int:
+    """Cells past 0x3FF read on into the H-position table at 0x902800."""
+    return state.mobs.picture[cell] if cell < 0x400 else state.mobs.hpos[cell - 0x400]
+
+
 # ROM: direct game:0x5103E | Reads pursuit or escape route nibble and returns direction 8 for an unset route.
 def path_grid_get_direction(state: GameState, grid_index: int) -> int:
     """0x5103E -- return the selected nibble, or eight when it is unset."""
-    packed = state.path_direction_grid[_path_grid_offset(grid_index)]
+    if 0xFFE0 <= grid_index & 0xFFFF:
+        packed = _path_grid_stray_byte(state, grid_index)
+    else:
+        packed = state.path_direction_grid[_path_grid_offset(grid_index)]
     if state.thief_mode & THIEF_ESCAPE:
         packed >>= 4
     direction = (packed & 0x0F) - 1
@@ -788,7 +815,9 @@ def thief_test_move_tile(
     direction = calc_direction(
         state, state.thief_previous_pos, state.thief_next_pos,
     )                                                                 # 0x4E854
-    corner_target = _advance_route_cell(state.thief_next_pos, direction) & 0x3FF
+    # Unmasked (0x4E860-0x4E886): a step up from row 0 is a word below zero, which the
+    # grid read takes as a large unsigned cell.
+    corner_target = _advance_route_cell(state.thief_next_pos, direction)
     corner_direction = path_grid_get_direction(state, corner_target)  # 0x4E88E
     if (
         corner_direction == 8
@@ -812,12 +841,22 @@ def thief_test_move_tile(
 def _thief_corner_squeeze_geometry(
     state: GameState, direction: int,
 ) -> int:
-    """corner_squeeze_geometry's player-index-4 arm, 0x4FFB6-0x50218."""
-    target = _advance_route_cell(state.thief_previous_pos, direction) & 0x3FF
-    if target < FIRST_PLAYABLE_SLOT or state.mobs.picture[target]:
+    """corner_squeeze_geometry's player-index-4 arm, 0x4FFB6-0x50218.
+
+    The first step is not masked (0x5001C-0x50044): a step up from row 0 is a word below
+    zero, which fails the signed ``< 0x20`` test, and the second step is taken from that
+    word, whose row bits read as row 31. Only the second step is masked (0x50088).
+    """
+    target = _advance_route_cell(state.thief_previous_pos, direction)
+    signed = target - 0x10000 if target & 0x8000 else target
+    if signed < FIRST_PLAYABLE_SLOT or _picture_word(state, target):
         target = _advance_route_cell(target, direction) & 0x3FF
         if target < FIRST_PLAYABLE_SLOT:
             return 0
+    elif target >= 0x400:
+        # A step down from row 31 onto an empty H-position word: the ROM goes on to file a
+        # thief record past the picture table, which gauntpy does not model.
+        target &= 0x3FF
     if (state.mobs.hpos[target] & 0x0F) > 0x0C:
         return 0
 
@@ -857,12 +896,14 @@ def thief_start_tport_anim(state: GameState, destination_pos: int) -> None:
         encode_vpos_at_y(row * 16, width=3, height=3),
         MazeObjIds.PLAYERSTART,
     )
+    # The escape route out of the cell the thief leaves points back the way it came: the
+    # cell is the current one, not the destination (0x4FCA2-0x4FCD4).
     if state.thief_previous_pos != state.thief_current_pos:
         path_grid_set_high_direction_if_empty(
             state,
-            destination_pos,
+            state.thief_current_pos,
             calc_direction(
-                state, destination_pos, state.thief_previous_pos,
+                state, state.thief_current_pos, state.thief_previous_pos,
             ),
         )
     _sound_play(state, 0x28)

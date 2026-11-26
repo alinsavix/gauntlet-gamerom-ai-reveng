@@ -251,9 +251,9 @@ class TestPlayerExitSequence:
         assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT)
         assert state.levelnum_current == 0, "player 1 is still on the level"
 
-    def test_the_exit_animation_holds_the_level_open(self):
-        """0x4A646-0x4A6E6: the dissolve is 4 spin steps plus 0x20 counter
-        frames before the level can end."""
+    @staticmethod
+    def _exit_one_hero() -> GameState:
+        """One hero steps on an exit and its dissolve plays out; the level then ends."""
         state = GameState()
         state.levelnum_current = 1
         _active_player_with_mob(state, 0, pack_slot(10, 10))
@@ -284,9 +284,20 @@ class TestPlayerExitSequence:
         _run_exit_animation(state)
         assert p.status == int(PlayerStatus.ALIVE_NEXT)
         assert state.level_players_active == 0
-        # Either the animation releases the slot or the next maze's setup clears
-        # managed slots 1-29 after its row-zero fill (0x43D16-0x43D7E).
-        assert state.mobs.picture[anim_slot] == 0
+        return state
+
+    def test_the_exit_animation_holds_the_level_open(self):
+        """0x4A646-0x4A6E6: the dissolve is 4 spin steps plus 0x20 counter
+        frames before the level can end."""
+        self._exit_one_hero()
+
+    @requires_roms
+    def test_the_next_maze_clears_the_exit_animation(self):
+        """The animation leaves its slot drawn; the next maze's setup clears managed
+        slots 1-29 after its row-zero fill (0x43D16-0x43D7E). Without the ROMs no
+        maze decodes, and a failed load leaves the state as it was."""
+        state = self._exit_one_hero()
+        assert state.mobs.picture[21] == 0   # SLOT_EXIT_ANIMS[0]
 
     def test_last_player_to_exit_advances_the_level(self):
         """Solo player: stepping on the exit ends the level -- once the exit

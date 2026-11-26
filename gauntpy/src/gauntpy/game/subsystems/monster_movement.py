@@ -179,8 +179,12 @@ def _probe_phase(state: GameState, slot: int, step: int,
 
 # ROM: part game:0x4119A | Extracted player-contact branch predicate at 0x4129E, using live Python identity instead of the ROM palette nibble.
 def _is_player_cell(state: GameState, cell: int) -> bool:
-    """0x4129E -- the palette nibble the ROM reads a hero sprite by."""
-    return _cell_player_index(state, cell) is not None
+    """0x4129E -- the palette nibble the ROM reads a hero sprite by.
+
+    The nibble decides, not the record's identity: while a hero transports, its record
+    can hold the placeholder (picture 0x1709, palette 0), which only blocks a creature.
+    """
+    return (state.mobs.hpos[cell] & 0x0F) >= 0x0C and _cell_player_index(state, cell) is not None
 
 
 # ROM: part game:0x4119A | Extracted movement phase beginning at 0x4126A; that interior address is not a separate inventoried callable.

@@ -52,9 +52,11 @@ _FLIGHTS = (
     ("--pilot", "2", "--secret", "--warp", "--coins", "2", "--seed", "403"),
     ("--pilot", "2", "--stall", "--powers", "--coins", "2", "--seed", "401"),
     ("--pilot", "3", "--walls", "--coins", "2", "--rich", "--seed", "402"),
-    ("--pilot", "1", "--thief", "--seed", "504"),        # the thief dodges shots
-    ("--pilot", "1", "--thief", "--seed", "508"),        # the thief takes transporters
-    ("--pilot", "2", "--thief", "--seed", "506"),        # a hero lands beside the vertical seam
+    ("--pilot", "2", "--thief", "--seed", "516"),        # the thief dodges shots and takes transporters
+    ("--pilot", "1", "--thief", "--seed", "508"),        # a thief's placeholder over a hero, who transports on
+    ("--pilot", "2", "--thief", "--seed", "511"),        # landing on acid and Death for tricks 1 and 2
+    ("--pilot", "4", "--thief", "--seed", "514"),        # a trick 3 win, and a thief squeezing past row 0
+    ("--frames", "60000"),                               # attract, never coined: demo, messages, legend
 )
 
 

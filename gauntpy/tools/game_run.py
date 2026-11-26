@@ -53,6 +53,9 @@ _WALL_MAZES = (3, 11, 21, 35, 38, 40, 46, 48, 50, 51, 57, 58, 59, 62, 71, 72, 74
 # Every maze with two or more transporters, from loading each one.
 _TPORT_MAZES = (16, 17, 23, 29, 32, 36, 38, 42, 43, 44, 46, 47, 48, 56, 58, 59, 60, 63, 65, 66, 68, 69, 72, 73,
                 74, 75, 80, 81, 83, 86, 87, 93, 97, 99, 102)
+# The mazes whose trick is 1-4, "try transportability": a corner transport that lands beside acid, on
+# Death, in the exit, or through a secret wall wins it (0x508FA-0x50922, 0x507B8).
+_TRICK_TPORT_MAZES = (9, 10, 16, 17, 22, 23, 29, 32, 43, 56, 58, 59, 64, 65, 68, 72, 73, 75, 80, 83, 86, 95, 101)
 _ESCAPE_LIMIT = 0x5208          # 0x4AD0C: escape_timer that turns walls into exits
 _PERMANENT_POWERS = (0x01, 0x02, 0x04, 0x08, 0x10, 0x20)
 _STEPS = ((-32, 0xFF7F), (32, 0xFFBF), (-1, 0xFFDF), (1, 0xFFEF))     # up, down, left, right
@@ -188,6 +191,11 @@ class Lockstep:
         self.state.secret_player = player       # 0x904063
         self.machine.w8(0x904065, 0)
         self.machine.w8(0x904063, player)
+
+    def ready_trick(self) -> None:
+        """Run the secret-room countdown (0x904878) out, so the next maze's trick applies (0x43930)."""
+        self.state.secret_possible_counter = 0
+        self.machine.w16(0x904878, 0)
 
     def force_stall(self) -> None:
         """Bring the escape timeout (0x9048C6) to a few frames from turning every wall into an exit."""
@@ -526,6 +534,11 @@ class Pilot:
         self.deep = deep              # send each exit somewhere deep
         self.walls = walls            # visit mazes with movable walls, and push them
         self.thief = thief            # deep transporter mazes: chase and shoot the thief, use the pads
+        # A thief-mode hero lets go of the stick for half its transports, so the ROM picks the side
+        # of the pad (0x506C4-0x506E8). A stream of its own leaves the pilot's other choices alone.
+        self.release_rng = random.Random(rng.random()) if thief else rng
+        self.released: list[bool | None] = [None] * 4
+        self.trick_level = -1         # the level whose heroes were last given Transportability
         self.backing = [False] * 4    # stepping back over an initial
         self.paid = [0] * 4
         self.goal = ["exit"] * 4
@@ -568,6 +581,14 @@ class Pilot:
         cell = player.mob_slot
         if not player.active or cell < 0x20:
             return _IDLE & ~1 if frame % 20 < 4 else _IDLE      # Magic starts a hero
+        if self.thief:
+            if state.player_tport_phase[index] < 0:
+                self.released[index] = None
+            else:
+                if self.released[index] is None:
+                    self.released[index] = self.release_rng.random() < 0.5
+                if self.released[index]:
+                    return _IDLE
         if frame >= self.until[index]:
             self.until[index] = frame + rng.randint(120, 600)
             # A hero with a key looks for a door, and one without looks for a key.
@@ -609,7 +630,9 @@ class Pilot:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_WALL_MAZES))
             elif self.thief:
                 # From level 64 every level rolls a thief (0x4E4A8: level >> 3 against getrandom(8)).
-                self.target = (self.rng.randint(64, 400), self.rng.choice(_TPORT_MAZES))
+                # Half the levels go to a transportability trick's maze instead.
+                mazes = _TRICK_TPORT_MAZES if self.release_rng.random() < 0.5 else _TPORT_MAZES
+                self.target = (self.rng.randint(64, 400), self.rng.choice(mazes))
             else:
                 self.target = (self.rng.randint(7, 400), self.rng.randint(5, 0x65))
         if self.secret and state.mazenum_current >= 0x73 and 0 <= state.secret_player < 4:
@@ -627,6 +650,10 @@ class Pilot:
             for index in here:
                 lockstep.give_powers(index, sum(self.rng.sample(_PERMANENT_POWERS, self.rng.randint(2, 4))))
             self.powers_level = self.level
+        if self.thief and self.trick_level != self.level and here and 1 <= state.secret_trick_id <= 4:
+            for index in here:
+                lockstep.give_powers(index, 0x0800)             # Transportability, for the trick
+            self.trick_level = self.level
         if self.stall and self.stall_level != self.level and here and frame - self.arrived > 300:
             lockstep.force_stall()
             self.stall_level = self.level
@@ -638,11 +665,15 @@ class Pilot:
         # Each hero's exit computes the next level again, so this holds to the last one.
         if any(player.exit_pending for player in state.players):
             lockstep.aim(*self.target)
+            if self.thief and self.target[1] in _TRICK_TPORT_MAZES:
+                lockstep.ready_trick()
         elif frame - self.arrived > self.patience:
             for player in state.players:
                 if player.active and player.mob_slot >= 0x20 and state.player_tport_phase[player.index] < 0:
                     lockstep.force_exit(player.index)
             lockstep.aim(*self.target)
+            if self.thief and self.target[1] in _TRICK_TPORT_MAZES:
+                lockstep.ready_trick()
 
     def _initials(self, frame: int, player) -> int:
         """A press now and then, and a push of the stick between them.

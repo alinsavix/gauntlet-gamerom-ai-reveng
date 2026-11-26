@@ -39,10 +39,13 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235): with every check and flight recorded, 5,179
-  of the 5,725 mapped blocks run (90.5%). Left: the attract demo and legend pages (heroes coin in again at once;
-  the MAME demo checks cover the demo, nothing covers the legend), a shot hitting object type 26, sound-board
-  faults, and branches across 105 routines that run otherwise.
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235, S-236): with every check and flight
+  recorded, 5,265 of the 5,725 mapped blocks run (92.0%). Left: a shot hitting object type 26, sound-board faults,
+  a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
+  every-pad task (0x509EC), and branches across 96 routines that run otherwise.
+* **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236). The ROM's first step there is
+  cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder past the
+  picture table. gauntpy masks the cell back into the maze instead. No flight has reached it.
 * **MAME replays stop at the first unmodelled overrun** (FIDELITY.md rule 110), before any dragon or secret room
   (S-228). A replay that starts from the harness's RAM later in a flight would reach them.
 * **`thief_tport_timer` boots at -1 in gauntpy and 0 in the ROM** until a thief first appears (0x4DFA2). gauntpy's
@@ -56,6 +59,37 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-236 · transports with the stick let go, trick mazes, and four differences they found
+
+`--thief` heroes now let go of the stick for half their transports, from a random stream of their own, so the
+ROM picks the side of the pad (0x506C4-0x506E8) and sometimes keeps the hero on it. Half the levels go to a maze
+whose trick is 1-4 ("try transportability"), with the secret-room countdown (0x904878) run out on both sides as
+the hero exits so the trick applies (0x43930), and the heroes are given Transportability there. The standing thief
+flights are now seeds 516, 508, 511 and 514, and `--frames 60000` stands too: attract left alone, which reaches the
+demo's messages and the legend page (26 flights). That is 5,265 of 5,725 blocks with every check recorded.
+
+**The thief files its escape route at the cell it leaves.** `thief_start_tport_anim` ends by writing the escape
+nibble of `thief_current_pos`, pointing back to `thief_previous_pos` (0x4FCA2-0x4FCD4). gauntpy wrote it at the
+destination pad, pointing from there (seed 506: grid byte 0x4A6 was 0x72 in the ROM and 0x02 in gauntpy).
+
+**The thief's corner cell is not masked.** `thief_test_move_tile` builds the cell beyond the next one without
+`& 0x3FF` (0x4E860-0x4E886), so a step up from row 0 is a word below zero. The grid read (0x5103E) divides that
+word unsigned, and its 16-bit row offset sends the read 0x1780 or 0x1800 bytes below the grid, into the MOB link
+table at 0x903854-0x9038FF. The thief arm of `corner_squeeze_geometry` likewise leaves its first step unmasked
+(0x5001C-0x50044): the word below zero fails the signed `< 0x20` test, and the second step, built from that word,
+reads its row bits as row 31 (0x50058-0x50094). gauntpy masked both and found an empty cell in row 31 at the first
+step (seed 514: a thief transport the ROM never started).
+
+**A creature reads a hero by its palette nibble.** The march's contact test (0x4129E) charges a hit only when the
+blocking record's H palette is 0x0C or more. gauntpy asked which record is the hero. A thief transporting onto a
+hero's cell replaces the hero's record with its placeholder (picture 0x1709, palette 0) on both sides, and a ghost
+running into that only stops; in gauntpy it hit the hero and died (seed 508).
+
+**The landing record is written afresh.** When a hero lands, the ROM builds the record's words itself: picture
+0x1709, H `(cell << 11) - 0x200 + 0x0C + player`, V with size bits 0x12 (0x50984-0x509C8). gauntpy copied the old
+record's palette and size bits, which were the thief placeholder's in seed 508. gauntpy keeps its own type and
+state for a hero's record (type 0x0F), which the harness does not compare.
 
 ### S-235 · the thief's dodge and transports, and a landing beside the seam
 

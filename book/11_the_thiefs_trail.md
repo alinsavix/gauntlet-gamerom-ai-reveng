@@ -212,6 +212,13 @@ The display's level-show and level-hide operations clear the hidden words.
 That also clears both route nibbles. A new maze does not inherit directions
 through walls that belonged to its predecessor.
 
+One look-ahead reaches past the edge of the grid. Deciding whether to
+squeeze around a corner, the thief reads the arrow two cells ahead, and the
+game computes that cell without folding it back into the maze. Above the
+top row the cell number is negative, and the reader, treating it as a large
+positive number, fetches a byte from an unrelated table elsewhere in
+memory. The thief's decision then depends on that byte.
+
 The memory reuse is compact, but the stronger economy is in the work being
 done. Player movement already knows the old and new cells. Recording one
 direction there is cheap. Pursuit later reads one direction instead of
@@ -242,7 +249,15 @@ is not permission to overlap an obstructing occupant.
 Its approach supplies another piece of information. The thief came to P
 from C, so the return-side step-off points west from P. On escape it can
 reach Q from D, use the reverse pad connection to P, and emerge toward C.
-The high-nibble arrows then take it north to B and west to A.
+The high-nibble arrows then take it north to B and west to A. The arrow at
+C is the last one the outbound thief writes, at the moment it leaves C for
+the pad, pointing back the way it came; the pad itself gets none.
+
+Arriving, the thief puts its own placeholder on the landing cell,
+replacing whatever was there. That includes a hero standing on it: until
+the hero moves or transports, the hero's cell shows the thief's blank
+marker, and a monster that runs into it is stopped rather than counted as
+touching a hero.
 
 That division explains why there are both cell directions and pad records.
 The cell map tells a walker what to do next on continuous floor. The pad
@@ -377,6 +392,13 @@ take, and where you might intercept its return.
   saved positions, and carried-item fields. The setters/readers at
   `0x50FD2–0x51078` divide cell numbers by 44; transporter route writers
   are at `0x4E684` and `0x4E73A`.
+- The look-ahead cell is built unmasked at `0x4E860–0x4E886`; the reader's
+  `divu.w`/`adda.w` at `0x5104A–0x51054` then lands 0x1780 or 0x1800 bytes
+  below the grid, in the MOB link table. The arrow at the cell the thief
+  leaves is written at `0x4FCA2–0x4FCD4`, and the placeholder at `0x4FC40–0x4FC9C`.
+  The contact test that reads a hero by palette is at `0x4129A–0x412A6`.
+  Lockstep flights `game_run.py --thief` with seeds 506, 508 and 514 found
+  each of these where gauntpy had differed.
 - The ROM theft arms store pickup `0x34` for a stolen upgrade or potion,
   `0x35` for a key, and `multiplier × 500 × 64 + 0x30` for a score bag.
   Speed and allowance checks are at `0x4E516–0x4E566`; movement consumes
