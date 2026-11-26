@@ -39,8 +39,8 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235, S-236): with every check and flight
-  recorded, 5,265 of the 5,725 mapped blocks run (92.0%). Left: a shot hitting object type 26, sound-board faults,
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235, S-236, S-237): with every check and flight
+  recorded, 5,284 of the 5,725 mapped blocks run (92.3%). Left: a shot hitting object type 26, sound-board faults,
   a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
   every-pad task (0x509EC), and branches across 96 routines that run otherwise.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236). The ROM's first step there is
@@ -59,6 +59,23 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-237 · potions in a fight, low health, and two differences they found
+
+`game_run.py --potions` heroes look for potions and drink one when a monster, generator or dragon is within three
+cells; they are fed only below 150 health, so the spoken warnings play; they carry one to four permanent powers;
+half their levels are dragon mazes, where each is handed three potions. Seeds 605 and 603 now stand (28 flights).
+Every arm of `main_handle_potions` runs, the dragon stunned, woken and stunned again included (0x470D2-0x47128), and
+15 of `player_lowhealth`'s 16 blocks ("ALL YOUR POWERS WILL BE LOST!"). 5,284 of 5,725 blocks run.
+
+**`calc_direction` does not mask the row.** It takes the columns `& 0x1F` but the rows as a plain `lsr.w #5`
+(0x51144), so a thief escaping down from row 31 toward cell 0x417 heads down, to row 32. gauntpy masked the row
+to 0 and, on a maze that does not wrap vertically, sent the thief up, into a hero (seed 605).
+
+**The way out of a tally clears the mode first.** `main_start_game` clears `game_mode` (0x481F2) before the start
+screen and the maze load (0x44DB4, 0x438AE). gauntpy cleared it after the load, so the maze after a treasure room
+was placed with the mode still 1, which skips the level-12 rule (0x45E6A): a dragon appeared on level 7 that the
+ROM left out (seed 602). The host's level skip, which skips the tally hold, now ends that mode itself.
 
 ### S-236 · transports with the stick let go, trick mazes, and four differences they found
 

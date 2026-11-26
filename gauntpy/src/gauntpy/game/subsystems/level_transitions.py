@@ -423,8 +423,11 @@ def _finish_level_end(state: GameState, *, after_tally: bool = False) -> None:
         _exiting_or_here as _exiting_or_here,
     )
 
-    # 0x481F2-0x4820A: the way out of a tally plays neither of the fanfares.
-    if not after_tally:
+    # 0x481F2-0x4820A: the way out of a tally plays neither of the fanfares, and clears the
+    # mode first, so the new maze is placed as normal play (the level-12 dragon rule, 0x45E6A).
+    if after_tally:
+        state.game_mode = GameMode.NORMAL            # 0x481F2
+    else:
         sound_play(state, 0x39)                      # 0x4812E-0x48134
     show_level_start_screen(state)                   # 0x4813A
     if state.mazenum_current < _TREASURE_MAZE_FIRST and not after_tally:
@@ -436,7 +439,6 @@ def _finish_level_end(state: GameState, *, after_tally: bool = False) -> None:
     if not state.level_start_pending:
         state.global_delay_timer = 0
     state.bonus_amount = 0
-    state.game_mode = GameMode.NORMAL
 
 
 # ROM: direct game:0x48B58 | Party score/coin aggregation and byte spawn-bonus update; coinless parties safely return rather than taking the ROM divide trap, and secret inventory aliases are synchronized.

@@ -497,6 +497,25 @@ class TestLevelEndBonus:
 # ---------------------------------------------------------------------------
 
 @requires_roms
+def test_the_way_out_of_a_tally_loads_the_next_maze_in_normal_play(monkeypatch):
+    """0x481F2 clears the mode before the start screen and the load, so the new maze is
+    placed as normal play: a dragon below level 12 is left out (0x45E6A)."""
+    from gauntpy.game.subsystems import level_transitions as lt
+
+    state = GameState()
+    state.game_mode = GameMode.TREAS_EXIT
+    state.levelnum_current, state.mazenum_current = 7, 28
+    seen = []
+
+    def load(state, *_args, **_kwargs):
+        seen.append(state.game_mode)
+        return True
+
+    monkeypatch.setattr(lt, "_load_next_level", load)
+    lt._finish_level_end(state, after_tally=True)
+    assert seen == [int(GameMode.NORMAL)]
+
+
 class TestTreasureRoomRoundTrip:
     """A treasure room borrows a level number and hands it straight back.
 

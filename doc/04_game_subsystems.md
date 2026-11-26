@@ -1344,7 +1344,7 @@ complete direct level-dependent behavior is:
 | level 6 | 0x438E4, 0x44DCA | Seeds the treasure-room interval; secret/treasure substitution still waits for a later transition |
 | level ≥6 | 0x43F68, 0x4E432 | Enables the three-level hidden-potion cadence and thief scheduling; the thief probability is still zero on levels 6-7 |
 | level >6 | 0x43AF0, 0x44DCA | Converts one authored food to adaptive food below maze 115 and allows secret/treasure substitution |
-| level ≥12 | 0x45E6A, 0x4394E | Maze-authored dragons survive placement and trick 9 may arm |
+| level ≥12 | 0x45E6A, 0x4394E | Maze-authored dragons survive placement and trick 9 may arm. The placement test also needs `game_mode == 0`, which holds after a treasure room too: the way out of its tally clears the mode (0x481F2) before the start screen and the load (0x44DB4, 0x438AE) |
 | level >30 | 0x4D33E | Treasure rooms may select a 1-in-16 fake spoken countdown |
 | every level | 0x40F82, 0x4E568, table 0x571DA | Generator chance is capped at `2*level` except level 1; thief delay scales through level 106; forcefield delay profile uses `level & 3`; ordinary/treasure hazards use the modulo-400/modulo-160 tiers above |
 
@@ -3225,7 +3225,7 @@ slot_index = row × 32 + column    (range 0–1023)
 encoded_pos = (row << 5) | column  (bits 9-5 = row, bits 4-0 = column)
 ```
 
-Used by `calc_direction` (0x510FC) and position comparison functions. The slot index directly corresponds to a MOB ID in the dynamic range.
+Used by `calc_direction` (0x510FC) and position comparison functions. The slot index directly corresponds to a MOB ID in the dynamic range. `calc_direction` masks the columns with `& 0x1F` but takes the rows as a plain `lsr.w #5` (0x51144), so a cell 0x400-0x41F, a step below row 31, is row 32, one row down.
 
 ### 23.2 Pixel Positions (Playfield Coordinates)
 

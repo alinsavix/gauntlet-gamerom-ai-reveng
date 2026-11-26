@@ -171,8 +171,9 @@ def debug_skip_level(state: GameState) -> bool:
                 state.mazenum_current = state.maze_next
         else:
             # Settle collected treasure and commit the queued ordinary position,
-            # but skip the host-unhelpful bonus tally hold.
+            # but skip the host-unhelpful bonus tally hold, and the display mode with it.
             show_level_end_bonus_screen(state)
+            state.game_mode = int(GameMode.NORMAL)
     else:
         secret_check(state)
         state.levelnum_current = state.level_next or old_level + 1

@@ -78,8 +78,9 @@ def fly(args, stop: int | None = None):
     """The flight: its input per pass, and the harness ROM's digest after each pass."""
     lockstep = game_run.Lockstep(args.seed, args.settings, args.pricing)
     pilot = game_run.Pilot(random.Random(args.seed), args.pilot, args.coins, args.dragon, args.secret, args.stall,
-                           args.powers, deep=args.warp or args.dragon or args.secret or args.walls or args.thief,
-                           walls=args.walls, thief=args.thief)
+                           args.powers,
+                           deep=args.warp or args.dragon or args.secret or args.walls or args.thief or args.potions,
+                           walls=args.walls, thief=args.thief, potions=args.potions)
     image = _image(lockstep.machine)
     inputs, digests, overflows = [], [], []
     pokes: dict[int, list[tuple[int, int]]] = {}       # after pass N: (address, word)
@@ -100,7 +101,8 @@ def fly(args, stop: int | None = None):
             overflows.append((overflow, lockstep.state.levelnum_current, int(lockstep.state.game_mode)))
             digests.append(_digest(_rom_tables(lockstep.machine), lockstep.machine.r16(0x904BFC),
                                    0 if args.timing else overflow))
-            if args.warp or args.dragon or args.secret or args.stall or args.powers or args.walls or args.thief:
+            if (args.warp or args.dragon or args.secret or args.stall or args.powers or args.walls or args.thief
+                    or args.potions):
                 before = _words(lockstep.machine)
                 pilot.warp(lockstep, frame)
                 changed = _pokes(before, _words(lockstep.machine))
@@ -219,6 +221,7 @@ def main() -> int:
     parser.add_argument("--powers", action="store_true", help="give the heroes permanent powers on each level")
     parser.add_argument("--walls", action="store_true", help="warp only to mazes with movable walls, and push them")
     parser.add_argument("--thief", action="store_true", help="deep transporter mazes: chase the thief, use the pads")
+    parser.add_argument("--potions", action="store_true", help="drink potions in a fight, and run low on health")
     parser.add_argument("--settings", type=lambda text: int(text, 0))
     parser.add_argument("--pricing", type=lambda text: int(text, 0))
     parser.add_argument("--dump", type=int, help="print the game RAM that differs after this pass")

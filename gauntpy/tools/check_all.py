@@ -61,6 +61,8 @@ _FLIGHTS = (
     ("--pilot", "2", "--thief", "--seed", "511"),        # landing on acid and Death for tricks 1 and 2
     ("--pilot", "4", "--thief", "--seed", "514"),        # a trick 3 win, and a thief squeezing past row 0
     ("--frames", "60000"),                               # attract, never coined: demo, messages, legend
+    ("--pilot", "2", "--potions", "--seed", "605"),      # potions beside the dragon; "all your powers"
+    ("--pilot", "3", "--potions", "--seed", "603"),      # the dragon stunned, woken and stunned again
 )
 
 

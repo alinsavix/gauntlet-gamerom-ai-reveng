@@ -219,6 +219,13 @@ top row the cell number is negative, and the reader, treating it as a large
 positive number, fetches a byte from an unrelated table elsewhere in
 memory. The thief's decision then depends on that byte.
 
+The bottom edge has its own version. A route step down from the last row
+names a cell past the end of the maze, and the routine that turns two
+cells into a heading counts that cell as one row further down rather
+than folding it back to the top. On a maze that does not wrap vertically,
+a thief escaping along the bottom edge therefore keeps heading down into
+the edge, where it is simply stopped, instead of turning back up the screen.
+
 The memory reuse is compact, but the stronger economy is in the work being
 done. Player movement already knows the old and new cells. Recording one
 direction there is cheap. Pursuit later reads one direction instead of
@@ -397,6 +404,8 @@ take, and where you might intercept its return.
   below the grid, in the MOB link table. The arrow at the cell the thief
   leaves is written at `0x4FCA2–0x4FCD4`, and the placeholder at `0x4FC40–0x4FC9C`.
   The contact test that reads a hero by palette is at `0x4129A–0x412A6`.
+  `calc_direction` (`0x510FC`) masks columns but takes rows as a plain
+  shift at `0x51144`; seed 605 of `game_run.py --potions` found it.
   Lockstep flights `game_run.py --thief` with seeds 506, 508 and 514 found
   each of these where gauntpy had differed.
 - The ROM theft arms store pickup `0x34` for a stolen upgrade or potion,

@@ -204,7 +204,9 @@ def calc_direction(state: GameState, from_slot: int, to_slot: int) -> int:
             from_col += 0x20
     col_delta = to_col - from_col
 
-    from_row, to_row = (from_slot >> 5) & 0x1F, (to_slot >> 5) & 0x1F
+    # The rows are a plain word shift, not masked (0x51144-0x51146): cell 0x400-0x41F, a
+    # step down from row 31, is row 32.
+    from_row, to_row = (from_slot & 0xFFFF) >> 5, (to_slot & 0xFFFF) >> 5
     if state.wrap_v:
         if from_row - to_row > 0x10:
             to_row += 0x20

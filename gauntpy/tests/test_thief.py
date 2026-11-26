@@ -394,6 +394,11 @@ class TestVictimRouteTracking:
         state.wrap_v = True
         assert calc_direction(state, pack_slot(31, 5), pack_slot(0, 5)) == 4
 
+    def test_calc_direction_reads_a_cell_below_row_31_as_row_32(self):
+        """0x51144: the rows are a plain word shift. 0x417, down and left of 0x3F8, is row 32."""
+        state = GameState()
+        assert calc_direction(state, 0x3F8, 0x417) == 5
+
 
 class TestThiefComputePath:
     @staticmethod
