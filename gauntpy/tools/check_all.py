@@ -52,6 +52,9 @@ _FLIGHTS = (
     ("--pilot", "2", "--secret", "--warp", "--coins", "2", "--seed", "403"),
     ("--pilot", "2", "--stall", "--powers", "--coins", "2", "--seed", "401"),
     ("--pilot", "3", "--walls", "--coins", "2", "--rich", "--seed", "402"),
+    ("--pilot", "1", "--thief", "--seed", "504"),        # the thief dodges shots
+    ("--pilot", "1", "--thief", "--seed", "508"),        # the thief takes transporters
+    ("--pilot", "2", "--thief", "--seed", "506"),        # a hero lands beside the vertical seam
 )
 
 

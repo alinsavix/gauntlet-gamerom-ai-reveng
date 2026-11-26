@@ -50,6 +50,9 @@ _DRAGON_MAZES = (6, 13, 17, 28, 35, 39, 41, 50, 60, 67, 74, 78, 83, 84, 90, 96, 
 # Every maze with a movable wall, from loading each one.
 _WALL_MAZES = (3, 11, 21, 35, 38, 40, 46, 48, 50, 51, 57, 58, 59, 62, 71, 72, 74, 79, 82, 88, 91, 93, 95, 101,
                102, 103)
+# Every maze with two or more transporters, from loading each one.
+_TPORT_MAZES = (16, 17, 23, 29, 32, 36, 38, 42, 43, 44, 46, 47, 48, 56, 58, 59, 60, 63, 65, 66, 68, 69, 72, 73,
+                74, 75, 80, 81, 83, 86, 87, 93, 97, 99, 102)
 _ESCAPE_LIMIT = 0x5208          # 0x4AD0C: escape_timer that turns walls into exits
 _PERMANENT_POWERS = (0x01, 0x02, 0x04, 0x08, 0x10, 0x20)
 _STEPS = ((-32, 0xFF7F), (32, 0xFFBF), (-1, 0xFFDF), (1, 0xFFEF))     # up, down, left, right
@@ -508,7 +511,7 @@ class Pilot:
 
     def __init__(self, rng: random.Random, heroes: int, coins: int | None = None,
                  dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False,
-                 deep: bool = True, walls: bool = False) -> None:
+                 deep: bool = True, walls: bool = False, thief: bool = False) -> None:
         self.rng = rng
         self.heroes = heroes
         self.coins = coins
@@ -522,6 +525,7 @@ class Pilot:
         self.powers_level = -1
         self.deep = deep              # send each exit somewhere deep
         self.walls = walls            # visit mazes with movable walls, and push them
+        self.thief = thief            # deep transporter mazes: chase and shoot the thief, use the pads
         self.backing = [False] * 4    # stepping back over an initial
         self.paid = [0] * 4
         self.goal = ["exit"] * 4
@@ -552,8 +556,11 @@ class Pilot:
                 or (goal == "key" and kind == MazeObjIds.KEY)
                 or (goal == "door" and kind in (MazeObjIds.DOOR_HORIZ, MazeObjIds.DOOR_VERT))
                 or (goal == "wall" and kind == MazeObjIds.WALL_MOVABLE)
+                or (goal == "tport" and kind == MazeObjIds.TRANSPORTER)
             ):
                 cells.add(cell)
+        if goal == "thief" and state.thief_mob_slot >= 0x20:
+            cells.add(state.thief_mob_slot)
         return cells
 
     def _hero(self, frame: int, state, index: int) -> int:
@@ -567,7 +574,12 @@ class Pilot:
             lock = "door" if player.keysnum else "key"
             # Hunting the dragon means mostly fighting.
             weights = (2, 1, 8, 1, 0) if self.dragon else (2, 1, 1, 1, 8) if self.walls else (5, 2, 1, 4, 1)
-            self.goal[index] = rng.choices(("exit", "item", "monster", lock, "wall"), weights)[0]
+            goals = ["exit", "item", "monster", lock, "wall"]
+            if self.thief:
+                # Chase a thief that is about, and otherwise lay transports on the trail it follows.
+                about = state.thief_mob_slot >= 0x20
+                goals, weights = goals + ["thief", "tport"], (1, 1, 1, 1, 0, 8 if about else 0, 1 if about else 6)
+            self.goal[index] = rng.choices(goals, weights)[0]
         self.still[index] = self.still[index] + 1 if cell == self.last_cell[index] else 0
         self.last_cell[index] = cell
         if self.still[index] > 40:                              # stuck on a corner
@@ -579,7 +591,7 @@ class Pilot:
             if self.stick[index] == _IDLE:
                 self.stick[index] = rng.choice(_STICK)
         word = self.stick[index]
-        if self.goal[index] == "monster" and frame % 16 < 10:
+        if self.goal[index] in ("monster", "thief") and frame % 16 < 10:
             word &= ~2                                          # Fire
         if rng.random() < 0.002:
             word &= ~1                                          # Magic
@@ -595,6 +607,9 @@ class Pilot:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_DRAGON_MAZES))
             elif self.walls:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_WALL_MAZES))
+            elif self.thief:
+                # From level 64 every level rolls a thief (0x4E4A8: level >> 3 against getrandom(8)).
+                self.target = (self.rng.randint(64, 400), self.rng.choice(_TPORT_MAZES))
             else:
                 self.target = (self.rng.randint(7, 400), self.rng.randint(5, 0x65))
         if self.secret and state.mazenum_current >= 0x73 and 0 <= state.secret_player < 4:
@@ -687,10 +702,12 @@ def run(
     frames: int, play: bool, seed: int, heroes: int = 0, warp: bool = False,
     coins: int | None = None, rich: bool = False, settings: int | None = None, pricing: int | None = None,
     dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False, walls: bool = False,
+    thief: bool = False,
 ) -> tuple[int, list[str]]:
     lockstep = Lockstep(seed, settings, pricing)
     try:
-        return _fly(lockstep, frames, play, seed, heroes, warp, coins, rich, dragon, secret, stall, powers, walls)
+        return _fly(lockstep, frames, play, seed, heroes, warp, coins, rich, dragon, secret, stall, powers, walls,
+                    thief)
     finally:
         lockstep.close()
 
@@ -698,15 +715,15 @@ def run(
 def _fly(
     lockstep: Lockstep, frames: int, play: bool, seed: int, heroes: int, warp: bool,
     coins: int | None, rich: bool, dragon: bool = False, secret: bool = False, stall: bool = False,
-    powers: bool = False, walls: bool = False,
+    powers: bool = False, walls: bool = False, thief: bool = False,
 ) -> tuple[int, list[str]]:
     rng = random.Random(seed)
     found = lockstep.differences()
     if found:
         return 0, found
     if heroes:
-        pilot = Pilot(rng, heroes, coins, dragon, secret, stall, powers, deep=warp or dragon or secret or walls,
-                      walls=walls)
+        pilot = Pilot(rng, heroes, coins, dragon, secret, stall, powers,
+                      deep=warp or dragon or secret or walls or thief, walls=walls, thief=thief)
         for frame in range(1, frames + 1):
             if rich and frame == 100:
                 for index, player in enumerate(lockstep.state.players):
@@ -719,7 +736,7 @@ def _fly(
             found = lockstep.differences()
             if found:
                 return frame, found
-            if warp or dragon or secret or stall or powers or walls:
+            if warp or dragon or secret or stall or powers or walls or thief:
                 pilot.warp(lockstep, frame)
         return frames, []
     for frame, raw, coin in script(rng, frames, play):
@@ -748,11 +765,13 @@ def main() -> int:
     parser.add_argument("--stall", action="store_true", help="let each level time out, so its walls become exits")
     parser.add_argument("--powers", action="store_true", help="give the heroes permanent powers on each level")
     parser.add_argument("--walls", action="store_true", help="warp only to mazes with movable walls, and push them")
+    parser.add_argument("--thief", action="store_true",
+                        help="deep transporter mazes: chase and shoot the thief, and use the pads")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     frame, found = run(args.frames, bool(args.play), args.seed, args.pilot, args.warp, args.coins, args.rich,
                        args.settings, args.pricing, args.dragon, args.secret, args.stall, args.powers,
-                       args.walls)
+                       args.walls, args.thief)
     if found:
         print(f"first difference at frame {frame}:")
         print(*found[:14], sep="\n")

@@ -2173,6 +2173,33 @@ class TestPlayerTport:
         assert not player_transport.nearby_mob_clearance_test(state, _pack(4, 10), 0)
         assert player_transport.nearby_mob_clearance_test(state, _pack(4, 10), 1)
 
+    def test_clearance_test_takes_a_plain_distance_across_the_seam(self):
+        """0x50DD2-0x50DEE subtract the unsigned words without wrapping: column 0's
+        reference is 0xFE00 (4 px left of the cell), so a hero at H 0 is 0xFDF3 away."""
+        state, _ = self._world()
+        other_slot = _pack(28, 0)
+        _make_player_active(state, 1, health=500, mob_slot=other_slot)
+        state.mobs.create(
+            other_slot, tile=0x1E0D, hpos=0x000D, vpos=native_v(29 * 16) << 7,
+            obj_type=int(MazeObjIds.PLAYERSTART), state=1,
+        )
+        assert player_transport.nearby_mob_clearance_test(state, _pack(29, 0), 0)
+        # The same hero one column in, 8 px from the cell, does block it.
+        state.mobs.hpos[other_slot] = (8 << 7) | 0x0D
+        assert not player_transport.nearby_mob_clearance_test(state, _pack(29, 1), 0)
+
+    def test_clearance_test_skips_neighbours_past_the_top_and_bottom_rows(self):
+        """Only the column wraps (0x50D5A-0x50D78); a neighbour outside 0x21-0x3FF is skipped."""
+        state, _ = self._world()
+        landing = _pack(31, 5)
+        other_slot = _pack(0, 5)     # where a row wrap would put the cell below row 31
+        _make_player_active(state, 1, health=500, mob_slot=other_slot)
+        state.mobs.create(
+            other_slot, tile=0x1E0D, hpos=(((5 * 16 - 4) << 7) & 0xFFFF) | 0x0D,
+            vpos=native_v(31 * 16) << 7, obj_type=int(MazeObjIds.PLAYERSTART), state=1,
+        )
+        assert player_transport.nearby_mob_clearance_test(state, landing, 0)
+
     def test_transportability_power_keeps_the_player_on_its_own_pad(self):
         """0x50252 tests ``btst #3`` of the powers high byte -- word bit 11,
         the bit ``POWER_TRANSPORT`` grants -- and short-circuits the

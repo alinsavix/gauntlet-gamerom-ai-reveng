@@ -7,8 +7,12 @@ block the CPU runs; a mapped block counts as run when its first instruction lies
 
     python tools/rom_coverage.py map                      # the blocks, into check_all_out/coverage
     python tools/rom_coverage.py fly NAME -- <game_run options>
+    python tools/rom_coverage.py checks                   # run check_all's other checks, recording
     python tools/rom_coverage.py report                   # merge every run so far
-    python tools/rom_coverage.py all                      # map, fly check_all's flights, report
+    python tools/rom_coverage.py all                      # map, flights, other checks, report
+
+The other checks record through ``rom_exec``: with ``GAUNTPY_ROM_COVERAGE`` set, every ROM machine
+hooks the game ROM and its process writes what ran there.
 
 The report counts blocks, not instructions or paths: a block that ran once counts as covered.
 Code outside the analysed routines (inline data, unreferenced code) is not in the map.
@@ -98,7 +102,7 @@ def _flight(name: str, argv: list[str]) -> dict:
     import unicorn
 
     parser = argparse.ArgumentParser()
-    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls"):
+    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief"):
         parser.add_argument(flag, action="store_true")
     parser.add_argument("--pilot", type=int, default=2)
     parser.add_argument("--coins", type=int)
@@ -127,7 +131,8 @@ def _flight(name: str, argv: list[str]) -> dict:
     lockstep = game_run.Lockstep(args.seed, args.settings, args.pricing)
     try:
         frame, found = game_run._fly(lockstep, args.frames, False, args.seed, args.pilot, args.warp, args.coins,
-                                     args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls)
+                                     args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls,
+                                     args.thief)
     finally:
         lockstep.close()
     return {"name": name, "argv": argv, "frames": frame, "differences": found[:3], "ran": sorted(ran)}
@@ -148,7 +153,7 @@ def report(runs: list[dict], show: int, routines: list[dict] | None = None) -> s
         ran.update(starts[lo:hi])
     total = sum(len(r["blocks"]) for r in routines)
     covered = sum(1 for r in routines for start, _ in r["blocks"] if start in ran)
-    lines = [f"{len(runs)} flights; {covered} of {total} blocks run ({100 * covered / max(total, 1):.1f}%)",
+    lines = [f"{len(runs)} recorded runs; {covered} of {total} blocks run ({100 * covered / max(total, 1):.1f}%)",
              f"{sum(1 for r in routines if any(s in ran for s, _ in r['blocks']))} of {len(routines)} routines entered"]
     never = [r for r in routines if r["blocks"] and not any(s in ran for s, _ in r["blocks"])]
     lines.append(f"\nNever entered ({len(never)}):")
@@ -172,7 +177,7 @@ def _runs() -> list[dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("map", "fly", "report", "all"))
+    parser.add_argument("command", choices=("map", "fly", "checks", "report", "all"))
     parser.add_argument("name", nargs="?")
     parser.add_argument("--show", type=int, default=60, help="partly covered routines to list")
     parser.add_argument("rest", nargs=argparse.REMAINDER)
@@ -195,7 +200,8 @@ def main() -> int:
         from jobs import default_jobs
 
         for stale in _OUT.glob("run_*.json"):
-            stale.unlink()
+            if not stale.name.startswith("run_proc_"):
+                stale.unlink()
         names = ["_".join(a.lstrip("-") for a in flight) for flight in _FLIGHTS]
         with concurrent.futures.ThreadPoolExecutor(default_jobs()) as pool:
             for result in pool.map(lambda pair: subprocess.run(
@@ -204,7 +210,16 @@ def main() -> int:
                     env={**os.environ, "PYTHONPATH": os.pathsep.join((str(_ROOT / "src"), str(_HERE)))}),
                     zip(names, _FLIGHTS)):
                 print((result.stdout.strip().splitlines() or [result.stderr.strip()[-300:]])[-1])
-    if args.command in ("report", "all"):
+    if args.command in ("checks", "all"):
+        # Every other ROM comparison, recorded by rom_exec's own hook in each of its processes.
+        for stale in _OUT.glob("run_proc_*.json"):
+            stale.unlink()
+        result = subprocess.run(
+            [sys.executable, "-X", "utf8", str(_HERE / "check_all.py"), "--flights", "0"],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
+            env={**os.environ, "GAUNTPY_ROM_COVERAGE": str(_OUT)})
+        print((result.stdout.strip().splitlines() or [result.stderr.strip()[-300:]])[-1])
+    if args.command in ("report", "all", "checks"):
         text = report(_runs(), args.show)
         (_OUT / "report.txt").write_text(text + "\n", encoding="utf-8")
         print(text)

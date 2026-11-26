@@ -125,27 +125,32 @@ def nearby_mob_clearance_test(state: GameState, slot: int,
     That neighbour scan is exactly what a migrating hero record makes possible:
     ``active_mob_ids`` names the cell the hero occupies, so the eight cells
     around a landing site are the only ones another hero could be standing in.
+
+    Only the column wraps. A neighbour above the top row or below the bottom
+    row is skipped, and so is cell 0x20 itself (0x50DA0-0x50DAC). The distance is
+    a plain difference of the two unsigned words (0x50DD2-0x50DEE), so a hero
+    across the vertical seam is never close, however near it stands.
     """
-    from .mob_probes import (
-        _wrapped_position_delta as _wrapped_position_delta,
-    )
     from .player_movement import (
-        _direction_neighbor as _direction_neighbor,
+        _DIRECTION_COLUMN_DELTA as _DIRECTION_COLUMN_DELTA,
+        _DIRECTION_ROW_DELTA as _DIRECTION_ROW_DELTA,
     )
 
     ref_h = ((((slot & 0x1F) * 16 - 4) << POS_SHIFT)) & 0xFFFF   # 0x50D2E
     ref_v = (native_v(((slot >> 5) & 0x1F) * 16) << POS_SHIFT) & 0xFFFF  # 0x50D42
     own_palette = _SHOT_PALETTE_BASE + player_index
     for direction in range(8):
-        cell = _direction_neighbor(slot, direction)
-        if state.mobs.picture[cell] == 0:
+        cell = (
+            (slot & 0x3E0) + _DIRECTION_ROW_DELTA[direction]
+            + ((slot + _DIRECTION_COLUMN_DELTA[direction]) & 0x1F)
+        )                                                         # 0x50D4A-0x50D78
+        if not 0x20 < cell < 0x400 or state.mobs.picture[cell] == 0:
             continue
         palette = state.mobs.hpos[cell] & 0x0F
         if palette < _SHOT_PALETTE_BASE or palette == own_palette:
             continue
-        if (_wrapped_position_delta(state.mobs.hpos[cell], ref_h) < _PROBE_OVERLAP
-                and _wrapped_position_delta(
-                    state.mobs.vpos[cell], ref_v) < _PROBE_OVERLAP):
+        if (abs(state.mobs.hpos[cell] - ref_h) <= _PROBE_OVERLAP
+                and abs(state.mobs.vpos[cell] - ref_v) <= _PROBE_OVERLAP):
             return False
     return True
 

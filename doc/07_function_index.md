@@ -1129,7 +1129,7 @@ These functions are called from multiple top-level subsystems:
 | 0x4CFDA | `draw_legend_rules_page` | Render legend sub-page 2: adjust its decorative MOBs, clear label rectangles, and draw the formatted rule/item text records |
 | 0x50BB8 | `scan_move_path_interactions` | Repeatedly call a directional neighbor probe and resolve each encountered interior MOB/tile until the probe fails or the path is blocked |
 | 0x50C7A | `resolve_move_tile_interaction` | Resolve a traversed tile; return -1 for blocking/preserved interactions and zero after removable-object cleanup, recursively retrying type 0x0F after thief/exit cleanup |
-| 0x50D14 | `nearby_mob_clearance_test` | Scan eight neighboring cells and return -1 unless a qualifying MOB falls within the 0x7C0-by-0x7C0 rendered-axis window |
+| 0x50D14 | `nearby_mob_clearance_test` | Scan eight neighboring cells (column wrapped, cells outside 0x21-0x3FF skipped) and return -1 unless a qualifying MOB falls within the 0x7C0-by-0x7C0 window, measured as unwrapped differences of the unsigned position words |
 | 0x51E80 | `door_open_start` | Classify a door picture, populate one two-ended record in 0x904A76/0x904A86, and immediately call `main_open_doors` |
 | 0x51FAE | `door_scan_vertical_endpoints` | Test the immediate above/below cells, append direction codes 0/2, and return the endpoint count capped at two |
 | 0x5207C | `door_scan_horizontal_endpoints` | Test the immediate left/right cells, append direction codes 3/1, and return the endpoint count capped at two |

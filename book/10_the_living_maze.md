@@ -121,7 +121,7 @@ Suppose the neighborhood of pad B contains these candidates:
 | Proposed landing | Result relevant to this example |
 |------------------|---------------------------------|
 | Solid wall marker | Rejected |
-| Another hero | Rejected |
+| Beside another hero | Rejected |
 | Closed door, after we spent our only key | Rejected |
 | Clear floor | Can be accepted |
 
@@ -135,6 +135,14 @@ accepted monster or item, the relocation path removes the old player
 record, resolves the destination interaction, clears a surviving
 ordinary occupant where required, and recreates the hero at the landing.
 Another player's body is protected in a way an ordinary monster is not.
+A second test looks at the eight cells around the candidate and refuses
+it when another hero stands in one of them within about fifteen pixels of
+the candidate in both directions. The test measures that distance as a
+plain difference of screen positions, so it does not see across the
+wraparound seam: a hero at the very left edge of column 0 does not count
+as near a cell in column 0, whose reference point sits just past the
+seam, and the cells above the top row and below the bottom row are not
+examined at all.
 
 If another player opened the door beside pad B before our arrival,
 the same coordinate may now be clear. The transporter depends on the
@@ -455,6 +463,12 @@ interaction—and the game can revise each agreement separately.
   rejects picture `0x8000` and picture `0x0001`, not ordinary zero
   pictures; object types `0x2F`, `0x3C`, and `0x3E` are locked
   treasure, dragon, and transporter. Doors require a key.
+- The neighbour test is `nearby_mob_clearance_test` (`0x50D14`): its
+  offsets are at `0x578A2`/`0x578B2`, it skips cells at or below `0x20`
+  and at or past `0x400` (`0x50DA0–0x50DAC`), and it subtracts unsigned
+  position words without wrapping against `0x7C0` (`0x50DD2–0x50E18`).
+  A lockstep flight (`game_run.py --pilot 2 --thief --seed 506`) lands a
+  hero beside the seam where the distance matters.
 - The arrival scan is `tport_player_move`'s four calls to `0x50BB8` at
   `0x50A18–0x50A66`, each repeating one public probe (`0x406B6`,
   `0x40732`, `0x4083A`, `0x408A0`) from the landed hero and passing what

@@ -22,6 +22,10 @@ the suite with the ROM (see ``rom_xcheck_plugin.py``).
 
 from __future__ import annotations
 
+import atexit
+import json
+import multiprocessing.util
+import os
 from pathlib import Path
 import struct
 
@@ -114,12 +118,36 @@ class Slapstic:
             self.access(((offset + 2) >> 1) & 0x3FFF)
 
 
+# With GAUNTPY_ROM_COVERAGE set to a directory, every machine records the game-ROM blocks it
+# runs, and each process writes them there as it ends (tools/rom_coverage.py merges them).
+_COVERAGE_DIR = os.environ.get("GAUNTPY_ROM_COVERAGE")
+_covered: set[tuple[int, int]] = set()
+
+
+def _record_block(_cpu, address: int, size: int, _data) -> None:
+    _covered.add((address, size))
+
+
+def _write_coverage() -> None:
+    if _covered and _COVERAGE_DIR:
+        path = Path(_COVERAGE_DIR) / f"run_proc_{os.getpid()}.json"
+        path.write_text(json.dumps({"name": f"proc {os.getpid()}", "ran": sorted(_covered)}))
+
+
+if _COVERAGE_DIR:
+    atexit.register(_write_coverage)
+    # A process-pool worker ends without atexit; multiprocessing runs these finalizers instead.
+    multiprocessing.util.Finalize(None, _write_coverage, exitpriority=100)
+
+
 class RomMachine:
     """A 68000 with the ROMs and RAM mapped, ready to call game routines."""
 
     def __init__(self) -> None:
         cpu = unicorn.Uc(unicorn.UC_ARCH_M68K, unicorn.UC_MODE_BIG_ENDIAN)
         cpu.ctl_set_cpu_model(registers.UC_CPU_M68K_M68000)
+        if _COVERAGE_DIR:
+            cpu.hook_add(unicorn.UC_HOOK_BLOCK, _record_block, begin=0x40000, end=0x5FFFF)
         cpu.mem_map(0x0, 0x60000)
         for name, base in ROM_FILES.items():
             cpu.mem_write(base, (REPO_ROOT / name).read_bytes())

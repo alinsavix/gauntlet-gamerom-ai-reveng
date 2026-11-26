@@ -210,12 +210,12 @@ Last known result: `700 passed`. A historical Windows-only
 Run the smallest relevant tests during iteration, then both full gauntpy modes
 before committing.
 
-Every ROM comparison, including twenty-one lockstep flights of the whole game:
+Every ROM comparison, including twenty-four lockstep flights of the whole game:
 
 ```powershell
 Set-Location gauntpy
 $env:GEX_ROM_DIR = (Resolve-Path ..\ROMs).Path
-python -X utf8 tools\check_all.py --flights 21
+python -X utf8 tools\check_all.py --flights 24
 ```
 
 It takes about ten minutes. The suite, `check_all.py` and every tool keep to one process

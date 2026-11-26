@@ -39,10 +39,10 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What the flights never run** (`tools/rom_coverage.py`, S-233): the attract demo and legend pages (heroes coin
-  in again at once; the MAME demo checks cover the demo, nothing covers the legend), the thief dodging a shot and
-  taking a transporter, a shot hitting object type 26, sound-board faults, and branches across about 130 routines
-  that run otherwise.
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235): with every check and flight recorded, 5,179
+  of the 5,725 mapped blocks run (90.5%). Left: the attract demo and legend pages (heroes coin in again at once;
+  the MAME demo checks cover the demo, nothing covers the legend), a shot hitting object type 26, sound-board
+  faults, and branches across 105 routines that run otherwise.
 * **MAME replays stop at the first unmodelled overrun** (FIDELITY.md rule 110), before any dragon or secret room
   (S-228). A replay that starts from the harness's RAM later in a flight would reach them.
 * **`thief_tport_timer` boots at -1 in gauntpy and 0 in the ROM** until a thief first appears (0x4DFA2). gauntpy's
@@ -56,6 +56,23 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-235 · the thief's dodge and transports, and a landing beside the seam
+
+`game_run.py --thief` warps to levels from 64 on, where every level has a thief (0x4E4A8: `level >> 3` against
+`getrandom(8)`), in the mazes with two or more transporters. Heroes chase and shoot a thief that is about, and
+otherwise take the pads, which lays the trail it follows. Three thief flights now stand in `check_all.py` (24
+flights): seed 504 reaches `thief_begin_dodge` and `thief_end_dodge`, seed 508 `thief_enter_tport` and
+`thief_start_tport_anim`, and seed 506 the difference below. With every check recorded, 5,179 of 5,725 blocks
+now run (90.5%).
+
+**The landing clearance test takes a plain distance, and wraps only the column.** `nearby_mob_clearance_test`
+(0x50D14) rejects a landing cell when another hero's record in one of its eight neighbours stands within 0x7C0 of
+the cell in both axes. The ROM subtracts the two unsigned 16-bit words without wrapping (0x50DD2-0x50DEE), and
+skips a neighbour cell at or below 0x20 or at or past 0x400 (0x50DA0-0x50DAC), so only the column wraps. gauntpy
+took the distance modulo 0x10000 and wrapped the row too. At column 0 the reference is 0xFE00 (4 px left of the
+cell), so a hero standing at H 0 is 0x200 away in gauntpy and 0xFDF3 away in the ROM. With seed 506 the ROM landed
+a hero on cell 0x3A0 and gauntpy refused it and took 0x3BF, across the seam.
 
 ### S-234 · the dragon's probe below the bottom row, and the fire gate's turn
 
