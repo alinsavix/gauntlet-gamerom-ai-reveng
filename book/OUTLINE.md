@@ -251,6 +251,16 @@ Explain the limits of coverage statistics and claims about intent.
 The author's long manual investigation and AI-assisted work belong here.
 Interesting build and copyright traces are optional expansion material.
 
+### Appendix: Bugs in the original game
+
+**Editorial question:** Which surprises are mistakes in the shipped program?
+
+Collect behaviour where the code contradicts itself, reads past the data
+it means to use, or gives a result no player could want. For each, say
+what a player sees, what causes it, and whether gauntpy reproduces it.
+Keep possibly deliberate oddities in a separate short list, and leave
+the judgement of intent as open as Chapter 18 does.
+
 ## Positive writing requirements
 
 - Call the game "the game," never "the cabinet." Reserve "the cabinet"

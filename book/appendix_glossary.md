@@ -367,5 +367,5 @@ context for their own subjects, not undocumented decisions made for
 Gauntlet II. The distinction between a surviving mechanism and an
 explanation of its author's intent remains part of reading the sources.
 
-[Previous: Reading the ROMs](18_reading_the_roms.md) |
+[Previous: Bugs in the original game](appendix_bugs.md) |
 [Contents](README.md)

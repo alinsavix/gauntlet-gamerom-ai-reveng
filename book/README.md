@@ -8,8 +8,9 @@ and what the machine does with another quarter. The explanations connect
 play to the hardware and program without requiring assembly-language or
 arcade-hardware experience. Familiarity with basic programming helps.
 
-**This is a complete first-pass manuscript:** eighteen full chapters and
-an expanded glossary/source map. It still awaits author review and
+**This is a complete first-pass manuscript:** eighteen full chapters, an
+appendix of bugs in the original game and an expanded glossary/source
+map. It still awaits author review and
 publication editing. Source notes are optional reading. The prose
 describes the arcade game unless it explicitly identifies a Python
 example or a hypothetical comparison.
@@ -36,6 +37,7 @@ example or a hypothetical comparison.
 | 16. [Waking the cabinet](16_waking_the_cabinet.md) | What has to work before a player can trust the screen? | Full |
 | 17. [Gauntlet in Python](17_gauntpy.md) | How can we play with and look inside a reconstruction? | Full |
 | 18. [Reading the ROMs](18_reading_the_roms.md) | What supports these explanations, and what remains unknowable? | Full |
+| [Bugs in the original game](appendix_bugs.md) | Which surprises are mistakes in the shipped program? | Full reference |
 | [Glossary and source map](appendix_glossary.md) | Where can I look up a term or follow a source? | Full reference |
 
 ## For readers

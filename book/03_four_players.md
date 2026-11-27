@@ -99,8 +99,9 @@ hand-fighting base is two for Warrior and Valkyrie, one for Wizard and
 Elf. Extra fight raises those bases to three, three, two, and two.
 Generator fighting has a separate table. There is even a position-indexed
 random hand-damage term: its nonzero entry belongs to the fourth control
-position, rather than to the Elf as a class. “The Elf's damage” is not
-enough information to reproduce every close-combat result.
+position, rather than to the Elf as a class, which is probably a bug
+(see [Bugs in the original game](appendix_bugs.md)). “The Elf's damage”
+is not enough information to reproduce every close-combat result.
 
 Armor is another independent lookup, not a universal percentage deducted
 from all harm. An ordinary demon projectile costs an unpowered Warrior

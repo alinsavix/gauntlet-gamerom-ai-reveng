@@ -40,14 +40,18 @@ start).
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
 * **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-245): with every check and flight
-  recorded, 5,324 of the 5,725 mapped blocks run (93.0%). 103 more are known unreachable and 96 run only on the
-  real machine, so 96.3% of the rest run, and every routine is entered. Left: eight secret-trick arms (the dragon
-  trick's shot and kill arms, the trick 4 win through a secret wall, keys on trick 12, trick 5's treasure shot, and
-  the secret rooms' tasks 0x56, 0x5A and 0x5D), a transport that lands on an exit (0x50950), a movable wall pushed
-  into an exit or transporter (no flight has managed it), and other branches across 74 routines.
-* **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236). The ROM's first step there is
-  cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder past the
-  picture table. gauntpy masks the cell back into the maze instead. No flight has reached it.
+  recorded, 5,344 of the 5,725 mapped blocks run (93.3%). 103 more are known unreachable and 96 run only on the
+  real machine, so 96.7% of the rest run, and every routine is entered. Left: the secret room's transporter task
+  (0x56, 0x50268: its pads lie behind locked doors the pilot cannot route through), a transport that lands on an
+  exit (0x50950), a movable wall pushed into an exit or transporter (no flight has managed it), and other branches.
+* **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236, S-246). The ROM's first step
+  there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
+  that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
+  and H, `treas_mazerand_num` (0x904018) its link and `dialog_once_flags` (0x90487E) its state, and the thief goes
+  on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. `game_run.py --pilot 2 --tricks --seed 815`
+  reaches it at frame 27261. This is a bug in the original game, left unmodelled on purpose: reproducing it would
+  mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
+  (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
 * **`thief_tport_timer` boots at -1 in gauntpy and 0 in the ROM** until a thief first appears (0x4DFA2). gauntpy's
   synthetic scenarios and thief tests rely on the -1, so it stays, uncompared (S-232).
 * **`ptr_maze_data` (0x904B88) is 0x3E4B7 in the harness and 0x384B7 on MAME**, the same offset in another
@@ -62,6 +66,22 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-246 · playing the secret tricks
+
+`--tricks` now plays the trick it is on: a corner into a secret wall on trick 4 (from wall corners whose diagonal
+cell is a secret wall, with Transportability), supershots at the invulnerable food on 5, the dragon on 9, potions
+on 12. Once the exit has judged a trick it clears it on both sides, since `secret_check` (0x486FE) would otherwise
+reload the countdown at the level's end and keep the next maze's trick off. `--rooms` wins a secret room each
+level, as `--secret` does, sets its task to one no flight had reached (0x56 in maze 115, 0x5A or 0x5D in 116), and
+plays it, with supershots for 0x5A once the heroes are in, since entering stashes their charges. Two findings
+from the ROM: trick 5 and task 0x5A count a shot only while the shooter holds a supershot charge (0x4B81E), trick 5
+counting invulnerable food (type 0x32) and 0x5A treasure (0x2E).
+
+Reached: the trick 4 win, trick 5's shot, both dragon-trick arms, potions on trick 12, and tasks 0x5A and 0x5D.
+Seeds 818 and 1001 join the standing flights (40), and the trick flights were flown again for the new pilot. Task
+0x56 is not reached: room 115's pads lie behind locked doors. Seed 815 reaches the thief's step past row 31 (open
+issue above), the first time a flight has.
 
 ### S-245 · the last steering gaps, and a dead hero's Death count
 

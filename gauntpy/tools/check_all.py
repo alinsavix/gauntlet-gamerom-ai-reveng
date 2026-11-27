@@ -74,6 +74,8 @@ _FLIGHTS = (
     ("--pilot", "3", "--shove", "--seed", "923"),        # a hero meets the thief's placeholder over a hero
     ("--pilot", "4", "--tricks", "--seed", "814"),       # random food on the diet level
     ("--pilot", "3", "--hoard", "--seed", "905"),        # a Wizard's Repulse; a dead hero keeps its Death count
+    ("--pilot", "3", "--tricks", "--seed", "818"),       # the dragon trick, potions on trick 12, food on trick 5
+    ("--pilot", "2", "--rooms", "--seed", "1001"),       # secret-room tasks 0x5A and 0x5D
 )
 
 

@@ -218,6 +218,10 @@ by color and character and announces `YOU HAVE PERFORMED A SECRET TRICK`.
 The introductory delay is 600 frames, about ten seconds, separate from
 the challenge's own allowance. The game saves the original objective,
 then replaces the live task with a random code from `0x50` through `0x5D`.
+The Elf goes in empty-handed: the game sets aside the Elf's keys,
+potions and super shots and returns them on the way out, and where it
+sets them aside has side effects of its own (see
+[Bugs in the original game](appendix_bugs.md)).
 The next question is no longer whether the Elf avoided food.
 
 Suppose that draw selects `0x50`: `AFTER COLLECTING 6 TREASURES`.

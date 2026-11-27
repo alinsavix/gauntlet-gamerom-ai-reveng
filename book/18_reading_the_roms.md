@@ -649,4 +649,4 @@ we know which chain to take apart.
 
 [Previous: Gauntlet in Python](17_gauntpy.md) |
 [Contents](README.md) |
-[Glossary and source map](appendix_glossary.md)
+[Next: Bugs in the original game](appendix_bugs.md)
