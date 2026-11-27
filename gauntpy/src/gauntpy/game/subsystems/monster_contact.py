@@ -328,19 +328,21 @@ def _death_touch_update(state: GameState, player_index: int) -> None:
 def _it_tag(state: GameState, player_index: int, monster_slot: int) -> None:
     """0x4967A -- touching IT transfers the curse instead of dealing damage.
 
-    The ROM also swaps the on-screen IT name label here (0x4590E clears the old
-    holder's, 0x45866 sets the new one and announces it); synchronize those two
-    alpha cells here.
+    The ROM also swaps the on-screen IT name label here: 0x4590E clears the old
+    holder's, then 0x45866 sets the new one's and announces it. The set does
+    nothing for the hero who already holds IT, so a holder tagged again is left
+    with no label.
     """
     p = state.players[player_index]
     _sound_play(state, _SOUND_IT_TAG)           # 0x35
+    from .score import player_it_label_clear, player_it_label_set
+    if state.player_it != 0xFFFF:
+        player_it_label_clear(state, state.player_it)   # 0x49686-0x4969A
+    player_it_label_set(state, player_index)    # 0x496A6
     # 0x496AC: the "be IT" challenge only needs one tag, and the bump lands
     # before player_it is reassigned, so the *new* holder is credited.
-    from .score import player_it_announce, write_it_labels
-    player_it_announce(state, player_index)     # 0x496A6
     secret_trick_progress(state, player_index, _TRICK_TASK_WHILE_IT)
     state.player_it = player_index
-    write_it_labels(state)
     state.mobs.unlink_and_clear(monster_slot)
     p.stundelay = _IT_TAG_STUN
     player_add_score_with_mult(state, player_index, _IT_TAG_SCORE)

@@ -997,7 +997,9 @@ or 0xD3 for a transfer.
 `player_it_label_clear(uint16 player_index)` (0x4590E) erases the two-tile
 label. Neither helper writes the IT player variable: the transfer caller
 clears the old label, draws/announces the new one, and then stores the new
-player in 0x9049DC.
+player in 0x9049DC. When the IT monster tags the hero who already holds IT
+(0x4967A-0x496C2), the clear blanks that hero's label and the set returns at
+once (0x45872-0x4587A), so the holder is left with no label until IT passes.
 
 The IT player variable is at `0x9049DC` (0xFFFF = nobody is IT).
 

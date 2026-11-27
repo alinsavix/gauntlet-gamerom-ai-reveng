@@ -440,6 +440,11 @@ to the dismissal accumulator. The magic scoring path uses its low
 three bits to choose a score and popup variant. Counting ordinary
 impacts and accumulating threshold damage are different operations.
 
+A hero who already holds IT and is tagged again keeps the curse but loses
+its label: the game wipes the old holder's "IT" before writing the new
+holder's, and skips the writing when the two are the same hero. The panel
+then says nothing until IT passes to someone else.
+
 Finally, IT cannot be cleared by ordinary potion magic. Its greatest
 effect may occur after the original creature has disappeared on
 contact: the tagged player changes the crowd's target selection until

@@ -399,6 +399,28 @@ def player_it_announce(state: GameState, player_index: int) -> None:
     sound_play(state, 0xD4 if state.player_it == 0xFFFF else 0xD3)         # 0x458FE
 
 
+# ROM: direct game:0x4590E | Writes the two blank cells of one hero's IT label in the panel attribute.
+def player_it_label_clear(state: GameState, player_index: int) -> None:
+    """0x4590E -- blank one hero's IT label: glyph 0 in ``0xD000 | player << 10``, twice."""
+    row = player_index * PLAYER_BLOCK_STRIDE + PLAYER_LABEL_ROW
+    write_alpha_glyphs(state, IT_LABEL_COLUMN, row, (0, 0), PLAYER_TEXT_PALETTE_WORDS[player_index])
+
+
+# ROM: direct game:0x45866 | IT label set and announcement, skipped whole for the current holder.
+def player_it_label_set(state: GameState, player_index: int) -> None:
+    """0x45866 -- write "IT" in the new holder's panel and announce it.
+
+    Called before ``player_it`` changes. For the hero who already holds IT it does nothing
+    (0x45872-0x4587A), so a holder tagged again keeps the blank the clear just wrote.
+    """
+    if player_index == state.player_it:
+        return
+    row = player_index * PLAYER_BLOCK_STRIDE + PLAYER_LABEL_ROW
+    write_alpha_glyphs(state, IT_LABEL_COLUMN, row, romtext.LABEL_IT_GLYPHS,
+                       0xB000 | (player_index << 10))                                # 0x4589E-0x458BA
+    player_it_announce(state, player_index)
+
+
 # ROM: part game:0x45866,game:0x4590E | Combines only the IT-label set/clear glyph portions across players; player_it_announce owns player_it_label_set's sounds, so not two whole-callable implementations.
 def write_it_labels(state: GameState) -> None:
     """Synchronize player_it_label_set's two literal glyph cells."""

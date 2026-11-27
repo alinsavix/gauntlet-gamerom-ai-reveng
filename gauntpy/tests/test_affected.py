@@ -72,6 +72,13 @@ class TestSelect:
         selection = affected.select({"gauntpy/tools/game_run.py": {1}, _PATH: None}, _repo(tmp_path))
         assert len(selection.everything) == 2
 
+    def test_game_only_sets_the_harness_aside(self, tmp_path):
+        changes = {"gauntpy/tools/game_run.py": {1}, _PATH: {_line("    return 0")}}
+        selection = affected.select(changes, _repo(tmp_path), game_only=True)
+        assert not selection.everything
+        assert selection.set_aside == ["gauntpy/tools/game_run.py is part of the harness"]
+        assert selection.routines == {0x44000}
+
     def test_tests_and_docs_choose_nothing(self, tmp_path):
         selection = affected.select({"gauntpy/tests/test_x.py": {1}, "gauntpy/ISSUES.md": {1}}, _repo(tmp_path))
         assert not selection.routines and not selection.everything
@@ -102,9 +109,10 @@ class TestAffectedFlights:
         chosen, _ = affected.affected_flights(self._FLIGHTS, selection, self._coverage(tmp_path))
         assert chosen == [0, 2]
 
-    def test_nothing_modelled_chooses_no_flight_and_everything_chooses_all(self, tmp_path):
+    def test_nothing_modelled_flies_only_the_unrecorded_and_everything_flies_all(self, tmp_path):
         coverage = self._coverage(tmp_path)
-        assert affected.affected_flights(self._FLIGHTS, affected.Selection(), coverage) == ([], [])
+        assert affected.affected_flights(self._FLIGHTS, affected.Selection(), coverage) == (
+            [2], ["no recorded run for seed_3"])
         chosen, notes = affected.affected_flights(self._FLIGHTS, affected.Selection(everything=["why"]), coverage)
         assert chosen == [0, 1, 2] and notes == ["why"]
 

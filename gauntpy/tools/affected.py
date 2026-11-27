@@ -13,8 +13,11 @@ no recorded coverage, such as a MAME demo comparison, runs whenever game code ch
 A flight is deterministic: the same input on the same frame. When the changed code never runs in
 a flight, gauntpy does there exactly what it did before, so the flight cannot change. Anything the
 map cannot place selects every flight, with the reason: a change outside a function (a constant,
-an import), a function nothing tagged reaches, the harness or the pilot, or a flight with no
-recorded run. Tests, docs, host and render code select none.
+an import), a function nothing tagged reaches, or the harness or the pilot. A flight with no
+recorded run is always flown. Tests, docs, host and render code select none.
+
+``--game-only`` sets the harness aside, for a change to it known to leave the existing flights as
+they were, such as a new pilot mode: only the game code chooses, and new flights still fly.
 """
 
 from __future__ import annotations
@@ -47,6 +50,7 @@ class Selection:
     """The flights to fly, the routines that chose them, and why everything was chosen if it was."""
 
     everything: list[str] = field(default_factory=list)     # reasons every flight is needed
+    set_aside: list[str] = field(default_factory=list)      # harness changes --game-only ignored
     routines: set[int] = field(default_factory=set)         # game-ROM addresses the change models
     functions: set[str] = field(default_factory=set)        # gauntpy functions changed
 
@@ -140,8 +144,11 @@ def _game_functions(repo: Path) -> list[_Function]:
     return functions
 
 
-def select(changes: dict[str, set[int] | None], repo: Path = _REPO) -> Selection:
-    """The game-ROM routines the changes model, or the reasons every flight is needed."""
+def select(changes: dict[str, set[int] | None], repo: Path = _REPO, game_only: bool = False) -> Selection:
+    """The game-ROM routines the changes model, or the reasons every flight is needed.
+
+    With ``game_only`` a harness change is noted rather than choosing everything.
+    """
     selection = Selection()
     functions = _game_functions(repo)
     by_path: dict[str, list[_Function]] = {}
@@ -150,7 +157,7 @@ def select(changes: dict[str, set[int] | None], repo: Path = _REPO) -> Selection
     touched: list[_Function] = []
     for path, lines in sorted(changes.items()):
         if path in _HARNESS:
-            selection.everything.append(f"{path} is part of the harness")
+            (selection.set_aside if game_only else selection.everything).append(f"{path} is part of the harness")
             continue
         if not (path.startswith(_GAME) and path.endswith(".py")):
             continue                                  # tests, tools, docs, host, render
@@ -223,8 +230,10 @@ def affected_flights(flights, selection: Selection, coverage: Path = _COVERAGE) 
     """Indices into ``flights`` that the selection reaches, and notes on how they were chosen."""
     if selection.everything:
         return list(range(len(flights))), selection.everything
+    unrecorded = [index for index, flight in enumerate(flights)
+                  if not (coverage / f"run_{flight_name(flight)}.json").is_file()]
     if not selection.routines:
-        return [], []
+        return unrecorded, [f"no recorded run for {flight_name(flights[index])}" for index in unrecorded]
     block_map = coverage / "rom_blocks.json"
     if not block_map.is_file():
         return list(range(len(flights))), [f"no block map at {block_map}: run rom_coverage.py map"]
@@ -274,14 +283,16 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--since", default="HEAD", help="the revision to compare the working tree with")
+    parser.add_argument("--game-only", action="store_true",
+                        help="set harness changes aside: only game code chooses, and new flights fly")
     args = parser.parse_args(argv)
     from check_all import _checks
 
-    selection = select(changed_lines(args.since))
+    selection = select(changed_lines(args.since), game_only=args.game_only)
     chosen, notes = affected_flights(_FLIGHTS, selection)
     others = [name for name, _ in _checks([])]
     kept, check_notes = affected_checks(others, selection)
-    notes += check_notes
+    notes += check_notes + [f"set aside: {note}" for note in selection.set_aside]
     print(f"{len(selection.functions)} gauntpy functions, {len(selection.routines)} ROM routines: "
           + " ".join(f"{a:#x}" for a in sorted(selection.routines)))
     for note in notes:

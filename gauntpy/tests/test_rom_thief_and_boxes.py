@@ -246,6 +246,12 @@ def test_tagging_the_it_monster_matches_the_rom(holder):
     assert sounds == state.sound_log[:len(sounds)] and len(sounds) >= 1
     assert machine.r16(0x9049DC) == state.player_it == 0
     assert machine.r16(0x904A54) == state.players[0].stundelay
+    # The labels too: 0x4590E blanks the old holder's, and 0x45866 writes the new one's unless
+    # the toucher already held IT, which leaves it blank (seed 803 of game_run.py --tricks).
+    for player in {0, holder} - {0xFFFF}:
+        cell = (player * 5 + 8) * 64 + 0x24
+        assert [machine.r16(0x905000 + 2 * (cell + i)) for i in (0, 1)] == [
+            state.alpha_ram[cell + i] & 0xFFFF for i in (0, 1)]
 
 
 def test_passing_it_to_another_hero_matches_the_rom():

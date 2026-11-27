@@ -211,12 +211,12 @@ Run the smallest relevant tests during iteration, then both full gauntpy modes
 before committing, with `tools\check_all.py --affected`: the ROM comparisons, and only the
 lockstep flights that run the ROM routines the change models (`tools/affected.py`).
 
-Every ROM comparison, including thirty lockstep flights of the whole game:
+Every ROM comparison, including thirty-two lockstep flights of the whole game:
 
 ```powershell
 Set-Location gauntpy
 $env:GEX_ROM_DIR = (Resolve-Path ..\ROMs).Path
-python -X utf8 tools\check_all.py --flights 30
+python -X utf8 tools\check_all.py --flights 32
 ```
 
 It takes about ten minutes; `--affected` usually far less. The suite, `check_all.py` and every tool keep to one process

@@ -39,8 +39,9 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-238): with every check and flight
-  recorded, 5,289 of the 5,725 mapped blocks run (92.4%). Left: a shot hitting object type 26, sound-board faults,
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-239): with every check and flight
+  recorded, 5,304 of the 5,725 mapped blocks run (92.6%). Thirteen secret-trick arms remain, which want play the
+  pilot does not make, such as being hit while invulnerable (trick 8) or the secret rooms' tasks. Left: a shot hitting object type 26, sound-board faults,
   a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
   every-pad task (0x509EC), and branches across 96 routines that run otherwise.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236). The ROM's first step there is
@@ -59,6 +60,21 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-239 · trick levels, a harness change set aside, and an IT label left blank
+
+`check_all.py --affected --game-only` sets a harness change aside, for one known to leave the existing flights as
+they were (a new pilot mode): only game code chooses, and a flight with no recorded run always flies.
+
+`game_run.py --tricks` warps each level to a maze whose header names a trick, from 1 to 0x11, on level 12 or
+later so the dragon trick stands, and runs the secret-room countdown out so the trick is live. Heroes collect and
+shoot items by turns. That reaches the diet, no-keys and multiplayer tricks' arms, trick 9's setup and challenge
+0x5B. Seeds 802 and 803 stand (32 flights).
+
+**IT tagging its own holder leaves no label.** The IT monster's contact arm clears the old holder's label
+(0x4590E) and calls `player_it_label_set` (0x45866), which returns at once for the hero who already holds IT
+(0x45872-0x4587A). So a holder tagged again keeps IT with a blank label. gauntpy redrew every label from the
+holder afterwards, putting it back (seed 803: alpha row 13 column 36).
 
 ### S-238 · checks chosen by coverage, shooting what heroes pick up, and a wall left drawn
 

@@ -3,6 +3,7 @@
     python tools/check_all.py               # every tool, the four demo captures if present
     python tools/check_all.py --flights 6   # and the first six lockstep flights of 30,000 frames
     python tools/check_all.py --affected    # and the flights the working tree's changes can reach
+    python tools/check_all.py --affected --game-only   # the same, a harness change set aside
 
 ``--affected REV`` asks ``affected.py`` which checks and standing flights run the ROM routines the
 changes since ``REV`` (HEAD by default) model, from the coverage ``rom_coverage.py`` recorded.
@@ -65,6 +66,8 @@ _FLIGHTS = (
     ("--pilot", "3", "--potions", "--seed", "603"),      # the dragon stunned, woken and stunned again
     ("--pilot", "1", "--shoot", "--seed", "701"),        # walls that vanish at the first shot
     ("--pilot", "2", "--shoot", "--seed", "705"),        # shot treasure, bags and food
+    ("--pilot", "2", "--tricks", "--seed", "802"),       # the keys and multiplayer tricks live
+    ("--pilot", "3", "--tricks", "--seed", "803"),       # IT tags the hero who holds it
 )
 
 
@@ -148,6 +151,8 @@ def main() -> int:
                              "past 15 they fight dragons, win secret rooms, stall, carry powers and push walls")
     parser.add_argument("--affected", nargs="?", const="HEAD", metavar="REV",
                         help="instead, the flights the changes since REV (HEAD) can reach")
+    parser.add_argument("--game-only", action="store_true",
+                        help="with --affected: set harness changes aside, for one known to leave flights as they were")
     parser.add_argument("--out", type=Path, default=_ROOT / "check_all_out")
     parser.add_argument("--jobs", type=int, default=default_jobs(),
                         help="processes kept busy at once (GAUNTPY_JOBS; a quarter of the CPUs by default)")
@@ -160,13 +165,13 @@ def main() -> int:
     if args.affected is not None:
         import affected
 
-        selection = affected.select(affected.changed_lines(args.affected))
+        selection = affected.select(affected.changed_lines(args.affected), game_only=args.game_only)
         flights, notes = affected.affected_flights(_FLIGHTS, selection)
         others = [name for name, _ in _checks([])]
         kept, check_notes = affected.affected_checks(others, selection)
         print(f"changes since {args.affected} model {len(selection.routines)} ROM routines: "
               f"{len(kept)} of {len(others)} checks, {len(flights)} of {len(_FLIGHTS)} flights", flush=True)
-        for note in [*notes, *check_notes]:
+        for note in [*notes, *check_notes, *(f"set aside: {note}" for note in selection.set_aside)]:
             print(f"  {note}", flush=True)
         checks = [check for check in _checks(flights) if check[0] in kept or check[0].startswith("flight ")]
     else:
