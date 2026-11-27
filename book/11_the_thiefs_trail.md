@@ -263,8 +263,10 @@ the pad, pointing back the way it came; the pad itself gets none.
 Arriving, the thief puts its own placeholder on the landing cell,
 replacing whatever was there. That includes a hero standing on it: until
 the hero moves or transports, the hero's cell shows the thief's blank
-marker, and a monster that runs into it is stopped rather than counted as
-touching a hero.
+marker. A monster that runs into it is stopped rather than counted as
+touching a hero, and another hero who walks into it starts a fight with
+the thief instead of shoving a friend: the game tells heroes apart by the
+colour their records carry, and the marker carries none of theirs.
 
 That division explains why there are both cell directions and pad records.
 The cell map tells a walker what to do next on continuous floor. The pad

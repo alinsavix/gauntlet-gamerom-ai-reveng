@@ -68,6 +68,10 @@ _FLIGHTS = (
     ("--pilot", "2", "--shoot", "--seed", "705"),        # shot treasure, bags and food
     ("--pilot", "2", "--tricks", "--seed", "802"),       # the keys and multiplayer tricks live
     ("--pilot", "3", "--tricks", "--seed", "803"),       # IT tags the hero who holds it
+    ("--pilot", "3", "--tricks", "--seed", "808"),       # food shot on the watch-what-you-shoot level
+    ("--pilot", "4", "--tricks", "--seed", "809"),       # poisoned food on the diet level
+    ("--pilot", "3", "--hoard", "--seed", "903"),        # pickups into a full or nearly full inventory
+    ("--pilot", "3", "--shove", "--seed", "923"),        # a hero meets the thief's placeholder over a hero
 )
 
 

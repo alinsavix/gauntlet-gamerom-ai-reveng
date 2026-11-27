@@ -50,6 +50,8 @@ _DRAGON_MAZES = (6, 13, 17, 28, 35, 39, 41, 50, 60, 67, 74, 78, 83, 84, 90, 96, 
 # Every maze with a movable wall, from loading each one.
 _WALL_MAZES = (3, 11, 21, 35, 38, 40, 46, 48, 50, 51, 57, 58, 59, 62, 71, 72, 74, 79, 82, 88, 91, 93, 95, 101,
                102, 103)
+# The only mazes with a movable wall in line with an exit or transporter, short of a wall or door.
+_SHOVE_MAZES = (51, 59, 95)
 # Every maze with two or more transporters, from loading each one.
 _TPORT_MAZES = (16, 17, 23, 29, 32, 36, 38, 42, 43, 44, 46, 47, 48, 56, 58, 59, 60, 63, 65, 66, 68, 69, 72, 73,
                 74, 75, 80, 81, 83, 86, 87, 93, 97, 99, 102)
@@ -217,6 +219,11 @@ class Lockstep:
         hero = self.state.players[player]
         hero.powers |= bits
         self.machine.w16(0x9048E0 + 2 * player, hero.powers & 0xFFFF)
+
+    def give_keys(self, player: int, count: int) -> None:
+        """Set a hero's keys (0x90405A + player, a byte), on both sides."""
+        self.state.players[player].keysnum = count
+        self.machine.w8(0x90405A + player, count)
 
     def give_potions(self, player: int, count: int) -> None:
         """Set a hero's potions (0x904055 + player, a byte), on both sides."""
@@ -535,7 +542,7 @@ class Pilot:
     def __init__(self, rng: random.Random, heroes: int, coins: int | None = None,
                  dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False,
                  deep: bool = True, walls: bool = False, thief: bool = False, potions: bool = False,
-                 shoot: bool = False, tricks: bool = False) -> None:
+                 shoot: bool = False, tricks: bool = False, hoard: bool = False, shove: bool = False) -> None:
         self.rng = rng
         self.heroes = heroes
         self.coins = coins
@@ -564,6 +571,13 @@ class Pilot:
         # Every level a trick maze with its trick live (the countdown run out, 0x43930): collect and
         # shoot items by turns, shoot walls and monsters, and win a trick into a secret room.
         self.tricks = tricks
+        # Pockets a key or a potion short of the twelve they hold, so pickups meet a full or
+        # nearly full inventory (0x51530-0x515FA); and movable walls shoved into an exit or a
+        # transporter (door_traverse_*, 0x4283A-0x4285E).
+        self.hoard = hoard
+        self.hoard_level = -1
+        self.shove = shove
+        self.shove_stick = [_IDLE] * 4
         self.backing = [False] * 4    # stepping back over an initial
         self.paid = [0] * 4
         self.goal = ["exit"] * 4
@@ -630,6 +644,10 @@ class Pilot:
                 goals, weights = goals, (1, 6, 2, 1, 4)
             elif self.tricks:
                 goals, weights = goals, (1, 5, 3, 1, 2)
+            elif self.shove:
+                goals, weights = goals + ["shove"], (1, 1, 1, 1, 1, 8)
+            elif self.hoard:
+                goals, weights = goals, (1, 8, 2, 2, 0)
             elif self.potions:
                 # A hero short of potions looks for them, and otherwise looks for a fight.
                 goals, weights = goals + ["potion"], (1, 1, 6, 1, 0, 6 if player.potionsnum < 3 else 1)
@@ -640,8 +658,13 @@ class Pilot:
             self.still[index] = 0
             self.jitter[index] = frame + rng.randint(5, 30)
             self.stick[index] = rng.choice(_STICK)
+        if self.goal[index] == "shove":
+            pushes = self._shoves(state)
+            if cell in pushes:
+                return pushes[cell]                             # lean on the wall
         if frame >= self.jitter[index]:
-            self.stick[index] = _towards(state, cell, self._targets(state, self.goal[index]))
+            wanted = set(self._shoves(state)) if self.goal[index] == "shove" else self._targets(state, self.goal[index])
+            self.stick[index] = _towards(state, cell, wanted)
             if self.stick[index] == _IDLE:
                 self.stick[index] = rng.choice(_STICK)
         word = self.stick[index]
@@ -657,6 +680,37 @@ class Pilot:
         elif rng.random() < 0.002:
             word &= ~1                                          # Magic
         return word
+
+    @staticmethod
+    def _shoves(state) -> dict[int, int]:
+        """Push cells for movable walls with an exit or transporter beyond them, short of any wall or door.
+
+        Each maps to the stick that pushes from it: the hero stands on the far side of the wall.
+        """
+        mobs = state.mobs
+        ends = {int(MazeObjIds.EXIT), int(MazeObjIds.EXITTO6), int(MazeObjIds.TRANSPORTER)}
+        out = {}
+        for wall in range(0x20, 1024):
+            if mobs.obj_type(wall) != MazeObjIds.WALL_MOVABLE:
+                continue
+            for step, stick in _STEPS:
+                def ahead(cell, k=1):
+                    row, column = cell >> 5, cell & 0x1F
+                    if step in (-1, 1):
+                        return (row << 5) | ((column + step * k) & 0x1F)
+                    return (((row + (step // 32) * k) & 0x1F) << 5) | column
+                for k in range(1, 32):
+                    beyond = ahead(wall, k)
+                    if beyond < 0x20:
+                        break
+                    if mobs.obj_type(beyond) in ends:
+                        push = ahead(wall, -1)
+                        if push >= 0x20 and not mobs.picture[push]:
+                            out[push] = stick
+                        break
+                    if mobs.picture[beyond] & 0x8000 or mobs.obj_type(beyond) in _CLOSED:
+                        break                                   # items and monsters can be cleared
+        return out
 
     @staticmethod
     def _beset(state, cell: int) -> bool:
@@ -682,6 +736,9 @@ class Pilot:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_DRAGON_MAZES))
             elif self.walls:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_WALL_MAZES))
+            elif self.shove or self.hoard:
+                self.target = (self.rng.randint(7, 400), self.rng.choice(_SHOVE_MAZES) if self.shove
+                               else self.rng.randint(5, 0x65))
             elif self.tricks:
                 trick = self.rng.randint(1, 17)
                 self.target = (self.rng.randint(12, 400), self.rng.choice(_TRICK_MAZES[trick]))
@@ -713,6 +770,12 @@ class Pilot:
         if state.mazenum_current >= 0x68:
             return
         here = [p.index for p in state.players if p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20]
+        if self.hoard and self.hoard_level != self.level and here:
+            for index in here:
+                keys = self.rng.randint(1, 10)
+                lockstep.give_keys(index, keys)
+                lockstep.give_potions(index, 11 - keys)
+            self.hoard_level = self.level
         if (self.powers or self.potions) and self.powers_level != self.level and here:
             for index in here:
                 # One power now and then, for the low-health warning's single-power arm (0x4884A).
@@ -808,11 +871,12 @@ def run(
     coins: int | None = None, rich: bool = False, settings: int | None = None, pricing: int | None = None,
     dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False, walls: bool = False,
     thief: bool = False, potions: bool = False, shoot: bool = False, tricks: bool = False,
+    hoard: bool = False, shove: bool = False,
 ) -> tuple[int, list[str]]:
     lockstep = Lockstep(seed, settings, pricing)
     try:
         return _fly(lockstep, frames, play, seed, heroes, warp, coins, rich, dragon, secret, stall, powers, walls,
-                    thief, potions, shoot, tricks)
+                    thief, potions, shoot, tricks, hoard, shove)
     finally:
         lockstep.close()
 
@@ -821,7 +885,7 @@ def _fly(
     lockstep: Lockstep, frames: int, play: bool, seed: int, heroes: int, warp: bool,
     coins: int | None, rich: bool, dragon: bool = False, secret: bool = False, stall: bool = False,
     powers: bool = False, walls: bool = False, thief: bool = False, potions: bool = False, shoot: bool = False,
-    tricks: bool = False,
+    tricks: bool = False, hoard: bool = False, shove: bool = False,
 ) -> tuple[int, list[str]]:
     rng = random.Random(seed)
     found = lockstep.differences()
@@ -829,8 +893,8 @@ def _fly(
         return 0, found
     if heroes:
         pilot = Pilot(rng, heroes, coins, dragon, secret, stall, powers,
-                      deep=warp or dragon or secret or walls or thief or potions or shoot or tricks, walls=walls,
-                      thief=thief, potions=potions, shoot=shoot, tricks=tricks)
+                      deep=warp or dragon or secret or walls or thief or potions or shoot or tricks or hoard or shove,
+                      walls=walls, thief=thief, potions=potions, shoot=shoot, tricks=tricks, hoard=hoard, shove=shove)
         for frame in range(1, frames + 1):
             if rich and frame == 100:
                 for index, player in enumerate(lockstep.state.players):
@@ -843,7 +907,8 @@ def _fly(
             found = lockstep.differences()
             if found:
                 return frame, found
-            if warp or dragon or secret or stall or powers or walls or thief or potions or shoot or tricks:
+            if (warp or dragon or secret or stall or powers or walls or thief or potions or shoot or tricks or hoard
+                    or shove):
                 pilot.warp(lockstep, frame)
         return frames, []
     for frame, raw, coin in script(rng, frames, play):
@@ -878,13 +943,17 @@ def main() -> int:
                         help="drink potions beside monsters and the dragon, and run low on health")
     parser.add_argument("--shoot", action="store_true",
                         help="shoot items, food, movable walls and the dragon as well as monsters")
+    parser.add_argument("--hoard", action="store_true",
+                        help="heroes hold eleven keys and potions of twelve, and go for pickups")
+    parser.add_argument("--shove", action="store_true",
+                        help="wall mazes: push movable walls into exits and transporters")
     parser.add_argument("--tricks", action="store_true",
                         help="each level a trick maze with its trick live, and the heroes trying it")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     frame, found = run(args.frames, bool(args.play), args.seed, args.pilot, args.warp, args.coins, args.rich,
                        args.settings, args.pricing, args.dragon, args.secret, args.stall, args.powers,
-                       args.walls, args.thief, args.potions, args.shoot, args.tricks)
+                       args.walls, args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove)
     if found:
         print(f"first difference at frame {frame}:")
         print(*found[:14], sep="\n")

@@ -467,9 +467,12 @@ def _player_fight_collision(
         _fight_counts_as_activity(state)
         return 0
 
-    # 0x5227A dispatches on the type alone: on the ROM only the thief carries 0x0F.
+    # 0x5227A dispatches on the type alone: on the ROM only the thief carries 0x0F. gauntpy's
+    # hero records carry it too, and the ROM reads a hero by palette nibble before dispatching
+    # (0x41D80), so a type-0x0F record below palette 0x0C is the thief's, its transport
+    # placeholder included, even over a hero's cell.
     if (obj_type == int(MazeObjIds.PLAYERSTART)
-            and not any(p.mob_slot == slot for p in state.players)):
+            and (state.mobs.hpos[slot] & 0x0F) < 0x0C):
         if state.player_fighting_dir[player_index]:
             from .thief import thief_remove_and_drop_loot
 
@@ -484,13 +487,7 @@ def _player_fight_collision(
         return 1
 
     if obj_type == int(MazeObjIds.PLAYERSTART):
-        target_index = next(
-            (
-                index for index, target in enumerate(state.players)
-                if index != player_index and target.active and target.mob_slot == slot
-            ),
-            None,
-        )
+        target_index = _player_index_at(state, slot, player_index)
         if target_index is None:
             return None
         # 0x41DAC-0x41DEC: only the current IT player can transfer the curse by
@@ -1023,17 +1020,22 @@ _OPPOSITE_DIRECTION = {
 }
 
 
-# ROM: helper | Resolves a probe result to another live hero from Python player identity rather than the ROM palette nibble.
+# ROM: part game:0x41C30 | The hero test at 0x41D80-0x41D8C and its three siblings: the blocking record's H palette nibble, less 0x0C, is the other hero's index.
 def _player_index_at(
     state: GameState, slot: int, mover_index: int,
 ) -> int | None:
-    """The other hero whose record a blocked probe hit, if any."""
+    """The other hero whose record a blocked probe hit, if any.
+
+    The ROM reads a hero by the record's palette nibble, 0x0C-0x0F, not by whose slot it
+    is: a thief that transports onto a hero's cell leaves its placeholder there, palette
+    0, and a hero walking into that meets an object, not a hero to shove.
+    """
     if not FIRST_PLAYABLE_SLOT <= slot < len(state.mobs.picture):
         return None
-    for index, player in enumerate(state.players):
-        if index != mover_index and player.active and player.mob_slot == slot:
-            return index
-    return None
+    palette = state.mobs.hpos[slot] & 0x0F
+    if palette < 0x0C or palette - 0x0C == mover_index:
+        return None
+    return palette - 0x0C
 
 
 # ROM: part game:0x41C30 | Player-contact shove arms at 0x41DF6-0x41E7A, 0x41FFE-0x42082, 0x42232-0x422B6 and 0x4243E-0x424C2; the preceding IT transfer stays in mob_collision_test.

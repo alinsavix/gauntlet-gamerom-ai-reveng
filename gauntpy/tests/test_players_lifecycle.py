@@ -3282,6 +3282,17 @@ class TestPoisonedPickups:
         ]
         assert state.dialog_message[1] == "  PLAYER LOSES 50 HEALTH  "
 
+    def test_poisoned_food_does_not_count_against_the_diet_trick(self):
+        """Trick 13 bumps after random food (0x51C0C) and wholesome food (0x51CEE); the poisoned
+        path (0x51C3E-0x51CBE) skips the bump (seed 809 of game_run.py --tricks)."""
+        state = _active_state()
+        _make_player_active(state, 0, health=300)
+        state.secret_trick_id = 13
+        player_items.player_tile_interact(state, _make_food_slot(state, poisoned=True), 0)
+        assert state.secret_tricks_flags[0] == 0
+        player_items.player_tile_interact(state, _make_food_slot(state, poisoned=False), 0)
+        assert state.secret_tricks_flags[0] == 1
+
     def test_poisoned_potion_costs_fifty_and_grants_nothing(self):
         state = _active_state()
         p = _make_player_active(state, 0, health=300)
@@ -4092,13 +4103,14 @@ class TestFoodAndTreasureObjectiveSites:
         player_items.player_tile_interact(state, _make_food_slot(state), 0)
         assert state.secret_tricks_flags[0] == 1
 
-    def test_poisoned_food_reports_too(self):
-        """0x51C0C is on the poisoned path and bumps the same byte."""
+    def test_poisoned_food_does_not_report(self):
+        """0x51C0C is on the random-food path (picture 0x277B, 0x51B86); the poisoned path
+        (0x25ED, 0x51C34-0x51CBE) reaches the shared tail without bumping the byte."""
         state = _trick_state(player_items._TRICK_FOOD)
         _make_player_active(state, 0, health=500)
         slot = _make_food_slot(state, poisoned=True)
         player_items.player_tile_interact(state, slot, 0)
-        assert state.secret_tricks_flags[0] == 1
+        assert state.secret_tricks_flags[0] == 0
 
     def test_a_treasure_reports_exactly_once(self):
         """The 0x519C2 block lives in exits.treasure_collected; this arm must

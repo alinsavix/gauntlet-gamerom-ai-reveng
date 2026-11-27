@@ -723,6 +723,8 @@ Unicorn; the demo's timers are gated off, so no capture covers it.
 
 #### Heroes shove each other
 
+The nibble decides, not whose slot the cell is: only palettes 0x0C-0x0F are heroes, numbered by the nibble less 0x0C (0x41D80-0x41D8C), and lower palettes go to `mob_collision_test`, where type 0x0F is the thief's arm (0x5227A). The thief's transport placeholder (palette 0, type 0x0F) over a hero's cell is therefore the thief, not the hero, to someone walking into it.
+
 A probe that stops on another hero (palette nibble 0xC-0xF) takes the
 player-contact arm instead (right 0x41D96, left 0x41F9E, down 0x421D2, up
 0x423E4). The mover's step on that axis is reverted. When `movement_type`

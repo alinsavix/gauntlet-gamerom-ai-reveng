@@ -435,9 +435,10 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
             player.health += health_gain
             state.player_dizzy_timer[player_index] = 0  # 0x51CDA
             _dialog(state, player_index, _DIALOG_FOOD)  # 0x51CDE, record 0
-        # 0x51CEE (wholesome) and 0x51C0C (poisoned) both bump the same byte
-        # right after their dialog call, so eating *any* food counts.
-        _secret_trick_progress(state, player_index, _TRICK_FOOD)
+            # The diet trick counts random food (0x51C0C) and wholesome food (0x51CEE),
+            # each right after its dialog. Poisoned food does not count: its path
+            # (0x51C3E-0x51CBE) goes to the shared tail without the bump.
+            _secret_trick_progress(state, player_index, _TRICK_FOOD)
         # 0x51D06 is the shared tail; poison joins it at 0x51CBE.
         # 0x51D06-0x51D32: once the player is back at 200 or more the
         # low-health machinery is stood down -- the cadence timer takes its

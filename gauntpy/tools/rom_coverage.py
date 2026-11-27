@@ -55,6 +55,8 @@ _UNREACHABLE_REASONS = {
     "and zero": "0x4B7BA-0x4B7BE ANDs with zero, so the branch is always taken",
     "no reference": "nothing in either ROM calls, jumps to or holds the address, and the instruction "
                     "before it is an rts or bra, so nothing falls into it",
+    "dormant veneer": "random_seeded: nothing in either ROM references it, and the bytes before it are a table "
+                      "of four RAM pointers (0x5FC12-0x5FC21), so nothing falls into it",
     "dead caller": "its only caller is itself unreachable (moblist_remove's bsr at 0x5DDD0), and the "
                    "instruction before it is an rts",
 }
@@ -74,6 +76,7 @@ _UNREACHABLE_ROUTINES = {
     **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers
     **{a: "no reference" for a in (0x5554E, 0x555C4, 0x5DDA8, 0x5F644, 0x5FC5E)},
     0x5DED4: "dead caller",
+    0x5FC22: "dormant veneer",
 }
 
 # Blocks the real machine runs but the lockstep harness never reaches, by how the harness differs:
@@ -179,7 +182,7 @@ def _flight(name: str, argv: list[str]) -> dict:
     import unicorn
 
     parser = argparse.ArgumentParser()
-    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks"):
+    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks", "--hoard", "--shove"):
         parser.add_argument(flag, action="store_true")
     parser.add_argument("--pilot", type=int, default=0)       # as game_run.py: none, attract untouched
     parser.add_argument("--coins", type=int)
@@ -209,7 +212,7 @@ def _flight(name: str, argv: list[str]) -> dict:
     try:
         frame, found = game_run._fly(lockstep, args.frames, False, args.seed, args.pilot, args.warp, args.coins,
                                      args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls,
-                                     args.thief, args.potions, args.shoot, args.tricks)
+                                     args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove)
     finally:
         lockstep.close()
     return {"name": name, "argv": argv, "frames": frame, "differences": found[:3], "ran": sorted(ran)}

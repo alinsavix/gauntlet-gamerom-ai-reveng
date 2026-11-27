@@ -399,6 +399,31 @@ class TestPlayerTryMoveWallCollision:
         assert [b - a for a, b in zip(player_x, player_x[1:])] == [0, 2, 0, 0, 2]
         assert [b - a for a, b in zip(wall_x, wall_x[1:])] == [1, 0, 1, 1, 0]
 
+    def test_a_thief_placeholder_over_a_hero_is_the_thief_not_the_hero(self):
+        """0x41D80 reads a hero by palette nibble. A thief that transported onto hero 1's cell
+        left its placeholder there (type 0x0F, palette 0); hero 0 walking into it meets the
+        thief's collision arm (0x5227A) and starts a fight, rather than shoving hero 1."""
+        state = GameState()
+        mover_slot = (5 << 5) | 5
+        cell = (5 << 5) | 6
+        mover = _active_player_at(state, 0, mover_slot)
+        other = _active_player_at(state, 1, cell)
+        state.mobs.create(
+            mover_slot, tile=0x1000, hpos=(76 << 7) | 0x0C, vpos=native_v(80) << 7,
+            obj_type=int(MazeObjIds.PLAYERSTART), state=0,
+        )
+        state.mobs.create(
+            cell, tile=0x1709, hpos=92 << 7, vpos=native_v(80) << 7,
+            obj_type=int(MazeObjIds.PLAYERSTART), state=0,
+        )
+        mover.mob_slot, other.mob_slot = mover_slot, cell
+        state.movement_type = 2            # the wrapper's pass leaves 1 for the core, which starts fights
+
+        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+
+        assert state.player_fighting_dir[0] == mover.direction + 1
+        assert other.stundelay == 0
+
     def test_it_player_tags_another_live_player_on_contact(self):
         state = GameState()
         it_slot = (5 << 5) | 5
@@ -406,11 +431,11 @@ class TestPlayerTryMoveWallCollision:
         it_player = _active_player_at(state, 0, it_slot)
         target = _active_player_at(state, 1, target_slot)
         state.mobs.create(
-            it_slot, tile=0x1000, hpos=76 << 7, vpos=native_v(80) << 7,
+            it_slot, tile=0x1000, hpos=(76 << 7) | 0x0C, vpos=native_v(80) << 7,
             obj_type=int(MazeObjIds.PLAYERSTART), state=0,
         )
         state.mobs.create(
-            target_slot, tile=0x1000, hpos=92 << 7, vpos=native_v(80) << 7,
+            target_slot, tile=0x1000, hpos=(92 << 7) | 0x0D, vpos=native_v(80) << 7,
             obj_type=int(MazeObjIds.PLAYERSTART), state=1,
         )
         it_player.mob_slot = it_slot

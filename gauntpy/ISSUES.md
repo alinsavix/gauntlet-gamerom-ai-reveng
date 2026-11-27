@@ -39,9 +39,10 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-241): with every check and flight
-  recorded, 5,304 of the 5,725 mapped blocks run (92.6%). 102 more are known unreachable and 96 run only on the
-  real machine (S-241), so 96.0% of the rest run. `palette_power_wizard` and `random_seeded` are not yet placed. Thirteen secret-trick arms remain, which want play the
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-243): with every check and flight
+  recorded, 5,327 of the 5,725 mapped blocks run (93.0%). 103 more are known unreachable and 96 run only on the
+  real machine, so 96.4% of the rest run. Left: a Wizard's power palette cycle (`palette_power_wizard`, needing a
+  Wizard to pick up a power), eleven secret-trick arms, walls pushed into exits, and scattered branches. Thirteen secret-trick arms remain, which want play the
   pilot does not make, such as being hit while invulnerable (trick 8) or the secret rooms' tasks. Left: a shot hitting object type 26, sound-board faults,
   a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
   every-pad task (0x509EC), and branches across 96 routines that run otherwise.
@@ -61,6 +62,27 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-243 · full pockets, shoved walls, and two differences they found
+
+`game_run.py --hoard` tops each hero up to eleven keys and potions of the twelve allowed, which reaches the full
+and nearly-full inventory arms (0x514C2, 0x51558-0x515FA). `--shove` walks heroes to the far side of a movable wall
+with an exit or transporter in line beyond it, and pushes. Only mazes 51, 59 and 95 have one, each past items or
+monsters, and no flight has yet pushed one in (door_traverse_*'s exit and transporter arms). Six more `--tricks`
+seeds reach two more trick arms (0x4B90E, 0x518C0). Seeds 808, 809, 903 and 923 stand (36 flights).
+
+**A hero is another hero by palette, not by slot.** When a hero's probe meets a record, the ROM tests its H palette
+nibble (0x41D80-0x41D8C): 0x0C or more is a hero, and the nibble less 0x0C is which one; anything else goes to the
+object collision, where type 0x0F is the thief (0x5227A). gauntpy asked whose slot the cell was. A thief that
+transports onto a hero's cell leaves its placeholder there (palette 0, type 0x0F) while that hero's slot still
+names the cell, so gauntpy shoved the hero where the ROM fought the thief (seed 923, maze 95). `_player_index_at`
+and the type-0x0F arm now read the palette.
+
+**Poisoned food does not count against the diet.** On trick 0x0D the ROM bumps the eater's progress after random
+food (0x51C0C) and wholesome food (0x51CEE); the poisoned path (0x51C3E-0x51CBE) goes to the shared tail without
+it, as book chapter 13 already said. gauntpy counted every food (seed 809, maze 76).
+
+`random_seeded` is now listed unreachable: nothing references it and a table of four RAM pointers precedes it.
 
 ### S-242 · MAME replays from partway through a flight, following the real machine's timing
 
