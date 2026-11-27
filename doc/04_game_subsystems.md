@@ -422,7 +422,9 @@ separate global `death_hits` word but do not add to this counter. The counter
 belongs to the player rather than a Death MOB, so it can accumulate across
 multiple Death MOBs within one level. Successful `player_start_inner`
 placement clears it; `main_start_game` uses that path for active players on a
-normal level transition, and `player_join` uses it for a mid-level join. There
+normal level transition, and `player_join` uses it for a mid-level join. Nothing
+else writes it (the only references to 0x904B3A are 0x48E52 and 0x49A50), so a
+hero's death leaves the count standing until that hero is placed again. There
 is no all-monster or player AOE loop in either helper.
 
 Every resolved contact also calls `player_hurt_speech_timer` (0x49A98). Its

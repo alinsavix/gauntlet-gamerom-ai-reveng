@@ -653,7 +653,8 @@ def _player_dies(state: GameState, player_index: int) -> None:
     """
     player = state.players[player_index]
     character = player.character
-    player.death_damage_counter = 0
+    # death_damage_counter is left alone: only player_start_inner (0x48E52) and the Death
+    # dismissal (0x49A50) write it, so a dead hero's count stands until the hero joins again.
     # The ROM's animation frame *is* player_facing_dir (0x9049A4), so the death
     # sequence starts from whatever way the hero was facing and counts down to 4
     # (0x4A672).

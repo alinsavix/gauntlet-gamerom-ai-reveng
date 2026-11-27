@@ -39,10 +39,11 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-243): with every check and flight
-  recorded, 5,327 of the 5,725 mapped blocks run (93.0%). 103 more are known unreachable and 96 run only on the
-  real machine, so 96.4% of the rest run. Left: a Wizard's power palette cycle (`palette_power_wizard`, needing a
-  Wizard to pick up a power), eleven secret-trick arms, walls pushed into exits, and scattered branches. Thirteen secret-trick arms remain, which want play the
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-245): with every check and flight
+  recorded, 5,324 of the 5,725 mapped blocks run (93.0%). 103 more are known unreachable and 96 run only on the
+  real machine, so 96.3% of the rest run. Left: eight secret-trick arms (the dragon trick's shot and kill arms, a
+  trick 4 win through a secret wall, keys on trick 12, and four secret-room challenge tasks), a movable wall pushed
+  into an exit or transporter (no flight has managed it), and scattered branches. Thirteen secret-trick arms remain, which want play the
   pilot does not make, such as being hit while invulnerable (trick 8) or the secret rooms' tasks. Left: a shot hitting object type 26, sound-board faults,
   a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
   every-pad task (0x509EC), and branches across 96 routines that run otherwise.
@@ -63,6 +64,23 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-245 · the last steering gaps, and a dead hero's Death count
+
+`--hoard` now gives the Wizard Repulse at each level start (608 frames, its entry at 0x5B72C), so VBLANK cycles the
+Wizard's power palette (`palette_power_wizard`, 0x404E4). `--tricks` mostly picks tricks 4, 5, 8, 9, 12 and 13,
+whose arms no flight had reached, and gives invulnerability on trick 8; that reaches the trick-8 hooks (0x49892,
+0x4B306) and random food on the diet level (0x51C1A). `--shove` fires down the line while pushing. Seeds 814 and 905
+join the standing flights (38); 802, 803, 808, 809, 903 and 923 were flown again, since their pilot changed.
+
+Still unreached: no flight has pushed a movable wall all the way into an exit or transporter on mazes 51, 59 or 95;
+the dragon trick's arms (0x4B2AC, 0x5442E) need a dragon killed on a trick-9 level; the trick 4 win (0x507D4) a
+corner transport into a secret wall; keys on trick 12 (0x517AA); and the secret rooms' challenge tasks 0x56, 0x5A
+and 0x5D (0x50268, 0x4B830, 0x51912), plus trick 5's treasure-shot arm (0x4B84A).
+
+**A dead hero keeps its Death count.** `death_damage_counter` (0x904B3A) is written only by `player_start_inner`
+(0x48E52) and by `death_damage_accumulate` when it dismisses Death (0x49A50). gauntpy also cleared it when the hero
+died, so a hero who died with Death damage counted, and the ROM's count stood (seed 905: 0x74 against 0).
 
 ### S-244 · whether lateness can be predicted, and the decision not to model it
 

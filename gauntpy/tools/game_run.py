@@ -220,6 +220,17 @@ class Lockstep:
         hero.powers |= bits
         self.machine.w16(0x9048E0 + 2 * player, hero.powers & 0xFFFF)
 
+    def give_timer(self, player: int, address: int, frames: int) -> None:
+        """Start a pickup power's countdown, as its pickup does: Repulse at 0x905F38 or
+        invulnerability at 0x905F40, a word per player, on both sides."""
+        if address == 0x905F38:
+            self.state.player_repulse_timer[player] = frames
+        elif address == 0x905F40:
+            self.state.players[player].invuln_timer = frames
+        else:
+            raise ValueError(f"no such power timer: {address:#x}")
+        self.machine.w16(address + 2 * player, frames)
+
     def give_keys(self, player: int, count: int) -> None:
         """Set a hero's keys (0x90405A + player, a byte), on both sides."""
         self.state.players[player].keysnum = count
@@ -661,7 +672,8 @@ class Pilot:
         if self.goal[index] == "shove":
             pushes = self._shoves(state)
             if cell in pushes:
-                return pushes[cell]                             # lean on the wall
+                # Lean on the wall, firing down the line to clear what stands before the exit.
+                return pushes[cell] & ~2 if frame % 16 < 10 else pushes[cell]
         if frame >= self.jitter[index]:
             wanted = set(self._shoves(state)) if self.goal[index] == "shove" else self._targets(state, self.goal[index])
             self.stick[index] = _towards(state, cell, wanted)
@@ -740,7 +752,9 @@ class Pilot:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_SHOVE_MAZES) if self.shove
                                else self.rng.randint(5, 0x65))
             elif self.tricks:
-                trick = self.rng.randint(1, 17)
+                # Mostly the tricks whose arms no flight has reached yet.
+                trick = (self.rng.choice((4, 5, 8, 9, 12, 13)) if self.rng.random() < 0.7
+                         else self.rng.randint(1, 17))
                 self.target = (self.rng.randint(12, 400), self.rng.choice(_TRICK_MAZES[trick]))
             elif self.shoot:
                 # Movable walls to shoot on half the levels, and a dragon on some of the rest.
@@ -775,7 +789,16 @@ class Pilot:
                 keys = self.rng.randint(1, 10)
                 lockstep.give_keys(index, keys)
                 lockstep.give_potions(index, 11 - keys)
+                if state.players[index].character == 2:
+                    # The Wizard's Repulse, so VBLANK cycles its power palette (0x404E4): 608 frames,
+                    # its entry in the pickup's table at 0x5B72C.
+                    lockstep.give_timer(index, 0x905F38, 608)
             self.hoard_level = self.level
+        if self.tricks and self.trick_level != self.level and here and state.secret_trick_id == 8:
+            # "Don't use invulnerability": give it, so the trick's hooks see it used (0x49892, 0x4B306).
+            for index in here:
+                lockstep.give_timer(index, 0x905F40, 900)
+            self.trick_level = self.level
         if (self.powers or self.potions) and self.powers_level != self.level and here:
             for index in here:
                 # One power now and then, for the low-health warning's single-power arm (0x4884A).

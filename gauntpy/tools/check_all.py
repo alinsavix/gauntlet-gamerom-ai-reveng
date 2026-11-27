@@ -72,6 +72,8 @@ _FLIGHTS = (
     ("--pilot", "4", "--tricks", "--seed", "809"),       # poisoned food on the diet level
     ("--pilot", "3", "--hoard", "--seed", "903"),        # pickups into a full or nearly full inventory
     ("--pilot", "3", "--shove", "--seed", "923"),        # a hero meets the thief's placeholder over a hero
+    ("--pilot", "4", "--tricks", "--seed", "814"),       # random food on the diet level
+    ("--pilot", "3", "--hoard", "--seed", "905"),        # a Wizard's Repulse; a dead hero keeps its Death count
 )
 
 

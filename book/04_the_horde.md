@@ -421,6 +421,8 @@ player, not to the individual Death record. Resolved contact adds four
 normally, or three with the armor-power selection. A supershot adds
 twenty-five. When that player's accumulated amount becomes **greater
 than 200**, the game clears the counter and dismisses the Death involved.
+Dying does not clear it. The count waits, unchanged, until that hero next
+enters a level.
 
 Starting from zero, eight supershots total exactly 200 and are
 insufficient. The ninth crosses the threshold. For contact alone, the

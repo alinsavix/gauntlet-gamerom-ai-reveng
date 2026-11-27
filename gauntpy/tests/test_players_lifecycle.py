@@ -769,6 +769,16 @@ class TestDyingStatusSequence:
         assert state.player_lowhealth_spoken[0] == 1
         assert state.player_respawn_speech_timer[0] >= 0
 
+    def test_death_keeps_the_death_damage_count(self):
+        """Only player_start_inner (0x48E52) and the Death dismissal (0x49A50) write 0x904B3A:
+        a dead hero's count stands until the hero joins again (seed 905 of game_run.py --hoard)."""
+        state = _active_state()
+        p = _make_player_active(state, 0, health=0)
+        p.death_damage_counter = 116
+        player_lifecycle.main_health_countdown(state)
+        assert p.status == int(PlayerStatus.REMOVED)
+        assert p.death_damage_counter == 116
+
     def test_death_transition_plays_character_sfx(self):
         state = _active_state()
         p = _make_player_active(
