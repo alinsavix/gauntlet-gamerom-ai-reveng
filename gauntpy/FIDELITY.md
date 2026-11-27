@@ -547,16 +547,21 @@ implementation specification.
      flags the creature carries. See doc/04 §3.3.
 110. **`frame_overflow` is set only by level setup and level entry, on purpose.**
      The arcade sets it whenever a frame outlasts a field, which depends on how
-     long the 68000 took. gauntpy has no such timing, so nothing here can say which
-     frames would be late, and inventing a rule (a monster count, say) would
-     suppress spawning and defer sound at guessed moments. Level setup and the
-     pass that puts heroes into a level's start are the exceptions, because MAME
-     shows both every time: the demo capture, and replays of piloted games
-     (``tools/mame_replay.py``), where setup lasts some 34 fields and entry two.
-     Crowded frames therefore never throttle generators or sound here, and a replay
-     parts from MAME at the first one (one in level 305 ran a third more ROM code
-     than its neighbours); that difference is accepted, not an open bug. So is the
-     VBLANK-driven colour pulsing, which counts fields, not passes.
+     long the 68000 took. Level setup and the pass that puts heroes into a level's
+     start are modelled, because MAME shows both every time: the demo capture, and
+     replays of piloted games (``tools/mame_replay.py``), where setup lasts some 34
+     fields and entry two. Other late frames are not, and that is a decision, not
+     an open bug. They are predictable: counting the cycles each pass executes in
+     the harness and running them through a frame-timing model reproduces MAME's
+     flags on 94.8% and 99.3% of passes in two deep windows (S-244). But gauntpy
+     runs without the ROM, and a cheap stand-in for the cost, such as a count of
+     live objects, fails where it matters, in crowded rooms. Only a per-routine cost
+     model would do, it would still miss about one crowded pass in twenty, and it was
+     judged not worth building. So crowded frames never throttle generators or sound
+     here, though on the arcade a busy deep level holds its generators off most of
+     the time. gauntpy's response to the flag does match the ROM's (``--follow``,
+     S-242). The VBLANK-driven colour pulsing, which counts fields, not passes, is
+     the same kind of difference.
 111. **The OS's operator statistics are not modelled, on purpose.** Nothing in the
      game reads the session histogram that `_player_dies` skips (OS API 0x19C,
      called only at 0x46AB8): it feeds the operator screens gauntpy does not have.

@@ -53,15 +53,37 @@ None of these is a known difference in play the harness can see; each is a limit
   synthetic scenarios and thief tests rely on the -1, so it stays, uncompared (S-232).
 * **`ptr_maze_data` (0x904B88) is 0x3E4B7 in the harness and 0x384B7 on MAME**, the same offset in another
   Slapstic bank (S-226). Nothing has followed from it.
-* **Crowded passes that overrun on the arcade are not modelled** (rule 110), so gauntpy played on its own never
-  throttles generators or sound for lateness. On MAME that is most of a crowded deep level: the generators were held
-  off on 87% of 1,265 passes at level 64, and 17% of 1,469 at level 81 (S-242). gauntpy's response to the flag
-  matches the ROM; what it lacks is a way to tell when a pass would be late.
+* **Crowded passes that overrun on the arcade are not modelled** (rule 110, decided in S-244), so gauntpy played on
+  its own never throttles generators or sound for lateness. On MAME that is most of a crowded deep level: the
+  generators were held off on 87% of 1,265 passes at level 64, and 17% of 1,469 at level 81 (S-242). gauntpy's
+  response to the flag matches the ROM. Lateness is predictable from cycle cost, but modelling that cost was judged
+  not worth it.
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-244 · whether lateness can be predicted, and the decision not to model it
+
+Measured with throwaway scripts, not tools. Following MAME's flags (`mame_replay.py --follow`) keeps the harness
+in step with MAME for every pass of two windows: potions 605 from frame 8000 (1,265 passes, level 64) and dragon
+314 from frame 20000 (1,469 passes, level 81). A block hook counted what the ROM executes each pass, with a rough
+68000 cycle cost per instruction, for the VBLANK handler and the loop body.
+
+* Late passes cost more: a median of 93,119 body cycles against 82,620 on time (potions), 96,420 against 74,232
+  (dragon). A single cost threshold calls 99.4% of the dragon window right but only 82.7% of the potions one: after
+  a late pass the next starts at once, mid-frame.
+* A frame-timing model (VBLANK every 119,476 cycles, 7.159 MHz at 59.92 Hz, each taking the handler's measured 1,200
+  to 1,700 cycles; a late pass lets the next start at once), with one scale on the rough cycle estimate as its only
+  parameter, calls 94.8% of the potions passes right (scale 1.30) and 99.3% of the dragon ones (1.26), and 92.7% and
+  98.6% at a shared 1.28. It holds the generators off on 90% and 16% of passes, against MAME's 87% and 17%.
+* gauntpy runs without the ROM, so it would need its own cost estimate. A count of live objects is not one: it
+  correlates 0.43 in one window and -0.38 in the other, and driven by it the model drops to 65.1% and 95.0%.
+
+Only a per-routine cost model, summing calibrated costs of the routines gauntpy models each pass, could stand in,
+and even the measured cost misses about one crowded pass in twenty. That was judged not worth building: crowded
+frames stay unthrottled (rule 110), and `--follow` remains the check that gauntpy's response to the flag is right.
 
 ### S-243 · full pockets, shoved walls, and two differences they found
 
