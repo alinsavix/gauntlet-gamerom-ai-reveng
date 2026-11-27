@@ -120,3 +120,30 @@ def test_the_diff_parser_reads_new_side_lines():
         "--- a/gauntpy/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-f\n"
     )
     assert affected._parse_diff(diff) == {"gauntpy/x.py": {4, 5, 12, 21}}
+
+
+class TestAffectedChecks:
+    _NAMES = ["level loads", "thief", "demo none"]
+
+    def _coverage(self, tmp_path: Path) -> Path:
+        coverage = tmp_path / "coverage"
+        coverage.mkdir()
+        routines = [{"entry": 0x41000, "name": "walk", "blocks": [[0x41000, 8]]},
+                    {"entry": 0x42000, "name": "run", "blocks": [[0x42000, 6]]}]
+        (coverage / "rom_blocks.json").write_text(json.dumps({"routines": routines}))
+        # Two worker processes of one check, and one of another; the demo check records none.
+        (coverage / "run_proc_1.json").write_text(json.dumps({"name": "level loads", "ran": [[0x41000, 8]]}))
+        (coverage / "run_proc_2.json").write_text(json.dumps({"name": "level loads", "ran": [[0x42000, 6]]}))
+        (coverage / "run_proc_3.json").write_text(json.dumps({"name": "thief", "ran": [[0x41000, 8]]}))
+        return coverage
+
+    def test_a_check_is_chosen_by_what_any_of_its_processes_ran(self, tmp_path):
+        chosen, notes = affected.affected_checks(self._NAMES, affected.Selection(routines={0x42000}),
+                                                 self._coverage(tmp_path))
+        assert chosen == ["level loads", "demo none"]
+        assert "demo none" in notes[0]
+
+    def test_no_game_change_runs_no_check_and_the_harness_runs_all(self, tmp_path):
+        coverage = self._coverage(tmp_path)
+        assert affected.affected_checks(self._NAMES, affected.Selection(), coverage) == ([], [])
+        assert affected.affected_checks(self._NAMES, affected.Selection(everything=["x"]), coverage)[0] == self._NAMES

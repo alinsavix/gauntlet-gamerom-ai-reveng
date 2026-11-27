@@ -4,8 +4,8 @@
     python tools/check_all.py --flights 6   # and the first six lockstep flights of 30,000 frames
     python tools/check_all.py --affected    # and the flights the working tree's changes can reach
 
-``--affected REV`` asks ``affected.py`` which standing flights run the ROM routines the changes
-since ``REV`` (HEAD by default) model, from the coverage ``rom_coverage.py`` recorded.
+``--affected REV`` asks ``affected.py`` which checks and standing flights run the ROM routines the
+changes since ``REV`` (HEAD by default) model, from the coverage ``rom_coverage.py`` recorded.
 
 It keeps at most ``--jobs`` processes busy (``GAUNTPY_JOBS``, a quarter of the logical
 CPUs unless set; see ``jobs.py``). The slowest tools get a share of that budget for their
@@ -63,6 +63,8 @@ _FLIGHTS = (
     ("--frames", "60000"),                               # attract, never coined: demo, messages, legend
     ("--pilot", "2", "--potions", "--seed", "605"),      # potions beside the dragon; "all your powers"
     ("--pilot", "3", "--potions", "--seed", "603"),      # the dragon stunned, woken and stunned again
+    ("--pilot", "1", "--shoot", "--seed", "701"),        # walls that vanish at the first shot
+    ("--pilot", "2", "--shoot", "--seed", "705"),        # shot treasure, bags and food
 )
 
 
@@ -126,7 +128,7 @@ def _run(name: str, argv: list[str], out: Path, budget: _Budget, slots: int) -> 
 
 def _run_one(name: str, argv: list[str], out: Path, slots: int) -> tuple[str, int, float, str]:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(_ROOT / "src"), str(_ROOT / "tools"))),
-           "GAUNTPY_JOBS": str(slots)}
+           "GAUNTPY_JOBS": str(slots), "GAUNTPY_CHECK": name}
     started = time.perf_counter()
     result = subprocess.run(
         [sys.executable, "-X", "utf8", str(_ROOT / "tools" / argv[0]), *argv[1:]],
@@ -160,11 +162,16 @@ def main() -> int:
 
         selection = affected.select(affected.changed_lines(args.affected))
         flights, notes = affected.affected_flights(_FLIGHTS, selection)
+        others = [name for name, _ in _checks([])]
+        kept, check_notes = affected.affected_checks(others, selection)
         print(f"changes since {args.affected} model {len(selection.routines)} ROM routines: "
-              f"{len(flights)} of {len(_FLIGHTS)} flights", flush=True)
-        for note in notes:
+              f"{len(kept)} of {len(others)} checks, {len(flights)} of {len(_FLIGHTS)} flights", flush=True)
+        for note in [*notes, *check_notes]:
             print(f"  {note}", flush=True)
-    checks = sorted(_checks(flights), key=lambda check: check[0] not in _HEAVY)   # heavy first
+        checks = [check for check in _checks(flights) if check[0] in kept or check[0].startswith("flight ")]
+    else:
+        checks = _checks(flights)
+    checks = sorted(checks, key=lambda check: check[0] not in _HEAVY)   # heavy first
     started = time.perf_counter()
     failed = 0
     print(f"{len(checks)} checks, at most {jobs} processes at once", flush=True)

@@ -1,4 +1,4 @@
-"""Which standing lockstep flights a change can reach, from the ROM routines it models.
+"""Which ROM comparisons and standing lockstep flights a change can reach, from the routines it models.
 
     python tools/affected.py                 # against HEAD: the working tree's changes
     python tools/affected.py --since main    # everything since main
@@ -6,8 +6,9 @@
 Each changed line of ``src/gauntpy/game`` belongs to a function, and each function names the ROM
 routines it models in its ``# ROM:`` tag. A function with no game-ROM reference (a helper or an
 adapter) stands for its callers, followed up until they name one. ``tools/rom_coverage.py`` has
-recorded which game-ROM blocks each standing flight runs; a flight is affected when it runs any
-block of those routines.
+recorded which game-ROM blocks each standing flight runs, and each of ``check_all.py``'s other checks
+(``rom_coverage.py checks``); one is affected when it runs any block of those routines. A check with
+no recorded coverage, such as a MAME demo comparison, runs whenever game code changed.
 
 A flight is deterministic: the same input on the same frame. When the changed code never runs in
 a flight, gauntpy does there exactly what it did before, so the flight cannot change. Anything the
@@ -235,9 +236,33 @@ def affected_flights(flights, selection: Selection, coverage: Path = _COVERAGE) 
             chosen.append(index)
             notes.append(f"no recorded run for {flight_name(flight)}")
             continue
-        ran = json.loads(run.read_text())["ran"]
-        if any(bisect.bisect_left(starts, a) < bisect.bisect_left(starts, a + size) for a, size in ran):
+        if _reaches(json.loads(run.read_text())["ran"], starts):
             chosen.append(index)
+    return chosen, notes
+
+
+def _reaches(ran: list[list[int]], starts: list[int]) -> bool:
+    """Whether any recorded block span holds one of these block starts."""
+    return any(bisect.bisect_left(starts, a) < bisect.bisect_left(starts, a + size) for a, size in ran)
+
+
+def affected_checks(names: list[str], selection: Selection, coverage: Path = _COVERAGE) -> tuple[list[str], list[str]]:
+    """The other checks the selection reaches, by the coverage their processes recorded under their names."""
+    if selection.everything:
+        return list(names), []
+    if not selection.routines:
+        return [], []
+    block_map = coverage / "rom_blocks.json"
+    if not block_map.is_file():
+        return list(names), []
+    starts = _routine_starts(selection.routines, json.loads(block_map.read_text())["routines"])
+    ran: dict[str, list[list[int]]] = {}
+    for run in coverage.glob("run_proc_*.json"):
+        record = json.loads(run.read_text())
+        ran.setdefault(record["name"], []).extend(record["ran"])
+    chosen = [name for name in names if name not in ran or _reaches(ran[name], starts)]
+    unrecorded = [name for name in names if name not in ran]
+    notes = [f"no recorded coverage for {', '.join(unrecorded)}: run whenever game code changes"] if unrecorded else []
     return chosen, notes
 
 
@@ -250,12 +275,18 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--since", default="HEAD", help="the revision to compare the working tree with")
     args = parser.parse_args(argv)
+    from check_all import _checks
+
     selection = select(changed_lines(args.since))
     chosen, notes = affected_flights(_FLIGHTS, selection)
+    others = [name for name, _ in _checks([])]
+    kept, check_notes = affected_checks(others, selection)
+    notes += check_notes
     print(f"{len(selection.functions)} gauntpy functions, {len(selection.routines)} ROM routines: "
           + " ".join(f"{a:#x}" for a in sorted(selection.routines)))
     for note in notes:
         print(f"  {note}")
+    print(f"{len(kept)} of {len(others)} checks: {', '.join(kept)}")
     print(f"{len(chosen)} of {len(_FLIGHTS)} flights:")
     for index in chosen:
         print(f"  {' '.join(_FLIGHTS[index])}")

@@ -2747,6 +2747,22 @@ class TestWallCrumbleStages:
         assert wall_crumble(state, SLOT, 1) == -1
         assert state.mobs.picture[SLOT] == 0
 
+    def test_lflag2_bit7_leaves_the_playfield_alone(self, monkeypatch):
+        """0x5305C-0x53098 clear only the MOB words: no floor is stamped, so no random floor
+        tile is drawn, and the wall stays drawn. The logic sees floor."""
+        from gauntpy.game import maze
+
+        SLOT = 407
+        state = self._wall(SLOT, 0)
+        state.level_flags_2 = 0x80
+        before = read_tile_descriptor(state, SLOT)
+        stamped = []
+        monkeypatch.setattr(maze, "set_cell_descriptor", lambda *args: stamped.append(args))
+        assert wall_crumble(state, SLOT, 1) == -1
+        assert not stamped
+        assert read_tile_descriptor(state, SLOT) == before
+        assert state.maze.data[(SLOT & 0x1F, SLOT >> 5)] == int(MazeObjIds.TILE_FLOOR)
+
     def test_an_unmatched_shrub_descriptor_destroys_outright(self):
         """0x530F6: a tile whose stamp is in no record reads back huge."""
         SLOT = 404

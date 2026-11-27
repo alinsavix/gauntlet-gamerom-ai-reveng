@@ -131,7 +131,9 @@ def _record_block(_cpu, address: int, size: int, _data) -> None:
 def _write_coverage() -> None:
     if _covered and _COVERAGE_DIR:
         path = Path(_COVERAGE_DIR) / f"run_proc_{os.getpid()}.json"
-        path.write_text(json.dumps({"name": f"proc {os.getpid()}", "ran": sorted(_covered)}))
+        # check_all.py names the check a process belongs to; pool workers inherit it.
+        name = os.environ.get("GAUNTPY_CHECK", f"proc {os.getpid()}")
+        path.write_text(json.dumps({"name": name, "ran": sorted(_covered)}))
 
 
 if _COVERAGE_DIR:

@@ -39,8 +39,8 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235, S-236, S-237): with every check and flight
-  recorded, 5,284 of the 5,725 mapped blocks run (92.3%). Left: a shot hitting object type 26, sound-board faults,
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-238): with every check and flight
+  recorded, 5,289 of the 5,725 mapped blocks run (92.4%). Left: a shot hitting object type 26, sound-board faults,
   a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
   every-pad task (0x509EC), and branches across 96 routines that run otherwise.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236). The ROM's first step there is
@@ -59,6 +59,24 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-238 · checks chosen by coverage, shooting what heroes pick up, and a wall left drawn
+
+`check_all.py --affected` now chooses the other checks the way it chooses flights. Each check's processes record
+their coverage under the check's name (`GAUNTPY_CHECK`, which pool workers inherit), and a check runs when it ran
+a block of a routine the change models. Checks with no recorded coverage (the MAME demo comparisons, the RAM-width
+check) run whenever game code changed, and a change outside game code runs none. For the dragon-probe fix of S-234
+that is 6 of 17 checks and 11 of 28 flights, about four minutes instead of twelve.
+
+`game_run.py --shoot` heroes fire while heading for items and movable walls too, and half their levels are wall
+mazes. Seeds 701 and 705 stand (30 flights). What remains of `resolve_shot_hit` is secret-trick bookkeeping
+(tricks 5, 8 and 9), a 1-in-N roll, and an arm that cannot run: 0x4B7BA-0x4B7BE ANDs with zero, so the branch is
+always taken.
+
+**A wall that goes at the first shot is left drawn.** With `level_flags` bit 23, `wall_crumble`'s first branch
+(0x5305C-0x53098) zeroes the cell's four MOB words and returns. It writes nothing to the playfield. gauntpy also
+stamped floor there, which drew three random floor tiles and moved the seed (seed 701: the seed differed, and a
+generator's next roll with it).
 
 ### S-237 · potions in a fight, low health, and two differences they found
 

@@ -525,7 +525,8 @@ class Pilot:
 
     def __init__(self, rng: random.Random, heroes: int, coins: int | None = None,
                  dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False,
-                 deep: bool = True, walls: bool = False, thief: bool = False, potions: bool = False) -> None:
+                 deep: bool = True, walls: bool = False, thief: bool = False, potions: bool = False,
+                 shoot: bool = False) -> None:
         self.rng = rng
         self.heroes = heroes
         self.coins = coins
@@ -548,6 +549,9 @@ class Pilot:
         # Collect potions and drink them beside monsters and the dragon; let health run low before
         # feeding, so the spoken warnings play; carry permanent powers for "all your powers".
         self.potions = potions
+        # Shoot what a hero would otherwise pick up or push: treasure, food, potions, keys, powers,
+        # movable walls, and the dragon (resolve_shot_hit's arms by object type, 0x4B338).
+        self.shoot = shoot
         self.backing = [False] * 4    # stepping back over an initial
         self.paid = [0] * 4
         self.goal = ["exit"] * 4
@@ -610,6 +614,8 @@ class Pilot:
                 # Chase a thief that is about, and otherwise lay transports on the trail it follows.
                 about = state.thief_mob_slot >= 0x20
                 goals, weights = goals + ["thief", "tport"], (1, 1, 1, 1, 0, 8 if about else 0, 1 if about else 6)
+            elif self.shoot:
+                goals, weights = goals, (1, 6, 2, 1, 4)
             elif self.potions:
                 # A hero short of potions looks for them, and otherwise looks for a fight.
                 goals, weights = goals + ["potion"], (1, 1, 6, 1, 0, 6 if player.potionsnum < 3 else 1)
@@ -625,7 +631,8 @@ class Pilot:
             if self.stick[index] == _IDLE:
                 self.stick[index] = rng.choice(_STICK)
         word = self.stick[index]
-        if self.goal[index] in ("monster", "thief") and frame % 16 < 10:
+        firing = ("monster", "thief", "item", "wall") if self.shoot else ("monster", "thief")
+        if self.goal[index] in firing and frame % 16 < 10:
             word &= ~2                                          # Fire
         if self.potions:
             if player.potionsnum and frame % 24 < 2 and self._beset(state, cell):
@@ -658,6 +665,12 @@ class Pilot:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_DRAGON_MAZES))
             elif self.walls:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_WALL_MAZES))
+            elif self.shoot:
+                # Movable walls to shoot on half the levels, and a dragon on some of the rest.
+                pick = self.rng.random()
+                maze = (self.rng.choice(_WALL_MAZES) if pick < 0.5 else self.rng.choice(_DRAGON_MAZES) if pick < 0.67
+                        else self.rng.randint(5, 0x65))
+                self.target = (self.rng.randint(7, 400), maze)
             elif self.potions:
                 # Half the levels have a dragon to stun with a potion (0x470D2-0x47128).
                 maze = self.rng.choice(_DRAGON_MAZES) if self.rng.random() < 0.5 else self.rng.randint(5, 0x65)
@@ -773,12 +786,12 @@ def run(
     frames: int, play: bool, seed: int, heroes: int = 0, warp: bool = False,
     coins: int | None = None, rich: bool = False, settings: int | None = None, pricing: int | None = None,
     dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False, walls: bool = False,
-    thief: bool = False, potions: bool = False,
+    thief: bool = False, potions: bool = False, shoot: bool = False,
 ) -> tuple[int, list[str]]:
     lockstep = Lockstep(seed, settings, pricing)
     try:
         return _fly(lockstep, frames, play, seed, heroes, warp, coins, rich, dragon, secret, stall, powers, walls,
-                    thief, potions)
+                    thief, potions, shoot)
     finally:
         lockstep.close()
 
@@ -786,7 +799,7 @@ def run(
 def _fly(
     lockstep: Lockstep, frames: int, play: bool, seed: int, heroes: int, warp: bool,
     coins: int | None, rich: bool, dragon: bool = False, secret: bool = False, stall: bool = False,
-    powers: bool = False, walls: bool = False, thief: bool = False, potions: bool = False,
+    powers: bool = False, walls: bool = False, thief: bool = False, potions: bool = False, shoot: bool = False,
 ) -> tuple[int, list[str]]:
     rng = random.Random(seed)
     found = lockstep.differences()
@@ -794,8 +807,8 @@ def _fly(
         return 0, found
     if heroes:
         pilot = Pilot(rng, heroes, coins, dragon, secret, stall, powers,
-                      deep=warp or dragon or secret or walls or thief or potions, walls=walls, thief=thief,
-                      potions=potions)
+                      deep=warp or dragon or secret or walls or thief or potions or shoot, walls=walls,
+                      thief=thief, potions=potions, shoot=shoot)
         for frame in range(1, frames + 1):
             if rich and frame == 100:
                 for index, player in enumerate(lockstep.state.players):
@@ -808,7 +821,7 @@ def _fly(
             found = lockstep.differences()
             if found:
                 return frame, found
-            if warp or dragon or secret or stall or powers or walls or thief or potions:
+            if warp or dragon or secret or stall or powers or walls or thief or potions or shoot:
                 pilot.warp(lockstep, frame)
         return frames, []
     for frame, raw, coin in script(rng, frames, play):
@@ -841,11 +854,13 @@ def main() -> int:
                         help="deep transporter mazes: chase and shoot the thief, and use the pads")
     parser.add_argument("--potions", action="store_true",
                         help="drink potions beside monsters and the dragon, and run low on health")
+    parser.add_argument("--shoot", action="store_true",
+                        help="shoot items, food, movable walls and the dragon as well as monsters")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     frame, found = run(args.frames, bool(args.play), args.seed, args.pilot, args.warp, args.coins, args.rich,
                        args.settings, args.pricing, args.dragon, args.secret, args.stall, args.powers,
-                       args.walls, args.thief, args.potions)
+                       args.walls, args.thief, args.potions, args.shoot)
     if found:
         print(f"first difference at frame {frame}:")
         print(*found[:14], sep="\n")

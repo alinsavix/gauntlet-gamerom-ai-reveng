@@ -313,6 +313,10 @@ Destructible walls instead use the crumble routine and shot damage.
 Their remaining state is reflected in changing playfield descriptors
 or palette-related stages, depending on the wall artwork family.
 A wall can visibly weaken while remaining a collision obstacle.
+The reverse also happens. On levels whose walls give way at the first
+shot, the game removes the wall from play but does not repaint its cell,
+so the wall stays drawn, and heroes and monsters pass through what still
+looks like brick until something redraws that spot.
 Strong projectile and reflecting-shot paths also distinguish removing
 the obstruction from letting the shot continue or bounce: a surviving
 shot still occupies its player's reservation.
@@ -485,6 +489,9 @@ interaction—and the game can revise each agreement separately.
   along and `0x4C0` across the door's open sides (subsystem §4.2).
   `0x4C0` is 9.5 pixels. The stopping position was checked by running
   ROM `0x41BF0` under Unicorn on a horizontal door, with and without a key.
+- A first-shot wall's branch is `0x5305C–0x53098`: it clears the four MOB
+  words and returns, with no playfield write. Lockstep flight
+  `game_run.py --pilot 1 --shoot --seed 701` found it.
 - Forcefield contact (`0x4AA42–0x4AB06`) and its eight longwords at
   `0x5813C`: color gate, acid gate, character/armor indexing, and costs.
   Movable-wall counting is at `0x4B448–0x4B496`; secret-wall selection

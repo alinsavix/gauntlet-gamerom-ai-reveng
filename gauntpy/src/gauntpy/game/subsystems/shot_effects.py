@@ -246,15 +246,17 @@ def wall_crumble(state: GameState, slot: int, damage: int) -> int:
     repaint heals a wall and why nothing carries over to the next level.
     """
     if state.level_flags_2 & 0x80:
-        # 0x5305C: this branch clears the four MOB words itself and stamps no
-        # replacement tile, so it is not the shared destroy tail.
+        # 0x5305C-0x53098: this branch clears the four MOB words itself and leaves the
+        # playfield alone: no floor is stamped, so the wall stays drawn until something
+        # repaints the cell, and no random floor tile is drawn. It is not the shared
+        # destroy tail. The cell is floor to the logic, which reads the MOB words.
         state.mobs.link[slot] = 0
         state.mobs.vpos[slot] = 0
         state.mobs.hpos[slot] = 0
         state.mobs.picture[slot] = 0
-        from ..maze import clear_cell_descriptor
+        from ..maze import set_cell_type
 
-        clear_cell_descriptor(state, slot)
+        set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
         return CONSUMED
 
     from ..playfield_vram import read_tile_descriptor, write_tile_descriptor
