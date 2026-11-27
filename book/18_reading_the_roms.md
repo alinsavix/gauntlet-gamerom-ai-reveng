@@ -471,6 +471,76 @@ helpers illustrate the problem: setup installs their addresses into
 RAM jump stubs, and VBLANK reaches them through those stubs. A list of
 direct calls alone would miss the relationship.
 
+## Code that never runs
+
+Recording which instructions the whole-game comparison executes leaves a
+list of code it never reached. Most of that list is a to-do: situations
+the scripted player has not yet been steered into. Some of it is
+different. It is code no play of the shipped game can reach, and steering
+toward it would be wasted effort. Telling the two apart takes the same
+kind of evidence as any other claim here: not a failure to reach a branch,
+but a reason the branch cannot be reached.
+
+The clearest case is a level number. The game keeps the current level in
+one word, and thirteen places in the maze and drawing code compare it with
+9999. Nothing in either ROM ever stores that value. The level word is set
+to 1 when a game starts, and otherwise copied from the next-level word.
+That word is only ever the current level plus the exit's step, folded back
+past 999, or a fixed 6. Absence of a store is the kind of claim the
+previous section warned about, so it matters that the argument goes
+further: it follows every route by which a level number is made, and none
+of them can produce 9999.
+
+What those thirteen tests do is suggestive. On level 9999 the game skips
+the random level flags, so a maze loads with no mirroring, wraparound or
+monster speed-ups beyond what its header says. Dragons are placed even
+where a normal game would leave them out below level 12. Super Sorcerers
+are placed visible instead of hidden. Walls on an "all walls are
+invisible" level are drawn anyway. And the wall-drawing routine stops
+joining wall pieces into brickwork: each wall cell becomes one plain tile
+whose number depends on the wall's type, so secret walls, random walls and
+the three trap-cycle families each look different. Taken together that is
+a faithful look at a maze as its author wrote it, with nothing hidden and
+nothing randomized. It reads like a preview mode for building mazes,
+selected by writing 9999 into memory from outside the program, perhaps by
+development hardware. That last step is inference: the ROMs show what the
+mode does, not who used it or how.
+
+Other unreachable code says less about intent and more about construction.
+The routine that replaces a cell's contents can install anything: a wall
+with its marker, a trap, a stun tile, an exit, a door with its frame, an
+item, even the three extra cells a dragon occupies. In the shipped game
+every caller asks it for floor, except the one that turns walls into exits
+when a level has stalled for too long. Either the routine was written
+general from the start, or features that placed walls and objects during
+play existed at some stage and were later removed. The code does not say
+which.
+
+Some combinations exist in the engine but not in the content. The
+drawing code for cycling trap walls handles every wall texture, including
+the shrub and random-texture families. Only thirteen mazes switch cycling
+walls on, all of them with plain brick textures, and the random level
+flags never switch it on elsewhere. The branch is correct and complete;
+the designers simply never paired the two.
+
+The smallest example is a compiler's fingerprint. One branch in the shot
+code loads zero into a register, ANDs a value with it, and branches if the
+result is zero, which it always is. The game is compiled C, and this looks
+like a test of a flag that was defined as zero, perhaps to switch a feature
+off, that the compiler did not fold away. Nearby, several routines have two
+entry points, one taking its arguments in registers and one taking them on
+the stack the way compiled C passes them. A few of the stack entries have
+no callers at all: boilerplate kept for callers that never appeared.
+
+None of this changes how the game plays, which is exactly why it is
+useful to set apart. The coverage tool keeps a list of such blocks, each
+with its reason, and counts them separately, so the list of gaps it
+reports is a list of things a comparison could still check. It also keeps
+the reasons honest in the other direction. Code that only looks dead to a
+test harness is not the same: the sound board's fault handling never runs
+in the comparison because the harness reports a healthy board, but it is
+real code on real hardware, and it stays on the to-do list.
+
 ## Where the explanation ends
 
 An unpopulated address range presents another limit. A file can establish
@@ -541,6 +611,22 @@ we know which chain to take apart.
   and [accompanying article](https://arcadeblogger.com/2019/06/29/atari-centipedes-hidden-code-trap/).
   These concern their named subjects, not independent confirmation of the
   sequel's compiler or a particular purpose for its signature.
+- Unreachable code: the level word `0x904004` is written only with 1 or 0
+  (`0x4426C`, `0x4445A`, and the OS at `0x0EA8`, `0x0E2E`, `0x2190`) and
+  from the next-level word `0x904B52` (`0x480F2`, `0x4D8EC`), which is
+  written at `0x52DD0`, folded past 999 at `0x52DD6–0x52DE0`, or set to 6
+  at `0x52E38`. The thirteen comparisons with `0x270F` are at `0x401B2`,
+  `0x4374C`, `0x44B30`, `0x44C24`, `0x45E86`, `0x45FC8`, `0x461EC`,
+  `0x463C2`, `0x465E8`, `0x5E976`, `0x5EB54`, `0x5EB72` and `0x5F2CA`;
+  the plain-tile wall arm is `0x5EB7C–0x5EBCC`. The cell-replacement
+  routine is `mob_place_tile` (`0x5F310`, stack entry `pf_replace`
+  `0x5F31E`); the cycling-wall drawing is `wall_place_playfield_update`
+  (`0x5F024`); the AND with zero is `0x4B7BA–0x4B7BE`. The list and its
+  reasons are `_UNREACHABLE` in
+  [`rom_coverage.py`](../gauntpy/tools/rom_coverage.py); the reasoning is in
+  the [issue log](../gauntpy/ISSUES.md), S-238 and S-240. The preview-mode
+  reading is an interpretation of what the tests change, not a recovered
+  account of their use.
 - Retained support material and live option ownership:
   [OS ROM](../doc/02_os_rom.md), sections 10.5 and 12.4-12.8.
   Empty decode apertures and hardware evidence:

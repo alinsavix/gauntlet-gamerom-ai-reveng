@@ -39,8 +39,8 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-239): with every check and flight
-  recorded, 5,304 of the 5,725 mapped blocks run (92.6%). Thirteen secret-trick arms remain, which want play the
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-240): with every check and flight
+  recorded, 5,304 of the 5,725 mapped blocks run (92.6%); 52 more are known unreachable, so 93.5% of the rest. Thirteen secret-trick arms remain, which want play the
   pilot does not make, such as being hit while invulnerable (trick 8) or the secret rooms' tasks. Left: a shot hitting object type 26, sound-board faults,
   a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
   every-pad task (0x509EC), and branches across 96 routines that run otherwise.
@@ -60,6 +60,24 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-240 · the wall-drawing gaps are code no play reaches
+
+The largest pool of unrun blocks was wall and tile drawing, about 60 blocks. Read through, none of it can run in
+the shipped game, so there is nothing to steer toward and nothing for gauntpy to differ on:
+
+* `pf_wall_draw` 0x5EB7C-0x5EBB8 and `maze_tile_write_at` 0x463CC run only on the sentinel level 9999.
+* `pf_wall_draw_stack`, `refresh_tile_visual_stack`, `pf_door_update_surrounding` and `pf_door_draw`'s stack
+  entries: nothing in the game ROM calls them or holds their address.
+* `wall_place_playfield_update`'s arms for wall patterns 6 and up: only cycling walls reach them, and the 13 mazes
+  whose headers turn cycling walls on all have pattern 3 or lower; the random level flags never add the bit.
+* `mob_place_tile`'s wall, stun, EXITTO6 and object arms: every `pf_replace` caller passes type 0, or 0x10.
+* `maze_tile_write_at`'s 0x8003, invulnerable-food and Super Sorcerer arms: no shipped maze encodes those objects
+  in its runs. The level-load check decodes all 117 mazes without reaching them, and maze 79 (pattern 6) loaded
+  under all four mirrors uses `maze_place_object` instead, with no difference.
+
+`tools/rom_coverage.py` now lists such blocks (`_UNREACHABLE`, each with its reason) and reports them apart: 52
+blocks, with the always-taken branch of S-238.
 
 ### S-239 · trick levels, a harness change set aside, and an IT label left blank
 
@@ -144,7 +162,7 @@ state for a hero's record (type 0x0F), which the harness does not compare.
 
 ### S-235 · the thief's dodge and transports, and a landing beside the seam
 
-`game_run.py --thief` warps to levels from 64 on, where every level has a thief (0x4E4A8: `level >> 3` against
+`game_run.py --thief` warps to levels from 64 on, where every level has a thief (0x4E480-0x4E494: `level >> 3` against
 `getrandom(8)`), in the mazes with two or more transporters. Heroes chase and shoot a thief that is about, and
 otherwise take the pads, which lays the trail it follows. Three thief flights now stand in `check_all.py` (24
 flights): seed 504 reaches `thief_begin_dodge` and `thief_end_dodge`, seed 508 `thief_enter_tport` and

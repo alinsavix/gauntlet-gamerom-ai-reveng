@@ -696,7 +696,7 @@ class Pilot:
                 maze = self.rng.choice(_DRAGON_MAZES) if self.rng.random() < 0.5 else self.rng.randint(5, 0x65)
                 self.target = (self.rng.randint(7, 400), maze)
             elif self.thief:
-                # From level 64 every level rolls a thief (0x4E4A8: level >> 3 against getrandom(8)).
+                # From level 64 every level rolls a thief (0x4E480-0x4E494: level >> 3 against getrandom(8)).
                 # Half the levels go to a transportability trick's maze instead.
                 mazes = _TRICK_TPORT_MAZES if self.release_rng.random() < 0.5 else _TPORT_MAZES
                 self.target = (self.rng.randint(64, 400), self.rng.choice(mazes))

@@ -106,10 +106,30 @@ Taking the opening shortcut instead reaches 5 without that increase:
 the next ordinary exit can reach 6. Even the familiar fresh-game
 sequence needs its route specified.
 
-The displayed level counter has a separate wrap. An ordinary advance
-beyond 999 subtracts 994, returning the display to level six. It does
-not thereby reset the maze rotation. The two counters answer different
-questions all the way through the game.
+The level number has a wrap of its own. An ordinary exit from level 999
+would make level 1000; instead the game subtracts 994, and the party
+arrives on level six. Six rather than one because the first five levels
+are the opening sequence, the same five that `EXIT TO 6` skips: the wrap
+returns a party to the start of the main game, not to its introduction.
+
+This is not a change of label. The level number is what every
+level-dependent rule reads, so arriving on level six after level 999
+brings back level six's rules:
+
+| Rule | On level 999 | On level 6, after the wrap |
+|------|--------------|----------------------------|
+| Generator chance, capped at twice the level | Cap 1998, never binding | Cap 12 |
+| Dragons written into a maze | Placed | Left out until level 12 |
+| A thief: level ÷ 8 against a roll of 0–7 | Every level | None until level 8 |
+| Random level-flag tier, by level mod 400 | 199: an ordinary maze wraps both ways unless its traps are local | No tier |
+| Treasure-room interval | Running | Seeded again on arriving |
+
+The maze rotation does not wrap with it. The next maze still comes from
+the resume position and stride, so the party plays level six in whatever
+maze the rotation has reached, not maze 5 or the maze it first saw as
+level six. The two counters answer different questions all the way
+through the game, and after a thousand levels they disagree about where
+the party is.
 
 Persistence is also distinct from an immediate physical write. The game
 maintains the values in RAM and its EEPROM service saves changed state;
@@ -355,6 +375,12 @@ somebody moves, those preparations become rules for changing the route.
   selection, persistence, treasure scheduling, and record structure.
   Selection arithmetic follows `player_exit_sequence`
   (`0x52DB2–0x52E56`) and `maze_checknum` (`0x52ECA`).
+- The level wrap is `0x52DD6–0x52DE0` (above 999, subtract 994); the
+  shortcut's fixed 6 is `0x52E38`. The rules in the table read the level
+  word at `0x40F82` (generator cap), `0x45E6A` (authored dragons),
+  `0x4E480–0x4E494` (thief roll), `0x43774–0x437D4` (level-flag tiers) and
+  `0x438E4` (treasure interval); see [game subsystems](../doc/04_game_subsystems.md),
+  §5.5 and its level-condition table.
 - Maze-zero bytes were checked in `row10.bin` at `0x01E0`; the first-row
   tokens occupy record offsets `0x0B–0x12`, the upward door instructions
   `0x2B` and `0x32`, and the wall instruction `0x54`.

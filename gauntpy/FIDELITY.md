@@ -642,7 +642,8 @@ implementation specification.
    flight on MAME, and `tools/check_all.py --flights 32` flies all thirty-two standing flights.
    `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, runs the other
    checks with `GAUNTPY_ROM_COVERAGE` set (every `rom_exec` machine then records too), and reports the
-   routines and branches nothing reaches: the places no comparison has looked.
+   routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run
+   are listed in the tool with the reason for each, and counted apart.
 
 ## Implementation boundaries
 

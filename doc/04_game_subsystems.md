@@ -1324,7 +1324,7 @@ Besides decoder tokens, `maze_setupnew` uses this counted form to create the
 
 Assembles maze header bytes 1–4 (`level_flags_1..4`) big-endian into the **level-flags longword at 0x90491C** — the variable historically called `ram.maze_pickup_config` *is* this long (byte 0 = LFLAG1 at 0x90491C, byte 1 = LFLAG2, byte 2 = LFLAG3, byte 3 = LFLAG4; see the §3.12 enums in `05_data_reference.md`, all verified reader-by-reader).
 
-The entire randomization below is skipped when `levelnum_current` == 9999 (0x270F) or `game_mode` < 0 (attract mode) — ROM 0x4374C–0x43760, `cmpi.w #0x270F` then `tst.w`/`bge`. In those cases the base header flags are the final value.
+No play reaches level 9999: `levelnum_current` is written only with 1 or 0 and from `level_next`, which is the current level plus the exit's step folded back past 999 (0x52DD0-0x52DE0), or 6 (0x52E38). Its thirteen tests (0x401B2 to 0x5F2CA) disable randomization, the level-12 dragon rule, Super Sorcerer hiding and invisible walls, and draw walls as plain tiles by type (0x5EB7C-0x5EBCC), which reads like a maze-preview mode set from outside the program. The entire randomization below is skipped when `levelnum_current` == 9999 (0x270F) or `game_mode` < 0 (attract mode) — ROM 0x4374C–0x43760, `cmpi.w #0x270F` then `tst.w`/`bge`. In those cases the base header flags are the final value.
 
 Otherwise: LFLAG1 bits 2–3 (long bits 26–27) are XOR'd with `getrandom(4)` every level. On deep levels the game ORs in extra hazards.
 
@@ -1348,6 +1348,7 @@ complete direct level-dependent behavior is:
 | level >6 | 0x43AF0, 0x44DCA | Converts one authored food to adaptive food below maze 115 and allows secret/treasure substitution |
 | level ≥12 | 0x45E6A, 0x4394E | Maze-authored dragons survive placement and trick 9 may arm. The placement test also needs `game_mode == 0`, which holds after a treasure room too: the way out of its tally clears the mode (0x481F2) before the start screen and the load (0x44DB4, 0x438AE) |
 | level >30 | 0x4D33E | Treasure rooms may select a 1-in-16 fake spoken countdown |
+| level >999 | 0x52DD6–0x52DE0 | Never played: an ordinary exit past 999 subtracts 994, so the party arrives on level 6 and every rule above applies as at level 6 again (the generator cap drops to 12, authored dragons leave, the thief stops, the treasure interval is reseeded); the maze rotation carries on |
 | every level | 0x40F82, 0x4E568, table 0x571DA | Generator chance is capped at `2*level` except level 1; thief delay scales through level 106; forcefield delay profile uses `level & 3`; ordinary/treasure hazards use the modulo-400/modulo-160 tiers above |
 
 Maze-number gates remain separate: thief setup excludes only mazes 115-116,
@@ -2699,6 +2700,14 @@ flowchart TD
 ### 13.1 Tile Visual Update Chain
 
 When a tile changes (wall placed/removed, door opened, etc.):
+
+In the shipped game every caller of `pf_replace`/`mob_place_tile` passes type 0 (floor), except
+`maze_convert_walls_to_exits` with 0x10: the routine's wall arm (types 2, 4-9, 0x3F, 0x5F3C6), its
+stun and EXITTO6 tests (0x5F466, 0x5F46E) and its whole object arm (0x5F4B2-0x5F58A) never run.
+Likewise `wall_place_playfield_update`'s arms for wall patterns 6 and up (0x5F22E-0x5F27A) are reached
+only through cycling walls, and every maze whose header turns cycling walls on (level-flags bit 11:
+mazes 4, 10, 14, 18, 20, 23, 64, 77, 91, 104, 105, 112, 116) has pattern 3 or lower; the random level
+flags (0x57012) never add the bit.
 
 ```
 pf_replace (0x5F31E) or mob_place_tile (0x5F310)

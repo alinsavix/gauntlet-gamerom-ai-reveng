@@ -38,6 +38,34 @@ _OUT = _ROOT / "check_all_out" / "coverage"
 _MAP = _OUT / "rom_blocks.json"
 _GAME = (0x40000, 0x60000)
 
+# Blocks no play of the shipped game can run, each with the reason. The report counts them apart
+# so the gaps it lists are ones a comparison could still reach. Add a block only with its proof.
+_UNREACHABLE_REASONS = {
+    "level 9999": "runs only on the sentinel level 9999 (0x270F): pf_wall_draw 0x5EB72, maze_tile_write_at 0x463C2",
+    "no caller": "a stack-argument entry nothing in the game ROM calls or points to",
+    "cycling walls": "wall patterns 6 and up reach wall_place_playfield_update only through cycling walls, "
+                     "and every maze whose header turns them on (level_flags bit 11) has pattern 3 or lower; "
+                     "the random level flags (0x57012) never add it",
+    "pf_replace types": "every caller of pf_replace/mob_place_tile passes type 0, or 0x10 from "
+                        "maze_convert_walls_to_exits, so the wall, stun, EXITTO6 and object arms never run",
+    "maze runs": "no shipped maze encodes these objects in maze_tile_write_at's runs: the level-load check "
+                 "decodes all 117 mazes without reaching them, and maze 79 under all four mirrors uses the "
+                 "unmirrored writer (0x46012) instead",
+    "and zero": "0x4B7BA-0x4B7BE ANDs with zero, so the branch is always taken",
+}
+_UNREACHABLE = {
+    **{a: "level 9999" for a in (0x5EB7C, 0x5EB86, 0x5EB8C, 0x5EB90, 0x5EB96, 0x5EB9A, 0x5EBA0, 0x5EBA6,
+                                  0x5EBAC, 0x5EBB2, 0x5EBB6, 0x5EBB8, 0x463CC)},
+    **{a: "no caller" for a in (0x5EAC2, 0x5F598, 0x5F7FA, 0x5F880)},
+    **{a: "cycling walls" for a in (0x5F22E, 0x5F230, 0x5F236, 0x5F23E, 0x5F246, 0x5F25C, 0x5F260, 0x5F278,
+                                     0x5F27A)},
+    **{a: "pf_replace types" for a in (0x5F3C6, 0x5F3CE, 0x5F3D6, 0x5F3DC, 0x5F3EC, 0x5F466, 0x5F46E, 0x5F4B2,
+                                        0x5F4BC, 0x5F4C4, 0x5F4D6, 0x5F53E, 0x5F542, 0x5F548, 0x5F54A, 0x5F552,
+                                        0x5F558, 0x5F58A)},
+    **{a: "maze runs" for a in (0x46342, 0x46438, 0x46558, 0x465E8, 0x465F2)},
+    **{a: "and zero" for a in (0x4B7C0, 0x4B7CA, 0x4B7D2)},
+}
+
 
 def _r2() -> str:
     for name in ("radare2", "r2"):
@@ -138,8 +166,11 @@ def _flight(name: str, argv: list[str]) -> dict:
     return {"name": name, "argv": argv, "frames": frame, "differences": found[:3], "ran": sorted(ran)}
 
 
-def report(runs: list[dict], show: int, routines: list[dict] | None = None) -> str:
-    """Merge flight runs over the block map, routine by routine."""
+def report(runs: list[dict], show: int, routines: list[dict] | None = None,
+           unreachable: dict[int, str] | None = None) -> str:
+    """Merge flight runs over the block map, routine by routine; known-unreachable blocks apart."""
+    if unreachable is None:
+        unreachable = _UNREACHABLE
     if routines is None:
         routines = json.loads(_MAP.read_text())["routines"]
     # A translated block can run on across several mapped blocks: each mapped block whose first
@@ -153,14 +184,18 @@ def report(runs: list[dict], show: int, routines: list[dict] | None = None) -> s
         ran.update(starts[lo:hi])
     total = sum(len(r["blocks"]) for r in routines)
     covered = sum(1 for r in routines for start, _ in r["blocks"] if start in ran)
+    dead = {s for r in routines for s, _ in r["blocks"] if s in unreachable and s not in ran}
+    reachable = total - len(dead)
     lines = [f"{len(runs)} recorded runs; {covered} of {total} blocks run ({100 * covered / max(total, 1):.1f}%)",
+             f"{len(dead)} blocks known unreachable; {covered} of the {reachable} others run "
+             f"({100 * covered / max(reachable, 1):.1f}%)",
              f"{sum(1 for r in routines if any(s in ran for s, _ in r['blocks']))} of {len(routines)} routines entered"]
-    never = [r for r in routines if r["blocks"] and not any(s in ran for s, _ in r["blocks"])]
+    never = [r for r in routines if r["blocks"] and not any(s in ran or s in dead for s, _ in r["blocks"])]
     lines.append(f"\nNever entered ({len(never)}):")
     lines += [f"  {r['entry']:#x} {r['name']} ({len(r['blocks'])} blocks)" for r in never]
     partial = []
     for r in routines:
-        missed = [s for s, _ in r["blocks"] if s not in ran]
+        missed = [s for s, _ in r["blocks"] if s not in ran and s not in dead]
         if missed and len(missed) < len(r["blocks"]):
             partial.append((len(missed), r, missed))
     partial.sort(key=lambda item: -item[0])
