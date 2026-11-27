@@ -639,11 +639,13 @@ implementation specification.
    each level to a maze whose secret trick is then live, and the heroes collect and shoot by turns.
    With no `--pilot`, attract runs untouched, through the demo, its messages and the legend pages. Besides the records, text, colour and playfield, every frame compares
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
-   flight on MAME, and `tools/check_all.py --flights 32` flies all thirty-two standing flights.
+   flight on MAME; `--from N` starts MAME from the harness's RAM at frame N, and `--follow` feeds
+   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 32` flies all thirty-two standing flights.
    `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, runs the other
    checks with `GAUNTPY_ROM_COVERAGE` set (every `rom_exec` machine then records too), and reports the
-   routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run
-   are listed in the tool with the reason for each, and counted apart.
+   routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run,
+   and blocks only the real machine runs (OS entries, interrupts, the EEPROM, the sound board, the main
+   loop's edges), are listed in the tool with the reason for each, and counted apart.
 
 ## Implementation boundaries
 

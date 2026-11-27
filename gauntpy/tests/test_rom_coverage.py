@@ -26,19 +26,30 @@ def test_a_translated_block_covers_every_mapped_block_it_runs_across():
 
 def test_known_unreachable_blocks_are_counted_apart():
     text = rom_coverage.report([{"ran": [[0x40100, 4]]}], show=5, routines=_ROUTINES,
-                               unreachable={0x40104: "x", 0x40200: "y"})
-    assert "2 blocks known unreachable; 1 of the 2 others run (50.0%)" in text
+                               unreachable={0x40104: "x"}, harness_only={0x40200: "y"})
+    assert "1 blocks known unreachable and 1 run only on the real machine; 1 of the 2 others run (50.0%)" in text
     assert "walked: 1 of 3 missed: 0x4010a" in text
     assert "never (" not in text
 
 
-def test_every_unreachable_block_is_a_mapped_block_with_a_reason():
-    assert set(rom_coverage._UNREACHABLE.values()) <= set(rom_coverage._UNREACHABLE_REASONS)
+def test_a_whole_routine_entry_covers_all_its_blocks():
+    found = rom_coverage._classified(_ROUTINES, {}, {0x40100: "r"})
+    assert found == {0x40100: "r", 0x40104: "r", 0x4010A: "r"}
+
+
+def test_every_listed_block_is_a_mapped_block_with_a_reason():
+    unreachable = {**rom_coverage._UNREACHABLE, **rom_coverage._UNREACHABLE_ROUTINES}
+    harness = {**rom_coverage._HARNESS_ONLY, **rom_coverage._HARNESS_ROUTINES}
+    assert set(unreachable.values()) <= set(rom_coverage._UNREACHABLE_REASONS)
+    assert set(harness.values()) <= set(rom_coverage._HARNESS_REASONS)
     if rom_coverage._MAP.is_file():
         import json
 
-        starts = {s for r in json.loads(rom_coverage._MAP.read_text())["routines"] for s, _ in r["blocks"]}
-        assert set(rom_coverage._UNREACHABLE) <= starts
+        routines = json.loads(rom_coverage._MAP.read_text())["routines"]
+        starts = {s for r in routines for s, _ in r["blocks"]}
+        entries = {r["entry"] for r in routines}
+        assert set(rom_coverage._UNREACHABLE) | set(rom_coverage._HARNESS_ONLY) <= starts
+        assert set(rom_coverage._UNREACHABLE_ROUTINES) | set(rom_coverage._HARNESS_ROUTINES) <= entries
 
 
 def test_runs_merge_and_a_block_ends_before_the_next_start():

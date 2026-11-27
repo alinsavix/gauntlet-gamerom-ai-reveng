@@ -307,6 +307,23 @@ Even a generator whose turn has arrived and whose neighbors are empty
 cannot pass that probability gate. Existing monsters are not deleted;
 the game temporarily stops adding that source of work.
 
+How often that happens depends on how crowded the maze is, and in a
+crowded one it is most of the time. A frame need only finish after the
+next field has begun, not miss a whole field, to set the value to eight.
+Replaying scripted games in MAME, which models the board's timing, gave
+these counts:
+
+| Situation (captured in MAME) | Frames | Generators held off |
+|------------------------------|--------|---------------------|
+| Two heroes fighting on level 64, with potions and a dragon | 1,265 | 1,104 (87%) |
+| Two heroes hunting the dragon on level 81 | 1,469 | 248 (17%) |
+| Three heroes on a quieter trick level | 2,000 | a few frames |
+
+So on a busy deep level the generators are not a steady source with an
+occasional pause. They mostly wait, and add a monster in the gaps when
+the work has thinned out enough for frames to finish on time. The more
+the room fills, the less it fills further.
+
 The final sound-queue dispatcher also defers its work while the signal
 is nonzero. This does not mute the sound board, stop a phrase already
 playing, or forbid every immediate sound send elsewhere in the frame.

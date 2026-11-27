@@ -313,9 +313,22 @@ The whole-game comparison has its own limits. It checks the
 reconstruction against the original program, not against the original
 machine. The emulator library executes instructions without the board's
 video timing, so a busy update that would outlast its video field on the
-cabinet costs nothing here. Replaying the same inputs in MAME, which
-does model that timing, agrees pass for pass until such an overrun;
-from there the generators, throttled by it, diverge. And a scripted
+arcade board costs nothing here. Replaying the same inputs in MAME, which
+does model that timing, agrees pass for pass until the first such
+overrun; from there the generators, held off by it, diverge.
+
+The overrun's whole effect on the program is one word, the lateness
+value of Chapter 7. So the replay can hand that word back: after every
+pass, the emulated original and the reconstruction are both told the
+value MAME's pass left. Started partway through a scripted game, from a
+copy of its memory, the three then agree on every frame. Six such
+stretches, about six thousand frames with nearly three hundred late ones
+among them, showed no other difference. That establishes two things: the
+reconstruction responds to lateness as the original does, and in those
+stretches lateness was the only way the real machine's timing reached
+the game. What it does not provide is the lateness itself. Played on
+its own, the reconstruction never runs late, so in a crowded room its
+generators keep working where the real machine's would be held off. And a scripted
 player only checks the situations it reaches. Rare paths, such as walls
 turning into exits after a long stall, need deliberate steering before
 the comparison can say anything about them. Recording which instructions
@@ -595,7 +608,9 @@ we know which chain to take apart.
   the memory it compares is listed in [`ram_map.py`](../gauntpy/tools/ram_map.py),
   whose sizes [`ram_widths.py`](../gauntpy/tools/ram_widths.py) reads from the
   instructions, [`mame_replay.py`](../gauntpy/tools/mame_replay.py) replays
-  a run in MAME, and [`rom_coverage.py`](../gauntpy/tools/rom_coverage.py) records
+  a run in MAME (`--from` starts it from a copy of the memory partway
+  through, `--follow` hands each pass's lateness value back, set at
+  `0x42B4E` and read by the generators at `0x40F96`), and [`rom_coverage.py`](../gauntpy/tools/rom_coverage.py) records
   which of the original's code the runs execute. The potion order is `0x41532-0x4172C`; the hint flag is
   `0x90486E`, cleared at `0x44374`. The investigations are in the
   [reconstruction's issue log](../gauntpy/ISSUES.md), S-222 to S-230.

@@ -496,7 +496,6 @@ class TestLevelEndBonus:
 # Treasure-room interleave (doc/06 §3.5) -- the full round trip
 # ---------------------------------------------------------------------------
 
-@requires_roms
 def test_the_way_out_of_a_tally_loads_the_next_maze_in_normal_play(monkeypatch):
     """0x481F2 clears the mode before the start screen and the load, so the new maze is
     placed as normal play: a dragon below level 12 is left out (0x45E6A)."""
@@ -516,6 +515,7 @@ def test_the_way_out_of_a_tally_loads_the_next_maze_in_normal_play(monkeypatch):
     assert seen == [int(GameMode.NORMAL)]
 
 
+@requires_roms
 class TestTreasureRoomRoundTrip:
     """A treasure room borrows a level number and hands it straight back.
 

@@ -1,6 +1,19 @@
 """Replay a lockstep flight on MAME and find where real timing parts from the harness.
 
     python tools/mame_replay.py --pilot 2 --warp --seed 142 --frames 3000
+    python tools/mame_replay.py --pilot 2 --dragon --seed 314 --from 9000 --frames 12000
+
+``--from N`` flies the harness alone to frame N and hands MAME its RAM there, so a replay can
+start past an early overrun and reach a dragon, a secret room or whatever the steering finds.
+Pass numbers then count from N.
+
+``--follow`` takes the real machine's timing back into lockstep. A crowded pass that overruns its
+video field sets frame_overflow (0x42B4E), which zeroes the generators' chance on the next pass
+(0x40F96), so after the first overrun MAME draws fewer random numbers than the harness, which
+never overruns. With ``--follow`` the harness and gauntpy fly MAME's input again and are told
+MAME's frame_overflow after every pass; each pass gauntpy is compared with the harness, and the
+harness with MAME. It stops at the flight's first warp, which the pilot decides from a state that
+following has changed.
 
 tools/game_run.py runs the ROM under Unicorn one main-loop pass per frame, with VBLANK just
 before each pass, and shows gauntpy matching it. A real board can overrun a frame, and then
@@ -75,7 +88,12 @@ def _rom_tables(machine) -> list[bytes]:
 
 
 def fly(args, stop: int | None = None):
-    """The flight: its input per pass, and the harness ROM's digest after each pass."""
+    """The flight: its input per pass, and the harness ROM's digest after each pass.
+
+    Everything up to frame ``args.start`` is flown but not recorded: the image MAME starts from is
+    the harness's RAM after that pass and its warps, and the passes, pokes and digests count from it.
+    ``stop`` is a frame of the whole flight.
+    """
     lockstep = game_run.Lockstep(args.seed, args.settings, args.pricing)
     pilot = game_run.Pilot(random.Random(args.seed), args.pilot, args.coins, args.dragon, args.secret, args.stall,
                            args.powers,
@@ -83,33 +101,48 @@ def fly(args, stop: int | None = None):
                                  or args.shoot or args.tricks),
                            walls=args.walls, thief=args.thief, potions=args.potions, shoot=args.shoot,
                            tricks=args.tricks)
+    start = args.start
     image = _image(lockstep.machine)
     inputs, digests, overflows = [], [], []
     pokes: dict[int, list[tuple[int, int]]] = {}       # after pass N: (address, word)
     try:
         for frame in range(1, (stop or args.frames) + 1):
-            if args.rich and frame == 100:
+            recorded = frame > start
+            if args.rich and frame == 100 and frame - 1 <= start:
+                # Before the image's pass: the poke belongs in the image.
+                for index, player in enumerate(lockstep.state.players):
+                    if player.active:
+                        lockstep.set_score(index, 3_000_000 + index * 1000)
+                if frame - 1 == start:
+                    image = _image(lockstep.machine)
+            elif args.rich and frame == 100:
                 before = _words(lockstep.machine)
                 for index, player in enumerate(lockstep.state.players):
                     if player.active:
                         lockstep.set_score(index, 3_000_000 + index * 1000)
-                pokes.setdefault(frame - 1, []).extend(_pokes(before, _words(lockstep.machine)))
+                pokes.setdefault(frame - 1 - start, []).extend(_pokes(before, _words(lockstep.machine)))
             raw, coins = pilot.inputs(frame, lockstep.state)
             for player in coins:
                 lockstep.coin(player)
             lockstep.step(raw)
-            inputs.append((raw, coins))
-            overflow = lockstep.machine.r16(0x904916)
-            overflows.append((overflow, lockstep.state.levelnum_current, int(lockstep.state.game_mode)))
-            digests.append(_digest(_rom_tables(lockstep.machine), lockstep.machine.r16(0x904BFC),
-                                   0 if args.timing else overflow))
+            if recorded:
+                inputs.append((raw, coins))
+                overflow = lockstep.machine.r16(0x904916)
+                overflows.append((overflow, lockstep.state.levelnum_current, int(lockstep.state.game_mode)))
+                digests.append(_digest(_rom_tables(lockstep.machine), lockstep.machine.r16(0x904BFC),
+                                       0 if args.timing else overflow))
             if (args.warp or args.dragon or args.secret or args.stall or args.powers or args.walls or args.thief
                     or args.potions or args.shoot or args.tricks):
                 before = _words(lockstep.machine)
                 pilot.warp(lockstep, frame)
                 changed = _pokes(before, _words(lockstep.machine))
-                if changed:
-                    pokes.setdefault(frame, []).extend(changed)
+                if changed and recorded:
+                    pokes.setdefault(frame - start, []).extend(changed)
+            if frame == start:
+                found = lockstep.differences()
+                if found:
+                    raise SystemExit(f"the harness and gauntpy already differ at frame {frame}: {found[0]}")
+                image = _image(lockstep.machine)
         return image, inputs, digests, lockstep, overflows, pokes
     except BaseException:
         lockstep.close()
@@ -189,7 +222,7 @@ def _dump(args, image: bytes, inputs, pokes) -> int:
                     start = int(start, 16)
                     for i in range(0, len(words), 4):
                         mame[start + i // 2] = int(words[i:i + 4], 16)
-    _, _, _, rom, _, _ = fly(args, stop=args.dump)
+    _, _, _, rom, _, _ = fly(args, stop=args.start + args.dump)
     try:
         wrong = [(address, rom.machine.r16(address), word) for address, word in sorted(mame.items())
                  if rom.machine.r16(address) != word]
@@ -199,6 +232,59 @@ def _dump(args, image: bytes, inputs, pokes) -> int:
     for address, ours, theirs in wrong[:60]:
         print(f"  {address:#x}: {ours:#06x}/{theirs:#06x}")
     return 0
+
+
+def follow(args, inputs, pokes, trace: Path) -> int:
+    """Fly MAME's input again with MAME's frame_overflow after each pass, comparing all three."""
+    _, _, _, lockstep, _, _ = fly(args, stop=args.start)
+    overruns = compared = 0
+    last_vblanks = None
+    try:
+        for number, seed, mode, overflow, level, vblanks, records in passes(trace):
+            if not 1 <= number <= len(inputs):
+                continue
+            raw, coins = inputs[number - 1]
+            for player in coins:
+                lockstep.coin(player)
+            lockstep.step(raw)
+            # What the real machine's timing left for the next pass, on both sides.
+            lockstep.state.frame_overflow = overflow
+            lockstep.machine.w16(0x904916, overflow)
+            overruns += last_vblanks is not None and vblanks - last_vblanks > 1
+            last_vblanks = vblanks
+            found = lockstep.differences()
+            if found:
+                print(f"gauntpy differs from the harness at pass {number} (frame {args.start + number}) "
+                      f"under MAME's timing, overflow {overflow}, level {level}:")
+                print(*(f"  {line}" for line in found[:14]), sep="\n")
+                return 1
+            ours = _rom_tables(lockstep.machine)
+            if _digest(ours, lockstep.machine.r16(0x904BFC), overflow) != _digest(_mame_tables(records), seed,
+                                                                                   overflow):
+                print(f"the harness differs from MAME at pass {number} (frame {args.start + number}), "
+                      f"overflow {overflow}, level {level}:")
+                rom_seed = lockstep.machine.r16(0x904BFC)
+                if rom_seed != seed:
+                    print(f"  seed: harness {rom_seed:#06x} MAME {seed:#06x}")
+                theirs = _mame_tables(records)
+                shown = 0
+                for slot in range(1024):
+                    pairs = [(name, struct.unpack_from(">H", a, 2 * slot)[0], struct.unpack_from(">H", b, 2 * slot)[0])
+                             for name, a, b in zip(("picture", "link", "H", "V", "state"), ours, theirs)]
+                    wrong = [f"{name} {a:#x}/{b:#x}" for name, a, b in pairs if a != b]
+                    if wrong and shown < 12:
+                        print(f"  slot {slot:#x} (harness/MAME): {', '.join(wrong)}")
+                        shown += 1
+                return 1
+            compared = number
+            if pokes.get(number):
+                print(f"{compared} passes under MAME's timing ({overruns} overran) agree; "
+                      f"the flight warps after pass {number}, so following stops")
+                return 0
+    finally:
+        lockstep.close()
+    print(f"{compared} passes under MAME's timing ({overruns} overran): gauntpy, the harness and MAME agree")
+    return 0 if compared == len(inputs) else 1
 
 
 def _report_timing(timing: list[tuple[int, int, int, int, int]]) -> None:
@@ -228,6 +314,10 @@ def main() -> int:
     parser.add_argument("--tricks", action="store_true", help="each level a trick maze with its trick live")
     parser.add_argument("--settings", type=lambda text: int(text, 0))
     parser.add_argument("--pricing", type=lambda text: int(text, 0))
+    parser.add_argument("--from", dest="start", type=int, default=0,
+                        help="fly the harness alone to this frame and start MAME from its RAM there")
+    parser.add_argument("--follow", action="store_true",
+                        help="fly MAME's input again with MAME's frame_overflow after each pass, comparing all three")
     parser.add_argument("--dump", type=int, help="print the game RAM that differs after this pass")
     parser.add_argument("--timing", action="store_true",
                         help="compare records and seed only, and list where frame_overflow differs")
@@ -251,6 +341,8 @@ def main() -> int:
             print(f"{trace} was captured from another flight; capturing again")
         if stale or not trace.is_file():
             capture(args, image, inputs, pokes, trace)
+        if args.follow:
+            return follow(args, inputs, pokes, trace)
         last_vblanks = 0
         compared = overruns = 0
         timing: list[tuple[int, int, int, int, int]] = []
@@ -265,10 +357,10 @@ def main() -> int:
                 timing.append((number, overflows[number - 1][0], overflow, level, mode))
             if _digest(_mame_tables(records), seed, 0 if args.timing else overflow) == digests[number - 1]:
                 continue
-            print(f"first difference at pass {number}: MAME seed {seed:#06x} mode {mode:#06x} "
+            print(f"first difference at pass {number} (frame {args.start + number}): MAME seed {seed:#06x} mode {mode:#06x} "
                   f"overflow {overflow} level {level}, {'after an overrun' if overran else 'no overrun'}")
             _report_timing(timing)
-            _, _, _, rom, _, _ = fly(args, stop=number)
+            _, _, _, rom, _, _ = fly(args, stop=args.start + number)
             try:
                 rom_seed = rom.machine.r16(0x904BFC)
                 if rom_seed != seed:

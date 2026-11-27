@@ -40,6 +40,7 @@ _GAME = (0x40000, 0x60000)
 
 # Blocks no play of the shipped game can run, each with the reason. The report counts them apart
 # so the gaps it lists are ones a comparison could still reach. Add a block only with its proof.
+# _UNREACHABLE_ROUTINES and _HARNESS_ROUTINES name whole routines by entry address.
 _UNREACHABLE_REASONS = {
     "level 9999": "runs only on the sentinel level 9999 (0x270F): pf_wall_draw 0x5EB72, maze_tile_write_at 0x463C2",
     "no caller": "a stack-argument entry nothing in the game ROM calls or points to",
@@ -52,6 +53,10 @@ _UNREACHABLE_REASONS = {
                  "decodes all 117 mazes without reaching them, and maze 79 under all four mirrors uses the "
                  "unmirrored writer (0x46012) instead",
     "and zero": "0x4B7BA-0x4B7BE ANDs with zero, so the branch is always taken",
+    "no reference": "nothing in either ROM calls, jumps to or holds the address, and the instruction "
+                    "before it is an rts or bra, so nothing falls into it",
+    "dead caller": "its only caller is itself unreachable (moblist_remove's bsr at 0x5DDD0), and the "
+                   "instruction before it is an rts",
 }
 _UNREACHABLE = {
     **{a: "level 9999" for a in (0x5EB7C, 0x5EB86, 0x5EB8C, 0x5EB90, 0x5EB96, 0x5EB9A, 0x5EBA0, 0x5EBA6,
@@ -65,6 +70,50 @@ _UNREACHABLE = {
     **{a: "maze runs" for a in (0x46342, 0x46438, 0x46558, 0x465E8, 0x465F2)},
     **{a: "and zero" for a in (0x4B7C0, 0x4B7CA, 0x4B7D2)},
 }
+_UNREACHABLE_ROUTINES = {
+    **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers
+    **{a: "no reference" for a in (0x5554E, 0x555C4, 0x5DDA8, 0x5F644, 0x5FC5E)},
+    0x5DED4: "dead caller",
+}
+
+# Blocks the real machine runs but the lockstep harness never reaches, by how the harness differs:
+# it starts the game past its reset veneer, delivers no interrupts, does not run the OS, answers
+# for the sound board and the EEPROM, and runs one pass of the main loop's body per frame. These
+# are not steering gaps; a MAME replay is what can check them.
+_HARNESS_REASONS = {
+    "os entry": "entered only from the OS: its reset, interrupt and exception vectors, or its self-test, "
+                "options and ROM-verify calls through the game's veneers, none of which the harness runs",
+    "eeprom": "the harness stubs eeprom_load_config (0x42F86) and skips the high-score setup one_time_init "
+              "calls at 0x43306, loading what they would leave from gauntpy's own copy",
+    "main loop": "the harness runs the loop body 0x42A86-0x42B66 once per frame: the loop's entry, its wait "
+                 "for VBLANK (0x42A7E), its overrun arm (0x42B4E) and its jump back never run",
+    "vblank wait": "init_display waits here for a VBLANK the harness never delivers (0x434A2)",
+    "self-test": "VBLANK hands over to the OS's self-test only with the self-test switch on (0x4047E)",
+    "sound board": "the harness's sound board never sends a response byte (0x42D2A), reports no fault "
+                   "(0x9049F0, 0x9049EE) and always answers the diagnostic poll (0x42D8C)",
+}
+_HARNESS_ROUTINES = {
+    **{a: "os entry" for a in (0x40000, 0x40006, 0x4000C, 0x40012, 0x40018, 0x4001E, 0x40024, 0x40030,
+                               0x40048, 0x40054, 0x40140, 0x44A82, 0x5317C, 0x56EAA)},
+    **{a: "eeprom" for a in (0x42F86, 0x49BD0)},
+}
+_HARNESS_ONLY = {
+    **{a: "eeprom" for a in (0x432E0, 0x43300)},
+    **{a: "main loop" for a in (0x42A66, 0x42A7E, 0x42A82, 0x42B4E, 0x42B66)},
+    **{a: "vblank wait" for a in (0x434AC, 0x434B6, 0x434BE)},
+    **{a: "self-test" for a in (0x40484, 0x4048C)},
+    **{a: "sound board" for a in (0x42D2C, 0x42D30, 0x42D36, 0x42D3A, 0x42D3C, 0x42D3E, 0x42D4E, 0x42D58,
+                                   0x42D5E, 0x42D60, 0x42DA6, 0x42DBC)},
+}
+
+
+def _classified(routines: list[dict], blocks: dict[int, str], whole: dict[int, str]) -> dict[int, str]:
+    """Block-level reasons, with every block of a whole-routine entry added."""
+    found = dict(blocks)
+    for routine in routines:
+        if routine["entry"] in whole:
+            found.update({start: whole[routine["entry"]] for start, _ in routine["blocks"]})
+    return found
 
 
 def _r2() -> str:
@@ -167,12 +216,14 @@ def _flight(name: str, argv: list[str]) -> dict:
 
 
 def report(runs: list[dict], show: int, routines: list[dict] | None = None,
-           unreachable: dict[int, str] | None = None) -> str:
-    """Merge flight runs over the block map, routine by routine; known-unreachable blocks apart."""
-    if unreachable is None:
-        unreachable = _UNREACHABLE
+           unreachable: dict[int, str] | None = None, harness_only: dict[int, str] | None = None) -> str:
+    """Merge flight runs over the block map, routine by routine; unreachable and harness-only blocks apart."""
     if routines is None:
         routines = json.loads(_MAP.read_text())["routines"]
+    if unreachable is None:
+        unreachable = _classified(routines, _UNREACHABLE, _UNREACHABLE_ROUTINES)
+    if harness_only is None:
+        harness_only = _classified(routines, _HARNESS_ONLY, _HARNESS_ROUTINES)
     # A translated block can run on across several mapped blocks: each mapped block whose first
     # instruction lies inside one that ran counts as run.
     spans = sorted({(a, a + size) for run in runs for a, size in run["ran"]})
@@ -184,11 +235,14 @@ def report(runs: list[dict], show: int, routines: list[dict] | None = None,
         ran.update(starts[lo:hi])
     total = sum(len(r["blocks"]) for r in routines)
     covered = sum(1 for r in routines for start, _ in r["blocks"] if start in ran)
-    dead = {s for r in routines for s, _ in r["blocks"] if s in unreachable and s not in ran}
+    unreached = {s for r in routines for s, _ in r["blocks"] if s not in ran}
+    gone = {s for s in unreached if s in unreachable}
+    machine = {s for s in unreached if s in harness_only and s not in gone}
+    dead = gone | machine
     reachable = total - len(dead)
     lines = [f"{len(runs)} recorded runs; {covered} of {total} blocks run ({100 * covered / max(total, 1):.1f}%)",
-             f"{len(dead)} blocks known unreachable; {covered} of the {reachable} others run "
-             f"({100 * covered / max(reachable, 1):.1f}%)",
+             f"{len(gone)} blocks known unreachable and {len(machine)} run only on the real machine; "
+             f"{covered} of the {reachable} others run ({100 * covered / max(reachable, 1):.1f}%)",
              f"{sum(1 for r in routines if any(s in ran for s, _ in r['blocks']))} of {len(routines)} routines entered"]
     never = [r for r in routines if r["blocks"] and not any(s in ran or s in dead for s, _ in r["blocks"])]
     lines.append(f"\nNever entered ({len(never)}):")

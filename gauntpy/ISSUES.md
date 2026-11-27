@@ -39,27 +39,64 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-240): with every check and flight
-  recorded, 5,304 of the 5,725 mapped blocks run (92.6%); 52 more are known unreachable, so 93.5% of the rest. Thirteen secret-trick arms remain, which want play the
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-241): with every check and flight
+  recorded, 5,304 of the 5,725 mapped blocks run (92.6%). 102 more are known unreachable and 96 run only on the
+  real machine (S-241), so 96.0% of the rest run. `palette_power_wizard` and `random_seeded` are not yet placed. Thirteen secret-trick arms remain, which want play the
   pilot does not make, such as being hit while invulnerable (trick 8) or the secret rooms' tasks. Left: a shot hitting object type 26, sound-board faults,
   a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
   every-pad task (0x509EC), and branches across 96 routines that run otherwise.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236). The ROM's first step there is
   cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder past the
   picture table. gauntpy masks the cell back into the maze instead. No flight has reached it.
-* **MAME replays stop at the first unmodelled overrun** (FIDELITY.md rule 110), before any dragon or secret room
-  (S-228). A replay that starts from the harness's RAM later in a flight would reach them.
 * **`thief_tport_timer` boots at -1 in gauntpy and 0 in the ROM** until a thief first appears (0x4DFA2). gauntpy's
   synthetic scenarios and thief tests rely on the -1, so it stays, uncompared (S-232).
 * **`ptr_maze_data` (0x904B88) is 0x3E4B7 in the harness and 0x384B7 on MAME**, the same offset in another
   Slapstic bank (S-226). Nothing has followed from it.
-* **Crowded passes that overrun on the arcade are not modelled** (rule 110), on purpose, so generators and sound are
-  never throttled by them here.
+* **Crowded passes that overrun on the arcade are not modelled** (rule 110), so gauntpy played on its own never
+  throttles generators or sound for lateness. On MAME that is most of a crowded deep level: the generators were held
+  off on 87% of 1,265 passes at level 64, and 17% of 1,469 at level 81 (S-242). gauntpy's response to the flag
+  matches the ROM; what it lacks is a way to tell when a pass would be late.
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-242 · MAME replays from partway through a flight, following the real machine's timing
+
+`mame_replay.py --from N` flies the harness alone to frame N and starts MAME from its RAM there, so a replay reaches
+deep levels, dragons and secret rooms (it used to start at boot and stop at the first overrun, S-228). In deep play
+MAME overruns within a few passes, and a replay alone still parts there: the flag zeroes the generators' chance
+(0x40F96), so MAME draws fewer random numbers.
+
+`--follow` hands the real machine's timing back: it flies MAME's input again with MAME's frame_overflow written
+into the harness and gauntpy after every pass, and compares gauntpy with the harness, and the harness with MAME,
+each pass, up to the flight's first warp. Six windows agree throughout: potions 605 (1,265 passes, 148 of them
+overrunning by a whole field), dragon 314 (1,469, 72), thief 514 (447, 64), secret rooms 316 (528, 3), tricks 803
+(2,000, 4) and shoot 705 (326, 0). So gauntpy's handling of the flag matches the ROM, and in these windows the flag
+was the only way the real machine's timing reached the game.
+
+The windows also measure how often the arcade is late: the flag is set, and the generators held off, on 87% of the
+potions window's passes (level 64, two heroes, potions and a dragon) and 17% of the dragon window's (level 81).
+
+### S-241 · code only the real machine runs, counted apart
+
+The coverage report now has a second category beside "unreachable": blocks the arcade runs that the lockstep
+harness, by its construction, never reaches. They are not steering gaps, and only a MAME replay can check them.
+96 blocks, each with its reason in `tools/rom_coverage.py` (`_HARNESS_ONLY`, `_HARNESS_ROUTINES`):
+
+* The OS's entries into the game: its reset, interrupt and exception vectors (watchdog IRQs, the sound IRQ,
+  `game_exception_abort`) and its self-test, options and ROM-verify calls (`game_playfield_init`,
+  `game_options_display`, `slapstic_verify`). The harness runs no OS.
+* `eeprom_load_config` and `highscore_table_init`, which the harness stubs and skips.
+* The main loop's entry, VBLANK wait, overrun arm (0x42B4E) and jump back: the harness runs only its body.
+* `init_display`'s VBLANK wait, VBLANK's self-test hand-off, and `sound_response`'s handling of a sound board that
+  answers, faults or stays silent.
+
+Reading the never-entered routines also found more code no play reaches, now listed as unreachable: five jump
+veneers (0x400DE-0x400F6) and five routines (`name_entry_step_char_copy`, `name_entry_draw_char_copy`,
+`moblist_remove`, `refresh_tile_visual_legacy`, `pf_isff`) that nothing references and nothing falls into, and
+`moblist_unlink_regs`, whose only caller is `moblist_remove`. 102 blocks are unreachable in all.
 
 ### S-240 · the wall-drawing gaps are code no play reaches
 
