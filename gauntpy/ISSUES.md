@@ -41,12 +41,10 @@ None of these is a known difference in play the harness can see; each is a limit
 
 * **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-245): with every check and flight
   recorded, 5,324 of the 5,725 mapped blocks run (93.0%). 103 more are known unreachable and 96 run only on the
-  real machine, so 96.3% of the rest run. Left: eight secret-trick arms (the dragon trick's shot and kill arms, a
-  trick 4 win through a secret wall, keys on trick 12, and four secret-room challenge tasks), a movable wall pushed
-  into an exit or transporter (no flight has managed it), and scattered branches. Thirteen secret-trick arms remain, which want play the
-  pilot does not make, such as being hit while invulnerable (trick 8) or the secret rooms' tasks. Left: a shot hitting object type 26, sound-board faults,
-  a transport that lands on an exit (0x50950), the trick 4 win through a secret wall (0x507D4), the secret room's
-  every-pad task (0x509EC), and branches across 96 routines that run otherwise.
+  real machine, so 96.3% of the rest run, and every routine is entered. Left: eight secret-trick arms (the dragon
+  trick's shot and kill arms, the trick 4 win through a secret wall, keys on trick 12, trick 5's treasure shot, and
+  the secret rooms' tasks 0x56, 0x5A and 0x5D), a transport that lands on an exit (0x50950), a movable wall pushed
+  into an exit or transporter (no flight has managed it), and other branches across 74 routines.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236). The ROM's first step there is
   cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder past the
   picture table. gauntpy masks the cell back into the maze instead. No flight has reached it.
