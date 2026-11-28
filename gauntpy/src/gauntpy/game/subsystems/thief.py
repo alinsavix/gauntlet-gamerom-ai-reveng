@@ -511,10 +511,11 @@ def main_start_thief(state: GameState) -> None:
         # Direct dev/test level loads do not run main_start_game's 0x4835E tail.
         # Let them perform that setup once without repeating its RNG draw. A level
         # behind its splash, or a new game with nobody placed, is only waiting for
-        # that tail to run.
+        # that tail to run. The attract demo never runs it either, and keeps what
+        # the last game left in the thief's words (seed 1201 of the --edges flights).
         if (
             not state.thief_level_setup_done and not state.level_start_pending
-            and state.level_players_active
+            and state.level_players_active and state.game_mode >= 0
         ):
             thief_setup(state)
         return

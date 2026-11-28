@@ -103,6 +103,15 @@ and Wizard and two for the Valkyrie and Elf. Poisoned food makes the same
 draw after its own character groan, so a poisoned hero can occasionally
 remark on the meal as well.
 
+The voice also keeps count of greed. Each meal adds to a run for the hero
+who ate it, and a meal by anyone else ends the run and starts that hero's
+own. When one hero eats ten foods in a row while someone else is playing,
+the voice names that hero and adds a remark of its own. Alone in the
+dungeon, a hero can eat as much as they like without comment: the count
+still runs, but the announcement needs an audience. The join that makes a
+party of two starts everyone's count afresh; any other join starts only the
+newcomer's.
+
 This gives the voice a different rhythm from the heartbeat. The heartbeat
 uses a counter advanced every eligible frame below 200 and a mask selected
 by the remaining health. Whenever the counter AND the mask is zero, the
@@ -389,7 +398,9 @@ forcefield—and the quarter that may let the Blue Elf continue.
   food reset `0x51D06–0x51D32`. Tables at `0x5797A`, `0x596F6`,
   and `0x576A8` supply phrases, identities, and heartbeat masks. The
   meal roll and class food lines follow at `0x51D44–0x51D92`, with banks
-  at `0x5B7C0`/`0x5B7D0`.
+  at `0x5B7C0`/`0x5B7D0`. The run of meals is `player_eatcount`
+  (`0x904AF6`), counted at `0x51ADC–0x51B76`, where the tenth with a party
+  speaks the name and command `0x9F`; joins reset it at `0x48B06–0x48B30`.
 - Game-side transport and recovery: [game subsystems](../doc/04_game_subsystems.md),
   §11, [hardware I/O](../doc/01_hardware.md), §3, and
   [OS sound services](../doc/02_os_rom.md), §§8.7–8.8.

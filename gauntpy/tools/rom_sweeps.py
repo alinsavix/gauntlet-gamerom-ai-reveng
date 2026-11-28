@@ -92,7 +92,7 @@ def _state_with_hero(slot: int, *, keys: int = 0, powers: int = 0) -> GameState:
     state.level_flags_4 |= 0x80
     state.movement_type = 2
     state.mobs.create(
-        slot, tile=0x1E0D, hpos=(((slot & 0x1F) * 16 - 4) << 7) | 0x0C,
+        slot, tile=0x1E0D, hpos=((((slot & 0x1F) * 16 - 4) << 7) | 0x0C) & 0xFFFF,
         vpos=native_v((slot >> 5) * 16) << 7,
         obj_type=int(MazeObjIds.PLAYERSTART), state=0,
     )
@@ -101,24 +101,51 @@ def _state_with_hero(slot: int, *, keys: int = 0, powers: int = 0) -> GameState:
 
 
 def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: int | None = None,
-          trick: int = 0):
-    state = _state_with_hero((10 << 5) | 9, keys=keys)
+          trick: int = 0, health: int = 500, potions: int = 0, progress: int = 0, players: int = 1,
+          maze: int = 0, picture: int | None = None, fake: bool = False, eaten: int = 0, powers: int = 0,
+          beside: tuple[int, ...] = (), hero: int = (10 << 5) | 9):
+    """Walk the hero into one object, and compare each step; the keywords set up the pickup cases."""
+    state = _state_with_hero(hero, keys=keys, powers=powers)
     state.secret_trick_id = trick
-    target = _NEIGHBOUR[delta]
+    player = state.players[0]
+    player.health = health
+    player.potionsnum = potions
+    state.secret_tricks_flags[0] = progress
+    state.level_players_active = players
+    state.mazenum_current = maze
+    state.player_eatcount[0] = eaten
+    row_step, column_step = {gin.JOY_RIGHT: (0, 1), gin.JOY_LEFT: (0, -1), gin.JOY_UP: (-1, 0),
+                             gin.JOY_DOWN: (1, 0)}[delta]
+    target = _step(hero, row_step, column_step)
     maze_place_object(state, target, obj_type, 1)
     if not state.mobs.picture[target]:
         return None
+    if picture is not None:
+        state.mobs.picture[target] = picture
+    for cell in beside:
+        # A ghost near the pushed wall's path, which the ray march measures against (0x5E192 etc.).
+        maze_place_object(state, cell & 0x3FF, int(MazeObjIds.MONST_GHOST), 1)
+    if fake:
+        state.mobs.hpos[target] |= 0x10         # hpos bit 4 marks a fake exit (0x513E4)
+    extra = (health, potions, progress, players, maze, picture, fake, eaten, powers) != (
+        500, 0, 0, 1, 0, None, False, 0, 0)
     beyond = None
     if beyond_type is not None:
         # The cell past the target, the same way: what a pushed wall runs into.
-        beyond = (2 * target - ((10 << 5) | 9)) & 0x3FF
+        beyond = _step(target, row_step, column_step)
         maze_place_object(state, beyond, beyond_type, 1)
-    if obj_type == int(MazeObjIds.HIDDENPOT):
+    if obj_type == int(MazeObjIds.HIDDENPOT) and picture is None:
         state.mobs.picture[target] = 0xA728       # 0x4C86A indexes a table by the picture
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.install_slapstic()                    # an exit reads the maze table, 0x52EF2
     if beyond is not None:
         machine.w8(0x904063, state.secret_player & 0xFF)        # secret_player: no winner yet
+    if extra:
+        # What the machine's state copy leaves out: the maze number, progress, potions, food eaten.
+        machine.w16(0x904000, maze)
+        machine.w8(0x904872, progress & 0xFF)
+        machine.w8(0x904055, potions & 0xFF)
+        machine.w8(0x904AF6, eaten & 0xFF)
     rom_calls = machine.count_calls(0x511AC)
     our_calls = [0]
     original = player_items.player_tile_interact
@@ -128,7 +155,6 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: in
         return original(*args)
 
     player_items.player_tile_interact = counted
-    player = state.players[0]
     try:
         for step in range(steps):
             machine.w16(0x904A0E, 0)
@@ -142,7 +168,12 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: in
                    machine.keys(0), rom_calls[0], bool(machine.r16(0x9049AC)))
             if beyond is not None:
                 rom += (machine.picture(target), machine.picture(beyond), machine.r8(0x904063))
+            if extra:
+                rom += (int.from_bytes(bytes(machine.cpu.mem_read(0x904980, 4)), "big", signed=True),
+                        machine.r8(0x904055), machine.r8(0x904872), machine.r8(0x904AF6), machine.r16(0x904BFC))
             state.movement_type = 2
+            # corner_squeeze_geometry reads the stick itself (0x4FEE8), as rom_exec sets it for the ROM.
+            state.player_input_raw[0] = 0xFFFF & ~delta
             origin = (player.mob_slot, state.mobs.hpos[player.mob_slot],
                       state.mobs.vpos[player.mob_slot])
             moved = pm.player_try_move(state, 0, delta, 0, track_thief=False)
@@ -155,6 +186,9 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: in
                     bool(state.player_fighting_dir[0]))
             if beyond is not None:
                 ours += (state.mobs.picture[target], state.mobs.picture[beyond], state.secret_player & 0xFF)
+            if extra:
+                ours += (player.health, player.potionsnum & 0xFF, state.secret_tricks_flags[0] & 0xFF,
+                         state.player_eatcount[0] & 0xFF, state.rng.seed & 0xFFFF)
             rom_status = machine.r8(0x9049A0)
             if rom_status != int(player.status):
                 return f"status differs at step {step}: ROM {rom_status:#x} gauntpy {int(player.status):#x}"
@@ -210,16 +244,18 @@ def routes(count: int = 4000) -> int:
     return bad
 
 
-def _reflect_pair(pair: tuple[int, int, int]) -> tuple[int, int, list[str]]:
-    """Every case of shot_reflect_calc for one direction and shooter, off a wall on one row.
+def _reflect_pair(pair: tuple[int, int, int, int]) -> tuple[int, int, list[str]]:
+    """Every case of shot_reflect_calc for one direction and shooter, off a wall on one row and column.
 
     Row 1 is the edge case: the cell above it is row 0, which holds records rather than maze.
+    Columns 0 and 31 put the wall on the seam, where a neighbour and the last wall hit wrap.
     """
-    direction, shooter, row = pair
+    direction, shooter, row, column = pair
     bad = cases = 0
     lines: list[str] = []
-    target = (row << 5) | 12
-    neighbours = {"up": target - 32, "down": target + 32, "left": target - 1, "right": target + 1}
+    target = (row << 5) | column
+    neighbours = {"up": target - 32, "down": target + 32, "left": (row << 5) | ((column - 1) & 0x1F),
+                  "right": (row << 5) | ((column + 1) & 0x1F)}
     near_cell = (0, 1, -1, 32, -32, 33, -33, 31, -31, 2, -2, 64)
     for wall_mask in range(16):
         for delta in near_cell:
@@ -239,7 +275,7 @@ def _reflect_pair(pair: tuple[int, int, int]) -> tuple[int, int, list[str]]:
                         state.player_shot_last_wall_pos[shooter] = (target - delta) & 0x3FF
                         slot = _shot_slot(shooter)
                         state.mobs.picture[slot] = 0x1000
-                        state.mobs.hpos[slot] = 12 * 16 << 7
+                        state.mobs.hpos[slot] = column * 16 << 7
                         state.mobs.vpos[slot] = 0xF900 if top else native_v(row * 16) << 7
                         machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
                         rom = machine.call(0x53818, raw_target, shooter, count=500_000) & 0xFFFF
@@ -255,7 +291,7 @@ def _reflect_pair(pair: tuple[int, int, int]) -> tuple[int, int, list[str]]:
                         wrong = [f"{name} ROM {a:#x} PY {b:#x}" for name, a, b in pairs if a != b]
                         if wrong or not machine.halted:
                             bad += 1
-                            lines.append(f"  row {row} dir {direction} shooter {shooter} walls {wall_mask:#x} "
+                            lines.append(f"  row {row} column {column} dir {direction} shooter {shooter} walls {wall_mask:#x} "
                                          f"delta {delta} count {count} target {raw_target:#x} top {top}: "
                                          f"{wrong[:3]}")
     return bad, cases, lines
@@ -265,7 +301,8 @@ def reflect() -> int:
     """shot_reflect_calc (0x53818) for every direction, approach, corner and bounce state."""
     bad = cases = 0
     shown: list[str] = []
-    pairs = [(direction, shooter, row) for direction in range(8) for shooter in (0, 2) for row in (12, 1)]
+    pairs = [(direction, shooter, row, 12) for direction in range(8) for shooter in (0, 2) for row in (12, 1)]
+    pairs += [(direction, 0, 12, column) for direction in range(8) for column in (0, 31)]
     with concurrent.futures.ProcessPoolExecutor(_JOBS) as pool:
         for pair_bad, pair_cases, lines in pool.map(_reflect_pair, pairs):
             bad += pair_bad
@@ -274,7 +311,6 @@ def reflect() -> int:
     for line in shown[:6]:
         print(line)
     print(f"reflect: {bad} of {cases} differ")
-    return bad
     return bad
 
 
@@ -405,80 +441,167 @@ def _shot_words(machine, state: GameState, shooter: int, target: int) -> list[tu
     return words
 
 
+_HERO_TARGET = 0     # _shots_for's stand-in for "another hero", which no maze object type is
+
+
+def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int, trick: int = 0,
+               progress: int = 0, charge: int = 0, tier: int = 0, flags4: int = 0, players: int = 1,
+               seen: bool = False):
+    """One resolve_shot_hit case on both sides: None when it cannot be set up, else (wrong, line)."""
+    # A real level, so a redraw has floors to draw on both sides.
+    state = GameState()
+    state.game_mode = 0
+    state.levelnum_current = 8
+    state.rng.seed = seed
+    if not reset_and_load_level(state, 8, maze_number=20):
+        raise SystemExit("shots: maze 20 does not load")
+    hero_player = state.players[0]
+    hero_player.status = int(PlayerStatus.ALIVE_HERE)
+    hero_player.coin_count = 1
+    hero_player.health = 500
+    player_start_inner(state, 0)
+    hero_player.status = int(PlayerStatus.ALIVE_HERE)
+    state.player_input_raw[0] = 0xFFFF
+    target = next(
+        cell for cell in range(12 << 5, 1000)
+        if not state.mobs.picture[cell] and (cell & 0x1F) not in (0, 31)
+    )
+    victim = state.players[0]
+    if obj_type == _HERO_TARGET:
+        # The second hero stands in the target cell, and the first fires at it.
+        victim = state.players[1]
+        victim.status = int(PlayerStatus.ALIVE_HERE)
+        victim.coin_count = 1
+        victim.mob_slot = target
+        state.level_players_active = 2
+        state.mobs.create(target, tile=0x1E0D, hpos=(((target & 0x1F) * 16 - 4) << 7) | 0x0D,
+                          vpos=native_v((target >> 5) * 16) << 7, obj_type=int(MazeObjIds.PLAYERSTART), state=1)
+    else:
+        maze_place_object(state, target, obj_type, 1)
+        if not state.mobs.picture[target]:
+            return None
+        # wall_crumble reads its headroom from the tile's palette (0x5313A).
+        if state.mobs.picture[target] == 0x8000:
+            set_cell_descriptor(state, target, obj_type)
+        if obj_type == int(MazeObjIds.HIDDENPOT):
+            state.mobs.picture[target] = 0xA728
+    hero = state.players[0]
+    hero.powers = powers
+    victim.health = health
+    if obj_type != _HERO_TARGET:
+        # Only the count matters to the secret wall's prize roll (0x4B57C).
+        state.level_players_active = players
+    if seen:
+        # Every first-encounter message already shown, so none takes the place of speech.
+        state.dialog_first_encounter_flags = 0xFFFFFFFF
+    if obj_type != _HERO_TARGET:
+        hero.health = health
+    state.secret_trick_id = trick
+    state.secret_tricks_flags = [progress] * 4
+    state.level_flags_4 = (state.level_flags_4 & ~0x03) | flags4
+    if shooter < 4:
+        state.players[shooter].supershot = charge
+    slot = _shot_slot(shooter)
+    state.mobs.picture[slot] = 0x1000
+    state.mobs.hpos[slot] = (((target & 0x1F) * 16) << 7) | tier
+    state.mobs.vpos[slot] = native_v((target >> 5) * 16) << 7
+    state.shot_direction[shooter] = 2
+    if shooter < 4:
+        state.reflect_count[shooter] = 2
+        state.player_shot_last_wall_pos[shooter] = target - 1
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.install_slapstic()
+    for address, value in ((0x904000, 20), (0x904004, 8), (0x904B5C, int(state.maze.floorpattern)),
+                           (0x904B5E, int(state.maze.wallpattern))):
+        machine.w16(address, value)
+    machine.write_words(0x900000, state.playfield_ram)
+    # The machine's state copy leaves out the progress bytes and the charges.
+    for index in range(4):
+        machine.w8(0x904872 + index, state.secret_tricks_flags[index] & 0xFF)
+        machine.w8(0x905F68 + index, state.players[index].supershot & 0xFF)
+    rom_result = machine.call(0x4AF50, target, shooter, count=3_000_000) & 0xFFFF
+    if not machine.halted:
+        return ["ROM stops"], f"  {_name(obj_type)}: the ROM stops"
+    our_result = resolve_shot_hit(state, target, shooter) & 0xFFFF
+    wrong = [name for name, rom, ours in _shot_words(machine, state, shooter, target) if rom != ours]
+    wrong += [f"progress{index}" for index in range(4)
+              if machine.r8(0x904872 + index) != state.secret_tricks_flags[index] & 0xFF]
+    if rom_result != our_result:
+        wrong.append("result")
+    rom_record = (machine.picture(target), machine.hpos(target), machine.vpos(target))
+    our_record = (state.mobs.picture[target], state.mobs.hpos[target], state.mobs.vpos[target])
+    if rom_record != our_record:
+        wrong.append("target record")
+    name = "another hero" if obj_type == _HERO_TARGET else _name(obj_type)
+    line = (f"  {name} shooter {shooter} powers {powers:#x} health {health} trick {trick:#x} progress "
+            f"{progress:#x} charge {charge} tier {tier:#x} flags4 {flags4}: {wrong[:4]} result ROM "
+            f"{rom_result:#x} PY {our_result:#x} record ROM {tuple(map(hex, rom_record))} "
+            f"PY {tuple(map(hex, our_record))}")
+    return wrong, line
+
+
+def _shot_cases(obj_type: int):
+    """The cases for one target: every shooter and power, then the trick hooks and super shots."""
+    if obj_type == _HERO_TARGET:
+        # A shot at another hero: the damage arms with their floors (0x4B0E4-0x4B14C), and
+        # "don't hurt friends" (0x4B046).
+        for shooter in (0, 4, 7, 9):
+            for health in (1, 500):
+                for flags4 in (0, 1, 2):
+                    for charge in (0, 3):
+                        for trick in (0, 0x11):
+                            yield dict(shooter=shooter, powers=0, health=health, seed=0x1234, trick=trick,
+                                       charge=charge, flags4=flags4)
+        return
+    for shooter in (0, 1, 4, 7):
+        for powers in (0, 0x400, 0x10):
+            for health in (500, 40):
+                for seed in (0x1234, 0xBFE6):
+                    yield dict(shooter=shooter, powers=powers, health=health, seed=seed)
+    # The objectives a shot counts toward, with a hero who joined during the level (0xFF) or not,
+    # with and without a super shot charge, and from a monster shot's highest tier.
+    # Types whose arms draw random numbers get more seeds: the secret wall's prize (0x4B560) and
+    # the speech for a super shot that bursts a potion (0x4BA94, 0x4BAB2).
+    rolled = (int(MazeObjIds.WALL_SECRET), int(MazeObjIds.POT_DESTRUCTABLE), int(MazeObjIds.HIDDENPOT))
+    seeds = range(0x2000, 0x2010) if obj_type in rolled else (0x1234, 0xBFE6, 0x0001)
+    for trick in (5, 6, 0x52, 0x5A):
+        for progress in (0, 0xFF):
+            for charge in (0, 3):
+                for seed in seeds:
+                    yield dict(shooter=0, powers=0, health=500, seed=seed, trick=trick, progress=progress,
+                               charge=charge)
+    for seed in seeds:
+        yield dict(shooter=4, powers=0, health=500, seed=seed, tier=0x30)
+    if obj_type == int(MazeObjIds.WALL_SECRET):
+        # A bigger party makes more of the prize table reachable (roll < 2 x players + 2). Only
+        # some seeds leave room for the wall, so there are many.
+        for players in (2, 3, 4):
+            for seed in range(0x2000, 0x2100):
+                yield dict(shooter=0, powers=0, health=500, seed=seed, players=players)
+    if obj_type in rolled:
+        for seed in range(0x2000, 0x2040):
+            for charge in (0, 3):
+                yield dict(shooter=0, powers=0, health=500, seed=seed, charge=charge, seen=True)
+
+
 def _shots_for(obj_type: int) -> tuple[int, int, dict[str, int], list[tuple[str, str]]]:
-    """Every shots case for one object type: (differing, cases, kinds, first line of each kind)."""
+    """Every shots case for one target: (differing, cases, kinds, first line of each kind)."""
     bad = cases = 0
     kinds: dict[str, int] = {}
     lines: list[tuple[str, str]] = []
-    for shooter in (0, 1, 4, 7):
-        for powers in (0, 0x400, 0x10):
-            for health_low in (False, True):
-                for seed in (0x1234, 0xBFE6):
-                    # A real level, so a redraw has floors to draw on both sides.
-                    state = GameState()
-                    state.game_mode = 0
-                    state.levelnum_current = 8
-                    state.rng.seed = seed
-                    if not reset_and_load_level(state, 8, maze_number=20):
-                        return -1, 0, {}, []
-                    hero_player = state.players[0]
-                    hero_player.status = int(PlayerStatus.ALIVE_HERE)
-                    hero_player.coin_count = 1
-                    hero_player.health = 500
-                    player_start_inner(state, 0)
-                    hero_player.status = int(PlayerStatus.ALIVE_HERE)
-                    state.player_input_raw[0] = 0xFFFF
-                    target = next(
-                        cell for cell in range(12 << 5, 1000)
-                        if not state.mobs.picture[cell] and (cell & 0x1F) not in (0, 31)
-                    )
-                    maze_place_object(state, target, obj_type, 1)
-                    if not state.mobs.picture[target]:
-                        continue
-                    # wall_crumble reads its headroom from the tile's palette (0x5313A).
-                    if state.mobs.picture[target] == 0x8000:
-                        set_cell_descriptor(state, target, obj_type)
-                    if obj_type == int(MazeObjIds.HIDDENPOT):
-                        state.mobs.picture[target] = 0xA728
-                    hero = state.players[0]
-                    hero.powers = powers
-                    hero.health = 40 if health_low else 500
-                    slot = _shot_slot(shooter)
-                    state.mobs.picture[slot] = 0x1000
-                    state.mobs.hpos[slot] = ((target & 0x1F) * 16) << 7
-                    state.mobs.vpos[slot] = native_v((target >> 5) * 16) << 7
-                    state.shot_direction[shooter] = 2
-                    if shooter < 4:
-                        state.reflect_count[shooter] = 2
-                        state.player_shot_last_wall_pos[shooter] = target - 1
-                    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
-                    machine.install_slapstic()
-                    for address, value in ((0x904000, 20), (0x904004, 8), (0x904B5C, int(state.maze.floorpattern)),
-                                           (0x904B5E, int(state.maze.wallpattern))):
-                        machine.w16(address, value)
-                    machine.write_words(0x900000, state.playfield_ram)
-                    cases += 1
-                    rom_result = machine.call(0x4AF50, target, shooter, count=3_000_000) & 0xFFFF
-                    if not machine.halted:
-                        kinds[f"ROM stops: {_name(obj_type)}"] = kinds.get(f"ROM stops: {_name(obj_type)}", 0) + 1
-                        continue
-                    our_result = resolve_shot_hit(state, target, shooter) & 0xFFFF
-                    wrong = [name for name, rom, ours in _shot_words(machine, state, shooter, target) if rom != ours]
-                    if rom_result != our_result:
-                        wrong.append("result")
-                    rom_record = (machine.picture(target), machine.hpos(target), machine.vpos(target))
-                    our_record = (state.mobs.picture[target], state.mobs.hpos[target], state.mobs.vpos[target])
-                    if rom_record != our_record:
-                        wrong.append("target record")
-                    if wrong:
-                        bad += 1
-                        key = f"{_name(obj_type)} shooter {'hero' if shooter < 4 else 'monster'}: {wrong[0]}"
-                        if key not in kinds:
-                            line = (f"  {_name(obj_type)} shooter {shooter} powers {powers:#x} low {health_low}: "
-                                    f"{wrong[:4]} result ROM {rom_result:#x} PY {our_result:#x} "
-                                    f"record ROM {tuple(map(hex, rom_record))} PY {tuple(map(hex, our_record))}")
-                            lines.append((key, line))
-                        kinds[key] = kinds.get(key, 0) + 1
+    for case in _shot_cases(obj_type):
+        outcome = _shot_case(obj_type, **case)
+        if outcome is None:
+            continue
+        cases += 1
+        wrong, line = outcome
+        if wrong:
+            bad += 1
+            name = "another hero" if obj_type == _HERO_TARGET else _name(obj_type)
+            key = f"{name} shooter {'hero' if case['shooter'] < 4 else 'monster'}: {wrong[0]}"
+            if key not in kinds:
+                lines.append((key, line))
+            kinds[key] = kinds.get(key, 0) + 1
     return bad, cases, kinds, lines
 
 
@@ -488,9 +611,7 @@ def shots() -> int:
     kinds: dict[str, int] = {}
     shown = 0
     with concurrent.futures.ProcessPoolExecutor(_JOBS) as pool:
-        for part_bad, part_cases, part_kinds, lines in pool.map(_shots_for, range(1, 0x40)):
-            if part_bad < 0:
-                return -1
+        for part_bad, part_cases, part_kinds, lines in pool.map(_shots_for, range(0, 0x40)):
             bad += part_bad
             cases += part_cases
             for key, line in lines:
@@ -662,6 +783,26 @@ def pushes() -> int:
                 else:
                     bad += 1
                     print(f"  {name} into {beyond.name}, trick {trick}: {outcome}")
+    # A record beside the wall's path, which the ray march measures (0x5E10C-0x5E3A0): mid-maze,
+    # and with the wall on a seam so the record beside it lies across the wrap.
+    moves = {"right": (gin.JOY_RIGHT, 0, 1), "left": (gin.JOY_LEFT, 0, -1), "up": (gin.JOY_UP, -1, 0),
+             "down": (gin.JOY_DOWN, 1, 0)}
+    for name, (delta, row_step, column_step) in moves.items():
+        for hero in ((10 << 5) | 9, (10 << 5) | 31, (10 << 5) | 0, (2 << 5) | 9, (30 << 5) | 9):
+            target = _step(hero, row_step, column_step)
+            for side in (-1, 1):
+                for along in (1, 2):
+                    cell = _step(target, along * row_step + (side if column_step == 0 else 0) * 0,
+                                 along * column_step)
+                    cell = _step(cell, side if row_step == 0 else 0, side if column_step == 0 else 0)
+                    if cell < 0x40 or cell in (hero, target):
+                        continue
+                    outcome = _walk(int(MazeObjIds.WALL_MOVABLE), 0, delta, steps=48, beside=(cell,), hero=hero)
+                    if outcome == "same":
+                        same += 1
+                    elif outcome is not None:
+                        bad += 1
+                        print(f"  {name} from {hero:#x} with a ghost at {cell:#x}: {outcome}")
     print(f"{same} pushes the same, {bad} different")
     return bad
 
@@ -670,19 +811,51 @@ def walk() -> int:
     bad = 0
     for name, delta in (("right", gin.JOY_RIGHT), ("left", gin.JOY_LEFT),
                         ("up", gin.JOY_UP), ("down", gin.JOY_DOWN)):
-        for keys in (0, 3):
+        # Transportability (0x800) carries a hero past what stands in the way (0x42744).
+        for keys, powers in ((0, 0), (3, 0), (0, 0x800)):
             same = 0
-            print(f"--- {name}, keys={keys}")
+            print(f"--- {name}, keys={keys}, powers={powers:#x}")
             for obj_type in range(1, 0x40):
                 if obj_type == int(MazeObjIds.PLAYERSTART):
                     continue
-                outcome = _walk(obj_type, keys, delta)
+                outcome = _walk(obj_type, keys, delta, powers=powers)
                 if outcome == "same":
                     same += 1
                 elif outcome is not None:
                     bad += 1
                     print(f"  {_name(obj_type)}: {outcome}")
             print(f"  {same} types the same")
+    # Pickups in particular circumstances, each compared with health, potions, progress, the
+    # food run and the seed too.
+    m = MazeObjIds
+    cases = (
+        ("poisoned food at 30 health", m.FOOD_DESTRUCTABLE, dict(picture=0x25ED, health=30)),
+        ("the poison potion at 30 health", m.POT_DESTRUCTABLE, dict(picture=0x20FC, health=30)),
+        ("random food on the diet", m.FOOD_DESTRUCTABLE, dict(picture=0x277B, trick=0x0D)),
+        ("a tenth food in a row, solo", m.FOOD_DESTRUCTABLE, dict(eaten=9)),
+        ("a tenth food in a row, with a party", m.FOOD_DESTRUCTABLE, dict(eaten=9, players=2)),
+        ("a first food, with a party", m.FOOD_DESTRUCTABLE, dict(players=2)),
+        # The picture picks the power a hidden potion offers (0x518E2); a hero who has it already
+        # takes a potion instead, or with full pockets some points when alone (0x5191E-0x51994).
+        *((f"hidden potion {kind}, the power held, pockets {pockets}, {party}", m.HIDDENPOT,
+           dict(keys=6, potions=6 if pockets == "full" else 0, players=players, picture=0xA728 + 4 * kind,
+                powers=0xFFFF & ~0x800))            # Transportability would carry the hero over it
+          for kind in (0, 3) for pockets in ("full", "not full") for party, players in (("solo", 1), ("with a party", 2))),
+        ("Repulse in a secret room", m.POWER_REPULSE, dict(maze=0x73)),
+        ("a fake exit on DON'T BE FOOLED", m.EXIT, dict(fake=True, trick=0x0B)),
+        ("a fake exit", m.EXIT, dict(fake=True)),
+    )
+    same = 0
+    print("--- pickups")
+    for name, obj_type, options in cases:
+        keys = options.pop("keys", 0)
+        outcome = _walk(int(obj_type), keys, gin.JOY_RIGHT, **options)
+        if outcome == "same":
+            same += 1
+        else:
+            bad += 1
+            print(f"  {name}: {outcome}")
+    print(f"  {same} of {len(cases)} the same")
     return bad
 
 
@@ -720,6 +893,18 @@ def scan() -> int:
         print("  gauntpy record survived:", our_survived)
         bad += len(limit) + len(faults) + (rom_survived != our_survived)
         # Real records never survive to loop, since the marker pictures stop first.
+    # Tricks 1 and 2: landing beside acid or Death wins them on the spot (0x50C30-0x50C52).
+    for trick, obj_type in ((1, MazeObjIds.MONST_ACID), (2, MazeObjIds.MONST_DEATH), (2, MazeObjIds.MONST_ACID)):
+        state = _state_with_hero(hero)
+        state.secret_trick_id = trick
+        state.mobs.create(left, tile=0x0AFC, hpos=(9 * 16) << 7, vpos=native_v(10 * 16) << 7, obj_type=int(obj_type))
+        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        machine.w8(0x904063, state.secret_player & 0xFF)
+        machine.call(0x50BB8, 0x4083A, hero, 0, count=1_500_000)
+        scan_move_path_interactions(state, hero, 0)
+        rom, ours = machine.r8(0x904063), state.secret_player & 0xFF
+        print(f"trick {trick} beside {_name(int(obj_type))}: winner ROM {rom:#x} gauntpy {ours:#x}")
+        bad += rom != ours or not machine.halted
     return bad
 
 

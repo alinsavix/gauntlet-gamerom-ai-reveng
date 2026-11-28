@@ -76,6 +76,9 @@ _FLIGHTS = (
     ("--pilot", "3", "--hoard", "--seed", "905"),        # a Wizard's Repulse; a dead hero keeps its Death count
     ("--pilot", "3", "--tricks", "--seed", "818"),       # the dragon trick, potions on trick 12, food on trick 5
     ("--pilot", "2", "--rooms", "--seed", "1001"),       # secret-room tasks 0x5A and 0x5D
+    ("--pilot", "3", "--edges", "--coins", "2", "--seed", "1201"),   # health floors, attract input, 2,000 games
+    ("--pilot", "2", "--edges", "--coins", "2", "--seed", "1202", "--settings", "0x6890"),  # the thief's floor
+    ("--pilot", "2", "--warp", "--seed", "1203", "--settings", "0x6890"),  # a treasure countdown with speech off
 )
 
 

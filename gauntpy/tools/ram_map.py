@@ -132,6 +132,7 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('player', 'cumulative_damage', 0x904ade, 2, 2),
     ('player', 'damage_sample_timer', 0x904ae6, 2, 2),
     ('player', 'damage_sample_count', 0x904aee, 2, 2),
+    ('state', 'player_eatcount', 0x904af6, 1, 1),
     ('state', 'hurt_speech_timer', 0x904afa, 2, 2),
     ('state', 'shot_anim_lifetime_counter', 0x904b02, 2, 2),
     ('player', 'score_per_coin', 0x904b1a, 4, 4),

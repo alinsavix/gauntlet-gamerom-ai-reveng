@@ -321,7 +321,10 @@ A persistent intro state selects full or short motion. With attract
 sound enabled, its zero case also requests the theme and reloads that
 state to two; later title entries decrement it. This is separate from
 the counter that refreshes operator settings on every thirteenth title
-setup. Neither requires the whole game to restart between invitations.
+setup: the pricing and the settings word are read again, so an operator's
+change takes effect, while the high scores and everything else stay as the
+running game holds them. Neither requires the whole game to restart between
+invitations.
 
 ## A small combat manual
 

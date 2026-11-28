@@ -1036,6 +1036,16 @@ Large dispatch by tile type (from `mob_link >> 10`). Handles:
   otherwise the eating sound 0x0D plays; and the escape timer is cleared.
   Poison therefore also rolls that draw and can speak a food line after its
   own character voice.
+  Before any of that, every food (poisoned too) counts toward a run of foods
+  one hero eats in a row, `player_eatcount` (0x904AF6, a byte each). An eater
+  whose count is nonzero adds one (0x51B00); at exactly ten, with
+  `level_players_active` above 1, the game speaks the hero's name from
+  `speech_charname_tbl` (indexed `character + player × 4`) and then speech
+  command 0x9F (0x51B0C-0x51B4E). An eater whose count is zero clears every
+  hero's and starts its own at 1 (0x51B58-0x51B76), so another hero's meal
+  ends the run. `player_join_finalize` clears every count when the join makes a
+  party of two, and otherwise only the joiner's (0x48B06-0x48B30). Solo play
+  counts but never speaks.
 - Keys (0x13)
 - Treasure (type 0x2E, 0x519C2): advances tricks 0x0E/0x50/0x5A, counts the
   treasure in `player_treascount` (0x519F8) and shows no score popup. In the
@@ -1369,7 +1379,9 @@ all-walls notice suppresses the narrower trap-walls notice. One shared local
 allows at most one speech command: hidden potion, invisible trap walls, and
 moving exit each roll one chance in four only while no earlier notice spoke,
 while ShotStun/ShotHurt speak immediately in that order. The routine then
-writes fixed `FIND EXIT TO NEXT LEVEL` text on level 1, otherwise consumes
+writes fixed `FIND EXIT TO NEXT LEVEL` text on level 1 (a chain of text records at 0x59B2E,
+each with a colour, a first line, an optional second line and a link, walked at 0x4BFBA-0x4C046;
+the shipped chain is that one record, with no second line and no link), otherwise consumes
 `secret_need_hint` or selects one of nine two-line gameplay tips with
 `getrandom(9)` on ordinary mazes. Reduced-text mode suppresses that final
 ordinary tip, not the flag notices. The literal records are at
@@ -1409,7 +1421,7 @@ Issues the bank-switch command sequence to the Slapstic chip. Reads current bank
 
 Four attract screens cycle in sequence:
 1. **SCORES** (0xFFFF): Timer 0x258 (~10 sec). Calls `attract_highscores` (0x4A124): shows 4-way-split high-score-per-coin display.
-2. **TITLE** (0xFFFE): Timer 0x5DD (~25 sec). Sets up title screen; manages logo color cycling and scroll animation. Every 13th cycle: refreshes EEPROM settings. If attract sounds enabled: plays theme 0x3B.
+2. **TITLE** (0xFFFE): Timer 0x5DD (~25 sec). Sets up title screen; manages logo color cycling and scroll animation. Every 13th cycle (0x4449E-0x444C2): re-reads the operator's pricing through OS `get_coin_multiplier` (API 0x236) into `two_player_mode`, and the settings word through `read_config_word(0xC)` (API 0x1A8) into `game_settings`, after OS `update_active_player_time_stats` (API 0x1BA). Nothing else is reloaded: the high scores, the maze rotation, `games_played_counter` and the settings cache at 0x904B94 keep their RAM values. If attract sounds enabled: plays theme 0x3B.
 3. **DEMO** (0xFFFD): Timer 0x1C20 (~119 sec). Calls `attract_demo_init` (0x449D4): loads demo level (maze 102) and resets frame counter. Player 1 demo is active in standard attract.
 4. **LEGEND** (0xFFFC): Timer 0x258. Clears the playfield, draws legend art, and calls `load_legend_page` (0x4CD1C). That routine always loads maze 103 and dispatches selector 0 to the overview page, selector 2 to the rules page, and other values to the monsters page.
 
@@ -2048,7 +2060,10 @@ uses the ROM's single canonical current record.
 
 Calculates player "wealth" using weighted sum of: shot power, extra speed/shot speed/magic power/armor/fight power, potions, bonus multiplier, keys. Selects wealthiest active player as target. Stores in `ram.thief_victim` (`0x904B9A`).
 
-Scheduling establishes route ownership before the delay begins.
+Scheduling establishes route ownership before the delay begins. Only
+`main_start_game`'s level hand-off runs `thief_setup` (0x4835E); the attract demo
+never does, so `thief_mode` and the other thief words keep whatever the last game
+left in them until the next game's first level.
 `thief_setup` (0x4E432) calls `thief_target_calc`, copies that player's current
 packed cell into both `thief_start_location` and `thief_victim_pos`, and only
 then calls `thief_timer_set` (0x4E4D8) to load `thief_enter_time`. Consequently

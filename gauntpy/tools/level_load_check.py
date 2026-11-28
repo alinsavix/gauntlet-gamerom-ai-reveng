@@ -105,6 +105,7 @@ def rom_start_screen_load(state: GameState) -> rom_exec.RomMachine:
     machine.w16(0x904B7E, state.level_next_potion)
     machine.w16(0x904018, state.treas_mazerand_num)
     machine.w16(0x904016, state.treas_mazerand_adder)
+    machine.w16(0x90486E, state.secret_need_hint)
     machine.call(0x40D4E, state.mazenum_current, count=100_000)
     if machine.halted:
         machine.call(0x44DB4, count=5_000_000)
@@ -116,7 +117,10 @@ def rom_start_screen_load(state: GameState) -> rom_exec.RomMachine:
 
 
 def check_start_screen(maze: int, level: int, seed: int, next_treasure: int = 3):
-    state = start_screen_state(maze, level, seed, next_treasure)
+    return check_start_screen_state(start_screen_state(maze, level, seed, next_treasure))
+
+
+def check_start_screen_state(state: GameState):
     machine = rom_start_screen_load(state)
     if not machine.halted:
         return f"ROM did not return (pc {machine.cpu.reg_read(rom_exec.registers.UC_M68K_REG_PC):#x})", {}
@@ -564,6 +568,31 @@ def check(maze: int, level: int, seed: int, task: int = 0) -> tuple[str, dict[st
     return "", differences(machine, state)
 
 
+def check_armed(maze: int, level: int, seed: int) -> tuple[str, dict[str, list[str]]]:
+    """A load with the secret countdown run out, so setup arms the maze's trick (0x43930-0x43958)."""
+    state = new_state(level, seed)
+    state.secret_possible_counter = 0
+    rom_state = copy.deepcopy(state)
+    machine = rom_load(rom_state, maze)
+    if not machine.halted:
+        return f"ROM did not return (pc {machine.cpu.reg_read(rom_exec.registers.UC_M68K_REG_PC):#x})", {}
+    if not python_load(state, maze):
+        return "gauntpy could not load it", {}
+    found = differences(machine, state)
+    if machine.r8(0x904065) != state.secret_trick_id & 0xFF:
+        found["secret_trick_id"].append(f"ROM {machine.r8(0x904065):#x} PY {state.secret_trick_id:#x}")
+    return "", found
+
+
+def check_hint_screen(maze: int, level: int, seed: int, counter: int, settings: int):
+    """The start screen with a secret hint owed (secret_need_hint, 0x4C04E-0x4C108)."""
+    state = start_screen_state(maze, level, seed, 3)
+    state.secret_need_hint = 1
+    state.secret_possible_counter = counter
+    state.game_settings = settings
+    return check_start_screen_state(state)
+
+
 def _cases(args) -> list[tuple]:
     """Every comparison main runs, in its order, as plain data a worker can take."""
     cases: list[tuple] = []
@@ -591,6 +620,19 @@ def _cases(args) -> list[tuple]:
     for seed in args.seed or (*SEEDS, 99, 0xFFFE):
         for character in range(4):
             cases.append(("new game", seed, character))
+    # The trick each maze arms, and the dragon's trick cancelled below level 12 (0x43944).
+    for maze in args.maze or (13, 41, 67, 78, 90, 99):
+        for level in args.level or (8, 11, 12, 20):
+            for seed in args.seed or SEEDS[:2]:
+                cases.append(("armed", maze, level, seed))
+    for maze in args.maze or range(5, 104):
+        cases.append(("armed", maze, 20, SEEDS[0]))
+    # A secret hint owed on the start screen: the upcoming maze's own clue, or a random one.
+    for maze in args.maze or (13, 20, 41, 46, 63):
+        for level in args.level or (8, 11, 13, 30):
+            for counter in (0, 5):
+                for settings in (0, 0x400):
+                    cases.append(("hint screen", maze, level, SEEDS[0], counter, settings))
     for mode, pages in ((GameMode.TITLE, (2,)), (GameMode.SCORES, (2,)), (GameMode.DEMO, (2,)),
                         (GameMode.LEGEND, (2, 1, 0))):
         for page in pages:
@@ -611,6 +653,10 @@ def _run(case: tuple) -> tuple[tuple, str, dict[str, list[str]] | list[str]]:
         return (case, *check_first_hero(*rest))
     if kind == "new game":
         return (case, *check_new_game(*rest))
+    if kind == "armed":
+        return (case, *check_armed(*rest))
+    if kind == "hint screen":
+        return (case, *check_hint_screen(*rest))
     return case, "", check_attract_screen(*rest)
 
 
@@ -632,6 +678,12 @@ def _label(case: tuple) -> str:
     if kind == "new game":
         seed, character = rest
         return f"new game seed {seed:#x} character {character}"
+    if kind == "armed":
+        maze, level, seed = rest
+        return f"maze {maze} level {level} seed {seed:#x} with its trick armed"
+    if kind == "hint screen":
+        maze, level, seed, counter, settings = rest
+        return f"maze {maze} level {level} hint screen, countdown {counter}, settings {settings:#x}"
     mode, page, seed = rest
     return f"attract {GameMode(mode).name} page {page} seed {seed:#x}"
 

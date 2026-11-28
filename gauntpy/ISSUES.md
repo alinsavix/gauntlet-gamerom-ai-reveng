@@ -39,31 +39,27 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-249): with every check and flight
-  recorded, 5,364 of the 5,725 mapped blocks run (93.7%). 117 more are known unreachable and 96 run only on the
-  real machine, so 97.3% of the rest run, and every routine is entered. The 148 left, by what they handle (S-249):
-  - *Worth steering to* (40):
-    - health floors (8): a hit, theft, food or trap worth more than the hero's health clamps it to zero
-      (0x49A04, 0x4B0F4, 0x4B142, 0x4E244, 0x51656, 0x51C50, 0x4A864, 0x4AAAE). Flights buy health before it
-      runs that low; a hero let down to a few points among monsters would reach most;
-    - trick hooks (16): trick 9 on a maze below level 12 (0x43958) and its hint gate (0x4C0A4), trick 17 with
-      a party (0x4B050), the secret wall's prize roll (0x4B5D0, 0x4B5E8), the shot counts of tricks 5 and 6,
-      a joined hero's restart at 1 included (0x4B6A4, 0x4B852-0x4B862, 0x4B91E), a fake exit on trick 11
-      (0x51418), random food on the diet (0x51C1A), trick 2's landing beside Death found by the arrival scan
-      (0x50C52), and the splash's second hint line (0x4BFFA, 0x4C032, 0x4C042);
-    - attract with input (14): players 2-4 pressing buttons during attract, the legend pages that selects, and
-      the starts from attract (`main_attract`, 0x44440, 0x4449E, 0x4422A);
-    - the 2,000-games counter's reset request (0x46A74), reached by poking `games_played_counter` to 1,999;
-    - the treasure countdown with speech off, settings bit 11 (0x4D428).
-  - *Reachable, not worth steering* (108): wrap and seam arithmetic in scrolling, ray marches, the thief's
-    animation, reflection, the dragon and the corner squeeze (26); the thief's tie-breaks for the richest
-    hero, loot and setup arms (12); the monster loop and potion scan wrapping at the end of the depth chain
-    or a priority bucket, and `failed_door_post`'s iterator fix-up (16), which `tests/test_rom_execution.py`
-    runs against the ROM for 40 potion layouts, uncounted since coverage records only `check_all`;
-    level-flow rarities: joins at a secret room's start, a pickup config of 3, the treasure maze's wrap past
-    0x72, a hero exiting during the tally, a game over inside a treasure room (14); character select's class
-    arms (5); the held-stick repeat clamps of the two name editors (5); a message box cut short by the next
-    screen (8); full-inventory and solo pickup arms (8); and 14 single branches.
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-250): with every check and flight
+  recorded, 5,406 of the 5,725 mapped blocks run (94.4%). 120 more are known unreachable and 96 run only on the
+  real machine, so 98.1% of the rest run, and every routine is entered. The 103 left, by what they handle:
+  - *Worth reaching still* (41):
+    - health floors (3): a monster's touch or a forcefield worth more than the hero's health (0x49A04, 0x4AAAE),
+      and pending damage passing 32,000 (0x50F00);
+    - attract (10): the free-play arms, with `two_player_mode` 0 (0x44646-0x446E0), the legend's page turns
+      (0x44826-0x4485C), a start from attract (0x448CE) and a message box cut short by it (0x4422A);
+    - the seams (24): the camera wrapping a party across the seam and spreading for one far apart
+      (`main_scroll_playfield`, 5); the thief's animation across it (3); a corner squeeze or pad landing on a
+      cell another hero is already arriving at (0x501C0-0x501E4, 0x5043C); the dragon's turn across the
+      compass wrap and its proximity flags (5); and the ray marches' distances to a record across the
+      column seam (7), which pushes do not reach, so monster movement must;
+    - the IT pair: the curse moving while someone holds it (0x49690), and a holder tagged again (0x4587A);
+      and a door's opening stopped at the maze's top or bottom row (0x45CE4, 0x45DD4).
+  - *Reachable, not worth steering* (62): the thief's tie-breaks for the richest hero, loot and setup arms
+    (12); the monster loop and potion scan wrapping at the end of the depth chain or a priority bucket, and
+    `failed_door_post`'s iterator fix-up (16), which `tests/test_rom_execution.py` runs against the ROM for 40
+    potion layouts, uncounted since coverage records only `check_all`; level-flow rarities (12); character
+    select's class arms (3); the name editors' held-stick repeat clamps (5); message boxes cut short by the
+    next screen (7); maze_place_object's type-0x3C count (0x45F32); and six single branches.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236, S-246). The ROM's first step
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
@@ -86,6 +82,42 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-250 · steering to the gaps worth reaching, and three differences they found
+
+The sweeps reach most of what S-249 listed as worth reaching:
+- `rom_sweeps.py shots` now also runs the trick hooks (tricks 5, 6, 0x52 and 0x5A, with a joined hero's 0xFF),
+  super shot charges, a monster shot's top tier, a shot at another hero at 1 health (the damage floors and
+  "don't hurt friends"), a larger party for the secret wall's prize roll, and potions burst with every first
+  message already shown, for the super shot's speech;
+- `walk` has pickup cases (poison at low health, random food on the diet, the food run below, hidden potions
+  with full pockets, Repulse in a secret room, fake exits), and every object again with Transportability.
+  The sweep had never set gauntpy's stick, which `corner_squeeze_geometry` reads (0x4FEE8), so squeezes past an
+  object were never compared; with it, all 244 match;
+- `scan` checks tricks 1 and 2 landing beside acid and Death; `reflect` puts the wall on the column seam
+  (36,864 more cases, all the same); `pushes` adds a ghost beside the wall's path, mid-maze and on the seams;
+- `level_load_check.py` loads every ordinary maze with its trick armed, the dragon's trick below level 12
+  included, and draws the start screen with a secret hint owed.
+
+Level 1's splash text is one record with no second line or link, so three more blocks are unreachable (120).
+A new pilot mode, `--edges`, leaves a hero a few points among IT, forcefields and thieves now and then; with
+`--coins` it lets attract run 4,000 frames, presses buttons and directions on all four sticks there, and starts
+the games counter at 2,000. Seeds 1201 and 1202 stand, and a speech-off warp flight (seed 1203, settings 0x6890)
+reaches the treasure countdown's silent arm (43 flights).
+
+They found three differences, all fixed:
+- **gauntpy did not count foods eaten in a row.** On every food the ROM bumps the eater's run (0x904AF6) or,
+  for a hero not on one, clears everyone's and starts its own at 1 (0x51ADC-0x51B76); the tenth in a row with
+  a party speaks the hero's name and line 0x9F (0x51B0C-0x51B4E). A join clears every run when it makes a
+  party of two, and otherwise the joiner's (0x48B06-0x48B30). gauntpy had neither, and the harness could not
+  see it, since nothing mirrored the word; `player_eatcount` now does, and `ram_map` compares it.
+- **Attract's operator refresh restored too much.** Every 13th title, 0x444A4-0x444C2 re-reads the pricing
+  and the settings word. gauntpy reloaded the whole saved image, which put back the last saved games counter
+  (seed 1201, frame 7020: 2 in the ROM, 0 in gauntpy) and would have dropped unsaved high scores. It now reads
+  those two words alone.
+- **The demo cleared the last game's thief.** `main_start_thief`'s fallback for directly loaded levels ran
+  `thief_setup` in the attract demo, which the ROM never does (seed 1201, frame 11878: `thief_mode` 0x81 in
+  the ROM, 0 in gauntpy). It no longer runs in attract modes.
 
 ### S-249 · sorting what no comparison runs
 

@@ -578,6 +578,12 @@ def player_join_finalize(state: GameState, player_index: int) -> None:
     _sound_play(
         state, _PLAYER_COIN_SOUND_IDS[player.character & 0x03],
     )                                                       # 0x48AB2-0x48ABC
+    # 0x48B06-0x48B30: the second hero in play ends every run of food, and any other
+    # join ends only the joiner's own.
+    if state.level_players_active == 2:
+        state.player_eatcount = [0] * len(state.player_eatcount)
+    else:
+        state.player_eatcount[player_index] = 0
     speech_welcome(state, player_index)
     setup_infopanel(state, player_index)
 

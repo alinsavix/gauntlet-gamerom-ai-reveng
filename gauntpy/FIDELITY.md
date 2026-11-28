@@ -607,7 +607,7 @@ implementation specification.
    pilot, or code the map cannot place selects them all; one outside game code selects none,
    but a flight with no recorded run always flies. ``--game-only`` sets a harness change aside
    when it is known to leave the existing flights as they were, such as a new pilot mode.
-   After changing the pilot, re-record with ``rom_coverage.py all``. ``--flights 40`` flies every
+   After changing the pilot, re-record with ``rom_coverage.py all``. ``--flights 43`` flies every
    standing flight regardless, about ten minutes. Both keep to the ``GAUNTPY_JOBS``
    budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
@@ -645,12 +645,15 @@ implementation specification.
    eleven keys and potions of the twelve allowed, the Wizard with Repulse; `--shove` pushes movable walls
    toward exits, firing down the line; `--tricks` favours the tricks with arms no flight had reached and
    plays each (a corner into a secret wall on 4, supershots at food on 5, invulnerability on 8, the
-   dragon on 9, potions on 12); `--rooms` wins a secret room each level and plays its task. `--tricks` warps
+   dragon on 9, potions on 12); `--rooms` wins a secret room each level and plays its task, carrying keys
+   through doors and shooting secret walls open; `--edges` now and then leaves a hero a few points among
+   IT, forcefields and thieves, and with `--coins` presses buttons and directions in attract and starts the
+   games counter at 2,000. `--tricks` warps
    each level to a maze whose secret trick is then live, and the heroes collect and shoot by turns.
    With no `--pilot`, attract runs untouched, through the demo, its messages and the legend pages. Besides the records, text, colour and playfield, every frame compares
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
    flight on MAME; `--from N` starts MAME from the harness's RAM at frame N, and `--follow` feeds
-   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 40` flies all forty standing flights.
+   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 43` flies all forty-three standing flights.
    `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, runs the other
    checks with `GAUNTPY_ROM_COVERAGE` set (every `rom_exec` machine then records too), and reports the
    routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run,

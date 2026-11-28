@@ -53,6 +53,9 @@ _WALL_MAZES = (3, 11, 21, 35, 38, 40, 46, 48, 50, 51, 57, 58, 59, 62, 71, 72, 74
                102, 103)
 # The only mazes with a movable wall in line with an exit or transporter, short of a wall or door.
 _SHOVE_MAZES = (51, 59, 95)
+# Mazes with a forcefield, and mazes with the IT monster, from loading each one.
+_FORCEFIELD_MAZES = (13, 14, 17, 42, 46, 48, 50, 59, 60, 64, 67, 74, 80, 83, 88, 91, 99)
+_IT_MAZES = (18, 35, 37, 41, 43, 46, 50, 69, 72, 75, 87, 91, 93, 94, 99)
 # Every maze with two or more transporters, from loading each one.
 _TPORT_MAZES = (16, 17, 23, 29, 32, 36, 38, 42, 43, 44, 46, 47, 48, 56, 58, 59, 60, 63, 65, 66, 68, 69, 72, 73,
                 74, 75, 80, 81, 83, 86, 87, 93, 97, 99, 102)
@@ -178,6 +181,11 @@ class Lockstep:
         """A score the same on both sides, as the high-score table needs a large one."""
         self.state.players[index].score = score
         self.machine.cpu.mem_write(0x904990 + 4 * index, struct.pack(">I", score))
+
+    def set_games(self, count: int) -> None:
+        """The games counter (0x904B86) that resets the high scores past 2,000, on both sides."""
+        self.state.games_played_counter = count
+        self.machine.w16(0x904B86, count)
 
     def set_health(self, index: int, health: int) -> None:
         self.state.players[index].health = health
@@ -586,7 +594,7 @@ class Pilot:
                  dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False,
                  deep: bool = True, walls: bool = False, thief: bool = False, potions: bool = False,
                  shoot: bool = False, tricks: bool = False, hoard: bool = False, shove: bool = False,
-                 rooms: bool = False) -> None:
+                 rooms: bool = False, edges: bool = False) -> None:
         self.rng = rng
         self.heroes = heroes
         self.coins = coins
@@ -629,6 +637,13 @@ class Pilot:
             self.secret = True
             self.room_time = 10_000           # stay until the room's own time runs out
         self.room_level = -1
+        # Hits that leave too little health (0x49A04, 0x4A864, 0x4AAAE, 0x4E244): now and then a
+        # hero among monsters, forcefields or the thief is left a few points and not fed for a
+        # while. With coins, attract also gets button presses from every stick, and the games
+        # counter starts at 2,000, so the first game to end asks for the high-score reset.
+        self.edges = edges
+        self.frail_until = [0] * 4
+        self.games_set = False
         self.room_shots_level = -1
         self.room_keys_level = -1
         self.backing = [False] * 4    # stepping back over an initial
@@ -846,6 +861,10 @@ class Pilot:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_DRAGON_MAZES))
             elif self.walls:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_WALL_MAZES))
+            elif self.edges:
+                pick = self.rng.random()
+                mazes = _IT_MAZES if pick < 0.4 else _FORCEFIELD_MAZES if pick < 0.8 else _DRAGON_MAZES
+                self.target = (self.rng.randint(64, 400), self.rng.choice(mazes))
             elif self.shove or self.hoard:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_SHOVE_MAZES) if self.shove
                                else self.rng.randint(5, 0x65))
@@ -890,6 +909,18 @@ class Pilot:
                 if player.mob_slot >= 0x20 and player.status == PlayerStatus.ALIVE_HERE:
                     lockstep.give_keys(player.index, 6)
             self.room_keys_level = self.level
+        if self.edges and not self.games_set:
+            lockstep.set_games(2000)
+            self.games_set = True
+        if self.edges and frame - self.arrived > 200 and self.rng.random() < 1 / 400:
+            here_now = [p.index for p in state.players if p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20]
+            if here_now:
+                index = self.rng.choice(here_now)
+                if frame >= self.frail_until[index]:
+                    lockstep.set_health(index, self.rng.randint(1, 9))
+                    if self.rng.random() < 0.3:
+                        lockstep.give_timer(index, 0x905F40, 300)  # invulnerability drains what is left
+                    self.frail_until[index] = frame + 300
         if self.secret and state.mazenum_current >= 0x73 and 0 <= state.secret_player < 4:
             # A secret room's winner walks out once it has had a while at the task.
             winner = state.players[state.secret_player]
@@ -989,7 +1020,8 @@ class Pilot:
     def inputs(self, frame: int, state) -> tuple[tuple[int, int, int, int], list[int]]:
         coins = []
         raw = [_IDLE] * 4
-        if self.coins is not None and state.game_mode < 0 and frame % 400 == 0:
+        # Coins again once attract has run a while; --edges lets it cycle its screens first.
+        if self.coins is not None and state.game_mode < 0 and frame % (4000 if self.edges else 400) == 0:
             self.paid = [0] * 4
         for index in range(self.heroes):
             player = state.players[index]
@@ -1002,7 +1034,7 @@ class Pilot:
             stuck = bool(self.selecting[index]) and frame - self.selecting[index] > 120
             if (
                 frame >= 20 + 10 * index and (player.health < (150 if self.potions else 500) or stuck)
-                and frame >= self.fed[index]
+                and frame >= self.fed[index] and frame >= self.frail_until[index]
                 and (self.coins is None or self.paid[index] < self.coins)
             ):
                 coins.append(index)
@@ -1012,6 +1044,13 @@ class Pilot:
                 raw[index] = self._initials(frame, player)
             else:
                 raw[index] = self._hero(frame, state, index)
+        if self.edges and state.game_mode < 0:
+            # Attract mode: Fire, Magic or a direction now and then on every stick, which steps
+            # its screens: buttons to the scores or title, directions to the demo or the legend's
+            # pages (0x445E2-0x448CE).
+            for index in range(4):
+                if self.rng.random() < 0.01:
+                    raw[index] = self.rng.choice((_IDLE & ~2, _IDLE & ~1, _IDLE & ~3) + _STICK)
         return tuple(raw), coins
 
 
@@ -1020,12 +1059,12 @@ def run(
     coins: int | None = None, rich: bool = False, settings: int | None = None, pricing: int | None = None,
     dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False, walls: bool = False,
     thief: bool = False, potions: bool = False, shoot: bool = False, tricks: bool = False,
-    hoard: bool = False, shove: bool = False, rooms: bool = False,
+    hoard: bool = False, shove: bool = False, rooms: bool = False, edges: bool = False,
 ) -> tuple[int, list[str]]:
     lockstep = Lockstep(seed, settings, pricing)
     try:
         return _fly(lockstep, frames, play, seed, heroes, warp, coins, rich, dragon, secret, stall, powers, walls,
-                    thief, potions, shoot, tricks, hoard, shove, rooms)
+                    thief, potions, shoot, tricks, hoard, shove, rooms, edges)
     finally:
         lockstep.close()
 
@@ -1034,7 +1073,7 @@ def _fly(
     lockstep: Lockstep, frames: int, play: bool, seed: int, heroes: int, warp: bool,
     coins: int | None, rich: bool, dragon: bool = False, secret: bool = False, stall: bool = False,
     powers: bool = False, walls: bool = False, thief: bool = False, potions: bool = False, shoot: bool = False,
-    tricks: bool = False, hoard: bool = False, shove: bool = False, rooms: bool = False,
+    tricks: bool = False, hoard: bool = False, shove: bool = False, rooms: bool = False, edges: bool = False,
 ) -> tuple[int, list[str]]:
     rng = random.Random(seed)
     found = lockstep.differences()
@@ -1043,9 +1082,9 @@ def _fly(
     if heroes:
         pilot = Pilot(rng, heroes, coins, dragon, secret, stall, powers,
                       deep=(warp or dragon or secret or walls or thief or potions or shoot or tricks or hoard or shove
-                            or rooms),
+                            or rooms or edges),
                       walls=walls, thief=thief, potions=potions, shoot=shoot, tricks=tricks, hoard=hoard, shove=shove,
-                      rooms=rooms)
+                      rooms=rooms, edges=edges)
         for frame in range(1, frames + 1):
             if rich and frame == 100:
                 for index, player in enumerate(lockstep.state.players):
@@ -1059,7 +1098,7 @@ def _fly(
             if found:
                 return frame, found
             if (warp or dragon or secret or stall or powers or walls or thief or potions or shoot or tricks or hoard
-                    or shove or rooms):
+                    or shove or rooms or edges):
                 pilot.warp(lockstep, frame)
         return frames, []
     for frame, raw, coin in script(rng, frames, play):
@@ -1096,6 +1135,8 @@ def main() -> int:
                         help="shoot items, food, movable walls and the dragon as well as monsters")
     parser.add_argument("--rooms", action="store_true",
                         help="win a secret room each level and play its task: pads, treasure or potions")
+    parser.add_argument("--edges", action="store_true",
+                        help="heroes left a few points among IT, forcefields and thieves; attract presses")
     parser.add_argument("--hoard", action="store_true",
                         help="heroes hold eleven keys and potions of twelve, and go for pickups")
     parser.add_argument("--shove", action="store_true",
@@ -1107,7 +1148,7 @@ def main() -> int:
     frame, found = run(args.frames, bool(args.play), args.seed, args.pilot, args.warp, args.coins, args.rich,
                        args.settings, args.pricing, args.dragon, args.secret, args.stall, args.powers,
                        args.walls, args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
-                       args.rooms)
+                       args.rooms, args.edges)
     if found:
         print(f"first difference at frame {frame}:")
         print(*found[:14], sep="\n")

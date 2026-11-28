@@ -419,6 +419,21 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
     # food. The prior two-way test treated level-1 FOOD000 as poison.
     if obj_type in (int(MazeObjIds.FOOD_DESTRUCTABLE),
                     int(MazeObjIds.FOOD_INVULN)):
+        # 0x51ADC-0x51B76: count the foods one hero eats in a row, whatever the food. A hero
+        # who was not on a run starts one, ending everyone else's; the tenth in a row, with a
+        # party to hear it, is announced by name and then line 0x9F.
+        streak = state.player_eatcount
+        if streak[player_index]:
+            streak[player_index] = (streak[player_index] + 1) & 0xFF        # 0x51B00
+            if streak[player_index] == 10 and state.level_players_active > 1:
+                _sound_speech_play(
+                    state, _SPEECH_CHARNAME_TBL[(player.character & 0x03) + player_index * 4],
+                )                                                          # 0x51B1E-0x51B42
+                _sound_speech_play(state, 0x9F)                             # 0x51B48
+        else:
+            for index in range(len(streak)):                                # 0x51B58-0x51B6C
+                streak[index] = 0
+            streak[player_index] = 1                                       # 0x51B76
         picture = state.mobs.picture[tile_mob_slot] & 0x7FFF
         if picture == _POISONED_FOOD_PICTURE:
             _poisoned(state, player_index)              # 0x51C40-0x51CB4

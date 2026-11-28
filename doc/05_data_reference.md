@@ -259,7 +259,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x904ADE | 2 B × 4 | `player_damage_total` | Per-player cumulative high-damage samples, saturated at 0x7D00. On a quiet sample it is divided signed by `player_damage_sample_count`: average >80 after count >3 selects speech 0x60/0x5F; average <60 clears the averaging window. |
 | 0x904AE6 | 2 B × 4 | `player_damage_sample_timer` | Per-player signed timer. Positive values count down from 60 to a sample. Damage commentary writes -600; negative values count upward, and the zero crossing clears the sample count before 60-frame sampling resumes. |
 | 0x904AEE | 2 B × 4 | `player_damage_sample_count` | Completed positive sampling intervals. Incremented before each sample test; commentary requires it to be strictly greater than 3. Cleared for average <60 or when the -600 commentary cooldown returns to zero. |
-| 0x904AF6 | 1 B × 4 | `player_eatcount` | Per-player count of foods eaten |
+| 0x904AF6 | 1 B × 4 | `player_eatcount` | Foods each hero has eaten in a row. Any food bumps a nonzero count; the tenth in a row with more than one hero in play speaks the hero's name and command 0x9F (0x51B0C-0x51B4E). A food eaten by a hero whose count is zero clears every count and sets that hero's to 1 (0x51B58-0x51B76); a join clears every count when it makes a party of two, otherwise the joiner's (0x48B06-0x48B30) |
 | 0x904AFA | 2 B × 4 | `hurt_speech_timer` | Per-player randomized cooldown for class-specific hurt speech. `player_hurt_speech_timer` decrements and reloads it; negative means a new voice may be played. |
 
 ### 1.14 Score and Coin State

@@ -65,6 +65,8 @@ _UNREACHABLE_REASONS = {
                    "the backspace and punctuation arms never run",
     "pad limit": "maze_new_level_setup resets the machine (jsr 0) on a 33rd transporter (0x43A0A-0x43A18), and "
                  "no maze has more than 17 (maze 83), as loading all 117 shows",
+    "level-one text": "level_splash prints level 1's text from a chain of records at 0x59B2E (0x4BFBA), and the "
+                      "shipped chain is one record, FIND EXIT TO NEXT LEVEL, with no second line and no link",
     "tile refresh types": "refresh_tile_visual (0x5F5A0) is passed 0 or 2 by main_walls_random_move "
                           "(0x5E4C8-0x5E4CC), 0 by pf_replace at 0x5F388 and 0x5F4CE, and pf_replace's own "
                           "type at 0x5F432, only ever 0 or 0x10, so the 0x3E, 0x11 and 0x3F arms never run",
@@ -83,6 +85,7 @@ _UNREACHABLE = {
     **{a: "glyph chars" for a in (0x49B7E, 0x49B8A, 0x49B94, 0x49B9E, 0x49BA8, 0x49BB2, 0x49BBC, 0x49BC6)},
     0x43A14: "pad limit",
     **{a: "tile refresh types" for a in (0x5F5BA, 0x5F5DA, 0x5F5EC, 0x5F60E)},
+    **{a: "level-one text" for a in (0x4BFFA, 0x4C032, 0x4C042)},
 }
 _UNREACHABLE_ROUTINES = {
     **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers
@@ -194,7 +197,7 @@ def _flight(name: str, argv: list[str]) -> dict:
     import unicorn
 
     parser = argparse.ArgumentParser()
-    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks", "--hoard", "--shove", "--rooms"):
+    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks", "--hoard", "--shove", "--rooms", "--edges"):
         parser.add_argument(flag, action="store_true")
     parser.add_argument("--pilot", type=int, default=0)       # as game_run.py: none, attract untouched
     parser.add_argument("--coins", type=int)
@@ -225,7 +228,7 @@ def _flight(name: str, argv: list[str]) -> dict:
         frame, found = game_run._fly(lockstep, args.frames, False, args.seed, args.pilot, args.warp, args.coins,
                                      args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls,
                                      args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
-                                     args.rooms)
+                                     args.rooms, args.edges)
     finally:
         lockstep.close()
     return {"name": name, "argv": argv, "frames": frame, "differences": found[:3], "ran": sorted(ran)}

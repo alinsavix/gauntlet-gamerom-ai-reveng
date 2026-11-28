@@ -689,6 +689,10 @@ class GameState:
     # clears it in player_start_inner (0x48E86); WP-15 owns the counter and
     # exposes ``secret_rooms.treasure_collected()`` as that write site.
     player_treascount: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)
+    # 0x904AF6 player_eatcount: foods each hero has eaten in a row, a byte each. A food eaten by
+    # a hero whose count is zero clears the others' and starts this one's at 1 (0x51AF2-0x51B76),
+    # and the tenth in a row with a party names the glutton (0x51B0C-0x51B4E).
+    player_eatcount: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)
     # 0x904A4E global_delay_timer: holds the bonus tally and then the level
     # splash before player placement. bonus_amount is the computed award shown
     # on the treasure/secret-room exit screen.

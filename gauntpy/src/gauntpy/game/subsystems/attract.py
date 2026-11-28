@@ -543,19 +543,24 @@ def _enter_legend(state: GameState) -> None:
     setup_infopanel(state, -1)                     # 0x448EC-0x448F2
 
 
-# ROM: part game:0x44414 | Extracted every-thirteenth-TITLE settings refresh from start_attract_screen; delegates to a broader typed EEPROM restore.
+# ROM: part game:0x44414 | Extracted every-thirteenth-TITLE settings refresh from start_attract_screen: the stored pricing and settings word, nothing else.
 def _refresh_operator_settings(state: GameState) -> None:
     """0x444A4-0x444C2 -- re-read the operator configuration every 13th TITLE.
 
     The ROM calls OS ``read_pricing`` (0x236) into ``two_player_mode`` and OS
     ``read_config_word(0xC)`` (0x1A8) into ``game_settings``, so a change made in
-    the operator menu takes effect without a reboot.  ``eeprom_load_settings``
-    is the same restore on this side; a missing file leaves the live values
-    alone, which is the factory-default case.
+    the operator menu takes effect without a reboot. Those two words are all it
+    reads: the high scores, the maze rotation and the games counter stay as RAM
+    has them, and so does the settings cache (0x904B94), which only boot copies.
+    A missing file leaves the live values alone, which is the factory-default
+    case.
     """
-    from .eeprom import eeprom_load_settings
-
-    eeprom_load_settings(state)
+    image = state.eeprom_storage.read()
+    if image is None:
+        return
+    state.game_settings = image.game_settings & 0xFFFF           # 0x444B8-0x444C2
+    if image.two_player_mode is not None:
+        state.two_player_mode = image.two_player_mode & 0xFFFF   # 0x444AC-0x444B2
 
 
 # ROM: direct game:0x44414 | Attract screen transition/dispatch boundary; display, legend and demo callees are not additional whole-body mappings.
