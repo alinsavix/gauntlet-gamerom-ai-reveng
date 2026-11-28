@@ -9,6 +9,7 @@ from __future__ import annotations
 from ..alpha_memory import write_path_grid_byte as _write_path_grid_byte
 
 from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds
+from ..low_ram import link_word
 from ..coords import (
     POS_SHIFT,
     encode_hpos,
@@ -291,7 +292,8 @@ def _route_cell_is_traversable(state: GameState, packed_pos: int) -> bool:
     # A hero's record has type 0 on the ROM's side, and 0x0F only here.
     if any(player.mob_slot == packed_pos for player in state.players):
         return bool(_MAZE_OBJECT_TRAVERSABILITY_FLAGS[0])
-    return bool(_MAZE_OBJECT_TRAVERSABILITY_FLAGS[state.mobs.obj_type(packed_pos)])
+    # A step down from row 31 is cell 0x400 on, whose link word is game RAM (0x4FA40).
+    return bool(_MAZE_OBJECT_TRAVERSABILITY_FLAGS[link_word(state, packed_pos) >> 10])
 
 
 # ROM: direct game:0x4E630 | Records the selected victim's departure direction and updates its packed position.

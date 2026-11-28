@@ -56,3 +56,23 @@ def test_a_thief_walks_in_step_with_the_rom(scenario, maze, start, length, mugge
     frames, differences, end = thief_walk.walk(state, onward, scenario)
     assert differences == [], f"frame {frames}"
     assert end in ("left", "left after a transport", "time")
+
+
+@pytest.mark.parametrize("maze,choice", [
+    (84, 3),        # down over the row seam: a corner on row 31 reads RAM past the link table
+    (43, 0),        # left over the column seam
+    (43, 1),        # right over it
+    (76, 7),        # down, then a squeeze round the corner
+    (101, 2),       # up: the thief waits on row 1, stepping for row 0
+])
+def test_a_thief_follows_its_victim_over_a_seam(maze, choice):
+    made = thief_walk.setup(maze, choice, 0, False, "seam")
+    assert made is not None
+    state, onward = made
+    frames, differences, _end = thief_walk.walk(state, onward, "seam")
+    assert differences == [], f"frame {frames}"
+
+
+@pytest.mark.parametrize("seed", range(0, 400, 7))
+def test_a_corner_squeeze_matches_the_rom(seed):
+    assert thief_walk._squeeze_case(seed) in (None, [])

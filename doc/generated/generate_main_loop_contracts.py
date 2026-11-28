@@ -129,7 +129,7 @@ def main() -> None:
                 "-c", f"af- 0x{target:x}; af @ 0x{target:x}; pdfj @ 0x{target:x}",
                 "-c", "q", "malloc://1",
             ]
-            result = subprocess.run(command, cwd=here.parent.parent, text=True, capture_output=True)
+            result = subprocess.run(command, cwd=here.parent.parent, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
             if result.returncode or re.search(r"(?im)^(?:ERROR|FATAL)", result.stderr):
                 raise SystemExit(f"radare2 body audit failed for {name}:\n{result.stderr}")
             try:

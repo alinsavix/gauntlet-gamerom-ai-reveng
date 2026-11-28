@@ -39,22 +39,19 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-250): with every check and flight
-  recorded, 5,406 of the 5,725 mapped blocks run (94.4%). 120 more are known unreachable and 96 run only on the
-  real machine, so 98.1% of the rest run, and every routine is entered. The 103 left, by what they handle:
-  - *Worth reaching still* (41):
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-252): with every check and flight
+  recorded, 5,418 of the 5,725 mapped blocks run (94.6%). 125 more are known unreachable and 96 run only on the
+  real machine, so 98.4% of the rest run, and every routine is entered. The 86 left, by what they handle:
+  - *Worth reaching still* (22):
     - health floors (3): a monster's touch or a forcefield worth more than the hero's health (0x49A04, 0x4AAAE),
       and pending damage passing 32,000 (0x50F00);
     - attract (10): the free-play arms, with `two_player_mode` 0 (0x44646-0x446E0), the legend's page turns
       (0x44826-0x4485C), a start from attract (0x448CE) and a message box cut short by it (0x4422A);
-    - the seams (24): the camera wrapping a party across the seam and spreading for one far apart
-      (`main_scroll_playfield`, 5); the thief's animation across it (3); a corner squeeze or pad landing on a
-      cell another hero is already arriving at (0x501C0-0x501E4, 0x5043C); the dragon's turn across the
-      compass wrap and its proximity flags (5); and the ray marches' distances to a record across the
-      column seam (7), which pushes do not reach, so monster movement must;
+    - the dragon (5): its turn across the compass wrap and its proximity flags;
     - the IT pair: the curse moving while someone holds it (0x49690), and a holder tagged again (0x4587A);
       and a door's opening stopped at the maze's top or bottom row (0x45CE4, 0x45DD4).
-  - *Reachable, not worth steering* (62): the thief's tie-breaks for the richest hero, loot and setup arms
+  - *Reachable, not worth steering* (64): the thief's centring step two cells from its record, or below
+    row 31's anchor (0x4EAAE, 0x4EACC, 0x4EADC, S-252); the thief's tie-breaks for the richest hero, loot and setup arms
     (12); the monster loop and potion scan wrapping at the end of the depth chain or a priority bucket, and
     `failed_door_post`'s iterator fix-up (16), which `tests/test_rom_execution.py` runs against the ROM for 40
     potion layouts, uncounted since coverage records only `check_all`; level-flow rarities (12); character
@@ -82,6 +79,59 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-252 · the thief over the seams and round corners, and the ray marches among close neighbours
+
+`thief_walk.py` has a `seam` scenario: in a maze that wraps both ways, the hero's trail crosses the column
+seam either way or the row seam either way, as its record does (row 1 to row 31, since row 0 is the low
+slots). It found a crash in gauntpy. Cutting a corner on row 31 heading down, `thief_compute_path` tests
+the side cell below the row, cell 0x400 + column, by its link word (0x4FA40-0x4FA78), and gauntpy indexed
+past its table. The ROM reads on into game RAM at 0x904000 + 2 x column. `game/low_ram.py` now gives that
+word: the maze and level numbers, the frame counter, the scroll, the separations and the colour-set pointers
+level setup leaves at 0x904036-0x904041 (0x44BB0-0x44BEC), which `rom_exec` now writes too. The shot test
+that read the same RAM for a tagged top-row hit (0x40A44) uses it as well. With that, all 174 seam walks
+match. Going up over the row seam, the thief's next cell is in row 0 (0x00-0x1F), and it stands on row 1
+stepping for it for the whole run, on both sides.
+
+After the walks, `thief_walk.py` runs 2,120 corner squeezes: a thief about to squeeze round a corner onto
+the victim's cell, with the four heroes' transport words aimed at the cells it may land on, through
+`thief_test_move_tile` (0x4E7FC). All match, and each hero's copy of the landing test runs (0x501A6-0x501EA).
+The thief arm tests the record in D4, which `thief_probe_axis`, the only way in, leaves holding the
+candidate (0x4EE30), so the sweep sets D4 for its direct call.
+
+`rom_sweeps.py marches` calls the four ray marches (0x5E10C, 0x5E1D8, 0x5E2A2, 0x5E35E) for a creature
+among neighbours that each stand anywhere in their own cells, by the maze's edges and the column seam or
+away from them: 20,000 cases, all the same as `_ray_march`. That reaches four of the far-side arms, where
+a record ahead stands past the probe once the probe steps (0x5E20E, 0x5E240, 0x5E272, 0x5E380). The other
+three test the far flanking cell, across the march (0x5E19A, 0x5E264, 0x5E330), and need a probe standing
+past its own cell's edge at right angles to the march, which no creature does: a monster keeps its old
+position when the cell it enters is occupied (0x4142E), and a hero's record follows it or its step is
+undone, except over row 0. `rom_coverage.py` lists them as unreachable ("march drift").
+
+The three blocks of the thief's centring step left (0x4EAAE, 0x4EACC, 0x4EADC) need a thief whose position
+is two cells from its own record, or one below row 31's anchor while centring on it. The anchors put the
+column seam's wrap inside column 0 and the row seam's inside row 31, so a thief within its own cell
+reaches only the arm the seam walks run (0x4EABE). The first two need the original game's fall off the
+bottom (the open issue above), which files the thief's words in the wrong tables. The third also needs a dodge right after
+the thief steps down off row 31. All three are left as not worth steering.
+
+### S-251 · the camera across the seams, two transports bound for one cell, and r2 that waited for input
+
+`rom_sweeps.py camera` runs `main_scroll_playfield` (0x46CAA) for three frames on 6,000 random parties of one
+to four heroes, gathered by a seam, spread wide or caught in a transport, in mazes wrapping either way or not:
+all the same. Two of its blocks cannot run (122 unreachable): a hero more than 0x140 below the party's high
+edge is pulled 0xC8 toward it, so it can never pass that edge and raise it (0x46E8A-0x46E9A, 0x46EAE-0x46EBE).
+`landings` adds transports with another hero already bound for the landing cell, by pad and by corner, which
+reaches the pads' refusal of such a cell (0x50412-0x5045E). It now compares the stored landing word whole: a
+pad on the last row names a landing 0x400 up, below the maze (maze 87's pad 0x3EC gives 0x40D), on both sides,
+and `tport_player_move` ignores it and searches the pad's neighbours again (0x50662), so nothing moves there.
+Its masking had shown that as a difference. The corner check it was aimed at, 0x501C0-0x501E4, is a second
+copy taken only by the thief (0x5009A), so the thief sweeps are where it can be reached. 1,625 transports match.
+
+`doc/` `make check` had hung for over half an hour twice in `generate_ram_operand_report.py`, with its r2
+children idle. Every doc generator ran r2 with stdin inherited, and r2 opens a console on it ("Second cons!"),
+so an open pipe on stdin could leave it waiting. All 41 calls now close stdin and time out after 180 s; one r2
+call takes about half a second, the slowest step 31 s, and the whole check 3.5 minutes.
 
 ### S-250 · steering to the gaps worth reaching, and three differences they found
 

@@ -67,7 +67,7 @@ def analyze_body(root: Path, loader: Path, address: int) -> list[str]:
         "-c", f"af- 0x{address:x}; af @ 0x{address:x}; pdfj @ 0x{address:x}",
         "-c", "q", "malloc://1",
     ]
-    result = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    result = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     if result.returncode or re.search(r"(?im)^(?:ERROR|FATAL)", result.stderr):
         raise SystemExit(f"radare2 body audit failed at 0x{address:X}:\n{result.stderr}")
     return [op["opcode"] for op in json.loads(result.stdout).get("ops", [])]

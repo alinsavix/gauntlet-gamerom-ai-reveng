@@ -31,7 +31,7 @@ def analyze(root: Path, loader: Path, row: tuple[object, ...]) -> dict[str, str]
         "-c", f"af- 0x{int(address):x}; af @ 0x{int(address):x}; s 0x{int(address):x}; pdfj",
         "-c", "q", "malloc://1",
     ]
-    completed = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    completed = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     errors = [line for line in completed.stderr.splitlines() if line.startswith(("ERROR", "FATAL"))]
     if completed.returncode or errors:
         return {"address": f"0x{int(address):04X}", "name": str(name), "error": "; ".join(errors) or f"r2 exit {completed.returncode}"}

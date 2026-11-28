@@ -490,6 +490,24 @@ class TestThiefComputePath:
         assert state.thief_path_direction == 2
         assert state.thief_next_pos == right
 
+    @pytest.mark.parametrize("column", range(31))
+    def test_a_corner_on_row_31_reads_its_lower_side_from_game_ram(self, column):
+        """0x4FA5C: the side cell below row 31 is 0x400 on, whose link word is RAM at 0x904000.
+
+        Column 28's is the low word of the second colour-set pointer, 0x910534, which reads
+        as type 1, and type 1 is not traversable, so the corner is not cut.
+        """
+        current = pack_slot(31, column)
+        state = self._state_at(current)
+        right = pack_slot(31, column + 1)
+        path_grid_set_low_direction(state, current, 2)
+        path_grid_set_low_direction(state, right, 4)
+
+        thief_compute_path(state)
+
+        if column == 28:
+            assert state.thief_next_pos == right
+
     def test_corner_recovery_requires_a_valid_route_beyond_diagonal(self):
         current = pack_slot(10, 10)
         state = self._state_at(current)

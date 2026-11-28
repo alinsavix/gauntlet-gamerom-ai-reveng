@@ -66,7 +66,7 @@ def opcodes(root: Path, loader: Path, start: int, size: int) -> list[str]:
         "r2", "-q", "-n", "-e", "scr.color=0",
         "-i", str(loader), "-c", f"pDj {size} @ 0x{start:x}", "-c", "q", "malloc://1",
     ]
-    result = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    result = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     if result.returncode or re.search(r"(?im)^(?:ERROR|FATAL)", result.stderr):
         raise SystemExit(f"radare2 utility audit failed at 0x{start:X}:\n{result.stderr}")
     return [item["opcode"] for item in json.loads(result.stdout)]

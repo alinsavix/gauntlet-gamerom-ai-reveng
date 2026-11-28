@@ -39,7 +39,7 @@ def direct_sites(rom: bytes):
 
 def body(root, loader, address):
     cmd=["r2","-q","-n","-e","scr.color=0","-i",str(loader),"-c",f"af- 0x{address:x}; af @ 0x{address:x}; pdfj @ 0x{address:x}","-c","q","malloc://1"]
-    r=subprocess.run(cmd,cwd=root,text=True,capture_output=True)
+    r=subprocess.run(cmd,cwd=root,text=True,capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     if r.returncode or re.search(r"(?im)^(?:ERROR|FATAL)",r.stderr): raise SystemExit(f"radare2 body audit failed at 0x{address:X}:\n{r.stderr}")
     return [op["opcode"] for op in json.loads(r.stdout).get("ops",[])]
 

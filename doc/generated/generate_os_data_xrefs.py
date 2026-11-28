@@ -28,7 +28,7 @@ def analyze(root: Path, address: int, name: str) -> dict[str, object]:
         "-c", f"af- 0x{address:x}; af @ 0x{address:x}; s 0x{address:x}; pdfj",
         "-c", "q", "malloc://1",
     ]
-    completed = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    completed = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     errors = [line for line in completed.stderr.splitlines() if line.startswith(("ERROR", "FATAL"))]
     if completed.returncode or errors:
         return {"address": address, "name": name, "error": "; ".join(errors) or f"r2 exit {completed.returncode}"}

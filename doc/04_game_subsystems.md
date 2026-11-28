@@ -1658,7 +1658,7 @@ Transporter position table: `tport_pos_table` at `0x910700` (word array[32]), po
 
 When a player touches a transporter:
 1. `player_tport` (0x50224) → `tport_player_flash` (0x50616): saves player MOB picture, sets picture to 0x1709 (flash frame)
-2. `tport_player_move` (0x50662): for a pad transport, ignores the cell `player_tport` stored and searches the destination pad's neighbours in the `tport_direction_rotation` order (0x5B71C), starting from the stick direction, or from `getrandom(8)` with the stick centred (0x506BC-0x506F6). With the stick centred and the destination being the source pad, or if nothing is usable, the hero stays put and the arrival sparkle plays there (0x50A82). A corner transport has one candidate, the stored cell. Each candidate must be on screen, then pass `tport_check_dest` (0x50ADE) and `nearby_mob_clearance_test` (0x50D14). That test refuses the cell when a neighbour (offsets 0x578A2/0x578B2) holds another hero's record (hpos palette nibble 0x0C or more, not this player's) within 0x7C0 of the cell's reference in both axes. Only the column wraps: a neighbour cell at or below 0x20 or at or past 0x400 is skipped (0x50DA0-0x50DAC). The distance is a plain difference of the unsigned words (0x50DD2-0x50E18), so at column 0, whose H reference is 0xFE00, a hero at H 0 is 0xFDF3 away. It then handles IT/thief route state, removes the old player record, and resolves a permitted occupant at the landing cell (tricks 1/2/3 win on acid, Death or an exit there, 0x508FA-0x50922; then `resolve_move_tile_interaction`). If that started an exit (status 8) it puts the saved picture on the slot and stops (0x50940-0x50968). Otherwise it recreates the player there unless the cell is an exit, writing the record afresh (0x50984-0x509C8): picture 0x1709, H `(cell << 11) - 0x200 + 0x0C + player`, V `((cell & 0x3E0) ^ 0x3E0) << 6` plus size bits 0x12, type 0 and the player as its state, whatever the old record held. It then calls `handle_tport` (0x509DE), records the arrival pad for trick 0x56 (0x509E4), and runs `0x50BB8` once per public probe (0x50A18-0x50A66)
+2. `tport_player_move` (0x50662): for a pad transport, ignores the cell `player_tport` stored (which need not lie in the maze: 0x50578-0x505AA add the diagonal's row step to the pad's row without a mask, so a pad on row 31 can store a landing 0x400 up, as maze 87's pad 0x3EC stores 0x40D) and searches the destination pad's neighbours in the `tport_direction_rotation` order (0x5B71C), starting from the stick direction, or from `getrandom(8)` with the stick centred (0x506BC-0x506F6). With the stick centred and the destination being the source pad, or if nothing is usable, the hero stays put and the arrival sparkle plays there (0x50A82). A corner transport has one candidate, the stored cell. Each candidate must be on screen, then pass `tport_check_dest` (0x50ADE) and `nearby_mob_clearance_test` (0x50D14). That test refuses the cell when a neighbour (offsets 0x578A2/0x578B2) holds another hero's record (hpos palette nibble 0x0C or more, not this player's) within 0x7C0 of the cell's reference in both axes. Only the column wraps: a neighbour cell at or below 0x20 or at or past 0x400 is skipped (0x50DA0-0x50DAC). The distance is a plain difference of the unsigned words (0x50DD2-0x50E18), so at column 0, whose H reference is 0xFE00, a hero at H 0 is 0xFDF3 away. It then handles IT/thief route state, removes the old player record, and resolves a permitted occupant at the landing cell (tricks 1/2/3 win on acid, Death or an exit there, 0x508FA-0x50922; then `resolve_move_tile_interaction`). If that started an exit (status 8) it puts the saved picture on the slot and stops (0x50940-0x50968). Otherwise it recreates the player there unless the cell is an exit, writing the record afresh (0x50984-0x509C8): picture 0x1709, H `(cell << 11) - 0x200 + 0x0C + player`, V `((cell & 0x3E0) ^ 0x3E0) << 6` plus size bits 0x12, type 0 and the player as its state, whatever the old record held. It then calls `handle_tport` (0x509DE), records the arrival pad for trick 0x56 (0x509E4), and runs `0x50BB8` once per public probe (0x50A18-0x50A66)
 3. `handle_tport` (0x47CFE): copies player position to an animation slot and creates the `tport_create_splodey` effect
 4. `tport_restore_player_picture` (0x50B88), the one-argument completion leaf used when the per-player movement state reaches 0x10, maps the player index through `active_mob_ids` and restores that MOB's picture from `tport_saved_picture[player]`
 
@@ -2115,6 +2115,21 @@ An unset nibble (decoded value 8) therefore continues the previous direction;
 on freshly reset state that direction is zero, upward. Any caller that invents
 a spawn without the scheduling/breadcrumb phase can send the visitor straight
 into the top boundary even though open floor exists elsewhere.
+
+Its corner shortcut tests the two side cells of the diagonal against
+`maze_object_traversability_flags` (0x5B66E) by their link words' type bits
+(0x4FA40–0x4FA78). The row side is `thief_current_pos` plus the row delta,
+unmasked, so on row 31 heading down it is cell 0x400 + column, and the word read
+is game RAM at 0x904000 + 2 × column: column 3 reads `frame_counter`, column 20
+`shothit_dist_H`, and columns 27–31 the colour-set pointers level setup writes
+at 0x44BB0–0x44BEC (0x910520 plus a floor-pattern byte from 0x405C8/0x405D8).
+Their low words, at columns 28 and 30, are type 1, which is not traversable.
+`tools/thief_walk.py`'s `seam` scenario reaches it, with a trail down over the
+row seam. The same scenario shows that a thief cannot follow a hero *up* over
+the row seam: the hero's record goes from row 1 straight to row 31, since row 0
+is the low slots (`migrate_player_record`), so the trail on row 1 points up, and
+the thief's next cell is in row 0, 0x00–0x1F. It stands on row 1 stepping for
+it. Both sides do the same for the whole 2,000-frame run.
 
 The grid is reset by display memory ownership rather than `thief_setup`.
 `path_direction_grid` starts at 0x905054, the byte view of hidden alpha columns

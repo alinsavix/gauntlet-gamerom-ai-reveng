@@ -32,6 +32,7 @@ import struct
 import unicorn
 from unicorn import m68k_const as registers
 
+from gauntpy.game import low_ram
 from gauntpy.game.coords import native_v
 from gauntpy.game.subsystems.player_transport import _tport_pos_table
 
@@ -340,6 +341,10 @@ class RomMachine:
         if state.maze is not None:
             self.w16(0x904B5C, getattr(state.maze, "floorpattern", 0))
             self.w16(0x904B5E, getattr(state.maze, "wallpattern", 0))
+            # The colour-set pointers level setup leaves (0x44BB0-0x44BEC), which a cell past
+            # 0x3FF reads as link words.
+            for address, pointer in zip((0x904036, 0x90403A, 0x90403E), low_ram.colour_pointers(state)):
+                self.cpu.mem_write(address, struct.pack(">I", pointer))
         self.w16(0x90490C, state.idle_timer)
         self.w16(0x9048C6, state.escape_timer)
         self.w16(0x904BF2, state.movement_type)

@@ -229,8 +229,16 @@ lies there.
   route arrow two cells ahead. Above the top row that cell number is
   negative, the arrow it reads comes from an unrelated table, and the
   thief's decision depends on it (Chapter 11).
+- Cutting a corner on the bottom row of a maze that wraps top to
+  bottom, the thief checks that the cell below the bottom row is one
+  it may cross. That cell lies past the end of the table of objects,
+  among the game's own variables, so what the thief finds there
+  depends on the column. In column 3 it is the frame counter, and the
+  answer changes as the game runs. In columns 28 and 30 it is part of
+  the address of a set of colours, which always reads as something the
+  thief may not cross, so there it never cuts the corner.
 
-gauntpy reproduces both: it reads the same unrelated memory the
+gauntpy reproduces all three: it reads the same unrelated memory the
 original does.
 
 ## The IT label that disappears
@@ -427,7 +435,9 @@ Two mistakes sit in code that ordinary play never drives into them.
   S-246.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
-  `0x5103E`. Issue log S-234 and S-236.
+  `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table
+  read for cell `0x400` and on lands at `0x904000`, with the colour
+  pointers set at `0x44BB0–0x44BEC`. Issue log S-234, S-236 and S-252.
 - The IT label: `0x4967A–0x496C2`, with `player_it_label_set`
   returning early at `0x45872–0x4587A`. Issue log S-239.
 - Vanishing walls: `wall_crumble`'s first branch at `0x5305C–0x53098`.

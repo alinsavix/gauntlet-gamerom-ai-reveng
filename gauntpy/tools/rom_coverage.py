@@ -67,6 +67,15 @@ _UNREACHABLE_REASONS = {
                  "no maze has more than 17 (maze 83), as loading all 117 shows",
     "level-one text": "level_splash prints level 1's text from a chain of records at 0x59B2E (0x4BFBA), and the "
                       "shipped chain is one record, FIND EXIT TO NEXT LEVEL, with no second line and no link",
+    "camera pull-back": "main_scroll_playfield pulls a hero more than 0x140 below the party's high edge 0xC8 "
+                        "toward it (0x46E8A-0x46E92, 0x46EAE-0x46EB6), so the hero cannot pass that edge and "
+                        "the branches that would raise it never run",
+    "march drift": "a ray march's test of the far flanking cell (0x5E19A, 0x5E264 in H, 0x5E330 in V) goes "
+                   "negative only for a probe standing past its own cell's edge across the march: a monster "
+                   "keeps its old position when the cell it enters is occupied (0x4142E), and a hero's record "
+                   "follows it or its step is undone, except over row 0, whose low slots hold the record back; "
+                   "that drift is up from row 1, away from the cell below, or down from row 31, where the "
+                   "march skips the cell below (0x5E308)",
     "tile refresh types": "refresh_tile_visual (0x5F5A0) is passed 0 or 2 by main_walls_random_move "
                           "(0x5E4C8-0x5E4CC), 0 by pf_replace at 0x5F388 and 0x5F4CE, and pf_replace's own "
                           "type at 0x5F432, only ever 0 or 0x10, so the 0x3E, 0x11 and 0x3F arms never run",
@@ -86,6 +95,8 @@ _UNREACHABLE = {
     0x43A14: "pad limit",
     **{a: "tile refresh types" for a in (0x5F5BA, 0x5F5DA, 0x5F5EC, 0x5F60E)},
     **{a: "level-one text" for a in (0x4BFFA, 0x4C032, 0x4C042)},
+    **{a: "camera pull-back" for a in (0x46E9A, 0x46EBE)},
+    **{a: "march drift" for a in (0x5E19A, 0x5E264, 0x5E330)},
 }
 _UNREACHABLE_ROUTINES = {
     **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers

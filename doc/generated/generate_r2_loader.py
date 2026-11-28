@@ -479,7 +479,7 @@ def runtime_check(root: Path, expected_function_count: int) -> None:
         "-c", probe_commands,
         "-c", "q", "malloc://1",
     ]
-    result = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    result = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     combined = result.stdout + result.stderr
     bad = re.search(r"(?im)^(?:ERROR|FATAL|Invalid|Cannot|Unknown).*", combined)
     if result.returncode or bad:

@@ -34,7 +34,7 @@ def scan_one(
         "-e", "asm.sub.names=false", "-i", str(loader),
         "-c", f"s 0x{start:x}; pdj {size // 2}", "-c", "q", "malloc://1",
     ]
-    result = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    result = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     errors = [
         line for line in result.stderr.splitlines()
         if line.startswith(("ERROR", "FATAL"))

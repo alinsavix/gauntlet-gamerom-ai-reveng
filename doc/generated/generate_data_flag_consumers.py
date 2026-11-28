@@ -165,7 +165,7 @@ def analyze_one(root: Path, loader: Path, item: tuple[int, int, str]) -> tuple[i
         "-c", f"s 0x{start:x}; pD {length}",
         "-c", "q", "malloc://1",
     ]
-    result = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    result = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     errors = "; ".join(
         line for line in result.stderr.splitlines() if line.startswith(("ERROR", "FATAL"))
     )

@@ -40,9 +40,9 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x904030 | 2 B | `tport_cycle_pos` | Transporter position counter (bounces 0→4→0) |
 | 0x904032 | 2 B | `tport_cycle_dir` | Transporter cycle direction (±1) |
 | 0x904034 | 2 B | `tport_cycle_divider` | 2-bit sub-frame divider; ticks every 4th frame |
-| 0x904036 | 4 B | `ptr_playfield_color1` | Pointer to 1st playfield color set |
-| 0x90403A | 4 B | `ptr_playfield_color2` | Pointer to 2nd playfield color set |
-| 0x90403E | 4 B | `ptr_playfield_color3` | Pointer to 3rd playfield color set |
+| 0x904036 | 4 B | `ptr_playfield_color1` | Pointer to 1st playfield color set: 0x910520, written at level setup (0x44BB0). With the next two, also read as the link words of cells 0x41B–0x41F by the thief's corner test on row 31 (0x4FA5C) |
+| 0x90403A | 4 B | `ptr_playfield_color2` | Pointer to 2nd playfield color set: 0x910520 plus `palette_offset_by_floorpattern[floorpattern]` (0x405C8) |
+| 0x90403E | 4 B | `ptr_playfield_color3` | Pointer to 3rd playfield color set: 0x910520 plus `palette_offset2_by_floorpattern[floorpattern]` (0x405D8) |
 | 0x904042 | 4 B | `ptr_ff_cycle_delay` | Pointer to the selected eight-byte forcefield cycle-delay profile in ROM 0x571DA–0x571F9. `game_start` installs profile 0 and maze setup selects `(level & 3)`. |
 | 0x904046 | 2 B | `forcefield_color` | Current forcefield color word |
 | 0x904048 | 1 B | `forcefield_step_timer` | Forcefield color cycle step timer (`subq.b`); its expiry draws `getrandom(8)`. Like 0x904030–0x904034 and 0x904049 it is never reinitialized, so its phase, and that RNG draw, carry over between attract screens and levels |

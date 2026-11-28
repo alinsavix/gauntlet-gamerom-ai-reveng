@@ -112,7 +112,7 @@ def analyze_one(root: Path, loader: Path, item: tuple[int, str]) -> dict[str, ob
         "-c", f"af- 0x{address:x}; af @ 0x{address:x}; s 0x{address:x}; pdfj",
         "-c", "q", "malloc://1",
     ]
-    result = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    result = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     errors = [
         line for line in result.stderr.splitlines()
         if line.startswith(("ERROR", "FATAL"))

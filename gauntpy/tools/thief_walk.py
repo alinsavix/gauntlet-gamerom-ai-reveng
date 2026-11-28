@@ -2,6 +2,7 @@
 
     python tools/thief_walk.py                 # a sweep over mazes, routes and scenarios
     python tools/thief_walk.py --maze 13 --scenario shot --show
+    python tools/thief_walk.py --squeeze      # only the corner-squeeze cases
 
 A hero walks a route across the maze first, so its moves write the trail exactly as
 ``thief_track_victim_move`` does. The thief arrives at the route's start, follows the trail,
@@ -15,7 +16,15 @@ held on the thief's ray for 40 frames, which starts and ends a dodge; ``moving``
 keeps walking away, reported through ``thief_track_victim_move`` (0x4E630) on both sides;
 ``block``, the hero steps onto the escape route after the theft, so the thief fights its way
 past (0x4F788-0x4F866); ``tport``, the trail goes through a transporter pair, recorded with
-``tport_route_connect`` (0x4E684) as a hero's transport does, so the thief takes it too.
+``tport_route_connect`` (0x4E684) as a hero's transport does, so the thief takes it too;
+``seam``, in a maze that wraps both ways, the trail crosses the column seam or the row seam,
+as a hero's record does (row 31 to row 1, since row 0 is the low slots), so the thief's step
+takes the long way round (0x4EAA6-0x4EAE2).
+
+After the walks come the corner-squeeze cases: a thief stepping round a corner onto the
+victim's cell runs ``thief_test_move_tile`` (0x4E7FC) once on each side, with the four heroes'
+transport words aimed at the cells it might land on, so each hero's copy of the landing test
+(0x501A6-0x501EA) refuses it in turn.
 
 The run stops at the first difference, because everything after it is contaminated. While a
 thief transition is in flight, main_score_update (0x4715E), which drives it, runs on both sides
@@ -30,12 +39,14 @@ import concurrent.futures
 from collections import deque
 import copy
 from pathlib import Path
+import random
 import sys
 
 _TOOLS = Path(__file__).resolve().parent
 sys.path[:0] = [str(_TOOLS), str(_TOOLS.parent / "src")]
 
 import rom_exec  # noqa: E402
+from unicorn import m68k_const as registers  # noqa: E402
 from jobs import default_jobs  # noqa: E402
 from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus  # noqa: E402
 from gauntpy.game.coords import native_v  # noqa: E402
@@ -44,11 +55,13 @@ from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
 from gauntpy.game.subsystems import score, thief  # noqa: E402
 
-SCENARIOS = ("plain", "monster", "shot", "moving", "block", "tport")
+SCENARIOS = ("plain", "monster", "shot", "moving", "block", "tport", "seam")
 _STEPS = (-1, 1, -0x20, 0x20)
 _COLUMN_STEP = (0, 1, 1, 1, 0, -1, -1, -1)
 _ROW_STEP = (-1, -1, 0, 1, 1, 1, 0, -1)
 _ARROW = 0x0A00
+# A seam scenario's "start" picks a crossing and a cell beside it (see _seam_trail).
+_SEAM_STARTS = tuple(range(12))
 _GHOST = 0x2000
 
 
@@ -78,6 +91,60 @@ def route(state: GameState, start: int, length: int, avoid: frozenset = frozense
     while previous[path[-1]] is not None:
         path.append(previous[path[-1]])
     return path[::-1]
+
+
+def _row_step(row: int, step: int) -> int:
+    """A row ``step`` rows on, round the row seam: rows 1 to 31, since row 0 is the low slots."""
+    return (row - 1 + step) % 31 + 1
+
+
+def _seam_trail(state: GameState, choice: int):
+    """A wrapped walk across one seam, from the ``choice // 4``-th open cell beside it that has one.
+
+    ``choice % 4`` picks the crossing: left over the column seam, right over it, up over the
+    row seam or down over it. The goal is six cells on the far side, so the shortest walk
+    crosses that way.
+    """
+    way = choice % 4
+    found = 0
+    for line in range(2, 30):
+        for near in (0, 1):
+            if way == 0:
+                start, goal = (line << 5) | (1 + near), (line << 5) | ((1 + near - 6) & 0x1F)
+            elif way == 1:
+                start, goal = (line << 5) | (30 - near), (line << 5) | ((30 - near + 6) & 0x1F)
+            elif way == 2:
+                start, goal = ((2 + near) << 5) | line, (_row_step(2 + near, -6) << 5) | line
+            else:
+                start, goal = ((30 - near) << 5) | line, (_row_step(30 - near, 6) << 5) | line
+            if state.mobs.picture[start] or state.mobs.picture[goal]:
+                continue
+            path = _wrapped_route(state, start, goal)
+            if path is None or len(path) > 14:
+                continue
+            if found == choice // 4:
+                return path
+            found += 1
+    return None
+
+
+def _wrapped_route(state: GameState, start: int, goal: int):
+    previous = {start: None}
+    queue = deque([start])
+    while queue:
+        cell = queue.popleft()
+        if cell == goal:
+            path = [cell]
+            while previous[path[-1]] is not None:
+                path.append(previous[path[-1]])
+            return path[::-1]
+        row, column = cell >> 5, cell & 0x1F
+        for nxt in ((row << 5) | ((column - 1) & 0x1F), (row << 5) | ((column + 1) & 0x1F),
+                    (_row_step(row, -1) << 5) | column, (_row_step(row, 1) << 5) | column):
+            if nxt not in previous and not state.mobs.picture[nxt]:
+                previous[nxt] = cell
+                queue.append(nxt)
+    return None
 
 
 def _tport_trail(state: GameState, start: int, length: int):
@@ -133,7 +200,7 @@ def _route_to(state: GameState, start: int, goal: int):
 def _record(state: GameState, slot: int, picture: int, obj_type: int, state_word: int = 0,
             palette: int = 0) -> None:
     state.mobs.create(
-        slot, tile=picture, hpos=(((slot & 0x1F) * 16 - 4) << 7) | palette,
+        slot, tile=picture, hpos=((((slot & 0x1F) * 16 - 4) << 7) & 0xFFFF) | palette,
         vpos=native_v((slot >> 5) * 16) << 7, obj_type=obj_type, state=state_word,
     )
 
@@ -142,12 +209,19 @@ def setup(maze: int, start: int, length: int, mugger: bool, scenario: str = "pla
     """``(state, onward route)``, or None when the maze has no room for it."""
     state = GameState(game_mode=GameMode.NORMAL)
     reset_and_load_level(state, 7, maze_number=maze)
-    if state.mobs.picture[start]:
+    if scenario != "seam" and state.mobs.picture[start]:
         return None
     if scenario == "tport":
         path = _tport_trail(state, start, length)
         if path is None:
             return None
+    elif scenario == "seam":
+        state.level_flags_4 |= 0x30                  # both wraps (0x90491F bits 5 and 4)
+        state.wrap_h = state.wrap_v = True
+        path = _seam_trail(state, start)             # here ``start`` picks the seam and the cell
+        if path is None:
+            return None
+        start = path[0]
     else:
         path = route(state, start, length)
     if len(path) < 4:
@@ -346,6 +420,81 @@ def walk(state: GameState, onward=(), scenario: str = "plain", frames: int = 200
     return frames, [], "time"
 
 
+_LEVELS: dict[int, GameState] = {}
+
+
+def _squeeze_case(seed: int) -> list[str] | None:
+    """One thief about to squeeze round a corner, ``thief_test_move_tile`` on both sides."""
+    rng = random.Random(seed)
+    maze = rng.choice((6, 7, 13, 15, 29, 43, 76, 84, 87, 101))
+    if maze not in _LEVELS:
+        _LEVELS[maze] = GameState(game_mode=GameMode.NORMAL)
+        reset_and_load_level(_LEVELS[maze], 7, maze_number=maze)
+    state = copy.deepcopy(_LEVELS[maze])
+    if rng.random() < 0.5:
+        state.level_flags_4 |= 0x30
+        state.wrap_h = state.wrap_v = True
+    open_cells = [cell for cell in range(0x40, 0x3E0) if not state.mobs.picture[cell]]
+    current = rng.choice(open_cells)
+    walls = [current + step for step in (-0x21, -0x20, -0x1F, -1, 1, 0x1F, 0x20, 0x21)
+                      if 0x40 <= current + step < 0x3E0 and state.mobs.picture[current + step]]
+    if not walls:
+        return None
+    candidate = rng.choice(walls)
+    previous = current + rng.choice((-0x21, -0x20, -0x1F, -1, 1, 0x1F, 0x20, 0x21))
+    following = current + rng.choice((-0x21, -0x20, -0x1F, -1, 1, 0x1F, 0x20, 0x21))
+    if previous == following:
+        return None
+    state.thief_mode = thief.THIEF_PURSUE | (thief.THIEF_IS_MUGGER if rng.random() < 0.5 else 0)
+    state.thief_current_pos, state.thief_previous_pos, state.thief_next_pos = current, previous, following
+    _record(state, current, 0x1709, int(MazeObjIds.PLAYERSTART))
+    # The corner's far side stands where the victim does (0x4E8AC), so the squeeze is tried.
+    direction = thief.calc_direction(state, previous, following)
+    state.thief_victim_pos = thief._advance_route_cell(following, direction)
+    first = thief._advance_route_cell(previous, direction)
+    landings = (first, thief._advance_route_cell(first, direction) & 0x3FF, rng.randrange(0x20, 0x400))
+    for index in range(4):
+        state.player_tile_or_tport_dest[index] = rng.choice(landings)
+        state.player_tport_phase[index] = rng.choice((-1, 0, 7))
+    obj_type = state.mobs.obj_type(candidate)
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    _load_depth_chain(machine, state)
+    # corner_squeeze_geometry's thief arm tests the record in D4, which thief_probe_axis, the one
+    # way in, leaves holding the candidate (0x4EE30).
+    machine.cpu.reg_write(registers.UC_M68K_REG_D4, candidate)
+    rom = machine.call(0x4E7FC, candidate, obj_type, count=200_000)
+    if not machine.halted:
+        return [f"seed {seed}: the ROM did not return"]
+    ours = thief.thief_test_move_tile(state, candidate, obj_type)
+    wrong = []
+    if (rom & 0xFFFF) != (ours & 0xFFFF):
+        wrong.append(f"result: ROM {rom & 0xFFFF:#x} PY {ours & 0xFFFF:#x}")
+    wrong += compare(machine, state)
+    for slot in (*landings[:2], 0x1D):
+        if slot < 0x400 and machine.record(slot)[:3] != (
+                state.mobs.picture[slot], state.mobs.hpos[slot], state.mobs.vpos[slot]):
+            wrong.append(f"record {slot:#x}: ROM {machine.record(slot)[:3]} PY "
+                         f"{(state.mobs.picture[slot], state.mobs.hpos[slot], state.mobs.vpos[slot])}")
+    return [f"seed {seed}: " + "; ".join(wrong)] if wrong else []
+
+
+def squeeze(count: int = 3000, jobs: int = 1) -> int:
+    """The corner-squeeze cases; returns how many differ."""
+    bad = tried = 0
+    with concurrent.futures.ProcessPoolExecutor(max(1, jobs)) as pool:
+        results = list(pool.map(_squeeze_case, range(count), chunksize=50))
+    for wrong in results:
+        if wrong is None:
+            continue
+        tried += 1
+        if wrong:
+            bad += 1
+            if bad <= 8:
+                print("  " + wrong[0])
+    print(f"squeeze: {bad} of {tried} differ")
+    return bad
+
+
 def _run(run: tuple) -> tuple[int, list[str], str] | None:
     scenario, maze, start, length, mugger, show = run
     made = setup(maze, start, length, mugger, scenario)
@@ -360,9 +509,12 @@ def main() -> int:
     parser.add_argument("--maze", type=int, action="append")
     parser.add_argument("--scenario", choices=SCENARIOS, action="append")
     parser.add_argument("--show", action="store_true")
+    parser.add_argument("--squeeze", action="store_true", help="only the corner-squeeze cases")
     parser.add_argument("--jobs", type=int, default=default_jobs(),
                         help="worker processes; every run happens once whatever the count")
     args = parser.parse_args()
+    if args.squeeze:
+        return 1 if squeeze(jobs=args.jobs) else 0
     mazes = args.maze or [6, 7, 13, 15, 29, 43, 76, 84, 87, 101]
     scenarios = args.scenario or list(SCENARIOS)
     failures = 0
@@ -371,8 +523,8 @@ def main() -> int:
         (scenario, maze, start, length, mugger, args.show)
         for scenario in scenarios
         for maze in mazes
-        for start in (0x84, 0x14A, 0x1D6, 0x2A8, 0x330)
-        for length in (6, 14, 30)
+        for start in (_SEAM_STARTS if scenario == "seam" else (0x84, 0x14A, 0x1D6, 0x2A8, 0x330))
+        for length in ((0,) if scenario == "seam" else (6, 14, 30))
         for mugger in (False, True)
     ]
     jobs = 1 if args.show else max(1, args.jobs)     # --show prints as it goes
@@ -389,6 +541,8 @@ def main() -> int:
                       f"frame {frames}: {'; '.join(differences)}")
     print("endings:", dict(sorted(endings.items())))
     print("runs with differences:", failures)
+    if not args.maze and not args.scenario:
+        failures += squeeze(jobs=args.jobs)
     return 1 if failures else 0
 
 

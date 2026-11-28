@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..constants import MazeObjIds
 from ..coords import POS_FIELD_MASK, position_field
+from ..low_ram import link_word
 from ..state import GameState
 from .shot_data import (
     CONSUMED as CONSUMED,
@@ -255,14 +256,7 @@ def _dragon_hitbox_retry(state: GameState, slot: int, shooter_id: int,
     if slot >= 0x400:
         # A tagged top-row hit (above) has no record, but 0x40A44 reads its type
         # all the same, from the RAM past the table: 0x903800 + 0x800 is 0x904000.
-        # The words there that can look like a dragon are the frame counter and
-        # the signed separations the probe has only just stored.
-        word = {
-            0x403: state.frame_counter,
-            0x414: state.shothit_dist_H,
-            0x415: state.shothit_dist_V,
-        }.get(slot, 0)
-        obj_type = (word & 0xFFFF) >> 10
+        obj_type = link_word(state, slot) >> 10
     else:
         obj_type = state.mobs.obj_type(slot)
     if obj_type != int(MazeObjIds.MONST_DRAGON):

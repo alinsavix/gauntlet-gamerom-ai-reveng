@@ -77,7 +77,7 @@ def runtime_check(root: Path) -> None:
             "-c", f"af- 0x{address:x}; af @ 0x{address:x}; pdfj @ 0x{address:x}",
             "-c", "q", "malloc://1",
         ]
-        result = subprocess.run(command, cwd=root, text=True, capture_output=True)
+        result = subprocess.run(command, cwd=root, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
         if result.returncode or re.search(r"(?im)^(?:ERROR|FATAL)", result.stderr):
             raise SystemExit(f"radare2 body audit failed for {name}:\n{result.stderr}")
         function = json.loads(result.stdout)

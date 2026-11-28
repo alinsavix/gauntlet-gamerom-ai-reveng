@@ -8,6 +8,8 @@
     python tools/rom_sweeps.py reflect # shot_reflect_calc, every approach and corner (minutes)
     python tools/rom_sweeps.py landings # transports that land on an exit, by pad and by corner
     python tools/rom_sweeps.py pushes  # a movable wall pushed into an exit or a transporter
+    python tools/rom_sweeps.py camera  # main_scroll_playfield on parties across the seams
+    python tools/rom_sweeps.py marches # the four ray marches among close neighbours
 
 ``walk`` steps one continuous ROM run against gauntpy's movement and occupied-cell tail,
 comparing the result word, position, keys, the fight latch and how often
@@ -19,6 +21,14 @@ an instruction limit, which would be a hang.
 exit beside it, with the stick toward the exit and centred, and with Transportability through
 every wall corner that has an exit diagonally beyond it. It compares where the hero ends, its
 status, the landing cell's picture and the random seed after ``tport_player_move`` (0x50662).
+``camera`` runs ``main_scroll_playfield`` (0x46CAA) for a few frames on random parties of one to four
+heroes, gathered by a seam, spread wide or caught in a transport, in mazes that wrap either way or not,
+and compares the scroll word after each frame.
+``marches`` calls each of the four ray marches a monster's move probes with (0x5E10C, 0x5E1D8,
+0x5E2A2, 0x5E35E) for a creature among neighbours that each stand anywhere in their own cells, half
+the time by a maze edge or the column seam, and compares the cell it blocks on with gauntpy's
+``_ray_march``. Neighbours that close reach the far-side arms, where a record in the cell ahead
+stands past the probe (0x5E19A, 0x5E20E-0x5E272, 0x5E330, 0x5E380).
 ``pushes`` walks a hero into a movable wall with an exit or transporter beyond it, in each
 direction and under trick 10 ("push a wall into the exit"), as ``walk`` does, and also compares
 the two cells' pictures and ``secret_player`` at every step.
@@ -62,7 +72,9 @@ from gauntpy.game.subsystems.shots import resolve_shot_hit  # noqa: E402
 from gauntpy.game.subsystems.shot_state import _shot_slot  # noqa: E402
 from gauntpy.game.subsystems.player_transport import scan_move_path_interactions  # noqa: E402
 from gauntpy.game.subsystems import player_transport  # noqa: E402
-from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
+from gauntpy.game.subsystems.camera import main_scroll_playfield, scroll_to_slot  # noqa: E402
+from gauntpy.game.subsystems import monster_movement  # noqa: E402
+from unicorn import m68k_const as registers  # noqa: E402
 
 _JOBS = default_jobs()
 
@@ -673,7 +685,8 @@ def _starts(state: GameState, delta: int) -> int | None:
         if player.status != PlayerStatus.ALIVE_HERE:
             return None
         if state.player_tport_phase[0] >= 0:
-            return state.player_tile_or_tport_dest[0] & 0x3FF
+            # The whole word: a pad on the last row can name a landing below it, 0x400 up (0x50578).
+            return state.player_tile_or_tport_dest[0] & 0xFFFF
     return None
 
 
@@ -696,7 +709,7 @@ def _land(state: GameState, delta: int, stick: int) -> str:
             break
     else:
         return "no transport on either side"
-    landing = state.player_tile_or_tport_dest[0] & 0x3FF
+    landing = state.player_tile_or_tport_dest[0] & 0xFFFF
     if machine.r16(0x904BD8) != landing:
         return f"landing cell: ROM {machine.r16(0x904BD8):#x} gauntpy {landing:#x}"
     machine.w16(0x904920, stick)
@@ -765,7 +778,34 @@ def landings() -> int:
             else:
                 bad += 1
                 print(f"  maze {maze}, hero {hero:#x}, way {delta:#x}, stick {stick:#06x}, powers {powers:#x}: {outcome}")
-    print(f"{same} transports onto or beside an exit the same, {exited} of them leaving by it; {bad} different")
+        # Another hero already on the way to the same cell: pad landings (0x50412-0x5045E) and
+        # corner squeezes (0x501A6-0x501EA) refuse a cell a transport in flight is bound for.
+        crowded = [case for case in cases if case[3]][:6] + [case for case in cases if not case[3]][:2]
+        for source in pads[:2]:
+            for (row_step, column_step), delta in _STICK_BITS.items():
+                hero = _step(source, -row_step, -column_step)
+                if hero >= 32 and not mobs.picture[hero]:
+                    crowded.append((hero, delta, 0xFFFF, 0))
+                    break
+        for hero, delta, stick, powers in crowded:
+            landing = _starts(_with_hero(level, hero, powers), delta)
+            if landing is None:
+                continue
+            for other in (1, 2, 3):
+                for phase in (0, -1):
+                    state = _with_hero(level, hero, powers)
+                    state.player_tport_phase[other] = phase
+                    state.player_tile_or_tport_dest[other] = landing
+                    outcome = _land(state, delta, stick)
+                    if outcome == "no transport on either side":
+                        continue
+                    if outcome in ("same", "exits"):
+                        same += 1
+                    else:
+                        bad += 1
+                        print(f"  maze {maze}, hero {hero:#x}, hero {other} bound for {landing:#x} "
+                              f"(phase {phase}): {outcome}")
+    print(f"{same} transports the same, {exited} of them onto an exit and out by it; {bad} different")
     return bad + (exited == 0)
 
 
@@ -804,6 +844,148 @@ def pushes() -> int:
                         bad += 1
                         print(f"  {name} from {hero:#x} with a ghost at {cell:#x}: {outcome}")
     print(f"{same} pushes the same, {bad} different")
+    return bad
+
+
+def _camera_case(seed: int) -> list[str]:
+    """One random party and camera, three frames of main_scroll_playfield on both sides."""
+    rng = random.Random(seed)
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.wrap_h, state.wrap_v = rng.random() < 0.6, rng.random() < 0.6
+    state.level_flags_4 = (0x20 if state.wrap_h else 0) | (0x10 if state.wrap_v else 0)
+    state.scroll_x, state.scroll_y = rng.randrange(0x200), rng.randrange(0x200)
+    heroes = rng.randint(1, 4)
+    # Where the party stands: around a seam, spread far apart, or anywhere.
+    layout = rng.choice(("seam", "spread", "any"))
+    cells = set()
+    for index in range(heroes):
+        if layout == "seam":
+            row = rng.choice((1, 2, 30, 31, rng.randrange(1, 32)))
+            column = rng.choice((0, 1, 30, 31, rng.randrange(32)))
+        elif layout == "spread":
+            row, column = rng.randrange(1, 32), rng.choice((rng.randrange(0, 8), rng.randrange(24, 32)))
+        else:
+            row, column = rng.randrange(1, 32), rng.randrange(32)
+        cell = (row << 5) | column
+        if cell in cells:
+            continue
+        cells.add(cell)
+        player = state.players[index]
+        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.mob_slot = cell
+        player.health, player.coin_count = 500, 1
+        h = ((column * 16 - 4 + rng.randrange(-6, 7)) << 7) & 0xFF80 | (0x0C + index)
+        v = (native_v(row * 16 + rng.randrange(-6, 7)) << 7) & 0xFF80 | 0x12
+        state.mobs.create(cell, tile=0x1E0D, hpos=h, vpos=v, obj_type=int(MazeObjIds.PLAYERSTART), state=0)
+        if rng.random() < 0.2:
+            # Caught in a transport: the camera also takes in where the hero is going (0x46D36).
+            state.player_tport_phase[index] = rng.randrange(0, 20)
+            state.player_tile_or_tport_dest[index] = rng.randrange(0x20, 0x400)
+        else:
+            state.player_tile_or_tport_dest[index] = cell
+    state.level_players_active = len(cells)
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    wrong = []
+    for frame in range(3):
+        machine.call(0x46CAA, count=200_000)
+        main_scroll_playfield(state)
+        rom = (machine.r16(0x904008), machine.r16(0x90400A))
+        ours = (state.scroll_x & 0xFFFF, state.scroll_y & 0xFFFF)
+        if not machine.halted:
+            return [f"seed {seed}: the ROM stops"]
+        if rom != ours:
+            wrong.append(f"seed {seed} {layout} wrap {state.wrap_h:d}{state.wrap_v:d} frame {frame}: "
+                         f"ROM {rom[0]:#x},{rom[1]:#x} PY {ours[0]:#x},{ours[1]:#x}")
+            break
+    return wrong
+
+
+# The four ray marches, with the probe direction gauntpy's _ray_march takes for each.
+_MARCHES = ((0x5E10C, (-1, 0)), (0x5E1D8, (1, 0)), (0x5E2A2, (0, -1)), (0x5E35E, (0, 1)))
+
+
+def _marches_case(seed: int) -> list[str]:
+    """One creature among close neighbours, each of the four ray marches on both sides."""
+    rng = random.Random(seed)
+    state = GameState(game_mode=GameMode.NORMAL)
+    by_seam = rng.random() < 0.5
+    row = rng.choice((0, 1, 2, 30, 31)) if by_seam else rng.randrange(3, 30)
+    column = rng.choice((0, 1, 30, 31)) if by_seam else rng.randrange(32)
+    slot = (row << 5) | column
+
+    def anchor(cell: int) -> tuple[int, int]:
+        return ((cell & 0x1F) << 11) - 0x200, (31 - (cell >> 5)) << 11
+
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            cell = ((row + dr) << 5) | ((column + dc) & 0x1F)
+            if not 0 <= row + dr < 32 or (dr == dc == 0) or rng.random() < 0.3:
+                continue
+            h, v = anchor(cell)
+            # A wall's H word is the cell's own (bit 15 of the picture, 0x5E1F4); a creature stands
+            # anywhere in its cell.
+            if rng.random() < 0.25:
+                picture, h = rng.choice((0x8000, 0x8123)), h + 0x200
+            else:
+                picture = rng.randrange(1, 0x8000)
+                h += rng.randrange(-0x3F, 0x40) << 4
+                v += rng.randrange(-0x3F, 0x40) << 4
+            state.mobs.picture[cell] = picture
+            state.mobs.hpos[cell] = (h & 0xFF80) | rng.randrange(0x10)
+            state.mobs.vpos[cell] = (v & 0xFF80) | rng.randrange(0x80)
+    h, v = anchor(slot)
+    h = (h + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFFFF
+    v = (v + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFFFF
+    state.mobs.picture[slot] = 1
+    machine = rom_exec.RomMachine.from_state(state)
+    wrong = []
+    for entry, probe in _MARCHES:
+        step = rng.choice((0x80, 0x100, 0x200))
+        ph = (h + probe[1] * step) & 0xFFFF
+        pv = (v - probe[0] * step) & 0xFFFF
+        for register, value in ((registers.UC_M68K_REG_D2, slot * 2), (registers.UC_M68K_REG_D3, 0x7C0),
+                                (registers.UC_M68K_REG_D4, ph), (registers.UC_M68K_REG_D5, pv),
+                                (registers.UC_M68K_REG_A2, rom_exec._PICTURE),
+                                (registers.UC_M68K_REG_A3, rom_exec._HPOS),
+                                (registers.UC_M68K_REG_A4, rom_exec._VPOS)):
+            machine.cpu.reg_write(register, value)
+        machine.call(entry, count=10_000)
+        if not machine.halted:
+            return [f"seed {seed} {entry:#x}: the ROM stops"]
+        d1 = machine.cpu.reg_read(registers.UC_M68K_REG_D1) & 0xFFFF
+        rom = None if d1 == 0xFFFF else d1 >> 1
+        ours = monster_movement._ray_march(state, slot, probe, ph, pv)
+        # At a maze edge the ROM blocks with D1 = 0 and gauntpy names the creature's own cell.
+        if rom == 0 and ours == slot:
+            continue
+        if rom != ours:
+            wrong.append(f"seed {seed} {entry:#x} cell {slot:#x} probe {ph:#x},{pv:#x}: ROM {rom} PY {ours}")
+    return wrong
+
+
+def marches(count: int = 20000) -> int:
+    """The four ray marches (0x5E10C, 0x5E1D8, 0x5E2A2, 0x5E35E) among close neighbours."""
+    with concurrent.futures.ProcessPoolExecutor(_JOBS) as pool:
+        results = list(pool.map(_marches_case, range(count), chunksize=500))
+    bad = [wrong[0] for wrong in results if wrong]
+    for line in bad[:8]:
+        print("  " + line)
+    print(f"marches: {len(bad)} of {count} differ")
+    return len(bad)
+
+
+def camera(count: int = 6000) -> int:
+    """main_scroll_playfield (0x46CAA) on random parties, across and away from the seams."""
+    bad = 0
+    shown = 0
+    for seed in range(count):
+        wrong = _camera_case(seed)
+        if wrong:
+            bad += 1
+            if shown < 8:
+                print("  " + wrong[0])
+                shown += 1
+    print(f"camera: {bad} of {count} differ")
     return bad
 
 
@@ -912,13 +1094,14 @@ def main() -> int:
     global _JOBS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("sweep", choices=("walk", "scan", "routes", "reflect", "exits", "shots", "landings",
-                                          "pushes"))
+                                          "pushes", "camera", "marches"))
     parser.add_argument("--jobs", type=int, default=_JOBS,
                         help="worker processes for reflect; every case runs once whatever the count")
     args = parser.parse_args()
     _JOBS = max(1, args.jobs)
     sweep = {"walk": walk, "scan": scan, "routes": routes, "reflect": reflect, "exits": exits,
-             "shots": shots, "landings": landings, "pushes": pushes}[args.sweep]
+             "shots": shots, "landings": landings, "pushes": pushes, "camera": camera,
+             "marches": marches}[args.sweep]
     return 1 if sweep() else 0
 
 

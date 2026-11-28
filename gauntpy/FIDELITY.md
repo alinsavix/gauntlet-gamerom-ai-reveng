@@ -624,7 +624,10 @@ implementation specification.
    `-n 0`: parallel workers keep their records). Treat a mismatch as a lead, since it runs a
    snapshot of RAM, not the machine.
    `tools/rom_sweeps.py` runs every object type through movement and the arrival scan, transports
-   onto exits by pad and by Transportability, and movable walls pushed into exits and transporters.
+   onto exits by pad and by Transportability, transports bound for a cell another hero is arriving at,
+   movable walls pushed into exits and transporters, the camera following parties across the seams,
+   and the four ray marches among close neighbours. `tools/thief_walk.py` walks the thief through real
+   levels, over the seams too, and squeezes it round corners onto cells heroes are transporting to.
 7. To see behaviour the attract demo does not show, poke it: `tools/demo_compare.py`
    and `tools/mame_demo_trace.lua` write the same RAM change at the same iteration in
    MAME and gauntpy, let both play on, and report the first difference. This is real

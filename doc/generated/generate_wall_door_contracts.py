@@ -45,7 +45,7 @@ def body(root,loader,a):
         else f"af- 0x{a:x}; af @ 0x{a:x}; pdfj @ 0x{a:x}"
     )
     cmd=["r2","-q","-n","-e","scr.color=0","-i",str(loader),"-c",analysis,"-c","q","malloc://1"]
-    r=subprocess.run(cmd,cwd=root,text=True,capture_output=True)
+    r=subprocess.run(cmd,cwd=root,text=True,capture_output=True, stdin=subprocess.DEVNULL, timeout=180)
     if r.returncode or re.search(r"(?im)^(?:ERROR|FATAL)",r.stderr): raise SystemExit(f"radare2 body audit failed at 0x{a:X}:\n{r.stderr}")
     parsed=json.loads(r.stdout)
     operations=parsed if isinstance(parsed,list) else parsed.get("ops",[])
