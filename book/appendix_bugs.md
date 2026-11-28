@@ -15,8 +15,9 @@ exceptions say why.
 Calling something a bug is a judgement about intent, which the code
 alone cannot settle (Chapter 18). The entries below are ones where the
 code contradicts itself, reaches past the data it means to use, or
-gives a result no player could be expected to want. A short list of
-oddities that may well be deliberate follows them.
+gives a result no player could be expected to want. Two that no player
+can run into come near the end, and a short list of oddities that may
+well be deliberate follows them.
 
 ## The fourth player's extra punch
 
@@ -35,7 +36,34 @@ being the Elf, so a table indexed by position and one indexed by class
 were the same thing. Gauntlet II lets any position choose any class,
 and this one lookup was not changed to match. That reading of its
 history is an inference from the table's shape and the earlier game,
-not something the code records.
+not something the code records. Chapter 3 meets this table among the
+other differences between the classes.
+
+gauntpy reproduces it.
+
+## Fireballs that borrow a hero's super shot
+
+Monsters' shots can hit other monsters, and when one does, the game
+works out the damage much as it does for a hero's shot. The last step
+asks whether the shooter holds a super shot, which makes any hit worth
+three, enough to destroy any monster outright. Super shot charges are
+kept as four bytes, one per hero, and the question is asked with the
+shooter's number. Heroes are numbers 0 to 3; demons' fireballs are 4 to
+7 and lobbers' rocks 8 to 11, and nothing stops them being asked too.
+Each reads a byte past the heroes' four.
+
+For the demons' fireballs those bytes are not empty. The second
+fireball reads where the last secret room's winner had their super
+shots kept during the room, which nothing clears afterwards. The third
+and fourth read the screen's vertical scroll position: the third finds
+it nonzero almost everywhere in the maze, the fourth whenever the
+screen is scrolled an odd number of pixels. Whenever its byte is
+nonzero, that fireball hits other monsters, generators and breakable
+walls for three. So one demon's fireball can destroy a full-strength
+grunt where another demon's only weakens it, depending on which shot
+it happens to be and where the screen is scrolled. Damage to heroes
+uses a different table and is not affected. Chapter 4 tells this from
+the demons' side.
 
 gauntpy reproduces it.
 
@@ -43,37 +71,132 @@ gauntpy reproduces it.
 
 When a hero wins a secret room, the game sends that hero in
 empty-handed and gives the keys, potions and super shots back on the
-way out. It has nowhere set aside for the keys and potions, so it
+way out (Chapter 13). It has nowhere set aside for the keys and potions, so it
 borrows two bytes that already have jobs. The keys go into the
 generators' spawn bonus, the value every generator adds to its chance
 of producing a monster. The potions go into the first player's key
 count. Both choices have consequences.
 
 While the winner is in the room, the generators there spawn faster by
-the number of keys the winner brought in. A coin dropped into the
-machine during the room, which ordinarily lowers that bonus by one,
-lowers the winner's stashed keys instead: each coin costs a key.
+the number of keys the winner brought in. On the way in the game also
+makes its usual once-a-level adjustment to that bonus for a party with
+a high score per coin (Chapter 8), and the adjustment lands on the
+stored keys: the winner comes out with that many extra keys. A coin
+dropped into the machine during the room, which ordinarily lowers the
+bonus by one, lowers the stored keys instead, so each coin costs the
+winner a key. The bonus is not put back afterwards. From then on the
+generators work with whatever the winner's keys came to, not the bonus
+the party had built up before the room.
 
 The first player's key count, the red player's, is overwritten with
 the winner's potion count. If someone else won the room, red's own
 keys are lost, and when the winner comes out red is left holding the
-winner's potion count as keys. If red won the room, it is worse: the
-game stashes red's potions in red's own key count and then empties
-that same count to send red in empty-handed, so red comes out with no
-potions at all.
+winner's potion count as keys. If red won the room, red's potions are
+stored in red's own key count, which the game then empties to send red
+in empty-handed, so those potions are gone. On the way out the game
+hands red's keys back first and then adds red's key count as the
+potions, so red comes out with as many potions as keys, plus any
+potions found in the room.
 
 On the way out the panel is not redrawn, so it goes on showing the
 room's counts until something else redraws it.
 
 gauntpy reproduces all of this.
 
+## Generators that a rich party sends back to normal
+
+At each new level the game raises the generators' spawn bonus by the
+party's score per coin, in units of 16,384 points (Chapter 8). The
+bonus is a single byte, so it can only count to 255, and the additions
+are never limited. A party that keeps a high score per coin pushes it
+past that, and it wraps round.
+
+Two quirks decide what that does. Past 127 the byte reads as negative,
+but the game adds it in a way that leaves a negative bonus giving the
+level's maximum spawn rate, so nothing changes yet: the generators
+were already at their limit. Past 255, though, the byte comes back
+round to a small number, and the generators drop to their ordinary
+rate for that party size and difficulty. They climb again as the bonus
+builds up, so a long, rich game sees the generators slacken now and
+then for no reason a player could see.
+
+gauntpy reproduces it.
+
+## A shot near the top edge mistaken for the dragon
+
+When a shot near the top edge of the maze strikes a wall, the game
+looks up what kind of thing it hit in a table that has no entry for
+that spot, and reads whatever lies just past it. Three of the words
+there can look like the dragon. Two are distances the shot's own check
+has just stored. The third is the frame counter, which looks like the
+dragon for about seventeen seconds in every eighteen minutes.
+
+When it does, the hit goes through the dragon's extra check. That
+check resets two clocks every time it runs, whoever fired: the one
+that eventually opens every door by itself, and the one that
+eventually turns every wall into an exit (Chapter 10).
+Firing at the top wall at the wrong moment therefore postpones both.
+If the shot also overlaps where the dragon's head last was, it is
+passed on as a hit on the dragon.
+
+gauntpy reproduces it.
+
+## A bounce in the top corridor
+
+When a shot moving diagonally meets a wall, the game decides which way
+it bounces by looking at the cells beside the wall and one row over.
+The routines for shots moving down and to the left or right never look
+at the row above the maze's top row, which is not maze at all but
+holds the game's records of shots and effects; they count it as open.
+For a wall on the top row the bounce is therefore worked out as though
+there were open space above it, and a shot bouncing in the top
+corridor can leave the wall at a different angle from the same bounce
+lower down.
+
+gauntpy reproduces it.
+
+## Monsters that aim at nothing
+
+A monster about to shoot works out where its target is and turns that
+way. When no hero is in sight, because every hero is invisible or
+gone, the routine skips the step that stores the target's position but
+still reads it, so it aims at whatever an earlier routine happened to
+leave in that memory. Several different leftovers have been seen, the
+commonest reading as a target far below and to the right. Only the way
+the monster faces is affected.
+
+gauntpy does not follow the leftover memory exactly: it always uses
+the commonest one, which is the one place where it knowingly
+approximates the original.
+
+## Landings that overlook a hero across the edge
+
+A transporter sets a hero down on a free cell beside the destination
+pad, and refuses a cell when another hero is standing too close to it,
+so that two heroes do not end up on top of each other. The test
+measures that distance without allowing for the edges of the maze. It
+skips heroes above the top row and below the bottom one altogether.
+At the left edge it goes wrong in another way: the position of a cell
+in the first column works out below zero and wraps round to a very
+large number, so a hero standing right beside the cell is measured as
+far away. Near the edges a transported hero can therefore land
+overlapping another hero. Chapter 10 describes the same test from the
+transporter's side.
+
+gauntpy reproduces it.
+
 ## The thief that falls off the bottom of the maze
 
 On a maze that does not wrap vertically, a thief escaping along the
-bottom row can try to squeeze round a corner downward, one row below
-the last. The game works out that cell without folding it back into
-the maze, and if the memory it reads there happens to be empty, it
-files the thief's transport marker in a cell that does not exist.
+bottom row can end up heading off it. The routine that tells the thief
+which way to go keeps columns inside the maze but not rows, so a thief
+whose escape route points below the bottom row is told to go down,
+toward a row that does not exist.
+
+From there it can try to squeeze round a corner downward, one row
+below the last. The game works out that cell without folding it back
+into the maze, and if the memory it reads there happens to be empty,
+it files the thief's transport marker in a cell that does not exist.
 Every part of the thief's record then lands one table further along
 than intended: an unrelated sprite takes the thief's picture and
 position, the number that picks the next treasure room is overwritten,
@@ -84,7 +207,8 @@ cell.
 This is rare: it needs the escape route, the maze and the empty word
 to line up. One of the reconstruction's scripted games found it.
 
-gauntpy does not reproduce it. It keeps the cell inside the maze, and
+gauntpy reproduces the thief heading down. It does not reproduce the
+marker filed outside the maze: it keeps that cell inside the maze, and
 from that moment the two programs differ. Reproducing it would mean
 letting the reconstruction's tables spill into one another and into
 unrelated variables, as the original's memory does; the reconstruction
@@ -116,7 +240,7 @@ the panel shows "IT" against them. The game first wipes the old
 holder's label, then writes the new holder's, but skips the writing
 when the new holder is already IT. A hero tagged a second time keeps
 the curse and loses the label, and the panel says nothing until IT
-passes to someone else.
+passes to someone else (Chapter 4).
 
 gauntpy reproduces it.
 
@@ -131,11 +255,120 @@ This could be intended as a hazard of those levels, but the ordinary
 destruction of a wall does repaint the floor, so it reads more like an
 omission. gauntpy reproduces it.
 
+## Secret tricks that ask for something other than their hint
+
+A level can carry a hidden trick that earns a secret room, and the
+game sometimes shows a hint for it (Chapter 13). Each hero has a
+progress count for the trick, which particular events add to or set,
+and the exit decides from that count. For several tricks the exit's
+test does not match what the hint says.
+
+| Hint | What the exit actually accepts |
+|------|--------------------------------|
+| DON'T GET HIT (the dragon's trick) | Never being hit by the dragon's fire, as the hint says, but also being hit exactly four or eight times; and never killing the dragon, which fails the trick however the hero fared. Below. |
+| GO ON A DIET | The same two-bit test on the food a hero eats: none, four, eight. Poisoned food is not counted at all. |
+| DON'T BE GREEDY (one trick for keys and potions, one for treasure) | A count whose lowest three bits are clear: none, eight, sixteen. |
+| DON'T HURT FRIENDS | No hero's shot having touched any hero. Harmless hits count, and so does a hero's own reflected shot: the test is made before the game checks the damage or who fired. |
+| DON'T USE INVULNERABILITY | A hero who picked up an invulnerability power and was not touched by a monster while it lasted. A hero who never picked one up fails. |
+| BE PUSHY | A hero who reached the exit while being shoved into it by another hero. The one doing the shoving does not qualify. |
+| WATCH WHAT YOU SHOOT | Two pieces of the food ordinary shots cannot break, each shot with a super shot charge in hand; the other trick with this hint wants two secret walls shot. The hint reads as a warning, but the tricks ask for the shooting. |
+| TRY PUSHING A WALL | A movable wall pushed into an exit, but not into an exit to level six. |
+
+The dragon's trick deserves the detail. Each hero's count starts at 0
+on the level. Every hit by the dragon's fire adds one; no other
+monster's shot counts. When a hero's shot kills the dragon, that
+hero's count is set to 2, unless it is exactly 1, in which case it
+stays 1. At the exit a hero qualifies when the count's lowest two bits
+are both clear, which is to say when it is 0, 4, 8 and so on.
+
+| What happened to the hero | Count at the exit | Result |
+|---------------------------|-------------------|--------|
+| Never hit, did not kill the dragon | 0 | Passes |
+| Never hit, killed the dragon | 2 | Fails |
+| Hit one, two or three times | 1 to 3 | Fails |
+| Hit exactly four times, did not kill the dragon | 4 | Passes |
+| Hit any number of times, then killed the dragon | 1 or 2 | Fails |
+
+The kill changes only the count of the hero whose shot finished the
+dragon, so a party can let one hero kill it while another avoids its
+fire and qualifies. The game arms this trick only from level 12, the
+first level on which the dragon appears. Killing the dragon still pays
+its usual reward; it is only the trick that is lost.
+
+A hero who joins partway through a level starts with a count of 255
+rather than 0, which fails every trick that wants nothing to have
+happened, presumably so that a newcomer cannot claim one. One counted
+event undoes that, though, because adding one to 255 wraps round to
+0. A hero who joined during the level qualifies for GO ON A DIET by
+eating exactly one food, for DON'T BE GREEDY by taking exactly one key,
+potion or treasure, and for DON'T GET HIT by being hit by the dragon
+exactly once (or five times) and not killing it; a joining hero who is
+never hit fails.
+
+Chapter 13 discusses the diet, the dragon and DON'T HURT FRIENDS as
+hints rather than specifications. Some of the mismatches may be
+deliberate riddles; the dragon's, where killing it spoils the trick,
+and the joining hero's, where one bite earns what none would not,
+read like mistakes. gauntpy reproduces all of them.
+
+## The Warrior who turned grey
+
+When the thief transports, it puts a marker record in the cell it is
+arriving at. If a hero is standing there, the marker takes the place
+of the hero's own record. The hero carries on, and the game goes on
+animating its picture, but the record now carries the marker's colour,
+palette 0, and the marker's type. Nothing puts the hero's own back
+until the hero transports or leaves the level.
+
+![The Warrior before and after the thief's marker took its record](img/appendix_thief_marker_warrior.png)
+
+*From MAME, level 202. Left: the Warrior at the top in its own colours,
+with the thief beside it. Right: a second and a half after the
+thief's transport, the same Warrior drawn in palette 0.*
+
+The game tells heroes from everything else by that colour, so until
+then the hero is, to the rest of the game, the thief's marker. A ghost
+that runs into it stops instead of hurting it, and another hero who
+walks into it fights it as though it were the thief instead of pushing
+past it. In the scripted game shown, the Warrior was still grey on MAME
+when the recording ended twenty-two seconds later, and in the
+reconstruction's run of the same game it stayed grey until it left the
+level.
+
+![The whole screen twenty-one seconds later](img/appendix_thief_marker_screen.png)
+
+*Twenty-one seconds on, the Warrior (grey, left of centre, beside the
+Valkyrie) is still in the marker's colours. The panel's red Warrior
+entry shows it is still the red player.*
+
+gauntpy reproduces it.
+
+## Bugs no player can reach
+
+Two mistakes sit in code that ordinary play never drives into them.
+
+- **A potion blast that would never end.** A potion's blast walks the
+  list of everything on screen and destroys what it reaches. If it
+  destroyed the last thing on the list, the walk would wrap round to
+  the start of an empty list and go on reading it for ever, freezing
+  the game. It cannot happen in play, because the hero who drank the
+  potion is always on the list. gauntpy guards against the endless
+  walk rather than reproducing it.
+- **A power-on memory test that checks one word.** At an ordinary
+  power-on the operating system tests each region of memory by filling
+  it and then walking patterns through it. In the walking stages the
+  loop that should step on to the next word can never repeat: the
+  instruction that keeps the watchdog timer from resetting the board
+  runs between the comparison and the branch that acts on it, and
+  clears the flag the branch tests. Each region is filled, but only its
+  first word is checked, so a faulty memory chip can pass. The fuller
+  test run with the self-test switch shares the fault in its
+  corresponding stages, but its other stages still cover every word.
+  The Gauntlet FPGA project found this first, and Chapter 16 walks
+  through the loop. gauntpy does not model the power-on tests.
+
 ## Oddities that may be deliberate
 
-- Poisoned food does not count against the "Go On a Diet" objective,
-  so a hero can eat it and still qualify. The game counts ordinary and
-  random food but not poisoned (Chapter 13).
 - After level 999 the level number goes back to six, not one, and the
   rules that depend on the level start again from there (Chapter 9).
 - The maze and drawing code test for a level 9999 that nothing can
@@ -148,18 +381,50 @@ omission. gauntpy reproduces it.
   number at `0x523E4–0x523F6`; see
   [game subsystems](../doc/04_game_subsystems.md), §4.2.1, and the
   [data reference](../doc/05_data_reference.md).
+- Fireballs: `resolve_shot_hit` tests `player_supershot` (`0x905F68`)
+  with the shooter number at `0x4B000–0x4B00E`, with no check that the
+  shooter is a hero. Shooter 5 reads `secret_saved_supershot`
+  (`0x905F6D`) and shooters 6 and 7 the V-scroll word at `0x905F6E`;
+  game subsystems §26 has the full table.
 - Secret-room stash: `main_start_game` at `0x482E6–0x4832C` copies the
   winner's keys to `0x90405F` (the spawn bonus), potions to `0x90405A`
   (player 0's keys) and super shots to `0x905F6D`, then clears the
-  winner's counts; `show_level_end_bonus_screen` adds them back at
-  `0x4D86E–0x4D8A0` without redrawing the panel. The generators read
-  the bonus at `0x40F76`, and `coincheck` lowers it at `0x42C30–0x42C38`.
-- The thief past row 31: `corner_squeeze_geometry`'s thief arm at
+  winner's counts, and `update_monster_spawn_bonus_from_score_per_coin`
+  (`0x48B58`) adds to `0x90405F` at the hand-off (`0x4834E`).
+  `show_level_end_bonus_screen` adds keys, then potions from
+  `0x90405A`, then super shots back at `0x4D86E–0x4D8A0`, without
+  redrawing the panel. The generators read the bonus at `0x40F76`, and
+  `coincheck` lowers it at `0x42C30–0x42C38`.
+- The spawn bonus: the byte add at `0x48BA6`; the generators
+  sign-extend it and add the table entry as a byte at `0x40F7E`, and
+  the cap's unsigned compare at `0x40F90` gives `level × 2` for a
+  negative word. On level 1, which has no cap, a negative bonus would
+  stop the generators, but a game starts there with a fresh bonus
+  (`0x48EE2–0x48F00`). Game subsystems §3.4.
+- The top-edge shot: `0x40A44` reads the hit's type through the link
+  table at `0x903800`, which for a hit tagged at `0x40A94` lands on
+  `0x904000–0x90403F`; the words that can read as the dragon's type
+  `0x3C` are `frame_counter` (`0x904006`) and `shothit_dist_H`/`_V`.
+  `dragon_shot_hitbox_adjust` (`0x54B68`) clears `escape_timer` and
+  `idle_timer`. See the
+  [known issues](../doc/08_known_issues.md).
+- The top-corridor bounce: `shot_reflect_calc`'s down-left and
+  down-right corners bound the row at `0x20` (`0x53B42`, `0x53BEC`).
+  Issue log S-228.
+- Aiming at nothing: `monster_find_and_shoot` skips the writes at
+  `0x417F2–0x41806` and reads its frame's locals from `0x41826`.
+- Landings: `nearby_mob_clearance_test` (`0x50D14`) skips neighbour
+  cells at or below `0x20` or at or past `0x400`
+  (`0x50DA0–0x50DAC`) and subtracts unwrapped words
+  (`0x50DD2–0x50DEE`). Issue log S-235.
+- The thief past row 31: `calc_direction` shifts the rows without a
+  mask at `0x51144`; `corner_squeeze_geometry`'s thief arm at
   `0x5001C–0x50094` and the record writes that follow; the corrupted
   words are `0x904018` (`treas_mazerand_num`) and `0x90487E`
   (`dialog_once_flags`). Reproduced by `game_run.py --pilot 2 --tricks
   --seed 815` at frame 27261; see the
-  [reconstruction's issue log](../gauntpy/ISSUES.md), S-236 and S-246.
+  [reconstruction's issue log](../gauntpy/ISSUES.md), S-236, S-237 and
+  S-246.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
   `0x5103E`. Issue log S-234 and S-236.
@@ -167,6 +432,32 @@ omission. gauntpy reproduces it.
   returning early at `0x45872–0x4587A`. Issue log S-239.
 - Vanishing walls: `wall_crumble`'s first branch at `0x5305C–0x53098`.
   Issue log S-238.
+- The tricks: `secret_trick_check` at `0x52B60–0x52C4E` (the two-bit
+  test at `0x52BE0` for 9 and `0x0D`, the three-bit test at `0x52C18`
+  for `0x0C` and `0x0E`, equality with 1 for 8 at `0x52BCE`, zero for
+  `0x0B` and `0x11` at `0x52C00`, and `movement_type` zero for `0x0F`
+  at `0x52C38`). The dragon's fire adds at `0x4B2A2`, reached only for
+  the dragon's tier of `monstshot_damage_tbl`; the kill writes 2 to the
+  shooter's byte at `0x54420–0x54444`, skipping a byte of exactly 1;
+  `maze_new_level_setup` drops trick 9 below level 12 (`0x43944–0x43958`); poisoned food at `0x51C3E–0x51CBE`
+  skips the diet's count; the invulnerability pickup sets 1 at
+  `0x518C8` and a touch while it lasts clears it at `0x49892`; a shove
+  lowers `movement_type` before moving the other hero (`0x424B8`); a
+  pushed wall wins trick `0x0A` only for type `0x10` (`0x42846`). A
+  joining hero's count is set to `0xFF` at `0x48EDC`, and a survivor's
+  to 0 at `0x48280`. Game subsystems §10.6.
+- The grey hero: the marker is picture `0x1709`, palette 0, type
+  `0x0F`; heroes are recognised by the palette nibble at
+  `0x41D80–0x41D8C`, and creatures charge a hit only to a palette of
+  `0x0C` or more at `0x4129E`. Reproduced by `game_run.py --pilot 3
+  --shove --seed 923` from frame 17139, and on MAME by
+  `mame_replay.py` with the same flight `--from 17100 --snaps ...`.
+  Issue log S-236, S-243 and S-248.
+- The potion blast: the walk's zero link wraps to the head at
+  `0x416F6`.
+- The memory test: `mem_test_short` (`0x0A2C`) in the OS ROM; the
+  compare at `0x0B1C`, the watchdog write at `0x0B1E` and the `bcs` at
+  `0x0B24`. See the [OS ROM](../doc/02_os_rom.md), §5.3.
 
 [Previous: Reading the ROMs](18_reading_the_roms.md) |
 [Contents](README.md) |

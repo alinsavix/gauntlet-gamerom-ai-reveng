@@ -44,6 +44,7 @@ from gauntpy.host.startup import build_cold_boot_state  # noqa: E402
 MONSTERS = {int(t) for t in MONSTER_TYPES}
 _EXITS = {int(MazeObjIds.EXIT), int(MazeObjIds.EXITTO6)}
 _CLOSED = {int(MazeObjIds.DOOR_HORIZ), int(MazeObjIds.DOOR_VERT), int(MazeObjIds.WALL_MOVABLE)}
+_DOORS = frozenset({int(MazeObjIds.DOOR_HORIZ), int(MazeObjIds.DOOR_VERT)})
 _GENERATORS = range(0x1C, 0x2E)
 # Every maze the dragon lives in, from loading each one.
 _DRAGON_MAZES = (6, 13, 17, 28, 35, 39, 41, 50, 60, 67, 74, 78, 83, 84, 90, 96, 99, 103)
@@ -526,8 +527,12 @@ def script(rng: random.Random, frames: int, play: bool):
         yield frame, held, False
 
 
-def _towards(state, start: int, wanted: set[int]) -> int:
-    """The stick that starts the shortest walk from a cell to one of the wanted cells, or idle."""
+def _towards(state, start: int, wanted: set[int], through: frozenset[int] = frozenset()) -> int:
+    """The stick that starts the shortest walk from a cell to one of the wanted cells, or idle.
+
+    Doors and movable walls block the walk, except the object types in ``through``: doors, for a
+    hero whose key opens them on the way.
+    """
     mobs = state.mobs
     seen = {start: _IDLE}
     queue = deque([start])
@@ -544,12 +549,29 @@ def _towards(state, start: int, wanted: set[int]) -> int:
             next_cell = row << 5 | column
             if next_cell in seen or next_cell < 0x20:
                 continue
-            blocked = mobs.picture[next_cell] & 0x8000 or mobs.obj_type(next_cell) in _CLOSED
+            kind = mobs.obj_type(next_cell)
+            blocked = (mobs.picture[next_cell] & 0x8000 or kind in _CLOSED) and kind not in through
             if blocked and next_cell not in wanted:
                 continue
             seen[next_cell] = stick if cell == start else seen[cell]
             queue.append(next_cell)
     return _IDLE
+
+
+def _aligned(state, cell: int, stick: int) -> int:
+    """The stick, with the sideways press that lines a hero up with its cell before it turns.
+
+    A hero is a cell wide but moves by pixels, so one a few pixels off its cell catches the
+    wall beside the opening it is heading for. Pressing the diagonal slides it along the wall
+    until it is square with the opening.
+    """
+    h_offset = ((state.mobs.hpos[cell] >> 7) + 4) & 0xF            # square at (column << 11) - 0x200 (0x50984)
+    v_offset = (state.mobs.vpos[cell] >> 7) & 0xF
+    if stick in (0xFF7F, 0xFFBF) and h_offset:
+        return stick & (0xFFDF if h_offset < 8 else 0xFFEF)    # left or right
+    if stick in (0xFFDF, 0xFFEF) and v_offset:
+        return stick & (0xFFBF if v_offset < 8 else 0xFF7F)    # V grows up the screen: down or up
+    return stick
 
 
 class Pilot:
@@ -608,6 +630,7 @@ class Pilot:
             self.room_time = 10_000           # stay until the room's own time runs out
         self.room_level = -1
         self.room_shots_level = -1
+        self.room_keys_level = -1
         self.backing = [False] * 4    # stepping back over an initial
         self.paid = [0] * 4
         self.goal = ["exit"] * 4
@@ -641,6 +664,7 @@ class Pilot:
                 or (goal == "wall" and kind == MazeObjIds.WALL_MOVABLE)
                 or (goal == "tport" and kind == MazeObjIds.TRANSPORTER)
                 or (goal == "potion" and kind in _POTIONS)
+                or (goal == "secret" and kind == MazeObjIds.WALL_SECRET)
             ):
                 cells.add(cell)
         if goal == "thief" and state.thief_mob_slot >= 0x20:
@@ -676,8 +700,10 @@ class Pilot:
             elif self.rooms and state.mazenum_current >= 0x73:
                 # The room's task: pads for 0x56, its treasure and potions for 0x5A and 0x5D.
                 task = state.secret_trick_id
-                # The pads lie behind doors: keys and doors open the way to them.
-                goals, weights = goals + ["tport"], ((1, 1, 1, 4, 0, 8) if task == 0x56 else (0, 8, 1, 0, 0, 0))
+                # Maze 115's pads lie behind doors and secret walls: the heroes carry keys through the doors
+                # and shoot the secret walls open.
+                goals, weights = (goals + ["tport", "secret"],
+                                  (0, 1, 1, 0, 0, 8, 4) if task == 0x56 else (0, 8, 1, 0, 0, 0, 0))
             elif self.tricks:
                 trick = state.secret_trick_id
                 if trick == 4:
@@ -717,7 +743,10 @@ class Pilot:
             wanted = (set(self._shoves(state)) if self.goal[index] == "shove"
                       else set(self._corners(state)) if self.goal[index] == "corner"
                       else self._targets(state, self.goal[index]))
-            self.stick[index] = _towards(state, cell, wanted)
+            through = _DOORS if self.rooms and player.keysnum else frozenset()
+            self.stick[index] = _towards(state, cell, wanted, through)
+            if self.rooms:
+                self.stick[index] = _aligned(state, cell, self.stick[index])
             if self.stick[index] == _IDLE:
                 self.stick[index] = rng.choice(_STICK)
         word = self.stick[index]
@@ -728,7 +757,7 @@ class Pilot:
             shoot_items = frame % 128 < 64 or state.secret_trick_id == 5
             firing = ("monster", "thief", "wall") + (("item",) if shoot_items else ())
         if self.rooms and state.mazenum_current >= 0x73:
-            firing = ("monster", "item") if state.secret_trick_id == 0x5A else ("monster",)
+            firing = ("monster", "item") if state.secret_trick_id == 0x5A else ("monster", "secret")
         if self.goal[index] in firing and frame % 16 < 10:
             word &= ~2                                          # Fire
         if self.potions:
@@ -854,6 +883,13 @@ class Pilot:
                 if player.mob_slot >= 0x20 and player.status == PlayerStatus.ALIVE_HERE:
                     lockstep.give_supershots(player.index, 40)
             self.room_shots_level = self.level
+        if (self.rooms and self.room_keys_level != self.level and state.secret_trick_id == 0x56
+                and any(p.mob_slot >= 0x20 and p.status == PlayerStatus.ALIVE_HERE for p in state.players)):
+            # Keys for maze 115's doors, once the heroes are in: entering the room stashed the winner's.
+            for player in state.players:
+                if player.mob_slot >= 0x20 and player.status == PlayerStatus.ALIVE_HERE:
+                    lockstep.give_keys(player.index, 6)
+            self.room_keys_level = self.level
         if self.secret and state.mazenum_current >= 0x73 and 0 <= state.secret_player < 4:
             # A secret room's winner walks out once it has had a while at the task.
             winner = state.players[state.secret_player]

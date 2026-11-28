@@ -2,7 +2,7 @@
 
 Reference: ``doc/04_game_subsystems.md`` §§7, 18, and 19; the corresponding
 generated contracts; and ROM routines 0x40528, 0x45C00, 0x52F26, 0x53346,
-0x53398, 0x5E41A, 0x5E62A, 0x5025C, and 0x509E4.
+0x53398, 0x5E41A and 0x5E62A.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from ..playfield_vram import (
     write_playfield_colors,
 )
 from ..state import GameState
-from .player_transport import _tport_pos_table, tport_find_id as tport_find_id
+from .player_transport import tport_find_id as tport_find_id
 from .sound import sound_play as _sound_play
 
 _SOUND_DOORS_OPEN = 0x12
@@ -70,7 +70,6 @@ _DOOR_VPOS_ADD3 = (
     0x000B, 0x0009, 0x000A, 0x0009,
 )
 
-_POWER_TRANSPORT = 0x0800
 
 
 # ROM: helper | Python state-to-MobTable convenience for the port's synthetic-slot membership test.
@@ -108,8 +107,6 @@ def select_forcefield_delay_profile(state: GameState) -> None:
     # The cyclic phase and timer are reset by maze_forcefield_setup (0x52F96-
     # 0x52FA0), which runs only on a level with cyclic walls (0x44C32-0x44C40).
     state.random_wall_setup_ready = False
-    state.tport_secret_pad_masks = [0] * len(state.tport_secret_pad_masks)
-    state.tport_secret_event_keys = [-1] * len(state.tport_secret_event_keys)
 
 
 # ROM: part game:0x40528 | Extracted even/odd forcefield color selection at 0x40596-0x405B8: table 0x405C0 by frame_counter bits 2-3 (0x904006, the word the OS calls pf_vscroll_hi).
@@ -287,66 +284,6 @@ def maze_doors_setup(state: GameState) -> None:
             pf_door_draw_xy(state, slot)
 
 
-# ROM: part game:0x50224,game:0x50662 | Shared task-0x56 source/destination progress hooks from player_tport at 0x5025C and tport_player_move at 0x509E4, expressed as one parameterized event.
-def record_transporter_secret_progress(
-    state: GameState,
-    player_index: int,
-    source_slot: int,
-    destination_pad: int,
-    landing_slot: int,
-    *,
-    powers_gate: bool = False,
-) -> None:
-    """Apply the transporter-only secret hooks at 0x5025C and 0x509E4.
-
-    Task 0x56 records the one-based source and destination transporter IDs as
-    bits in the player's progress byte. Ordinary tricks 1-4 are completed by
-    their exact movement consumers, which write the winner without touching
-    the progress bytes.
-    """
-    if not 0 <= player_index < len(state.players) or powers_gate:
-        return
-
-    from .secret_rooms import secret_trick_set
-
-    # 0x5025C / 0x509E4: task 0x56 ORs 1 << tport_find_id(pad), where the
-    # ROM ID is one-based.  The setter preserves its active-objective gate.
-    if state.secret_trick_id == 0x56:
-        mask = state.tport_secret_pad_masks[player_index]
-        pad_count = len(_tport_pos_table(state))
-        for pad in (source_slot, destination_pad):
-            pad_id = tport_find_id(state, pad)
-            # A lookup miss is count + 1, not a pad to mark.
-            if pad_id <= pad_count:
-                mask |= 1 << pad_id
-        state.tport_secret_pad_masks[player_index] = mask
-        secret_trick_set(state, player_index, 0x56, mask)
-
-# ROM: adapter game:0x50224,game:0x50662 | Python phase-to-event bridge with deduplication keys for extracted transporter hooks; not a separate ROM polling routine.
-def _record_inflight_transporter_secret_progress(state: GameState) -> None:
-    """Bridge the player-owned transition producer to WP-11's ROM hooks."""
-    for player_index, phase in enumerate(state.player_tport_phase):
-        if phase < 0:
-            state.tport_secret_event_keys[player_index] = -1
-            continue
-
-        source = state.player_tport_route_state[player_index] & 0x3FF
-        destination = state.player_tport_type[player_index] & 0x3FF
-        landing = state.player_tile_or_tport_dest[player_index] & 0x3FF
-        event_key = (source << 20) | (destination << 10) | landing
-        if state.tport_secret_event_keys[player_index] == event_key:
-            continue
-        state.tport_secret_event_keys[player_index] = event_key
-        record_transporter_secret_progress(
-            state,
-            player_index,
-            source,
-            destination,
-            landing,
-            powers_gate=bool(state.players[player_index].powers & _POWER_TRANSPORT),
-        )
-
-
 # ROM: direct game:0x40528 | Transporter bounce and forcefield timer boundary; adds lazy segment setup/event bridging, with color selection extracted and its documented source-field caveat retained.
 def main_cycle_tport_and_ffield(state: GameState) -> None:
     """0x40528 -- advance the transporter and forcefield palette cycles.
@@ -357,7 +294,6 @@ def main_cycle_tport_and_ffield(state: GameState) -> None:
     """
     if not state.forcefield_segments_ready:
         forcefield_segments_setup(state)
-    _record_inflight_transporter_secret_progress(state)
 
     state.tport_cycle_divider = (state.tport_cycle_divider + 1) & 3
     if state.tport_cycle_divider == 0:

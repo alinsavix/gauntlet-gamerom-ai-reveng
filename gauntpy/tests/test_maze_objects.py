@@ -17,7 +17,6 @@ from gauntpy.game.subsystems.maze_objects import (
     main_walls_random_move,
     maze_forcefield_setup,
     open_timed_doors,
-    record_transporter_secret_progress,
     select_forcefield_delay_profile,
     maze_doors_setup,
     setup_random_walls,
@@ -175,66 +174,6 @@ class TestTransporterAndForcefieldCycle:
         assert not any(state.cyclic_wall_assignments)
         # Only maze_forcefield_setup resets these, on a level with cyclic walls.
         assert (state.cyclic_wall_phase, state.cyclic_wall_timer) == (2, 99)
-
-
-class TestTransporterSecretProgress:
-    def _transport_state(self) -> tuple[GameState, int, int, int]:
-        state = GameState()
-        source = pack_slot(3, 3)
-        destination = pack_slot(3, 8)
-        landing = pack_slot(5, 8)
-        _place(state, source, MazeObjIds.TRANSPORTER, picture=1)
-        _place(state, destination, MazeObjIds.TRANSPORTER, picture=1)
-        state.player_tport_phase[0] = 0
-        state.player_tport_route_state[0] = source
-        state.player_tport_type[0] = destination
-        state.player_tile_or_tport_dest[0] = landing
-        return state, source, destination, landing
-
-    def test_task_0x56_records_one_based_source_and_destination_pad_bits(self):
-        state, source, destination, landing = self._transport_state()
-        state.secret_trick_id = 0x56
-
-        record_transporter_secret_progress(
-            state, 0, source, destination, landing
-        )
-
-        assert state.secret_tricks_flags[0] == 0x06  # IDs 1 and 2, never bit 0
-
-    def test_cycle_bridge_records_an_armed_transporter_once(self):
-        state, _, _, _ = self._transport_state()
-        state.secret_trick_id = 0x56
-        # main_score_update advances the freshly armed phase 0 to 1 before the
-        # next world-frame transporter cycle observes it.
-        state.player_tport_phase[0] = 1
-
-        main_cycle_tport_and_ffield(state)
-        main_cycle_tport_and_ffield(state)
-
-        assert state.secret_tricks_flags[0] == 0x06
-
-    def test_transport_power_skips_the_secret_transporter_hooks(self):
-        state, source, destination, landing = self._transport_state()
-        state.secret_trick_id = 0x56
-        state.players[0].powers = 0x0800
-
-        record_transporter_secret_progress(
-            state, 0, source, destination, landing, powers_gate=True
-        )
-
-        assert state.secret_tricks_flags[0] == 0
-
-    def test_ordinary_transport_tricks_are_not_progress_counters(self):
-        state, source, destination, landing = self._transport_state()
-        state.secret_trick_id = 3
-        state.mobs.set_obj_type(landing, MazeObjIds.EXIT)
-
-        record_transporter_secret_progress(
-            state, 0, source, destination, landing
-        )
-
-        assert state.secret_tricks_flags[0] == 0
-        assert state.secret_player == -1
 
 
 class TestForcefieldSetup:

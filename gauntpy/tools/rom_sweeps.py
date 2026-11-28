@@ -6,6 +6,8 @@
     python tools/rom_sweeps.py exits   # player_exit_sequence on real levels, tricks and parties
     python tools/rom_sweeps.py routes  # tport_route_connect and its if-empty form
     python tools/rom_sweeps.py reflect # shot_reflect_calc, every approach and corner (minutes)
+    python tools/rom_sweeps.py landings # transports that land on an exit, by pad and by corner
+    python tools/rom_sweeps.py pushes  # a movable wall pushed into an exit or a transporter
 
 ``walk`` steps one continuous ROM run against gauntpy's movement and occupied-cell tail,
 comparing the result word, position, keys, the fight latch and how often
@@ -13,6 +15,13 @@ player_tile_interact runs. It does main_move_players' 0x4AA12 and 0x4AA36-0x4AA3
 each ROM call, which is what ends a fight when a swing misses.
 ``scan`` forces each type to overlap a landed hero and reports records that survive or
 an instruction limit, which would be a hang.
+``landings`` transports a hero onto an exit in real levels: from a pad whose partner has an
+exit beside it, with the stick toward the exit and centred, and with Transportability through
+every wall corner that has an exit diagonally beyond it. It compares where the hero ends, its
+status, the landing cell's picture and the random seed after ``tport_player_move`` (0x50662).
+``pushes`` walks a hero into a movable wall with an exit or transporter beyond it, in each
+direction and under trick 10 ("push a wall into the exit"), as ``walk`` does, and also compares
+the two cells' pictures and ``secret_player`` at every step.
 
 ``walk`` skips PLAYERSTART: a real one is a hero or the thief, and those need more than a
 placed record (tests/test_rom_execution.py has the thief). It stops once a hero starts to
@@ -52,6 +61,8 @@ from gauntpy.game.subsystems.shot_collision import shot_reflect_calc  # noqa: E4
 from gauntpy.game.subsystems.shots import resolve_shot_hit  # noqa: E402
 from gauntpy.game.subsystems.shot_state import _shot_slot  # noqa: E402
 from gauntpy.game.subsystems.player_transport import scan_move_path_interactions  # noqa: E402
+from gauntpy.game.subsystems import player_transport  # noqa: E402
+from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
 
 _JOBS = default_jobs()
 
@@ -89,16 +100,25 @@ def _state_with_hero(slot: int, *, keys: int = 0, powers: int = 0) -> GameState:
     return state
 
 
-def _walk(obj_type: int, keys: int, delta: int, steps: int = 24):
+def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: int | None = None,
+          trick: int = 0):
     state = _state_with_hero((10 << 5) | 9, keys=keys)
+    state.secret_trick_id = trick
     target = _NEIGHBOUR[delta]
     maze_place_object(state, target, obj_type, 1)
     if not state.mobs.picture[target]:
         return None
+    beyond = None
+    if beyond_type is not None:
+        # The cell past the target, the same way: what a pushed wall runs into.
+        beyond = (2 * target - ((10 << 5) | 9)) & 0x3FF
+        maze_place_object(state, beyond, beyond_type, 1)
     if obj_type == int(MazeObjIds.HIDDENPOT):
         state.mobs.picture[target] = 0xA728       # 0x4C86A indexes a table by the picture
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.install_slapstic()                    # an exit reads the maze table, 0x52EF2
+    if beyond is not None:
+        machine.w8(0x904063, state.secret_player & 0xFF)        # secret_player: no winner yet
     rom_calls = machine.count_calls(0x511AC)
     our_calls = [0]
     original = player_items.player_tile_interact
@@ -120,6 +140,8 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24):
             slot = machine.player_slot(0)
             rom = (result, slot, machine.hpos(slot) & ~0xF, machine.vpos(slot),
                    machine.keys(0), rom_calls[0], bool(machine.r16(0x9049AC)))
+            if beyond is not None:
+                rom += (machine.picture(target), machine.picture(beyond), machine.r8(0x904063))
             state.movement_type = 2
             origin = (player.mob_slot, state.mobs.hpos[player.mob_slot],
                       state.mobs.vpos[player.mob_slot])
@@ -131,6 +153,8 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24):
             ours = (0xF0 if refused else moved & 0xFFFF, slot, state.mobs.hpos[slot] & ~0xF,
                     state.mobs.vpos[slot], player.keysnum, our_calls[0],
                     bool(state.player_fighting_dir[0]))
+            if beyond is not None:
+                ours += (state.mobs.picture[target], state.mobs.picture[beyond], state.secret_player & 0xFF)
             rom_status = machine.r8(0x9049A0)
             if rom_status != int(player.status):
                 return f"status differs at step {step}: ROM {rom_status:#x} gauntpy {int(player.status):#x}"
@@ -481,6 +505,167 @@ def shots() -> int:
     return bad
 
 
+_EXIT_TYPES = (int(MazeObjIds.EXIT), int(MazeObjIds.EXITTO6))
+# Joystick bits for a step of (row, column).
+_STICK_BITS = {(-1, 0): gin.JOY_UP, (1, 0): gin.JOY_DOWN, (0, -1): gin.JOY_LEFT, (0, 1): gin.JOY_RIGHT}
+
+
+def _step(cell: int, row_step: int, column_step: int) -> int:
+    return ((((cell >> 5) + row_step) & 0x1F) << 5) | ((cell + column_step) & 0x1F)
+
+
+def _level(maze: int) -> GameState:
+    state = GameState(game_mode=GameMode.NORMAL)
+    reset_and_load_level(state, 7, maze_number=maze)
+    state.rng.seed = 0x1234
+    return state
+
+
+def _with_hero(level: GameState, hero: int, powers: int = 0) -> GameState:
+    """A copy of the level with hero 0 standing on ``hero``, cleared first if a wall stands there."""
+    state = copy.deepcopy(level)
+    if state.mobs.picture[hero]:
+        state.mobs.unlink_and_clear(hero)
+    player = state.players[0]
+    player.status = PlayerStatus.ALIVE_HERE
+    player.mob_slot = hero
+    player.health, player.coin_count, player.powers = 500, 1, powers
+    state.level_players_active = 1
+    state.mobs.create(
+        hero, tile=0x1E0D, hpos=(((hero & 0x1F) * 16 - 4) << 7) | 0x0C,
+        vpos=native_v((hero >> 5) * 16) << 7, obj_type=int(MazeObjIds.PLAYERSTART), state=0,
+    )
+    state.player_tile_or_tport_dest[0] = hero
+    scroll_to_slot(state, hero)
+    return state
+
+
+def _starts(state: GameState, delta: int) -> int | None:
+    """The cell a transport would land on if the hero walks that way, from gauntpy alone, or None."""
+    player = state.players[0]
+    for _ in range(24):
+        state.movement_type = 2
+        state.player_input_raw[0] = 0xFFFF & ~delta     # corner_squeeze_geometry reads the stick (0x4FEE8)
+        origin = (player.mob_slot, state.mobs.hpos[player.mob_slot], state.mobs.vpos[player.mob_slot])
+        pm.player_try_move(state, 0, delta, 0, track_thief=False)
+        pm.resolve_entered_cell(state, 0, origin)
+        if player.status != PlayerStatus.ALIVE_HERE:
+            return None
+        if state.player_tport_phase[0] >= 0:
+            return state.player_tile_or_tport_dest[0] & 0x3FF
+    return None
+
+
+def _land(state: GameState, delta: int, stick: int) -> str:
+    """Step a hero until a transport starts, then move it on both sides and compare."""
+    player = state.players[0]
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.install_slapstic()                    # an exit reads the maze table, 0x52EF2
+    for _ in range(24):
+        state.movement_type = 2
+        rom_exec.player_try_move(machine, state, 0, delta)
+        state.movement_type = 2
+        state.player_input_raw[0] = 0xFFFF & ~delta
+        origin = (player.mob_slot, state.mobs.hpos[player.mob_slot], state.mobs.vpos[player.mob_slot])
+        pm.player_try_move(state, 0, delta, 0, track_thief=False)
+        pm.resolve_entered_cell(state, 0, origin)
+        if machine.r16(0x904BCE) != state.player_tport_phase[0] & 0xFFFF:
+            return "the transport starts differently"
+        if state.player_tport_phase[0] >= 0:
+            break
+    else:
+        return "no transport on either side"
+    landing = state.player_tile_or_tport_dest[0] & 0x3FF
+    if machine.r16(0x904BD8) != landing:
+        return f"landing cell: ROM {machine.r16(0x904BD8):#x} gauntpy {landing:#x}"
+    machine.w16(0x904920, stick)
+    state.player_input_raw[0] = stick
+    machine.call(0x50662, 0, count=2_000_000)
+    if not machine.halted:
+        return f"ROM stopped, fault {machine.fault_pc}"
+    player_transport.tport_player_move(state, 0)
+    landing = state.player_tile_or_tport_dest[0] & 0x3FF
+    slot = machine.player_slot(0)
+    rom = (slot, machine.hpos(slot) & 0xFF80, machine.vpos(slot) & 0xFF80, machine.r8(0x9049A0),
+           machine.picture(landing), machine.r16(0x904BFC))
+    ours = (player.mob_slot, state.mobs.hpos[player.mob_slot] & 0xFF80, state.mobs.vpos[player.mob_slot] & 0xFF80,
+            int(player.status), state.mobs.picture[landing], state.rng.seed & 0xFFFF)
+    if rom != ours:
+        return f"ROM {[hex(x) for x in rom]} gauntpy {[hex(x) for x in ours]}"
+    # Landing on an exit starts it, and 0x50950 puts the saved picture back on the cell.
+    return "exits" if player.status == PlayerStatus.EXITING else "same"
+
+
+_DIRECTIONS = tuple(bits for bits in (
+    gin.JOY_UP, gin.JOY_DOWN, gin.JOY_LEFT, gin.JOY_RIGHT,
+    gin.JOY_UP | gin.JOY_LEFT, gin.JOY_UP | gin.JOY_RIGHT, gin.JOY_DOWN | gin.JOY_LEFT, gin.JOY_DOWN | gin.JOY_RIGHT,
+))
+
+
+def landings() -> int:
+    """Transports onto an exit: by pad, with the stick toward it, and with Transportability near one."""
+    bad = same = exited = 0
+    for maze in range(1, 0x68):
+        level = _level(maze)
+        mobs = level.mobs
+        exits = [s for s in range(32, 1024) if mobs.picture[s] and mobs.obj_type(s) in _EXIT_TYPES]
+        pads = [s for s in range(32, 1024) if mobs.picture[s] and mobs.obj_type(s) == int(MazeObjIds.TRANSPORTER)]
+        cases = []
+        if len(pads) == 2:
+            # With two pads the other is always the destination (0x502AA), and the stick picks the
+            # landing around it (0x506BC-0x506F6).
+            for source, destination in (pads, pads[::-1]):
+                for exit_cell in exits:
+                    offsets = [(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                               if (dr or dc) and _step(destination, dr, dc) == exit_cell]
+                    for dr, dc in offsets:
+                        toward = _STICK_BITS.get((dr, 0), 0) | _STICK_BITS.get((0, dc), 0)
+                        for (row_step, column_step), delta in _STICK_BITS.items():
+                            hero = _step(source, -row_step, -column_step)
+                            if hero >= 32 and mobs.obj_type(hero) not in _EXIT_TYPES + (int(MazeObjIds.TRANSPORTER),):
+                                for stick in (0xFFFF & ~toward, 0xFFFF):
+                                    cases.append((hero, delta, stick, 0))
+        # With Transportability a hero walking into a wall can be carried past it (0x42744,
+        # 0x4FEB2): every empty cell near an exit, every way, kept when gauntpy lands on the exit.
+        near = {_step(exit_cell, dr, dc) for exit_cell in exits for dr in range(-2, 3) for dc in range(-2, 3)}
+        for hero in sorted(near):
+            if hero < 32 or mobs.picture[hero]:
+                continue
+            for delta in _DIRECTIONS:
+                if _starts(_with_hero(level, hero, 0x0800), delta) in exits:
+                    cases.append((hero, delta, 0xFFFF & ~delta, 0x0800))
+        for hero, delta, stick, powers in cases:
+            outcome = _land(_with_hero(level, hero, powers), delta, stick)
+            if outcome == "no transport on either side":
+                continue
+            if outcome in ("same", "exits"):
+                same += 1
+                exited += outcome == "exits"
+            else:
+                bad += 1
+                print(f"  maze {maze}, hero {hero:#x}, way {delta:#x}, stick {stick:#06x}, powers {powers:#x}: {outcome}")
+    print(f"{same} transports onto or beside an exit the same, {exited} of them leaving by it; {bad} different")
+    return bad + (exited == 0)
+
+
+def pushes() -> int:
+    """A movable wall pushed into an exit or transporter: door_traverse_* (0x4280E-0x42A1A)."""
+    bad = same = 0
+    for name, delta in (("right", gin.JOY_RIGHT), ("left", gin.JOY_LEFT),
+                        ("up", gin.JOY_UP), ("down", gin.JOY_DOWN)):
+        for beyond in (MazeObjIds.EXIT, MazeObjIds.EXITTO6, MazeObjIds.TRANSPORTER):
+            for trick in (0, 10):
+                outcome = _walk(int(MazeObjIds.WALL_MOVABLE), 0, delta, steps=48, beyond_type=int(beyond),
+                                trick=trick)
+                if outcome == "same":
+                    same += 1
+                else:
+                    bad += 1
+                    print(f"  {name} into {beyond.name}, trick {trick}: {outcome}")
+    print(f"{same} pushes the same, {bad} different")
+    return bad
+
+
 def walk() -> int:
     bad = 0
     for name, delta in (("right", gin.JOY_RIGHT), ("left", gin.JOY_LEFT),
@@ -541,13 +726,14 @@ def scan() -> int:
 def main() -> int:
     global _JOBS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("sweep", choices=("walk", "scan", "routes", "reflect", "exits", "shots"))
+    parser.add_argument("sweep", choices=("walk", "scan", "routes", "reflect", "exits", "shots", "landings",
+                                          "pushes"))
     parser.add_argument("--jobs", type=int, default=_JOBS,
                         help="worker processes for reflect; every case runs once whatever the count")
     args = parser.parse_args()
     _JOBS = max(1, args.jobs)
     sweep = {"walk": walk, "scan": scan, "routes": routes, "reflect": reflect, "exits": exits,
-             "shots": shots}[args.sweep]
+             "shots": shots, "landings": landings, "pushes": pushes}[args.sweep]
     return 1 if sweep() else 0
 
 

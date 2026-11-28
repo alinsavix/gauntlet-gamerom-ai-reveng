@@ -216,7 +216,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 12 | **Restore Factory Default Settings** request in the OS operator editor. MAME rendered the clear default bit as “No.” No normal game-code reader masks 0x1000; the meaning is Verified for the editor/schema. |
 | 13 | Secret-room winner name-entry enable: gates the ENTER-YOUR-NAME flow in `secret_getname` (0x54EC6); when clear, winners get `player_status` = 2 and a short between-level delay (verified — sole reader) |
 | 14 | Music/attract sound enable |
-| 15 | **Reset High Score Tables** request in the OS operator editor. MAME rendered the set default bit as “Yes.” No normal game-code reader masks 0x8000; the meaning is Verified for the editor/schema. |
+| 15 | **Reset High Score Tables** request in the OS operator editor. MAME rendered the set default bit as “Yes.” The game acts on it at boot: `highscore_table_init` (0x49BEE) returns the tables to their factory entries and clears the bit (0x49CC0). The game also sets it itself: the death block's games counter (0x46A4C-0x46A9E) sets it and forces a save after 2,000 games. The factory word 0xE090 carries it, so a first boot leaves 0x6090. |
 
 ### 1.11 Player Extended State
 

@@ -623,7 +623,8 @@ implementation specification.
    `tools/rom_xcheck_plugin.py` compares every `player_try_move` in the suite (run it with
    `-n 0`: parallel workers keep their records). Treat a mismatch as a lead, since it runs a
    snapshot of RAM, not the machine.
-   `tools/rom_sweeps.py` runs every object type through movement and the arrival scan.
+   `tools/rom_sweeps.py` runs every object type through movement and the arrival scan, transports
+   onto exits by pad and by Transportability, and movable walls pushed into exits and transporters.
 7. To see behaviour the attract demo does not show, poke it: `tools/demo_compare.py`
    and `tools/mame_demo_trace.lua` write the same RAM change at the same iteration in
    MAME and gauntpy, let both play on, and report the first difference. This is real

@@ -182,10 +182,29 @@ shots from two secret-wall shots. A phrase can direct experimentation
 without uniquely describing what the program counts.
 
 The dragon task is particularly misleading if reduced to “kill the
-dragon without getting hit.” It uses the same low-two-bit exit test.
-Dragon fire increments the byte, while the killing shot writes two
-unless it was already one. A clean killer with value two therefore
-does not pass that predicate. Likewise, “Don't Hurt Friends” records a
+dragon without getting hit.” Its hint is only `DON'T GET HIT`, and it
+uses the same low-two-bit exit test. Each hit by the dragon's fire adds
+one to the victim's byte; no other monster's shot counts. The shot that
+kills the dragon writes two into the killer's byte, unless that byte
+is exactly one, which it leaves alone. So:
+
+| What happened to the hero | Byte at the exit | Qualifies? |
+|---------------------------|------------------|------------|
+| Never hit, did not kill the dragon | 0 | Yes |
+| Never hit, killed the dragon | 2 | No |
+| Hit one, two or three times | 1–3 | No |
+| Hit exactly four times, did not kill it | 4 | Yes |
+| Hit any number of times, then killed it | 1 or 2 | No |
+
+Avoiding the fire passes, as the hint says, and so, oddly, does being
+hit exactly four times. Killing the dragon always fails, however
+cleanly it was done, but only for the hero whose shot killed it:
+a companion who avoided the fire still qualifies. The objective is
+armed only from level 12, where dragons begin. The appendix of
+[bugs in the original game](appendix_bugs.md) collects this with the
+other objectives whose tests differ from their hints.
+
+Likewise, “Don't Hurt Friends” records a
 player-shot contact before the damage and stun gates; even a harmless
 contact or reflected self-hit can spoil it. The hidden rules concern
 particular events and values, not an English judgment of good behavior.
@@ -360,6 +379,11 @@ what made the six symbols an achievement for the player.
   `0x51B86–0x51D06`, and exit predicate `0x52BE0–0x52BFC`.
   Challenge setup and reward are at `0x44DD6`, `0x43C20`, `0x4D1A4`,
   and `0x4D720`. Hint names are not substitutes for these predicates.
+- The dragon objective: dragon fire adds to the victim's byte at
+  `0x4B2A2`; the kill writes 2 to the shooter's byte at
+  `0x54420–0x54444` unless it is 1; the exit tests the low two bits at
+  `0x52BE0–0x52BFC`; and setup drops the objective below level 12 at
+  `0x43944–0x43958`.
 - The worked code uses `secret_code_build`, `0x54BE0–0x54CA4`, the
   alphabet at `0x54CA6`, and CRC table at `0x54CC6`. Direct execution of
   those encoder instructions in a 68000-family instruction emulator

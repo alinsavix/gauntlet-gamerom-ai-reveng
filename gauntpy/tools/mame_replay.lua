@@ -5,6 +5,7 @@
 --   REPLAY_POKES   "pass address word" lines: the harness's warps and score pokes, made after that pass
 --   REPLAY_PASSES  how many passes to run
 --   REPLAY_DUMP    optionally, a pass after which to print game RAM (D lines), to find a difference
+--   REPLAY_SNAPS   optionally, comma-separated passes after which to save a screenshot (into snap/)
 local machine = manager.machine
 local cpu = machine.devices[":maincpu"]
 local program = cpu.spaces["program"]
@@ -18,6 +19,8 @@ for line in io.lines(os.getenv("REPLAY_INPUT")) do
 end
 local passes = tonumber(os.getenv("REPLAY_PASSES"))
 local dump_at = tonumber(os.getenv("REPLAY_DUMP") or "-1")
+local snaps = {}
+for number in string.gmatch(os.getenv("REPLAY_SNAPS") or "", "%d+") do snaps[tonumber(number)] = true end
 local pokes = {}
 for line in io.lines(os.getenv("REPLAY_POKES")) do
     local number, address, word = line:match("(%x+) (%x+) (%x+)")
@@ -94,6 +97,11 @@ local function sample(overflow)
             prev[slot] = key
             print("M," .. slot .. "," .. key)
         end
+    end
+    if snaps[pass] then
+        snaps[pass] = nil
+        manager.machine.video:snapshot()
+        print("S," .. pass)
     end
     if dump_at == pass then
         for _, range in ipairs({{0x904000, 0x904C02}, {0x905000, 0x906000}, {0x910000, 0x910800}}) do

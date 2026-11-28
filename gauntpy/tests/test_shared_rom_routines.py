@@ -183,28 +183,6 @@ def test_transporter_lookup_order_miss_and_no_side_effects(pads, query, result):
     _assert_same_state(state, expected)
 
 
-@pytest.mark.parametrize("destination", [0, 0x99, 0x2AA])
-@pytest.mark.parametrize("powers_gate", [False, True])
-def test_secret_progress_bridge_does_not_mark_the_lookup_miss(
-    destination, powers_gate,
-):
-    state = _pad_state((0x44, 0x155, 0x2AA))
-    state.secret_trick_id = 0x56
-    state.tport_secret_pad_masks[1] = 0x10
-    state.secret_tricks_flags[1] = 0x10
-    expected = deepcopy(state)
-    if not powers_gate:
-        mask = 0x12 | (0x08 if destination == 0x2AA else 0)
-        expected.tport_secret_pad_masks[1] = mask
-        expected.secret_tricks_flags[1] = mask
-
-    maze_objects.record_transporter_secret_progress(
-        state, 1, 0x44, destination, 0x156, powers_gate=powers_gate,
-    )
-
-    _assert_same_state(state, expected)
-
-
 @pytest.mark.parametrize("pad", [0, 0x99, 0x155, 0x10155])
 @pytest.mark.parametrize("trick", [0x56, 1])
 def test_player_visit_keeps_success_absence_and_objective_guards(pad, trick):

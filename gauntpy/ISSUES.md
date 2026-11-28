@@ -39,11 +39,11 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-245): with every check and flight
-  recorded, 5,344 of the 5,725 mapped blocks run (93.3%). 103 more are known unreachable and 96 run only on the
-  real machine, so 96.7% of the rest run, and every routine is entered. Left: the secret room's transporter task
-  (0x56, 0x50268: its pads lie behind locked doors the pilot cannot route through), a transport that lands on an
-  exit (0x50950), a movable wall pushed into an exit or transporter (no flight has managed it), and other branches.
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-247): with every check and flight
+  recorded, 5,364 of the 5,725 mapped blocks run (93.7%). 103 more are known unreachable and 96 run only on the
+  real machine, so 97.1% of the rest run, and every routine is entered. Every secret trick and room task arm now
+  runs; what is left are single branches spread over 70 routines, the largest in `monsters_everything` and
+  `main_attract` (11 blocks each).
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236, S-246). The ROM's first step
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
@@ -66,6 +66,44 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-248 · a hero left in the thief's marker, on MAME
+
+`mame_replay.py --snaps F,F,... --snapdir DIR` saves MAME's screen after those flight frames, as `frame_F.png`
+(`REPLAY_SNAPS` in `mame_replay.lua`, which calls `video:snapshot()` at the end of the pass). With it, the case S-236
+and S-243 found in lockstep was looked at on the real machine. In `game_run.py --pilot 3 --shove --seed 923` the
+thief transports into the cell the Warrior stands in at frame 17139 (level 202, maze 95), and its marker (picture
+0x1709, palette 0, type 0x0F) takes the Warrior's record. The animation goes on writing the Warrior's pictures, but
+the H palette nibble stays 0 until the Warrior leaves the level at frame 18409. MAME, handed the harness's RAM at frame
+17100 and run on its own timing (it overruns from the first pass, so its course soon differs), did the same at pass
+38, and the Warrior was still in palette 0 when the recording ended 1,350 passes later. The screenshots show it drawn
+grey; two are in the book's appendix of bugs (`book/img/appendix_thief_marker_*.png`). gauntpy already matched.
+
+### S-247 · the pad task, transports onto exits and walls pushed into them
+
+`--rooms` now plays task 0x56 ("use 5 transporters") in maze 115. Its pads lie behind doors and secret walls, so
+the heroes get six keys once they are in (entering the room stashed the winner's), walk through doors while they
+hold a key, and walk to the secret walls and shoot them open. The pilot also squares a hero up with its cell
+before it turns, pressing the diagonal: a hero is a cell wide but moves by pixels, sits square at H
+`(column << 11) - 0x200` (0x50984), and one a few pixels off catches the wall beside the opening it wants. That is
+for `--rooms` only, so the other flights keep their courses.
+
+It found one difference. **gauntpy marked both pads as a transport began.** On task 0x56 the ROM sets the source
+pad's bit when the hero steps on (0x5025E-0x5027E) and the destination's when it lands (0x509E4). gauntpy did both
+of those, and also ran an older bridge in `main_cycle_tport_and_ffield` that set the progress byte to both pads' bits
+on the first frame of the transport (seed 1001, frame 10704: `secret_tricks_flags[0]` 0x20 in the ROM, 0x30 in
+gauntpy). The bridge, its two latches in the state and the tests that pinned it are gone; the two ROM hooks
+remain, with their own tests.
+
+Two cases no flight managed now have sweeps instead (`check_all.py` runs both). **`rom_sweeps.py landings`**
+transports a hero onto an exit in every ordinary maze: from a pad whose partner has an exit beside it, with the
+stick toward the exit and centred, and with Transportability from every empty cell within two of an exit, in all
+eight directions, kept where gauntpy lands on the exit. 377 transports match the ROM, 235 of them onto an exit
+that the hero then leaves by (0x508DE-0x50962). **`rom_sweeps.py pushes`** walks a hero into a movable wall with
+an exit, an exit to 6 or a transporter beyond it, each way, with and without trick 10 ("push a wall into the
+exit"); all 24 match, the winner included. Steering a flight there was tried first: heroes with Transportability
+sent to the mazes where an exit lies across a wall corner wandered for 30,000 frames without one landing, and a
+sweep reaches the same code deterministically and in a minute.
 
 ### S-246 · playing the secret tricks
 

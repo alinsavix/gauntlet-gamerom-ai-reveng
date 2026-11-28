@@ -7,6 +7,9 @@
 start past an early overrun and reach a dragon, a secret room or whatever the steering finds.
 Pass numbers then count from N.
 
+``--snaps F,F,...`` saves MAME's screen after those frames of the flight into ``--snapdir``, as
+``frame_F.png``, to see what a state looks like on the real machine.
+
 ``--follow`` takes the real machine's timing back into lockstep. A crowded pass that overruns its
 video field sets frame_overflow (0x42B4E), which zeroes the generators' chance on the next pass
 (0x40F96), so after the first overrun MAME draws fewer random numbers than the harness, which
@@ -170,7 +173,8 @@ def capture(args, image: bytes, inputs, pokes, trace: Path) -> None:
                            for number, words in sorted(pokes.items()) for address, word in words)
         env = {**os.environ, "REPLAY_IMAGE": str(work / "image.bin"), "REPLAY_POKES": str(work / "pokes.txt"),
                "REPLAY_DUMP": str(args.dump if args.dump is not None else -1),
-               "REPLAY_INPUT": str(work / "input.txt"), "REPLAY_PASSES": str(len(inputs))}
+               "REPLAY_INPUT": str(work / "input.txt"), "REPLAY_PASSES": str(len(inputs)),
+               "REPLAY_SNAPS": ",".join(str(frame - args.start) for frame in args.snaps)}
         with open(trace, "w", encoding="utf-8") as out:
             out.write(f"FLIGHT,{_fingerprint(image, inputs, pokes)}" + "\n")
             out.flush()
@@ -181,6 +185,13 @@ def capture(args, image: bytes, inputs, pokes, trace: Path) -> None:
                 cwd=work, stdout=out, stderr=subprocess.STDOUT, env=env, check=False,
                 timeout=args.timeout,
             )
+        if args.snaps:
+            # MAME numbers its snapshots in the order taken, which is the order of the passes.
+            shots = sorted((work / "snap").rglob("*.png"), key=lambda path: path.stat().st_mtime)
+            args.snapdir.mkdir(parents=True, exist_ok=True)
+            for frame, shot in zip(sorted(args.snaps), shots):
+                shutil.copy(shot, args.snapdir / f"frame_{frame}.png")
+            print(f"{len(shots)} of {len(args.snaps)} screenshots saved in {args.snapdir}")
 
 
 def passes(trace: Path):
@@ -328,6 +339,9 @@ def main() -> int:
     parser.add_argument("--mame", default=os.environ.get("MAME_EXE", r"C:\Portable\MAME\mame.exe"))
     parser.add_argument("--rompath", default=os.environ.get("MAME_ROMPATH", r"D:\users\alinsa\LaunchBox\Games\Arcade"))
     parser.add_argument("--timeout", type=int, default=3600)
+    parser.add_argument("--snaps", type=lambda text: [int(x) for x in text.split(",")], default=[],
+                        help="flight frames after which to save MAME's screen")
+    parser.add_argument("--snapdir", type=Path, default=Path("snaps"), help="where --snaps go")
     args = parser.parse_args()
 
     image, inputs, digests, lockstep, overflows, pokes = fly(args)

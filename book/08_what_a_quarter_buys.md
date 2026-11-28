@@ -278,6 +278,14 @@ other players can still have their own business in the current game.
 One person's high-score opportunity does not require the entire
 party to share the same ending state.
 
+The tables do not last for ever, by design. The game counts a game
+each time every hero's health has run out, and after 2,000 of them it
+sets the same flag as the operator's "Reset High Score Tables" option
+and saves it. At the next power-on the tables go back to their factory
+entries and the flag is cleared. A cabinet's champions are therefore
+replaced every couple of thousand games, though only once the machine
+has been switched off and on again.
+
 ## The party's success can return as pressure
 
 There is a second score-per-coin calculation, with a different purpose.
@@ -436,6 +444,10 @@ the stored state that makes the dungeon remember more than one party.
   `player_scorepercoin`, `monster_spawn_probability_bonus`, and the
   generator probability table. The accumulated handoff arithmetic
   is `update_monster_spawn_bonus_from_score_per_coin` (`0x48B58`).
+- The games counter is at `0x46A4C-0x46A9E`: past 2,000 it sets bit 15
+  of `game_settings` (`0x904A24`), clears itself and forces a save, and
+  `highscore_table_init` acts on the bit at the next boot (`0x49BEE`)
+  and clears it (`0x49CC0`). Reconstruction issue log S-204.
 - The histogram example follows OS `record_player_session_histogram`
   (`0x4038`) and `run_statistics_histograms` (`0x4C66`) directly.
   Header byte `0x4006F = 0x2C` selects four rows, factor 15 from

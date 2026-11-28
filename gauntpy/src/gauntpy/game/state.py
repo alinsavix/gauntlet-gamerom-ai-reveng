@@ -517,15 +517,6 @@ class GameState:
     # 0x90402E / 0x90402C: directions for colors held in live playfield RAM.
     palette_pulse_dir_a: int = 0
     palette_pulse_dir_b: int = 0
-    # Host-side latches for the two transporter secret-objective write sites.
-    # The ROM writes source/destination pad bits synchronously at 0x5025C and
-    # 0x509E4; gauntpy observes the armed transition on its next world frame.
-    tport_secret_pad_masks: list[int] = field(
-        default_factory=lambda: [0] * NUM_PLAYERS
-    )
-    tport_secret_event_keys: list[int] = field(
-        default_factory=lambda: [-1] * NUM_PLAYERS
-    )
     # 0x904046, live forcefield colour word (0 = blinked off, harmless to main_move_players)
     forcefield_color: int = 0
     # 0x904049, forcefield cycle index 0-7.
