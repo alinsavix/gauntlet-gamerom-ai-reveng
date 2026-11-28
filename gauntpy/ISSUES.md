@@ -39,11 +39,31 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-247): with every check and flight
-  recorded, 5,364 of the 5,725 mapped blocks run (93.7%). 103 more are known unreachable and 96 run only on the
-  real machine, so 97.1% of the rest run, and every routine is entered. Every secret trick and room task arm now
-  runs; what is left are single branches spread over 70 routines, the largest in `monsters_everything` and
-  `main_attract` (11 blocks each).
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-249): with every check and flight
+  recorded, 5,364 of the 5,725 mapped blocks run (93.7%). 117 more are known unreachable and 96 run only on the
+  real machine, so 97.3% of the rest run, and every routine is entered. The 148 left, by what they handle (S-249):
+  - *Worth steering to* (40):
+    - health floors (8): a hit, theft, food or trap worth more than the hero's health clamps it to zero
+      (0x49A04, 0x4B0F4, 0x4B142, 0x4E244, 0x51656, 0x51C50, 0x4A864, 0x4AAAE). Flights buy health before it
+      runs that low; a hero let down to a few points among monsters would reach most;
+    - trick hooks (16): trick 9 on a maze below level 12 (0x43958) and its hint gate (0x4C0A4), trick 17 with
+      a party (0x4B050), the secret wall's prize roll (0x4B5D0, 0x4B5E8), the shot counts of tricks 5 and 6,
+      a joined hero's restart at 1 included (0x4B6A4, 0x4B852-0x4B862, 0x4B91E), a fake exit on trick 11
+      (0x51418), random food on the diet (0x51C1A), trick 2's landing beside Death found by the arrival scan
+      (0x50C52), and the splash's second hint line (0x4BFFA, 0x4C032, 0x4C042);
+    - attract with input (14): players 2-4 pressing buttons during attract, the legend pages that selects, and
+      the starts from attract (`main_attract`, 0x44440, 0x4449E, 0x4422A);
+    - the 2,000-games counter's reset request (0x46A74), reached by poking `games_played_counter` to 1,999;
+    - the treasure countdown with speech off, settings bit 11 (0x4D428).
+  - *Reachable, not worth steering* (108): wrap and seam arithmetic in scrolling, ray marches, the thief's
+    animation, reflection, the dragon and the corner squeeze (26); the thief's tie-breaks for the richest
+    hero, loot and setup arms (12); the monster loop and potion scan wrapping at the end of the depth chain
+    or a priority bucket, and `failed_door_post`'s iterator fix-up (16), which `tests/test_rom_execution.py`
+    runs against the ROM for 40 potion layouts, uncounted since coverage records only `check_all`;
+    level-flow rarities: joins at a secret room's start, a pickup config of 3, the treasure maze's wrap past
+    0x72, a hero exiting during the tally, a game over inside a treasure room (14); character select's class
+    arms (5); the held-stick repeat clamps of the two name editors (5); a message box cut short by the next
+    screen (8); full-inventory and solo pickup arms (8); and 14 single branches.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236, S-246). The ROM's first step
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
@@ -66,6 +86,21 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-249 · sorting what no comparison runs
+
+Each of the 162 blocks no check or flight ran was read in the disassembly: the branches into it, the instruction
+before it, and what it does. Fourteen cannot run in the shipped game, and `rom_coverage.py` now counts them apart
+with their proofs:
+- `ascii_to_alpha_glyph`'s backspace and punctuation arms (8): its one caller draws the backspace and dash
+  itself, and is passed only initials and the secret code's digits and letters;
+- `maze_new_level_setup`'s reset on a 33rd transporter (0x43A14): no maze has more than 17;
+- `refresh_tile_visual`'s arms for types 0x3E, 0x11 and 0x3F (4): its callers pass only 0, 2 and 0x10;
+- `pf_isblankfloor_stack` (0x5EA26): nothing references it, and a `bra` precedes it.
+
+That makes 117 unreachable, and 97.3% of the rest run. The other 148 are grouped in the open item, with which are
+worth steering to. `rom_coverage.py report --show N` had been ignoring `--show`, which the catch-all for `fly`'s
+options swallowed, so the report listed at most 60 routines and one gap (0x5F936) was missing from it.
 
 ### S-248 · a hero left in the thief's marker, on MAME
 

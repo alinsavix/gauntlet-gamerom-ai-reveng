@@ -59,6 +59,15 @@ _UNREACHABLE_REASONS = {
                       "of four RAM pointers (0x5FC12-0x5FC21), so nothing falls into it",
     "dead caller": "its only caller is itself unreachable (moblist_remove's bsr at 0x5DDD0), and the "
                    "instruction before it is an rts",
+    "glyph chars": "ascii_to_alpha_glyph's one caller, name_entry_draw_large_char (0x4A4DE), draws the backspace "
+                   "and dash itself (0x4A46E, 0x4A4B0), and its five callers pass initials from the ring of "
+                   "backspace, space and A-Z (0x55440) or the secret code's digits and letters (0x54CA6), so "
+                   "the backspace and punctuation arms never run",
+    "pad limit": "maze_new_level_setup resets the machine (jsr 0) on a 33rd transporter (0x43A0A-0x43A18), and "
+                 "no maze has more than 17 (maze 83), as loading all 117 shows",
+    "tile refresh types": "refresh_tile_visual (0x5F5A0) is passed 0 or 2 by main_walls_random_move "
+                          "(0x5E4C8-0x5E4CC), 0 by pf_replace at 0x5F388 and 0x5F4CE, and pf_replace's own "
+                          "type at 0x5F432, only ever 0 or 0x10, so the 0x3E, 0x11 and 0x3F arms never run",
 }
 _UNREACHABLE = {
     **{a: "level 9999" for a in (0x5EB7C, 0x5EB86, 0x5EB8C, 0x5EB90, 0x5EB96, 0x5EB9A, 0x5EBA0, 0x5EBA6,
@@ -71,10 +80,13 @@ _UNREACHABLE = {
                                         0x5F558, 0x5F58A)},
     **{a: "maze runs" for a in (0x46342, 0x46438, 0x46558, 0x465E8, 0x465F2)},
     **{a: "and zero" for a in (0x4B7C0, 0x4B7CA, 0x4B7D2)},
+    **{a: "glyph chars" for a in (0x49B7E, 0x49B8A, 0x49B94, 0x49B9E, 0x49BA8, 0x49BB2, 0x49BBC, 0x49BC6)},
+    0x43A14: "pad limit",
+    **{a: "tile refresh types" for a in (0x5F5BA, 0x5F5DA, 0x5F5EC, 0x5F60E)},
 }
 _UNREACHABLE_ROUTINES = {
     **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers
-    **{a: "no reference" for a in (0x5554E, 0x555C4, 0x5DDA8, 0x5F644, 0x5FC5E)},
+    **{a: "no reference" for a in (0x5554E, 0x555C4, 0x5DDA8, 0x5F644, 0x5FC5E, 0x5EA26)},
     0x5DED4: "dead caller",
     0x5FC22: "dormant veneer",
 }
@@ -275,6 +287,11 @@ def main() -> int:
     parser.add_argument("--show", type=int, default=60, help="partly covered routines to list")
     parser.add_argument("rest", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.command != "fly" and args.rest:
+        # The catch-all holds fly's game_run options, and swallows a --show given after the command.
+        extra = argparse.ArgumentParser()
+        extra.add_argument("--show", type=int, default=args.show)
+        args.show = extra.parse_args(args.rest).show
     _OUT.mkdir(parents=True, exist_ok=True)
     if args.command in ("map", "all"):
         mapping = build_map()
