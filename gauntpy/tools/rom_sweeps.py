@@ -11,6 +11,7 @@
     python tools/rom_sweeps.py camera  # main_scroll_playfield on parties across the seams
     python tools/rom_sweeps.py marches # the four ray marches among close neighbours
     python tools/rom_sweeps.py floors  # hits worth more than a hero's health, and the damage sample
+    python tools/rom_sweeps.py dragonaim # the dragon's choice of hero and facing, head below the edge too
 
 ``walk`` steps one continuous ROM run against gauntpy's movement and occupied-cell tail,
 comparing the result word, position, keys, the fight latch and how often
@@ -34,6 +35,9 @@ stands past the probe (0x5E19A, 0x5E20E-0x5E272, 0x5E330, 0x5E380).
 (``main_move_players``, 0x4A53A), touched by each kind of monster at each strength
 (``monster_playerhit``, 0x495A6), and through ``player_damage_sample_update`` (0x50E34) with
 random sample words, a large pending charge among them. It compares health and the damage words.
+``dragonaim`` runs ``dragon_choose_move_direction`` (0x53E4A) for a head anywhere, half the time on the
+bottom row with its V word just under 0, among one to four heroes, and compares the move state,
+facing, turn counter and dragon state.
 ``pushes`` walks a hero into a movable wall with an exit or transporter beyond it, in each
 direction and under trick 10 ("push a wall into the exit"), as ``walk`` does, and also compares
 the two cells' pictures and ``secret_player`` at every step.
@@ -80,6 +84,7 @@ from gauntpy.game.subsystems import player_transport  # noqa: E402
 from gauntpy.game.subsystems.camera import main_scroll_playfield, scroll_to_slot  # noqa: E402
 from gauntpy.game.subsystems import maze_objects, monster_contact, monster_movement, player_lifecycle  # noqa: E402
 from gauntpy.game.subsystems.players import main_move_players  # noqa: E402
+from gauntpy.game.subsystems import dragon  # noqa: E402
 from gauntpy.game.constants import MONSTER_TYPES  # noqa: E402
 from unicorn import m68k_const as registers  # noqa: E402
 
@@ -1090,6 +1095,61 @@ def floors(count: int = 3000) -> int:
     return len(bad)
 
 
+def _dragon_aim_case(seed: int) -> list[str]:
+    """One head and up to four heroes, dragon_choose_move_direction (0x53E4A) on both sides."""
+    rng = random.Random(seed)
+    state = GameState(game_mode=GameMode.NORMAL)
+    # The head anywhere, but often on the bottom row with its V word just under 0, where the
+    # appendix's dragon heads off the bottom of the maze.
+    if rng.random() < 0.5:
+        head = (31 << 5) | rng.randrange(1, 31)
+        head_v = rng.choice((rng.randrange(0xF800, 0x10000), rng.randrange(0, 0x800))) & 0xFF80
+    else:
+        head = (rng.randrange(2, 31) << 5) | rng.randrange(1, 31)
+        head_v = ((31 - (head >> 5)) << 11) + (rng.randrange(-0x3F, 0x40) << 4) & 0xFF80
+    head_h = (((head & 0x1F) << 11) + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
+    state.mobs.create(head, tile=0xA2E0, hpos=head_h, vpos=head_v & 0xFFFF,
+                      obj_type=int(MazeObjIds.MONST_DRAGON), state=0)
+    state.dragon_seg_mob_ids[0] = state.dragon_mob_slot = head
+    state.dragon_facing = rng.choice((0, 2, 4, 6))
+    state.dragon_move_state = rng.randrange(0x10000)
+    state.dragon_state = 0
+    for index in range(rng.randint(1, 4)):
+        cell = (rng.randrange(1, 32) << 5) | rng.randrange(32)
+        if state.mobs.picture[cell]:
+            continue
+        player = state.players[index]
+        player.status, player.mob_slot, player.health = int(PlayerStatus.ALIVE_HERE), cell, 500
+        h = (((cell & 0x1F) << 11) - 0x200 + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
+        v = (((31 - (cell >> 5)) << 11) + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
+        state.mobs.create(cell, tile=0x1E0D, hpos=h | (0x0C + index), vpos=v | 0x12,
+                          obj_type=int(MazeObjIds.PLAYERSTART), state=index)
+        state.player_tile_or_tport_dest[index] = cell
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x53E4A, count=200_000)
+    if not machine.halted:
+        return [f"seed {seed}: the ROM stops (fault {machine.fault_pc})"]
+    dragon._choose_move_direction(state, head)
+    wrong = []
+    for name, address in (("dragon_move_state", 0x90488C), ("dragon_facing", 0x90488E),
+                          ("dragon_state", 0x904890), ("dragon_anim_ctr", 0x904892)):
+        rom, ours = machine.r16(address), getattr(state, name) & 0xFFFF
+        if rom != ours:
+            wrong.append(f"{name}: ROM {rom:#x} PY {ours:#x}")
+    return [f"seed {seed} head {head:#x} V {head_v & 0xFFFF:#x}: " + "; ".join(wrong)] if wrong else []
+
+
+def dragonaim(count: int = 20000) -> int:
+    """dragon_choose_move_direction (0x53E4A), the head often below the bottom edge."""
+    with concurrent.futures.ProcessPoolExecutor(_JOBS) as pool:
+        results = list(pool.map(_dragon_aim_case, range(count), chunksize=500))
+    bad = [wrong[0] for wrong in results if wrong]
+    for line in bad[:8]:
+        print("  " + line)
+    print(f"dragonaim: {len(bad)} of {count} differ")
+    return len(bad)
+
+
 def marches(count: int = 20000) -> int:
     """The four ray marches (0x5E10C, 0x5E1D8, 0x5E2A2, 0x5E35E) among close neighbours."""
     with concurrent.futures.ProcessPoolExecutor(_JOBS) as pool:
@@ -1221,14 +1281,15 @@ def main() -> int:
     global _JOBS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("sweep", choices=("walk", "scan", "routes", "reflect", "exits", "shots", "landings",
-                                          "pushes", "camera", "marches", "floors"))
+                                          "pushes", "camera", "marches", "floors", "dragonaim"))
     parser.add_argument("--jobs", type=int, default=_JOBS,
                         help="worker processes for reflect; every case runs once whatever the count")
     args = parser.parse_args()
     _JOBS = max(1, args.jobs)
     sweep = {"walk": walk, "scan": scan, "routes": routes, "reflect": reflect, "exits": exits,
              "shots": shots, "landings": landings, "pushes": pushes, "camera": camera,
-             "marches": marches, "floors": floors}[args.sweep]
+             "marches": marches, "floors": floors,
+             "dragonaim": dragonaim}[args.sweep]
     return 1 if sweep() else 0
 
 

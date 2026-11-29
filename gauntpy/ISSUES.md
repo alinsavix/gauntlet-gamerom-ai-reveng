@@ -39,8 +39,8 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-255): with every check and flight
-  recorded, 5,436 of the 5,725 mapped blocks run (95.0%). 125 more are known unreachable and 96 run only on the
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-256): with every check and flight
+  recorded, 5,438 of the 5,725 mapped blocks run (95.0%). 123 more are known unreachable and 96 run only on the
   real machine, so 98.8% of the rest run, and every routine is entered. The 68 left, by what they handle:
   - *Worth reaching still* (4):
     - the IT pair: the curse moving while someone holds it (0x49690), and a holder tagged again (0x4587A);
@@ -74,6 +74,35 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-256 · native positions in game logic: the dragon's aim, and a guard
+
+S-255's fix raised a question: where else does gauntpy's game logic read a position as a screen row?
+A screen row folds a V word into the playfield and turns it over. The ROM subtracts the words
+themselves, so the two part as soon as a position wraps through 0. Outside `coords.py` there were five
+such reads, four of them in the dragon:
+- `_choose_move_direction` (0x53E4A). The head is at `(V + 0x800) >> 7` and a hero at `(V + 0x400) >> 7`,
+  native, and the V difference is never wrapped (0x53E66-0x53F28). A head record with its V word just
+  under 0 would be below every hero, where screen rows put it a maze height above them.
+- `_dragon_die`'s loot cells. They are taken from the head's words, less 0x400, plus a ±0x800 step by
+  facing, with the ROM's own column and row arithmetic (0x54248-0x54318). This was equivalent for real
+  positions and is now exact.
+- `_player_cell`, which nothing called, is gone.
+
+The new `rom_sweeps.py dragonaim` sweep runs `dragon_choose_move_direction` for a head anywhere, half the
+time on the bottom row with V just under 0, among one to four heroes. 0 of 20,000 cases differ; the old
+code differs in 4,743. Those cases need a head record whose V word is under 0, and play never makes
+one: the head's record keeps the V word it was placed with (0x001B on row 31, in mazes 13 and 41, just
+above 0), and its sway goes into `dragon_head_vpos` instead. So the old code was right in every state
+the game reaches. The change removes a fragility, not a difference anyone could see, and the sweep and
+the guard keep it that way. On its open floor the sweep also turns a dragon between up and left, so
+it runs the two "dragon compass" blocks (0x540A6, 0x540B0) that no shipped dragon reaches (S-253), and
+the report now counts them as run.
+
+`tests/test_coordinate_boundaries.py::test_game_logic_reads_positions_as_native_words` now fails on any
+`vpos_y`, `screen_y` or `decode_vpos_at_y` call in `src/gauntpy/game`, but for two display uses it names:
+`MobTable.position`, which no game routine calls, and a text box's cell in `score.py`, which is taken
+modulo the screen. It flags all four old dragon reads.
 
 ### S-255 · the thief's dodge from below the edge, and the lost hero on MAME
 

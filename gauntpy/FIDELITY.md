@@ -626,8 +626,10 @@ implementation specification.
    `tools/rom_sweeps.py` runs every object type through movement and the arrival scan, transports
    onto exits by pad and by Transportability, transports bound for a cell another hero is arriving at,
    movable walls pushed into exits and transporters, the camera following parties across the seams,
-   the four ray marches among close neighbours, and hits worth more than a hero's health (forcefields,
-   monster touches, the damage sample). `tools/dragon_walk.py` runs the dragon through waking, hits, stuns
+   the four ray marches among close neighbours, hits worth more than a hero's health (forcefields,
+   monster touches, the damage sample), and the dragon's choice of hero with its head below the edge.
+   Game logic takes positions as native words: `tests/test_coordinate_boundaries.py` keeps screen-row
+   conversions (`vpos_y`, `screen_y`) out of it, but for the display uses it names. `tools/dragon_walk.py` runs the dragon through waking, hits, stuns
    and potions. `tools/thief_walk.py` walks the thief through real levels, a poor hero's mugging among them,
    over the seams too, and squeezes it round corners onto cells heroes are transporting to.
 7. To see behaviour the attract demo does not show, poke it: `tools/demo_compare.py`

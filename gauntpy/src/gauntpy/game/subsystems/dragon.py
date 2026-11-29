@@ -20,7 +20,6 @@ from ..coords import (
     pack_slot,
     position_field,
     vpos_v,
-    vpos_y,
 )
 from ..state import GameState
 from .sound import sound_play as _sound_play
@@ -260,14 +259,6 @@ def dragon_head_pose_update(state: GameState, head_slot: int) -> None:
     state.dragon_head_vpos = position_field(state.dragon_head_vpos)
 
 
-# ROM: helper | Python player-position-to-cell convenience; no independently identified ROM callable.
-def _player_cell(state: GameState, player_index: int) -> tuple[int, int]:
-    player = state.players[player_index]
-    x = hpos_x(state.mobs.hpos[player.mob_slot])
-    y = vpos_y(state.mobs.vpos[player.mob_slot])
-    return y >> 4, x >> 4
-
-
 # ROM: direct game:0x5E5D8 | Represents the wider stack-entry visibility predicate; the D4 entry at 0x5E5D2 shares its body.
 def tile_near_screen_test(state: GameState, slot: int) -> bool:
     """tile_near_screen_test 0x5E5D8, including its unsigned edge tests."""
@@ -362,8 +353,11 @@ def _dragon_probe_open(state: GameState, head_slot: int, direction: int) -> bool
 # ROM: direct game:0x53E4A | Represents dragon_choose_move_direction: selects a player, packed distance and facing, then starts a turn.
 def _choose_move_direction(state: GameState, head_slot: int) -> None:
     """Pack the closest legal player, facing, and distance exactly as 0x53E4A."""
+    # 0x53E66-0x53F28: native position words, (H + 0x800) >> 7 and (V + 0x800) >> 7 for the
+    # head and +0x600 / +0x400 for a hero, never folded into the screen: a head below the
+    # bottom edge, V just under 0, is below the heroes, not above them.
     dragon_x = hpos_x(state.mobs.hpos[head_slot]) + 16
-    dragon_y = vpos_y(state.mobs.vpos[head_slot])
+    dragon_v = vpos_v(state.mobs.vpos[head_slot]) + 16
     chosen_player = 4
     chosen_direction = state.dragon_facing & 0x06
     chosen_distance = _DRAGON_TARGET_LIMIT
@@ -372,9 +366,10 @@ def _choose_move_direction(state: GameState, head_slot: int) -> None:
         if not player.active or player.mob_slot == 0 or player.health <= 0:
             continue
         player_x = hpos_x(state.mobs.hpos[player.mob_slot]) + 12
-        player_y = vpos_y(state.mobs.vpos[player.mob_slot]) + 8
+        player_v = vpos_v(state.mobs.vpos[player.mob_slot]) + 8
         dx = player_x - dragon_x
-        dy = player_y - dragon_y
+        # V grows up the screen; the tests below are written in screen rows, down positive.
+        dy = dragon_v - player_v
         if dx > 0x100:
             dx -= 0x200
         elif dx < -0x100:
@@ -642,13 +637,15 @@ def _switch_path_matching_byte(state: GameState, old_byte: int) -> None:
 # ROM: part game:0x54112 | Extracted ninth-hit cleanup, two loot creations, bonus and secret-objective branch.
 def _dragon_die(state: GameState, shooter_id: int) -> None:
     primary = _segments(state)[0]
-    dragon_x = hpos_x(state.mobs.hpos[primary])
-    dragon_y = vpos_y(state.mobs.vpos[primary])
+    # 0x54248-0x542E2: the head's words, less 0x400 each, plus a per-facing step from
+    # dragon_spawn_offset_a/b (0x5D408-0x5D427), in native units: V grows up the screen.
+    loot_h = (position_field(state.mobs.hpos[primary]) - 0x400) & 0xFFFF
+    loot_v = (position_field(state.mobs.vpos[primary]) - 0x400) & 0xFFFF
     facing_index = (state.dragon_facing & 0x06) >> 1
-    loot_a_h = (0, 16, 0, 0)
-    loot_a_v = (-16, 0, 0, 0)
-    loot_b_h = (0, -16, 0, 16)
-    loot_b_v = (16, 0, -16, 0)
+    loot_a_h = (0, 0x800, 0, 0)
+    loot_a_v = (0x800, 0, 0, 0)
+    loot_b_h = (0, -0x800, 0, 0x800)
+    loot_b_v = (-0x800, 0, 0x800, 0)
 
     from .shot_effects import tport_cycle_start
 
@@ -674,21 +671,26 @@ def _dragon_die(state: GameState, shooter_id: int) -> None:
     from ..maze import placement_base_picture, placement_geometry
 
     # ROM: part game:0x54112 | Nested extraction of the two death-loot placement argument builds; mob_create is its callee, not its entry.
-    def spawn_loot(obj_type: MazeObjIds, x: int, y: int, picture: int) -> None:
-        slot = pack_slot(((y + 8) >> 4) & 0x1F, ((x + 8) >> 4) & 0x1F)
+    def spawn_loot(obj_type: MazeObjIds, h: int, v: int, picture: int) -> None:
+        # 0x542E6-0x54318: the cell of those words, column ((H >> 7) + 8) >> 4 and the row
+        # from ((V >> 7) + 8) & 0x1F0, turned over (eori 0x1F0).
+        h, v = h & 0xFFFF, v & 0xFFFF
+        column = ((hpos_x(h) + 8) >> 4) & 0x1F
+        row = ((((vpos_v(v) + 8) & 0x1F0) ^ 0x1F0) >> 4)
+        slot = pack_slot(row, column)
         hpos, vpos = placement_geometry(int(obj_type), slot)
         state.mobs.create(slot, picture, hpos, vpos, int(obj_type), 0)
 
     spawn_loot(
         MazeObjIds.TREASURE_BAG,
-        dragon_x + loot_a_h[facing_index],
-        dragon_y + loot_a_v[facing_index],
+        loot_h + loot_a_h[facing_index],
+        loot_v + loot_a_v[facing_index],
         placement_base_picture(int(MazeObjIds.TREASURE_BAG)),
     )
     spawn_loot(
         MazeObjIds.HIDDENPOT,
-        dragon_x + loot_a_h[facing_index] + loot_b_h[facing_index],
-        dragon_y + loot_a_v[facing_index] + loot_b_v[facing_index],
+        loot_h + loot_a_h[facing_index] + loot_b_h[facing_index],
+        loot_v + loot_a_v[facing_index] + loot_b_v[facing_index],
         0xA728 + (state.getrandom(6) << 2),
     )
     state.secret_need_hint = 1

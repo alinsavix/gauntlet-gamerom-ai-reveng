@@ -129,7 +129,7 @@ def _checks(flights: list[int]) -> list[tuple[str, list[str]]]:
     ]
     checks += [(f"sweep {sweep}", ["rom_sweeps.py", sweep])
                for sweep in ("walk", "scan", "routes", "reflect", "exits", "shots", "landings", "pushes", "camera",
-                             "marches", "floors")]
+                             "marches", "floors", "dragonaim")]
     demos = (("none", _TRACES / "demo-state" / "20261031" / "trace.txt"),
              *((poke, _TRACES / "poked" / f"{poke}.txt") for poke in ("families", "lobbers", "death")))
     checks += [(f"demo {poke}", ["demo_compare.py", "compare", str(trace), "--poke", poke])

@@ -1898,6 +1898,17 @@ and updates the packed movement state, facing, and signed animation phase.
 The low nibble selects the player (4 means none), bits 4–7 hold the cardinal
 facing, and the high byte is the selected player's forward-axis distance in
 16-pixel cells. Directly above/right/below/left maps to compass 0/2/4/6.
+The distances are taken in native units (0x53E66-0x53F28): the head at
+`(H + 0x800) >> 7`, `(V + 0x800) >> 7` and a hero at `(H + 0x600) >> 7`,
+`(V + 0x400) >> 7`, the H difference wrapped by ±0x200 whatever the maze, the V
+difference never. A head record with its V word just under 0 would be below
+every hero, where screen rows folded into the playfield put it above them
+(`rom_sweeps.py dragonaim`, S-256); play never makes one, since the head's record
+keeps the V word it was placed with (0x001B on row 31) and its sway goes into
+`dragon_head_vpos`. The death loot's two cells come
+from the head's words the same way: less 0x400, plus a ±0x800 step by facing
+(0x5D408-0x5D427), column `((H >> 7) + 8) >> 4` and row from `((V >> 7) + 8) &
+0x1F0`, turned over (0x54248-0x54318).
 
 The obstruction test is also a target-publication gate, not merely a later
 movement veto. At 0x53FE0-0x5400C either leading footprint cell containing
