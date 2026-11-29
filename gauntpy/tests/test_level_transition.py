@@ -453,7 +453,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
         )
         p = state.players[0]
         assert p.status == int(PlayerStatus.ALIVE_HERE)                    # respawned
-        assert state.mobs.obj_type(p.mob_slot) == int(MazeObjIds.PLAYERSTART)
+        assert state.mobs.obj_type(p.mob_slot) == 0           # a hero's record: type 0, as the ROM makes it
         assert state.level_players_active == 1
 
 
@@ -751,7 +751,7 @@ class TestFrontEndFlow:
         assert p.status == int(PlayerStatus.ALIVE_HERE)
         assert p.character == int(Character.ELF)
         assert p.health == 100
-        assert state.mobs.obj_type(p.mob_slot) == int(MazeObjIds.PLAYERSTART)
+        assert state.mobs.obj_type(p.mob_slot) == 0           # a hero's record: type 0, as the ROM makes it
         assert state.level_players_active == 1
 
 

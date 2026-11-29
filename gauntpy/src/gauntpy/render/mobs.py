@@ -196,10 +196,9 @@ def sprite_kind(state: GameState, slot: int) -> str | None:
       ``Player.mob_slot`` (``player_lifecycle.player_start_inner``), and
     * every other creature's family is ``mob_link`` bits 15-10, the object type.
 
-    Players are checked first because a hero's record keeps the PLAYERSTART
-    object type it was spawned from, which the thief's MOB also uses
-    (``thief._thief_spawn``) -- so the type alone cannot tell a hero from an
-    NPC, but the slot can. ``Player.mob_slot`` is the *current* cell: the
+    Players are checked first because a hero's record has type 0, as on the ROM, and
+    can even be left with the thief's type 0x0F (the grey Warrior) -- so the type alone
+    cannot tell a hero from an NPC, but the slot can. ``Player.mob_slot`` is the *current* cell: the
     record migrates with the hero (``player_movement.migrate_player_record``), so the
     lookup stays a single equality test.
     """

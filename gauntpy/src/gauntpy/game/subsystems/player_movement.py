@@ -293,15 +293,14 @@ def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
             # The old record is not always the hero's own: a thief arriving on the
             # hero's cell overwrites it with its placeholder, palette 0, and two heroes
             # can share one record after a lost hero's is taken over. So the type is
-            # gauntpy's hero-record convention, which the ROM's type 0 stands for, and
-            # the state is the arriving player's index (0x50984), whatever the old
-            # record held.
+            # 0 and the state the arriving player's index (0x5098A, 0x50984), whatever
+            # the old record held.
             state.mobs.create(
                 slot,
                 tile=_TPORT_PLACEHOLDER_PICTURE,                  # 0x509BE
                 hpos=(((slot << 11) - 0x200 + 0x0C + player_index) & 0xFFFF),
                 vpos=((((slot & 0x3E0) ^ 0x3E0) << 6) + 0x12) & 0xFFFF,
-                obj_type=int(MazeObjIds.PLAYERSTART),
+                obj_type=0,
                 state=player_index,
             )                                                     # 0x509C8
     else:
@@ -406,6 +405,28 @@ def _player_fight_collision(
 
     player = state.players[player_index]
     obj_type = state.mobs.obj_type(slot)
+
+    # 0x41D80: a record with a hero's palette is another hero, whatever its type. Only the
+    # current IT player can pass the curse by running into it, on a non-recursive movement
+    # pass (0x41DAC-0x41DEC), and the hero it reaches is stunned for 0x40 frames.
+    if (state.mobs.hpos[slot] & 0x0F) >= 0x0C:
+        target_index = _player_index_at(state, slot, player_index)
+        if target_index is None:
+            return None
+        if state.movement_type != 0 and state.player_it == player_index:
+            from .score import player_it_announce, write_it_labels
+
+            player_it_announce(state, target_index)      # 0x41DC8
+            state.player_it = target_index
+            write_it_labels(state)
+            _sound_play(state, 0x35)                     # 0x41DD4
+            state.players[target_index].stundelay = 0x40
+        return 0
+
+    # mob_collision_test (0x52192) for the rest. Type 0, a hero's record without a hero's
+    # palette (one the thief left with no position), is below the table: blocked (0x521EC).
+    if obj_type < 1:
+        return 0
     powered = 4 if player.powers & int(PlayerPower.FIGHT) else 0
     power_index = (player.character & 3) + powered
 
@@ -467,12 +488,9 @@ def _player_fight_collision(
         _fight_counts_as_activity(state)
         return 0
 
-    # 0x5227A dispatches on the type alone: on the ROM only the thief carries 0x0F. gauntpy's
-    # hero records carry it too, and the ROM reads a hero by palette nibble before dispatching
-    # (0x41D80), so a type-0x0F record below palette 0x0C is the thief's, its transport
-    # placeholder included, even over a hero's cell.
-    if (obj_type == int(MazeObjIds.PLAYERSTART)
-            and (state.mobs.hpos[slot] & 0x0F) < 0x0C):
+    # 0x5227A dispatches on the type alone, and only the thief's records carry 0x0F: its own,
+    # and the transport placeholder it leaves, even over a hero's cell.
+    if obj_type == int(MazeObjIds.PLAYERSTART):
         if state.player_fighting_dir[player_index]:
             from .thief import thief_remove_and_drop_loot
 
@@ -485,23 +503,6 @@ def _player_fight_collision(
             player.anim_counter = 0
         _fight_counts_as_activity(state)
         return 1
-
-    if obj_type == int(MazeObjIds.PLAYERSTART):
-        target_index = _player_index_at(state, slot, player_index)
-        if target_index is None:
-            return None
-        # 0x41DAC-0x41DEC: only the current IT player can transfer the curse by
-        # running into another live player on a non-recursive movement pass. The
-        # target is stunned for 0x40 frames.
-        if state.movement_type != 0 and state.player_it == player_index:
-            from .score import player_it_announce, write_it_labels
-
-            player_it_announce(state, target_index)      # 0x41DC8
-            state.player_it = target_index
-            write_it_labels(state)
-            _sound_play(state, 0x35)                     # 0x41DD4
-            state.players[target_index].stundelay = 0x40
-        return 0
 
     if obj_type in GENERATOR_TYPES:
         fight_power = _GENERATOR_FIGHT_POWER[power_index]

@@ -118,7 +118,7 @@ def _state_with_hero(slot: int, *, keys: int = 0, powers: int = 0) -> GameState:
     state.mobs.create(
         slot, tile=0x1E0D, hpos=((((slot & 0x1F) * 16 - 4) << 7) | 0x0C) & 0xFFFF,
         vpos=native_v((slot >> 5) * 16) << 7,
-        obj_type=int(MazeObjIds.PLAYERSTART), state=0,
+        obj_type=0, state=0,
     )
     state.player_tile_or_tport_dest[0] = slot
     return state
@@ -499,7 +499,7 @@ def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int,
         victim.mob_slot = target
         state.level_players_active = 2
         state.mobs.create(target, tile=0x1E0D, hpos=(((target & 0x1F) * 16 - 4) << 7) | 0x0D,
-                          vpos=native_v((target >> 5) * 16) << 7, obj_type=int(MazeObjIds.PLAYERSTART), state=1)
+                          vpos=native_v((target >> 5) * 16) << 7, obj_type=0, state=1)
     else:
         maze_place_object(state, target, obj_type, 1)
         if not state.mobs.picture[target]:
@@ -678,7 +678,7 @@ def _with_hero(level: GameState, hero: int, powers: int = 0) -> GameState:
     state.level_players_active = 1
     state.mobs.create(
         hero, tile=0x1E0D, hpos=(((hero & 0x1F) * 16 - 4) << 7) | 0x0C,
-        vpos=native_v((hero >> 5) * 16) << 7, obj_type=int(MazeObjIds.PLAYERSTART), state=0,
+        vpos=native_v((hero >> 5) * 16) << 7, obj_type=0, state=0,
     )
     state.player_tile_or_tport_dest[0] = hero
     scroll_to_slot(state, hero)
@@ -888,7 +888,7 @@ def _camera_case(seed: int) -> list[str]:
         player.health, player.coin_count = 500, 1
         h = ((column * 16 - 4 + rng.randrange(-6, 7)) << 7) & 0xFF80 | (0x0C + index)
         v = (native_v(row * 16 + rng.randrange(-6, 7)) << 7) & 0xFF80 | 0x12
-        state.mobs.create(cell, tile=0x1E0D, hpos=h, vpos=v, obj_type=int(MazeObjIds.PLAYERSTART), state=0)
+        state.mobs.create(cell, tile=0x1E0D, hpos=h, vpos=v, obj_type=0, state=0)
         if rng.random() < 0.2:
             # Caught in a transport: the camera also takes in where the hero is going (0x46D36).
             state.player_tport_phase[index] = rng.randrange(0, 20)
@@ -1123,7 +1123,7 @@ def _dragon_aim_case(seed: int) -> list[str]:
         h = (((cell & 0x1F) << 11) - 0x200 + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
         v = (((31 - (cell >> 5)) << 11) + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
         state.mobs.create(cell, tile=0x1E0D, hpos=h | (0x0C + index), vpos=v | 0x12,
-                          obj_type=int(MazeObjIds.PLAYERSTART), state=index)
+                          obj_type=0, state=index)
         state.player_tile_or_tport_dest[index] = cell
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.call(0x53E4A, count=200_000)

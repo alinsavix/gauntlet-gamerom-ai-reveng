@@ -476,7 +476,7 @@ class TestTheTransporterStillRelocatesTheRecord:
         gp.tport_player_move(state, 0)
 
         assert player.mob_slot == landing
-        assert state.mobs.obj_type(landing) == int(MazeObjIds.PLAYERSTART)
+        assert state.mobs.obj_type(landing) == 0           # a hero's record: type 0, as the ROM makes it
         assert state.mobs.picture[landing] == _TPORT_PLACEHOLDER   # restored at milestone 0x10
         assert state.player_treascount[0] == 1
         assert player.score == 100
@@ -497,7 +497,7 @@ class TestTheTransporterStillRelocatesTheRecord:
         gp.tport_player_move(state, 0)
 
         assert player.mob_slot == landing
-        assert state.mobs.obj_type(landing) == int(MazeObjIds.PLAYERSTART)
+        assert state.mobs.obj_type(landing) == 0           # a hero's record: type 0, as the ROM makes it
         assert state.mobs.picture[landing] == _TPORT_PLACEHOLDER   # restored at milestone 0x10
         assert state.mobs.picture[start] == 0
 
@@ -523,7 +523,7 @@ class TestTheTransporterStillRelocatesTheRecord:
         assert state.thief_mob_slot == 0
         assert player.keysnum == 1
         assert player.mob_slot == landing
-        assert state.mobs.obj_type(landing) == int(MazeObjIds.PLAYERSTART)
+        assert state.mobs.obj_type(landing) == 0           # a hero's record: type 0, as the ROM makes it
 
     def test_a_newly_blocked_landing_keeps_the_player_at_the_source(self):
         state = GameState(game_mode=GameMode.NORMAL)
@@ -662,7 +662,7 @@ class TestSpawnPlacesTheRecordInItsOwnCell:
         joined = state.players[1].mob_slot
         assert joined in (first - 1, first + 1, first - 0x20, first + 0x20)
         assert state.mobs.state(joined) == 1
-        assert state.mobs.obj_type(joined) == int(MazeObjIds.PLAYERSTART)
+        assert state.mobs.obj_type(joined) == 0           # a hero's record: type 0, as the ROM makes it
         assert state.player_tile_or_tport_dest[1] == joined
         assert mob_cell_of(
             state.mobs.hpos[joined], state.mobs.vpos[joined],

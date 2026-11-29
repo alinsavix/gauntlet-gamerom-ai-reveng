@@ -39,7 +39,7 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-256): with every check and flight
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-257): with every check and flight
   recorded, 5,438 of the 5,725 mapped blocks run (95.0%). 123 more are known unreachable and 96 run only on the
   real machine, so 98.8% of the rest run, and every routine is entered. The 68 left, by what they handle:
   - *Worth reaching still* (4):
@@ -74,6 +74,43 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-257 · how gauntpy knows a hero: an audit
+
+The lost-hero work found the same mismatch five times. The ROM knows a hero by its record: the palette
+nibble of its H word (0x0C-0x0F), type 0 in its link word, and the player in its state word. gauntpy
+often asked whose slot a cell is, and gave hero records type 0x0F. An audit of every such place found
+four more that part from the ROM for a hero with no hero palette:
+- `_player_fight_collision` (0x52192). A palette-0 type-0x0F record was taken for the thief, and a
+  hero walking into a lost hero fought it or robbed it of the thief's loot. The ROM finds type 0, below
+  its table, and is blocked (0x521EC -> 0x5286E).
+- `thief_handle_tile_collision`. Type 0 is in the remove table (0x4F8EA), so the thief clears a lost
+  hero's record. gauntpy read 0x0F and only blocked.
+- The two corner squeezes (`corner_squeeze_geometry`, `squeeze_through_check`). These blocked on
+  0x0F, where type 0 lets the squeeze go on.
+- `main_exit_move` (0x52918-0x5296E). An exit moving onto a hero walks out the player its palette
+  names (nibble & 3), and removes any other record. gauntpy walked out whichever live player's slot it
+  was.
+
+The fixes first relied on `low_ram.rom_object_type` to read a palette-0 hero record as type 0. The
+standing flight `--pilot 3 --shove --seed 923` then stopped at frame 17,139. That is the grey Warrior: the
+thief's transport placeholder has taken the Warrior's record, so the hero drives a record of the thief's
+type, 0x0F, palette 0. gauntpy, giving every hero record 0x0F, could not tell it from a lost hero's,
+whose ROM type is 0. So gauntpy now stores what the ROM stores. A hero's record is created with type 0,
+at a level start (`player_start_inner`, as `mob_create` is passed at 0x48DB6), at a transport landing
+(0x5098A), by the dev scenarios and by the host's fallback start, and only the thief's records carry
+0x0F. `_player_fight_collision` now asks the palette nibble first, as 0x41D80 does, before dispatching
+on type, and `rom_object_type` is simply the stored type, past cell 0x3FF included. Seeds 923, 1305,
+1502 and 1505 fly 30,000 frames with no difference. The tests that asserted the old type now expect 0,
+and the tools' fixtures build hero records with type 0. The thief walk's had built 0x0F and handed the
+ROM 0, and once gauntpy read the stored type, seven `moving` walks parted on the thief's route test.
+All 49 flights, the 23 checks and the suite pass.
+
+The remaining cell-to-slot comparisons are all the mover's own record or sit behind the palette test.
+`tests/test_coordinate_boundaries.py::test_cells_are_matched_to_heroes_only_where_audited` lists them,
+and fails on a new one until it is audited. `tests/test_lost_hero.py` and `tests/test_exits.py` have the
+cases. The thief and the moving exit removing a lost hero come from reading the ROM; no flight has met
+them yet.
 
 ### S-256 · native positions in game logic: the dragon's aim, and a guard
 

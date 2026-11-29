@@ -258,8 +258,13 @@ hero by it. What happens next depends on that corner.
   record into that corner, since the position says it belongs there,
   and the hero plays on from the far corner of the maze. It still has
   no colour, so for the rest of the level the game treats it as a plain
-  object: monsters walk into it as into a wall, and its own shot, coming
-  back off a wall, ends on it without harming it.
+  object: monsters and other heroes walk into it as into a wall, and its
+  own shot, coming back off a wall, ends on it without harming it.
+
+Being a plain object can also end badly. The program, read rather than
+seen in a game, removes such a record outright when the thief walks
+into it or when a moving exit lands on it, the same as it clears an
+ordinary object out of the way.
 
 A hero lost against a wall is not gone for good. The level's escape
 clock runs on, and when it runs out, after about six minutes in which

@@ -633,7 +633,7 @@ class TestBuildState:
         assert state.mobs.is_occupied(slot)
         # The PLAYERSTART marker MOB *becomes* the hero, so its type stays
         # PLAYERSTART -- a MONST_* here would make the monster loop move it.
-        assert state.mobs.obj_type(slot) == MazeObjIds.PLAYERSTART
+        assert state.mobs.obj_type(slot) == 0           # a hero's record: type 0, as the ROM makes it
 
     def test_a_level_past_the_opening_act_does_not_silently_replay_maze_zero(self):
         """There is no fixed level -> maze rule past level 5 (doc/06 §3.2);

@@ -795,6 +795,10 @@ class TestExitMove:
         p = state.players[0]
         p.status = int(PlayerStatus.ALIVE_HERE)
         p.mob_slot = 200
+        # The hero's own record stands there, and 0x52936 knows it by its palette, 0x0C + 0.
+        state.mobs.unlink_and_clear(200)
+        state.mobs.create(200, tile=0x1E0D, hpos=((((200 & 0x1F) * 16 - 4) << 7) | 0x0C) & 0xFFFF,
+                          vpos=0x4012, obj_type=int(MazeObjIds.PLAYERSTART), state=0)
 
         main_exit_move(state)
 
@@ -804,6 +808,20 @@ class TestExitMove:
         assert state.movement_type == 1
         _run_exit_animation(state)
         assert p.status == int(PlayerStatus.ALIVE_NEXT)
+
+    def test_a_record_without_a_hero_palette_is_removed_not_walked_out(self):
+        """0x52936-0x5296E: a lost hero's record (palette 0) is removed like an object's."""
+        state = _exit_moves_state(timer=1, exits=(100, 200))
+        p = state.players[0]
+        p.status = int(PlayerStatus.ALIVE_HERE)
+        p.mob_slot = 200
+        state.mobs.unlink_and_clear(200)
+        state.mobs.create(200, tile=0x0C3F, hpos=0, vpos=0, obj_type=int(MazeObjIds.PLAYERSTART), state=0)
+
+        main_exit_move(state)
+
+        assert p.status == int(PlayerStatus.ALIVE_HERE)
+        assert state.mobs.picture[200] == 0x8001          # the exit, not the hero
 
     def test_entering_an_opening_exit_animates_at_its_new_location(self):
         from gauntpy.game.maze import placement_geometry

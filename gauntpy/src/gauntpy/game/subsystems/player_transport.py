@@ -482,7 +482,7 @@ def corner_squeeze_geometry(state: GameState, packed_slot: int,
     target = _direction_neighbor(packed_slot, direction)
     if target >= FIRST_PLAYABLE_SLOT:
         target_hpos = state.mobs.hpos[target]
-        target_type = state.mobs.obj_type(target)
+        target_type = rom_object_type(state, target)     # a lost hero's record reads type 0
         if (target_hpos & 0x0F) >= 0x0C:
             return 0
         if target_type in {
@@ -689,7 +689,7 @@ def squeeze_through_check(state: GameState, candidate_slot: int,
     if (state.mobs.hpos[candidate_slot] & 0x0F) >= 0x0C:
         return 0
 
-    obj_type = state.mobs.obj_type(candidate_slot)
+    obj_type = rom_object_type(state, candidate_slot)    # a lost hero's record reads type 0
     if obj_type in {
         int(MazeObjIds.PLAYERSTART),
         int(MazeObjIds.EXIT),

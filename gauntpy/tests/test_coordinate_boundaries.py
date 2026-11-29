@@ -146,3 +146,41 @@ def test_game_logic_reads_positions_as_native_words():
         "game logic should take positions as native words (coords.vpos_v), not screen rows:\n"
         + "\n".join(sorted(set(violations)))
     )
+
+
+# The ROM knows a hero by its record: the palette nibble of its H word (0x0C-0x0F), type 0 in its
+# link word, and the player in its state word. Asking instead whose slot a cell is agrees in play
+# and parts in edge states (a hero the thief leaves with no position, two heroes sharing a record,
+# S-253 to S-257). Each such comparison here is audited; a new one has to be checked against the ROM.
+_AUDITED_SLOT_COMPARISONS = {
+    ("game/low_ram.py", "rom_object_type"): "the ROM's type for a hero's own record, the thief's excepted",
+    ("game/subsystems/mob_probes.py", "_probe_candidate_deferred"): "the mover's own record and powers",
+    ("game/subsystems/monster_movement.py", "_cell_player_index"): "used behind the palette test, victims by state word",
+    ("game/subsystems/player_movement.py", "resolve_entered_cell"): "the mover's own record",
+    ("game/subsystems/player_transport.py", "tport_player_move"): "the transporting hero's own record",
+    ("game/subsystems/players.py", "main_move_players"): "the mover's own record and its cell test (0x424CA)",
+}
+
+
+def test_cells_are_matched_to_heroes_only_where_audited():
+    found = set()
+    for path in sorted((SRC / "game").rglob("*.py")):
+        relative = path.relative_to(SRC).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for function in ast.walk(tree):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for node in ast.walk(function):
+                if not isinstance(node, ast.Compare):
+                    continue
+                sides = [node.left, *node.comparators]
+                slots = [side for side in sides if isinstance(side, ast.Attribute) and side.attr == "mob_slot"]
+                others = [side for side in sides if side not in slots]
+                if slots and not all(isinstance(side, ast.Constant) for side in others):
+                    found.add((relative, function.name, node.lineno))
+    unaudited = sorted(f"{path}:{line} in {name}" for path, name, line in found
+                       if (path, name) not in _AUDITED_SLOT_COMPARISONS)
+    assert unaudited == [], (
+        "a cell matched to a hero by its slot; check what the ROM tests (palette, type or state "
+        "word) and audit it:\n" + "\n".join(unaudited)
+    )

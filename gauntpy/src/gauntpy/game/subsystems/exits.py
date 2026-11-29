@@ -9,7 +9,7 @@ Reference: ``doc/04_game_subsystems.md`` §12, §16, §10.6;
 
 from __future__ import annotations
 
-from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds, PlayerStatus
+from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds
 from ..coords import unpack_slot
 from ..playfield_vram import (
     EXIT_ANIM_FRAMES,
@@ -363,19 +363,20 @@ def _exit_relocate(state: GameState) -> None:
         # here; guarded because nothing has actually moved.
         return
 
-    # A player standing on the destination exits through it (0x5293C-0x52958);
-    # anything else in the way is removed (0x5296E).
+    # A hero standing on the destination exits through it (0x5293C-0x52958), the hero its
+    # palette names (0x52936: 0x0C-0x0F, then & 3); anything else in the way is removed
+    # (0x5296E), the thief with its loot. A hero the thief left with no position has palette
+    # 0, so its record is removed like an object's.
     if state.mobs.is_occupied(new_slot):        # 0x52918
-        for index_, player in enumerate(state.players):
-            if player.mob_slot == new_slot and player.status == int(PlayerStatus.ALIVE_HERE):
-                state.movement_type = 1         # 0x5293C
-                player_exit_sequence(state, index_, new_slot, int(MazeObjIds.EXIT))
-                break
-        if new_slot == state.thief_current_pos:
+        palette = state.mobs.hpos[new_slot] & 0x0F
+        if palette >= 0x0C:
+            state.movement_type = 1             # 0x5293C
+            player_exit_sequence(state, palette & 3, new_slot, int(MazeObjIds.EXIT))
+        elif new_slot == state.thief_current_pos:
             from .thief import thief_remove_and_drop_loot
 
             thief_remove_and_drop_loot(state, -1, 0)    # 0x52976-0x5297E
-        elif state.mobs.is_occupied(new_slot):
+        else:
             state.mobs.unlink_and_clear(new_slot)       # 0x5296E
 
     if state.mobs.is_occupied(old_slot):

@@ -87,7 +87,7 @@ def _place_hero(state: GameState, machine, cell: int) -> None:
         state.mobs.unlink_and_clear(old)
     state.mobs.create(
         cell, tile=0x1E0D, hpos=((((cell & 0x1F) * 16 - 4) << 7) | 0x0C) & 0xFFFF,
-        vpos=(native_v((cell >> 5) * 16) << 7) & 0xFFFF, obj_type=int(MazeObjIds.PLAYERSTART), state=0,
+        vpos=(native_v((cell >> 5) * 16) << 7) & 0xFFFF, obj_type=0, state=0,
     )
     hero.mob_slot = cell
     scroll_to_slot(state, cell)

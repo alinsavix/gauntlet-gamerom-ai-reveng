@@ -408,9 +408,9 @@ def player_start_inner(state: GameState, player_index: int) -> int:
 
     The PLAYERSTART marker MOB *becomes* the hero: same slot, same cell, and
     ``maze.py`` already placed it with the hero base picture (0x1e0d). Its
-    ``obj_type`` stays PLAYERSTART, **not** a MONST_* type -- ``main_move_monsters``
-    dispatches on ``obj_type``, so a monster type here would make the sim move
-    and damage the hero (a bug the playable runner first hit, N-05). Rendering
+    ``obj_type`` becomes 0, as ``mob_create`` is passed at 0x48DB6, **not** a MONST_* type --
+    ``main_move_monsters`` dispatches on ``obj_type``, so a monster type here would make the sim
+    move and damage the hero (a bug the playable runner first hit, N-05). Rendering
     keys off the picture, which the runner refines per-frame by character and
     facing.  The state word takes the player index, which is what charges damage
     to the right hero once the record starts migrating between cells.
@@ -485,7 +485,7 @@ def player_start_inner(state: GameState, player_index: int) -> int:
             state.mobs.hpos[slot] = spawn_hpos
             state.mobs.vpos[slot] = spawn_vpos
             state.mobs.picture[slot] = initial_picture
-            state.mobs.set_obj_type(slot, int(MazeObjIds.PLAYERSTART))
+            state.mobs.set_obj_type(slot, 0)                   # 0x48DB6: type 0
             state.mobs.set_state(slot, player_index)
         else:
             state.mobs.create(
@@ -493,7 +493,7 @@ def player_start_inner(state: GameState, player_index: int) -> int:
                 tile=initial_picture,
                 hpos=spawn_hpos,
                 vpos=spawn_vpos,
-                obj_type=int(MazeObjIds.PLAYERSTART),
+                obj_type=0,                                     # 0x48DB6
                 state=player_index,
             )
         # 0x48DFC-0x48E26: the arrival sparkle, except for a next-level

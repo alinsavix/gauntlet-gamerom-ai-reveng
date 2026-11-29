@@ -101,7 +101,7 @@ def _forcefield_state() -> GameState:
         tile=0x1E0D,
         hpos=encode_hpos(7 * 16 - 4, palette=0x0C),
         vpos=encode_vpos_at_y(5 * 16, 3, 3),
-        obj_type=MazeObjIds.PLAYERSTART,
+        obj_type=0,                      # a hero record, type 0 as on the ROM
         state=0,
     )
     state.player_tile_or_tport_dest[0] = player.mob_slot
@@ -138,7 +138,7 @@ def _dragon_state() -> GameState:
         tile=0x1E0D,
         hpos=encode_hpos(10 * 16 - 4, palette=0x0C),
         vpos=encode_vpos_at_y(13 * 16, 3, 3),
-        obj_type=MazeObjIds.PLAYERSTART,
+        obj_type=0,                      # a hero record, type 0 as on the ROM
     )
     state.player_tile_or_tport_dest[0] = player.mob_slot
     return state
@@ -175,7 +175,7 @@ def _close_combat_state() -> GameState:
         tile=0x1E0D,
         hpos=encode_hpos(160, palette=0x0C),
         vpos=encode_vpos_at_y(160, 3, 3),
-        obj_type=MazeObjIds.PLAYERSTART,
+        obj_type=0,                      # a hero record, type 0 as on the ROM
     )
     monster = pack_slot(10, 11)
     state.mobs.create(

@@ -9,7 +9,7 @@ from __future__ import annotations
 from ..alpha_memory import write_path_grid_byte as _write_path_grid_byte
 
 from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds
-from ..low_ram import link_word
+from ..low_ram import link_word, rom_object_type
 from ..coords import (
     POS_SHIFT,
     encode_hpos,
@@ -289,11 +289,9 @@ def _advance_route_cell(packed_pos: int, direction: int) -> int:
 
 # ROM: helper | Python object-type traversability-table accessor reused by routing and deployment.
 def _route_cell_is_traversable(state: GameState, packed_pos: int) -> bool:
-    # A hero's record has type 0 on the ROM's side, and 0x0F only here.
-    if any(player.mob_slot == packed_pos for player in state.players):
-        return bool(_MAZE_OBJECT_TRAVERSABILITY_FLAGS[0])
-    # A step down from row 31 is cell 0x400 on, whose link word is game RAM (0x4FA40).
-    return bool(_MAZE_OBJECT_TRAVERSABILITY_FLAGS[link_word(state, packed_pos) >> 10])
+    # A hero's record has type 0; a step down from row 31 is cell 0x400 on, whose link word is
+    # game RAM (0x4FA40).
+    return bool(_MAZE_OBJECT_TRAVERSABILITY_FLAGS[rom_object_type(state, packed_pos)])
 
 
 # ROM: direct game:0x4E630 | Records the selected victim's departure direction and updates its packed position.
@@ -778,7 +776,9 @@ def thief_handle_tile_collision(state: GameState, candidate_mob_slot: int) -> in
                 state.thief_collision_direction_code = 0              # 0x4F866
         return 0
 
-    obj_type = state.mobs.obj_type(slot)
+    # A hero's own record that missed the palette test above is one the thief left with no
+    # position: the ROM reads type 0 there, which its remove table clears (0x4F8EA).
+    obj_type = rom_object_type(state, slot)
     if thief_test_move_tile(state, slot, obj_type):                   # 0x4F88A
         return -1
     if int(MazeObjIds.MONST_GHOST) <= obj_type <= int(MazeObjIds.GEN_AUX_GRUNT3):  # 0x4F89A

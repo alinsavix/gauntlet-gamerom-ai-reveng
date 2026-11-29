@@ -29,7 +29,7 @@ def _hero(state: GameState, index: int, slot: int, lost: bool = False) -> None:
         slot, tile=_HERO_PICTURE,
         hpos=0 if lost else encode_hpos(col * 16 - 4, 0x0C + index),
         vpos=0 if lost else encode_vpos_at_y(row * 16, 3, 3),
-        obj_type=int(MazeObjIds.PLAYERSTART), state=index,
+        obj_type=0, state=index,                  # a hero record: type 0, as the ROM makes it
     )
     state.player_tile_or_tport_dest[index] = slot
 
@@ -133,3 +133,39 @@ def test_the_thief_sees_a_shot_fired_below_the_bottom_edge():
     state.mobs.picture[1], state.mobs.hpos[1], state.mobs.vpos[1] = 0x1CBF, 0x020C, 0xFF09
     state.shot_direction[0] = 4
     assert thief_find_aligned_shooter(state) == 0
+
+
+def test_a_hero_walking_into_a_lost_hero_is_blocked_not_taken_for_the_thief():
+    """0x41D80 then 0x521EC: no hero palette, so mob_collision_test, where type 0 is blocked."""
+    from gauntpy.game.subsystems.player_movement import _player_fight_collision
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    mover, lost = pack_slot(10, 10), pack_slot(10, 11)
+    _hero(state, 0, mover)
+    _hero(state, 1, lost, lost=True)
+    assert _player_fight_collision(state, 0, lost) == 0
+    assert state.player_fighting_dir[0] == 0
+    assert state.mobs.picture[lost] == _HERO_PICTURE
+
+
+def test_the_thief_walking_into_a_lost_hero_clears_its_record():
+    """0x4F8EA: type 0 is in the thief's remove table."""
+    from gauntpy.game.subsystems.thief import thief_handle_tile_collision
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    lost = pack_slot(10, 11)
+    _hero(state, 1, lost, lost=True)
+    state.thief_current_pos = state.thief_mob_slot = pack_slot(10, 10)
+    assert thief_handle_tile_collision(state, lost) == -1
+    assert state.mobs.picture[lost] == 0
+
+
+def test_the_thiefs_placeholder_over_a_hero_keeps_the_thiefs_type():
+    """Picture 0x1709 with no hero palette is the thief's placeholder, type 0x0F on the ROM too."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    cell = pack_slot(10, 11)
+    _hero(state, 1, cell)
+    state.mobs.unlink_and_clear(cell)
+    state.mobs.create(cell, tile=0x1709, hpos=encode_hpos(11 * 16 - 4, 0), vpos=encode_vpos_at_y(160),
+                      obj_type=int(MazeObjIds.PLAYERSTART))
+    assert rom_object_type(state, cell) == int(MazeObjIds.PLAYERSTART)

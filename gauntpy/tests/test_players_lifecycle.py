@@ -4368,7 +4368,7 @@ class TestTransporterObjectiveSites:
         player_transport.tport_player_move(state, 0)
 
         assert state.secret_player == 0
-        assert state.mobs.obj_type(landing) == int(MazeObjIds.PLAYERSTART)
+        assert state.mobs.obj_type(landing) == 0           # a hero's record: type 0, as the ROM makes it
 
 
 class TestTransporterArrivalInteracts:

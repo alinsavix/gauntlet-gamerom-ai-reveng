@@ -610,11 +610,17 @@ blocked (the same flight, frame 42,406).
 The ROM recognises a hero in three ways that gauntpy had replaced with "which hero
 stands here", and the lost hero is where they part:
 - by the palette nibble (`hpos & 0xF >= 0xC`) in the shot dispatch (0x4AF50), the
-  thief's contact and the monsters' contact tests; failing it, a hero's record has
-  type 0, which the shot dispatch's bounds check (0x4B31E) ends, `player_tile_interact`
-  ignores and a transport landing's tile scan removes outright (0x50CFE), where
-  gauntpy's own type for hero records, 0x0F, read as the thief and dropped loot
-  (`low_ram.rom_object_type` now gives type 0 for a hero's own record);
+  thief's contact, the monsters' contact tests, a hero's probe (0x41D80) and a moving
+  exit landing on a cell (0x52936, which takes the player as nibble & 3); failing it, a
+  hero's record has
+  type 0, as the ROM creates it at a level start (0x48DB6) and a transport landing
+  (0x5098A), and gauntpy now stores it so. Type 0 ends the shot dispatch's bounds
+  check (0x4B31E), is ignored by `player_tile_interact`, is removed outright by a
+  transport landing's tile scan (0x50CFE) and by a moving exit (0x5296E), blocks a
+  hero's step in `mob_collision_test` (0x521EC -> 0x5286E), is in the thief's remove
+  table (0x4F8EA), and lets a corner squeeze pass on (0x4FFB6 on). Only the thief's
+  records carry 0x0F, and a hero can be left driving one: the grey Warrior's, after
+  the thief's transport placeholder takes its record, still has the thief's type;
 - by the record's state word, which names the player a blow is charged to (0x495CA);
 - by the cell its H and V words name: `player_try_move_core` ends at the cell test
   (0x424CA) on every call, moved or not, so a record whose words name another cell

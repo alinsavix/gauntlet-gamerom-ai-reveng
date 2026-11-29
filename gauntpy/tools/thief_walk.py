@@ -246,7 +246,7 @@ def setup(maze: int, start: int, length: int, mugger: bool, scenario: str = "pla
     path = [cell[2] if isinstance(cell, tuple) else cell for cell in path]
     end = path[-1]
     hero.mob_slot = end
-    _record(state, end, 0x1E0D, int(MazeObjIds.PLAYERSTART), 0, palette=0x0C)
+    _record(state, end, 0x1E0D, 0, 0, palette=0x0C)
     onward = route(state, end, 12, avoid=frozenset(path))[1:] if scenario == "moving" else []
     if scenario == "block":
         onward = list(path)
