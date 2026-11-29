@@ -219,9 +219,14 @@ def _march_hit_player(state: GameState, slot: int, blocker: int, h: int, v: int)
     """
     from .monster_contact import monster_playerhit
 
-    victim = _cell_player_index(state, blocker)
-    if victim is None:
+    if _cell_player_index(state, blocker) is None:
         return
+    # 0x495CA charges the player the record's state word names. That is the hero standing
+    # there, except after two heroes have shared a lost hero's record: then a hero can drive
+    # a record that still names the other, and the other takes the blow.
+    victim = state.mobs.state(blocker) & 0x3F
+    if victim >= len(state.players):
+        victim = _cell_player_index(state, blocker)
     monster_playerhit(state, victim, slot)
     if state.mobs.picture[slot] == 0:
         _iter_ptr_forget(state, slot)          # 0x413C4: it removed itself

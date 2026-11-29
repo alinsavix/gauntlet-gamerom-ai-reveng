@@ -78,6 +78,7 @@ _RTS = b"\x4e\x75"
 _VBLANK_RTE = 0x4049E
 _SCORE_TABLES = 0x100000
 _IDLE = 0xFFFF
+_FREE_PLAY_WAIT = 15000    # frames a free-play --edges flight leaves attract alone but for its presses
 _POTIONS = {int(MazeObjIds.POT_DESTRUCTABLE), int(MazeObjIds.POT_INVULN)}
 _STICK = (0xFFEF, 0xFFDF, 0xFFBF, 0xFF7F, 0xFFEF & 0xFF7F, 0xFFDF & 0xFF7F, 0xFFEF & 0xFFBF, 0xFFDF & 0xFFBF)
 
@@ -663,6 +664,7 @@ class Pilot:
         self.still = [0] * 4
         self.fed = [0] * 4
         self.selecting = [0] * 4      # the frame each hero entered character select, or 0
+        self.loiter = [False] * 4     # --edges: this hero leaves character select to time out
         self.level = 0
         self.arrived = 0
         self.target = (0, 0)
@@ -731,6 +733,11 @@ class Pilot:
         rng, player = self.rng, state.players[index]
         cell = player.mob_slot
         if not player.active or cell < 0x20:
+            if self.edges and state.two_player_mode == 0 and frame < _FREE_PLAY_WAIT:
+                # Free play starts on any press, and never returns to attract, so --edges holds
+                # the heroes back a while: its attract presses then reach the title, the demo and
+                # the legend's pages, and one of them starts the game (0x44646-0x448CE).
+                return _IDLE
             return _IDLE & ~1 if frame % 20 < 4 else _IDLE      # Magic starts a hero
         if self.seam and state.wrap_v:
             move = self._seam_move(frame, state, index)
@@ -958,6 +965,14 @@ class Pilot:
         if self.edges and not self.games_set:
             lockstep.set_games(2000)
             self.games_set = True
+        if (self.edges and state.two_player_mode == 0 and frame - self.arrived > 200 and state.dialog_timer > 0
+                and state.level_players_active == 1 and self.rng.random() < 1 / 40):
+            # In free play: the last hero dying while a message box is up cuts the box short
+            # (0x46B30-0x46B48).
+            last = [p.index for p in state.players if p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20]
+            if last and frame >= self.frail_until[last[0]]:
+                lockstep.set_health(last[0], 1)
+                self.frail_until[last[0]] = frame + 300
         if self.edges and frame - self.arrived > 200 and self.rng.random() < 1 / 400:
             here_now = [p.index for p in state.players if p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20]
             if here_now:
@@ -1074,10 +1089,15 @@ class Pilot:
             # Settings that want several coins before a start hold a hero in character select:
             # one held there for two seconds gets another coin.
             if player.status == PlayerStatus.SELECTING:
+                if not self.selecting[index] and self.edges and state.two_player_mode == 0:
+                    # In free play, now and then a hero leaves character select alone until it
+                    # times out, and the game starts all the same (0x448A4-0x448CE).
+                    self.loiter[index] = self.rng.random() < 0.3
                 self.selecting[index] = self.selecting[index] or frame
             else:
                 self.selecting[index] = 0
-            stuck = bool(self.selecting[index]) and frame - self.selecting[index] > 120
+                self.loiter[index] = False
+            stuck = bool(self.selecting[index]) and frame - self.selecting[index] > 120 and not self.loiter[index]
             if (
                 frame >= 20 + 10 * index and (player.health < (150 if self.potions else 500) or stuck)
                 and frame >= self.fed[index] and frame >= self.frail_until[index]
@@ -1088,6 +1108,8 @@ class Pilot:
                 self.fed[index] = frame + 90
             if self.coins is not None and player.status == PlayerStatus.DYING:
                 raw[index] = self._initials(frame, player)
+            elif self.loiter[index]:
+                raw[index] = _IDLE
             else:
                 raw[index] = self._hero(frame, state, index)
         if self.edges and state.game_mode < 0:

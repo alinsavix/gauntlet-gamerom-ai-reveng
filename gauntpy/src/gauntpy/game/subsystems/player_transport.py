@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..constants import FIRST_PLAYABLE_SLOT, SLOT_TPORT_ANIMS, MazeObjIds
 from ..coords import POS_SHIFT, native_v, position_field
+from ..low_ram import rom_object_type
 from ..state import NUM_PLAYERS, GameState
 from .sound import sound_play as _sound_play
 from .player_data import (
@@ -380,7 +381,9 @@ def resolve_move_tile_interaction(state: GameState, slot: int,
 
     if player_tile_interact(state, slot, player_index):          # 0x50C96
         return -1
-    obj_type = state.mobs.obj_type(slot)
+    # A lost hero's record (its H word cleared by the thief) is type 0 here, so it is removed
+    # outright, not taken for the thief.
+    obj_type = rom_object_type(state, slot)
     if obj_type == int(MazeObjIds.EXIT):                          # 0x50CB6
         return -1
     if obj_type == int(MazeObjIds.PLAYERSTART):                   # 0x50CBC

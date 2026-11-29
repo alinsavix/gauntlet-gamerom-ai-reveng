@@ -736,6 +736,15 @@ def main_move_players(state: GameState) -> None:
                 # shove-cancelled direction even with the stick centred.
                 state.player_deferred_move_flags[player_index] = 0
                 state.player_fighting_dir[player_index] = 0
+                # The core it calls ends at the cell test (0x424CA) all the same. A hero's
+                # words name its own cell except when the thief has left it with no position
+                # (H and V 0, the bottom-left corner): then it migrates there if the corner is
+                # empty, or meets what stands there.
+                if _player_record_cell(state, player_index) != player.mob_slot:
+                    origin = (player.mob_slot, state.mobs.hpos[player.mob_slot],
+                              state.mobs.vpos[player.mob_slot])
+                    if not migrate_player_record(state, player_index):
+                        resolve_entered_cell(state, player_index, origin)
 
         # Forcefield contact damage (0x4AA42-0x4AAB8; §4.3 TRAP 5).  It sits
         # *after* the move, which is why walking into a live segment is charged

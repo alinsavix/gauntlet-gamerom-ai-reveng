@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..constants import FIRST_PLAYABLE_SLOT, POWERUP_BIT_MASKS, POWERUP_ITEM_ID, MazeObjIds, PlayerStatus
+from ..low_ram import rom_object_type
 from ..state import NUM_PLAYERS, GameState
 from .sound import sound_play as _sound_play
 from .sound import sound_speech_play as _sound_speech_play
@@ -412,7 +413,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         return 0
 
     player = state.players[player_index]
-    obj_type = state.mobs.obj_type(tile_mob_slot)
+    obj_type = rom_object_type(state, tile_mob_slot)    # a lost hero's record is type 0
 
     # ── Food ──────────────────────────────────────────────────────────────────
     # 0x51ADC-0x51CFE. The picture distinguishes ordinary, adaptive and poison

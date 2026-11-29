@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..constants import MazeObjIds
+from ..low_ram import rom_object_type
 from ..state import GameState
 from ..playfield import pf_replace as pf_replace
 from .shot_data import (
@@ -906,7 +907,9 @@ def resolve_shot_hit(state: GameState, target: int, shooter_id: int) -> int:
     mobs = state.mobs
     raw_target = _u16(target)
     slot = raw_target & 0x3FF
-    obj_type = mobs.obj_type(slot)
+    # The palette test below catches a hero first, except one whose H word the thief cleared,
+    # which reads as a plain record of type 0 and so takes the bounds check (0x4B31E).
+    obj_type = rom_object_type(state, slot)
 
     if 0x400 <= raw_target < 0x800:
         # 0x4AFA0: a bare playfield tile enters the generic wall path, so a

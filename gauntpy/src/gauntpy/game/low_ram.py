@@ -72,3 +72,23 @@ def link_word(state: GameState, cell: int) -> int:
     if cell < 0x400:
         return state.mobs.link[cell]
     return game_ram_word(state, 0x903800 + 2 * cell)
+
+
+# ROM: helper | The object type the ROM reads from a cell's link word, where gauntpy marks hero records 0x0F.
+def rom_object_type(state: GameState, cell: int) -> int:
+    """The type bits the ROM finds in ``cell``'s link word (0x903800).
+
+    gauntpy gives a hero's record type 0x0F (PLAYERSTART) to tell it apart, but the ROM's hero
+    records have type 0. Code that tests a hero by its palette nibble first never sees the
+    difference, except for a hero whose H word the thief cleared: its nibble reads 0, so the
+    ROM goes on to its type, and finds 0.
+    """
+    kind = link_word(state, cell) >> 10
+    cell &= 0xFFFF
+    # A hero's own record: type 0x0F in a hero's cell that is not the thief's. (Arriving by
+    # transport, a hero names its landing cell while another record, the thief's too, still
+    # stands there.)
+    if (kind == 0x0F and cell not in (state.thief_mob_slot, state.thief_current_pos)
+            and any(player.mob_slot == cell for player in state.players)):
+        return 0
+    return kind

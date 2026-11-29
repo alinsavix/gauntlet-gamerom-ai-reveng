@@ -245,29 +245,55 @@ into. The two then share one record: the hero takes it over, and the
 thief still counts it as its own. When the thief moves on, it clears
 the position of the record it leaves behind, which is the hero's.
 
-The hero keeps its picture, but its position now reads zero. It
-vanishes from the screen, and the stick no longer moves it; the camera
-stays where it was. Monsters cannot touch it either: one that walks
-into its cell is only blocked, as if by a wall, since the game knows a
-hero by the colour its position word carries. It is not gone for good. The level's escape clock
-runs on, and when it runs out, after about six minutes in which no
-hero has picked anything up, been touched by a monster or shot the
-dragon, the game turns the walls into exits. The lost hero is carried out through one at once and
-plays on from the next level. Its health counts down all the while,
-so a hero short of health dies first. In the scripted game the
-Warrior was lost for five minutes and fifty seconds, and came back
-with 833 of its 1,161 points.
+The hero keeps its picture, but its position now reads zero, which is
+the maze's bottom-left corner. It also loses its colour: the game keeps
+a hero's colour in the low bits of that same position word, and knows a
+hero by it. What happens next depends on that corner.
+
+- **The corner is a wall**, as in most mazes. The hero vanishes from the
+  screen, and the stick no longer moves it; the camera stays where it
+  was. Monsters cannot touch it either: one that walks into its cell is
+  only blocked, as if by a wall.
+- **The corner is open.** On the next frame the game moves the hero's
+  record into that corner, since the position says it belongs there,
+  and the hero plays on from the far corner of the maze. It still has
+  no colour, so for the rest of the level the game treats it as a plain
+  object: monsters walk into it as into a wall, and its own shot, coming
+  back off a wall, ends on it without harming it.
+
+A hero lost against a wall is not gone for good. The level's escape
+clock runs on, and when it runs out, after about six minutes in which
+no hero has picked anything up, been touched by a monster or shot the
+dragon, the game turns the walls into exits. The lost hero is carried
+out through one at once and plays on from the next level. Its health
+counts down all the while, so a hero short of health dies first. In
+the scripted game the Warrior was lost for five minutes and fifty
+seconds, and came back with 833 of its 1,161 points.
+
+With other heroes in the game, the wait can be longer, because their
+pickups and fights keep restarting the escape clock. A hero who takes
+an exit does not end the level: it waits outside it, with nothing to
+do, until the lost hero is freed, and then both start the next level
+together. And a hero who transports onto the lost hero's cell sets off
+a tangle. The game removes the lost hero's record and creates the
+arrival's there, and both heroes then name that one record. In the
+scripted game they traded places more than once: one was left lost in
+the cell while the other walked on in a record still marked as the
+lost one's, so the blows the walker took were charged to the hero who
+could not move.
 
 ![The Warrior before the landing, and the same room afterwards](img/appendix_thief_lost_hero.png)
 
 These are MAME frames from level 233 of a scripted game, eight seconds
 apart: on the left the Warrior is in the room, just before it lands;
 on the right it is gone, and the thief waits beside the place it
-landed. gauntpy
-does the same. Until this game turned up the case, gauntpy found such
-a record anyway, by quietly placing any record with no position at
-its cell, a shortcut for its tests, and so parted from the original
-here.
+landed. gauntpy does the same. Until these games turned up the case,
+gauntpy parted from the original here in several ways: its probes
+quietly placed any record with no position at its cell, a shortcut for
+its tests, and it told a hero's record apart by which hero stood in it
+rather than by the record's colour and type, as the original does. The
+other cases above come from games of two heroes flown in step with the
+original program, not yet replayed on MAME.
 
 ## Looking past the edges of the maze
 

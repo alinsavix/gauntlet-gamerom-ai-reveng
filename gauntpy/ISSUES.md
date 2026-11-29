@@ -39,14 +39,10 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-253): with every check and flight
-  recorded, 5,424 of the 5,725 mapped blocks run (94.7%). 125 more are known unreachable and 96 run only on the
-  real machine, so 98.5% of the rest run, and every routine is entered. The 80 left, by what they handle:
-  - *Worth reaching still* (16):
-    - lost when S-253's probe fix changed the flights' paths (2): the thief's 100-point theft from a hero with
-      less (0x4E244), and a message box cut short by the death countdown (0x46B40);
-    - attract (10): the free-play arms, with `two_player_mode` 0 (0x44646-0x446E0), the legend's page turns
-      (0x44826-0x4485C), a start from attract (0x448CE) and a message box cut short by it (0x4422A);
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-254): with every check and flight
+  recorded, 5,436 of the 5,725 mapped blocks run (95.0%). 125 more are known unreachable and 96 run only on the
+  real machine, so 98.8% of the rest run, and every routine is entered. The 68 left, by what they handle:
+  - *Worth reaching still* (4):
     - the IT pair: the curse moving while someone holds it (0x49690), and a holder tagged again (0x4587A);
       and a door's opening stopped at the maze's top or bottom row (0x45CE4, 0x45DD4).
   - *Reachable, not worth steering* (64): the thief's centring step two cells from its record, or below
@@ -78,6 +74,54 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-254 · free play's attract, the theft and death floors, and the lost hero with other heroes
+
+Free play never returns to attract, and the pilot's first press used to start the game before attract
+reached the title and demo windows its button tests need. With `--pricing 0`, `--edges` now holds the
+heroes back for 15,000 frames, and its presses then walk the title, the demo and the legend's pages
+(0x44646-0x446E0, 0x44826-0x4485C) and cut a message box short with a start (0x4422A). It also changes
+two other things, in free play only, so the older `--edges` flights fly as before:
+- now and then a hero leaves character select alone until it times out, and the game starts all the
+  same (0x448A4-0x448CE);
+- while a message box is up, the last hero is sometimes left 1 point, whose death cuts the box short
+  (0x46B30-0x46B48).
+
+Seeds 1403 and 1405 each reach all of these, with no differences, and are standing flights (47 in all).
+`thief_walk.py`'s `poor` scenario gives the hero 37 health, which a mugger's 100-point theft floors at 0
+(0x4E244). All 204 walks match.
+
+A hero lost with no position (S-253), with a second hero playing: two-hero flights, with hero 2 put in
+exactly that state on both sides once both are in play (H and V words zeroed). They found five
+differences, each fixed:
+1. `player_try_move_core` ends at the cell test (0x424CA) on every call, moved or not. A record whose
+   words name another cell migrates there, and a lost hero's (0, 0) names the bottom-left corner, 0x3E0.
+   gauntpy returned early when nothing moved, and skipped the test when the stick was centred.
+2. Its palette nibble gone, a lost hero's record reads as the ROM's hero type, 0. In the shot dispatch,
+   type 0 takes the bounds check (0x4B31E); gauntpy's own hero type, 0x0F, sent its own reflected shot
+   to the PLAYERSTART arm.
+3. At a transport landing, the tile scan removes a type-0 record outright (0x50CFE). gauntpy took the
+   lost hero for the thief (type 0x0F) and dropped and scored the thief's loot. `low_ram.rom_object_type`
+   now gives the ROM's type: 0 for a hero's own record, but not for the thief's, nor for a record a
+   landing hero already names.
+4. A landing creates the hero's record with that player's index as its state (0x50984-0x509C8). gauntpy
+   copied the old record's state, which after two heroes shared one record named the other hero.
+5. A creature's contact charges the player the record's state word names (0x495CA), not whoever stands
+   there.
+
+`tests/test_lost_hero.py` pins all five.
+
+In the flights:
+- the other hero's pickups and fights keep restarting the escape clock, so the lost hero waits longer;
+- a hero who takes an exit does not end the level, but waits outside until the clock frees the lost one
+  (seed 1501, with hero 1 sent out through `player_exit_sequence`);
+- in seed 1505 the corner was open, and the lost hero played on from it;
+- in seed 1502 hero 1 transported onto the lost hero's cell, and the two traded records more than once.
+
+Seed 1502 still differs at frame 12,515. The ROM's thief starts a dodge (`thief_find_aligned_shooter`,
+0x4FCF0) and gauntpy's does not. The shot involved was fired by a lost hero from (0, 0), and
+`shothit_dist_H` differs (ROM 0x7FC, gauntpy 0xF800). That is not followed up yet. Nothing here is
+replayed on MAME yet; the book says so.
 
 ### S-253 · the dragon's potions, health floors, a thief across the seam on MAME, and a hero with no position
 

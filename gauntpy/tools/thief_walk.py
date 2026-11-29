@@ -19,7 +19,8 @@ past (0x4F788-0x4F866); ``tport``, the trail goes through a transporter pair, re
 ``tport_route_connect`` (0x4E684) as a hero's transport does, so the thief takes it too;
 ``seam``, in a maze that wraps both ways, the trail crosses the column seam or the row seam,
 as a hero's record does (row 31 to row 1, since row 0 is the low slots), so the thief's step
-takes the long way round (0x4EAA6-0x4EAE2).
+takes the long way round (0x4EAA6-0x4EAE2); ``poor``, the plain walk with a hero of 37 health,
+which a mugger's 100-point theft takes to the floor (0x4E23E-0x4E24E).
 
 After the walks come the corner-squeeze cases: a thief stepping round a corner onto the
 victim's cell runs ``thief_test_move_tile`` (0x4E7FC) once on each side, with the four heroes'
@@ -55,7 +56,7 @@ from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
 from gauntpy.game.subsystems import score, thief  # noqa: E402
 
-SCENARIOS = ("plain", "monster", "shot", "moving", "block", "tport", "seam")
+SCENARIOS = ("plain", "monster", "shot", "moving", "block", "tport", "seam", "poor")
 _STEPS = (-1, 1, -0x20, 0x20)
 _COLUMN_STEP = (0, 1, 1, 1, 0, -1, -1, -1)
 _ROW_STEP = (-1, -1, 0, 1, 1, 1, 0, -1)
@@ -229,6 +230,8 @@ def setup(maze: int, start: int, length: int, mugger: bool, scenario: str = "pla
     hero = state.players[0]
     hero.status = PlayerStatus.ALIVE_HERE
     hero.health, hero.coin_count, hero.potionsnum, hero.bonusmult = 900, 1, 2, 1
+    if scenario == "poor":
+        hero.health = 37                 # less than the mugger's 100, which floors it at 0 (0x4E244)
     state.level_players_active = 1
     state.thief_victim = 0
     state.thief_victim_pos = path[0]

@@ -81,6 +81,8 @@ _FLIGHTS = (
     ("--pilot", "2", "--warp", "--seed", "1203", "--settings", "0x6890"),  # a treasure countdown with speech off
     ("--pilot", "1", "--seam", "--seed", "1304"),     # the thief waits on row 1 for a hero across the seam
     ("--pilot", "1", "--seam", "--seed", "1305"),     # a hero record the thief left with no position (5199)
+    ("--pilot", "2", "--edges", "--coins", "2", "--pricing", "0", "--seed", "1403"),  # free play's attract arms
+    ("--pilot", "2", "--edges", "--coins", "2", "--pricing", "0", "--seed", "1405"),  # and a start from select
 )
 
 

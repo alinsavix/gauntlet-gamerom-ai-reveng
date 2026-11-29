@@ -607,6 +607,24 @@ occupant's palette nibble (0x413A2, `hpos & 0xF >= 0xC`) before it calls
 `monster_playerhit`, and the lost hero's nibble is 0, so the creature is only
 blocked (the same flight, frame 42,406).
 
+The ROM recognises a hero in three ways that gauntpy had replaced with "which hero
+stands here", and the lost hero is where they part:
+- by the palette nibble (`hpos & 0xF >= 0xC`) in the shot dispatch (0x4AF50), the
+  thief's contact and the monsters' contact tests; failing it, a hero's record has
+  type 0, which the shot dispatch's bounds check (0x4B31E) ends, `player_tile_interact`
+  ignores and a transport landing's tile scan removes outright (0x50CFE), where
+  gauntpy's own type for hero records, 0x0F, read as the thief and dropped loot
+  (`low_ram.rom_object_type` now gives type 0 for a hero's own record);
+- by the record's state word, which names the player a blow is charged to (0x495CA);
+- by the cell its H and V words name: `player_try_move_core` ends at the cell test
+  (0x424CA) on every call, moved or not, so a record whose words name another cell
+  migrates there if it is empty. For a lost hero that is the bottom-left corner,
+  0x3E0, and a hero in a maze whose corner is open plays on from there.
+A transport landing always creates the arriving hero's record with type 0 and that
+player's index as its state (0x50984-0x509C8). When a hero transports onto a lost
+hero's cell, the landing's tile scan removes the lost record, both heroes name the new
+one, and the two can trade records, each still marked with the other's index.
+
 The movement core retains the live player record slot from
 `active_mob_ids[player]` in D2 for that complete transaction. Its private
 probes test three cells each through `tile_lookup_core` (0x42648):

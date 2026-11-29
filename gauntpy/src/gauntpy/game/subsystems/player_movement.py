@@ -262,8 +262,6 @@ def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
 
     old_h = state.mobs.hpos[source]
     old_v = state.mobs.vpos[source]
-    obj_type = state.mobs.obj_type(source)
-    obj_state = state.mobs.state(source)
     x = ((slot & 0x1F) << 4) - 4
     y = (slot >> 5) << 4
 
@@ -293,16 +291,18 @@ def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
             # 0x50984-0x509C8 write the picture and position words afresh rather than
             # copy the old ones: this hero's palette, and the sprite size bits 0x12.
             # The old record is not always the hero's own: a thief arriving on the
-            # hero's cell overwrites it with its placeholder, palette 0. The type and
-            # state stay gauntpy's own hero-record convention, which the ROM's type 0
-            # and player state stand for.
+            # hero's cell overwrites it with its placeholder, palette 0, and two heroes
+            # can share one record after a lost hero's is taken over. So the type is
+            # gauntpy's hero-record convention, which the ROM's type 0 stands for, and
+            # the state is the arriving player's index (0x50984), whatever the old
+            # record held.
             state.mobs.create(
                 slot,
                 tile=_TPORT_PLACEHOLDER_PICTURE,                  # 0x509BE
                 hpos=(((slot << 11) - 0x200 + 0x0C + player_index) & 0xFFFF),
                 vpos=((((slot & 0x3E0) ^ 0x3E0) << 6) + 0x12) & 0xFFFF,
-                obj_type=obj_type,
-                state=obj_state,
+                obj_type=int(MazeObjIds.PLAYERSTART),
+                state=player_index,
             )                                                     # 0x509C8
     else:
         state.mobs.hpos[source] = replace_position(old_h, encode_hpos(x))
@@ -1301,9 +1301,9 @@ def player_try_move(
                     final_h, final_v, response_dx, dv, _ = response
                     dx += response_dx
 
-    if dx == 0 and dv == 0:
-        return moved_dirs
-
+    # Every path through the core ends at the cell test (0x424CA), moved or not: a record
+    # whose words name another cell, as a hero the thief left with no position does, migrates
+    # there now if it is empty.
     # 0x424F2/0x4258C commit both resolved words to the still-current record,
     # then the common tail computes and performs any cell migration.
     slot = player.mob_slot
