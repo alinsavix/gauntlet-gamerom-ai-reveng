@@ -624,6 +624,11 @@ A transport landing always creates the arriving hero's record with type 0 and th
 player's index as its state (0x50984-0x509C8). When a hero transports onto a lost
 hero's cell, the landing's tile scan removes the lost record, both heroes name the new
 one, and the two can trade records, each still marked with the other's index.
+`game_run.py --lose` makes that state in a flight, and `mame_replay.py --follow` shows
+the open corner (seed 1505) and the trading (seed 1502) the same on MAME. The thief's
+dodge scan (`thief_find_aligned_shooter`, 0x4FCF0) subtracts the records' V words
+shifted to 9 bits, not screen rows, so a lost hero's shot fired down from (0, 0), at
+V 0xFF09, is far below a thief near the bottom of the maze and on its ray.
 
 The movement core retains the live player record slot from
 `active_mob_ids[player]` in D2 for that complete transaction. Its private

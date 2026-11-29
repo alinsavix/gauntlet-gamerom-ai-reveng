@@ -214,7 +214,7 @@ def _flight(name: str, argv: list[str]) -> dict:
     import unicorn
 
     parser = argparse.ArgumentParser()
-    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks", "--hoard", "--shove", "--rooms", "--edges", "--seam"):
+    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks", "--hoard", "--shove", "--rooms", "--edges", "--seam", "--lose"):
         parser.add_argument(flag, action="store_true")
     parser.add_argument("--pilot", type=int, default=0)       # as game_run.py: none, attract untouched
     parser.add_argument("--coins", type=int)
@@ -245,7 +245,7 @@ def _flight(name: str, argv: list[str]) -> dict:
         frame, found = game_run._fly(lockstep, args.frames, False, args.seed, args.pilot, args.warp, args.coins,
                                      args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls,
                                      args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
-                                     args.rooms, args.edges, args.seam)
+                                     args.rooms, args.edges, args.seam, args.lose)
     finally:
         lockstep.close()
     return {"name": name, "argv": argv, "frames": frame, "differences": found[:3], "ran": sorted(ran)}

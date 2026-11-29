@@ -115,3 +115,21 @@ def test_a_creature_touching_a_record_charges_the_player_its_state_word_names():
     mm._march_hit_player(state, monster, cell, state.mobs.hpos[monster], state.mobs.vpos[monster])
     assert state.players[1].health < 500
     assert state.players[0].health == 500
+
+
+def test_the_thief_sees_a_shot_fired_below_the_bottom_edge():
+    """0x4FD14-0x4FDCA subtract the V words, so a lost hero's shot below row 31 is below the thief.
+
+    Seed 1502, frame 12,515: the lost hero fires down from (0, 0), the shot stands at V 0xFF09,
+    and the thief, two rows up the maze's left edge and walking up, starts a dodge.
+    """
+    from gauntpy.game.subsystems.thief import thief_find_aligned_shooter
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    thief = 0x2E1
+    state.thief_current_pos = state.thief_mob_slot = thief
+    state.mobs.create(thief, tile=0x0E1B, hpos=0x0600, vpos=0x3E12, obj_type=int(MazeObjIds.PLAYERSTART))
+    state.thief_direction = 0
+    state.mobs.picture[1], state.mobs.hpos[1], state.mobs.vpos[1] = 0x1CBF, 0x020C, 0xFF09
+    state.shot_direction[0] = 4
+    assert thief_find_aligned_shooter(state) == 0

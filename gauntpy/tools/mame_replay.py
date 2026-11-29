@@ -102,10 +102,10 @@ def fly(args, stop: int | None = None):
                            args.powers,
                            deep=(args.warp or args.dragon or args.secret or args.walls or args.thief or args.potions
                                  or args.shoot or args.tricks or args.hoard or args.shove or args.rooms
-                                 or args.edges or args.seam),
+                                 or args.edges or args.seam or args.lose),
                            walls=args.walls, thief=args.thief, potions=args.potions, shoot=args.shoot,
                            tricks=args.tricks, hoard=args.hoard, shove=args.shove, rooms=args.rooms,
-                           edges=args.edges, seam=args.seam)
+                           edges=args.edges, seam=args.seam, lose=args.lose)
     start = args.start
     image = _image(lockstep.machine)
     inputs, digests, overflows = [], [], []
@@ -138,7 +138,7 @@ def fly(args, stop: int | None = None):
                                        0 if args.timing else overflow))
             if (args.warp or args.dragon or args.secret or args.stall or args.powers or args.walls or args.thief
                     or args.potions or args.shoot or args.tricks or args.hoard or args.shove or args.rooms
-                    or args.edges or args.seam):
+                    or args.edges or args.seam or args.lose):
                 before = _words(lockstep.machine)
                 pilot.warp(lockstep, frame)
                 changed = _pokes(before, _words(lockstep.machine))
@@ -248,6 +248,11 @@ def _dump(args, image: bytes, inputs, pokes) -> int:
     return 0
 
 
+def _position_pokes(words: list[tuple[int, int]]) -> bool:
+    """Whether every poke is a MOB H or V word (0x902800-0x903FFF)."""
+    return all(0x902800 <= address < 0x903800 for address, _ in words)
+
+
 def follow(args, inputs, pokes, trace: Path) -> int:
     """Fly MAME's input again with MAME's frame_overflow after each pass, comparing all three."""
     _, _, _, lockstep, _, _ = fly(args, stop=args.start)
@@ -291,7 +296,14 @@ def follow(args, inputs, pokes, trace: Path) -> int:
                         shown += 1
                 return 1
             compared = number
-            if pokes.get(number):
+            if pokes.get(number) and _position_pokes(pokes[number]):
+                # --lose's poke is only H and V words, which do not depend on the steering: make it
+                # on this side too and follow on.
+                for address, word in pokes[number]:
+                    lockstep.machine.w16(address, word)
+                    table = lockstep.state.mobs.hpos if address < 0x903000 else lockstep.state.mobs.vpos
+                    table[(address & 0x7FF) >> 1] = word
+            elif pokes.get(number):
                 print(f"{compared} passes under MAME's timing ({overruns} overran) agree; "
                       f"the flight warps after pass {number}, so following stops")
                 return 0
@@ -331,6 +343,7 @@ def main() -> int:
     parser.add_argument("--rooms", action="store_true", help="win a secret room each level and play its task")
     parser.add_argument("--edges", action="store_true", help="heroes left a few points; attract presses")
     parser.add_argument("--seam", action="store_true", help="a hero the thief chases goes up over the row seam")
+    parser.add_argument("--lose", action="store_true", help="after frame 3000, hero 2 is left with no position")
     parser.add_argument("--settings", type=lambda text: int(text, 0))
     parser.add_argument("--pricing", type=lambda text: int(text, 0))
     parser.add_argument("--from", dest="start", type=int, default=0,

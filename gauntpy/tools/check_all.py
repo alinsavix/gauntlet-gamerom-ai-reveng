@@ -83,6 +83,8 @@ _FLIGHTS = (
     ("--pilot", "1", "--seam", "--seed", "1305"),     # a hero record the thief left with no position (5199)
     ("--pilot", "2", "--edges", "--coins", "2", "--pricing", "0", "--seed", "1403"),  # free play's attract arms
     ("--pilot", "2", "--edges", "--coins", "2", "--pricing", "0", "--seed", "1405"),  # and a start from select
+    ("--pilot", "2", "--warp", "--lose", "--seed", "1502"),   # a hero lands on a lost hero; records traded
+    ("--pilot", "2", "--warp", "--lose", "--seed", "1505"),   # a lost hero plays on from the open corner
 )
 
 

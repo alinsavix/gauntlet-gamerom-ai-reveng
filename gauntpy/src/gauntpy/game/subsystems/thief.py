@@ -16,7 +16,7 @@ from ..coords import (
     encode_vpos_at_y,
     hpos_x,
     position_field,
-    vpos_y,
+    vpos_v,
 )
 from ..state import GameState
 from .player_transport import tport_find_id as tport_find_id
@@ -1158,7 +1158,10 @@ def thief_find_aligned_shooter(state: GameState) -> int:
     if not slot:
         return -1
     thief_x = hpos_x(state.mobs.hpos[slot])
-    thief_y = vpos_y(state.mobs.vpos[slot])
+    # 0x4FD14-0x4FDCA: the V words themselves, shifted down to 9 bits and subtracted, not screen
+    # rows. A shot below the bottom edge (V just under 0, 0x1FE here) is then far below the
+    # thief, where a screen row folded into the playfield would put it far above.
+    thief_v = vpos_v(state.mobs.vpos[slot])
     for player_index in range(4):
         shot_slot = player_index + 1
         if not state.mobs.picture[shot_slot]:
@@ -1167,9 +1170,10 @@ def thief_find_aligned_shooter(state: GameState) -> int:
         if not 0 <= direction <= 7 or (direction ^ state.thief_direction) != 4:
             continue
         shot_x = hpos_x(state.mobs.hpos[shot_slot])
-        shot_y = vpos_y(state.mobs.vpos[shot_slot])
+        shot_v = vpos_v(state.mobs.vpos[shot_slot])
         dx = _trunc_div(_wrapped_axis_delta(thief_x - shot_x, state.wrap_h), 16)
-        dy = _trunc_div(_wrapped_axis_delta(thief_y - shot_y, state.wrap_v), 16)
+        # V grows up the screen; the ray tests below are written in screen rows.
+        dy = -_trunc_div(_wrapped_axis_delta(thief_v - shot_v, state.wrap_v), 16)
         if _shot_ray_matches(direction, dx, dy):
             return player_index
     return -1

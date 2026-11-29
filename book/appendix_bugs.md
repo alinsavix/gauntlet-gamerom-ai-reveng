@@ -292,8 +292,10 @@ gauntpy parted from the original here in several ways: its probes
 quietly placed any record with no position at its cell, a shortcut for
 its tests, and it told a hero's record apart by which hero stood in it
 rather than by the record's colour and type, as the original does. The
-other cases above come from games of two heroes flown in step with the
-original program, not yet replayed on MAME.
+open corner and the tangle come from games of two heroes flown in step
+with the original program and replayed on MAME, where all three agree
+for 700 and 2,600 frames. The hero who walks out and waits was seen
+only in step with the original program, not on MAME.
 
 ## Looking past the edges of the maze
 
@@ -530,10 +532,13 @@ Three mistakes sit in code that ordinary play never drives into them.
   `game_run.py --pilot 1 --seam --seed 1304`, frames 23,640–24,300,
   replayed with `mame_replay.py --follow`. Issue log S-253.
 - The lost hero: the same flight with `--seed 1305`, frames
-  5,100–5,700. The probe compares a record's words as they are
+  5,100–5,700. The open corner and the tangle: `game_run.py --pilot 2
+  --warp --lose` with `--seed 1505` (frames 2,900–3,600) and
+  `--seed 1502` (frames 4,600–7,200 and 12,000–12,700), replayed with
+  `mame_replay.py --follow`. The probe compares a record's words as they are
   (`0x407B6`). With the pilot's forced exit and feeding turned off, the
   escape clock reaches `0x5208` at frame 26,171 (`0x4AD0C`), the walls
-  become exits, and the hero leaves at frame 26,172. Issue log S-253.
+  become exits, and the hero leaves at frame 26,172. Issue log S-253, S-254 and S-255.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
   `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table

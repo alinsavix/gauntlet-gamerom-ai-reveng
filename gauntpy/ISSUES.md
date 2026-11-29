@@ -39,7 +39,7 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-254): with every check and flight
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-255): with every check and flight
   recorded, 5,436 of the 5,725 mapped blocks run (95.0%). 125 more are known unreachable and 96 run only on the
   real machine, so 98.8% of the rest run, and every routine is entered. The 68 left, by what they handle:
   - *Worth reaching still* (4):
@@ -74,6 +74,32 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-255 · the thief's dodge from below the edge, and the lost hero on MAME
+
+Seed 1502 differed at frame 12,515. The lost hero fired down from (0, 0), and its shot stood at
+V 0xFF09, just below the maze's bottom edge, with the thief two rows up the left edge, walking up. The
+ROM's `thief_find_aligned_shooter` (0x4FCF0) found it on the thief's ray and started a dodge.
+It subtracts the two V words shifted down to 9 bits (0x4FD14-0x4FDCA), corrects for wrap only when the
+maze wraps vertically, and divides with `divs`. gauntpy subtracted screen rows, each folded into the
+playfield, which put the shot a maze height away on the other side. It now takes the V words as the ROM
+does and turns the sign for its screen-row ray tests. Seed 1502 then flies 40,000 frames past the loss
+with no difference. `tests/test_lost_hero.py` has the case.
+
+`game_run.py --lose`, once every hero is in play after frame 3,000, leaves hero 2 with no position on
+both sides, as the thief can, and turns off forced exits. Its first frames match the scratch runs of
+S-254, and seeds 1501, 1502, 1503, 1505 and 1506 fly 30,000 frames with no difference. The poke is only
+H and V words, so `mame_replay.py --follow` now makes such pokes on its side too and follows on,
+instead of stopping as it does at a warp. On MAME:
+- seed 1505, frames 2,900-3,600: the lost hero's record moves to the open corner and the hero plays on.
+  700 passes, all three agree. The hero is off screen there, since the camera stays at the top of a maze
+  that does not wrap vertically.
+- seed 1502, frames 4,600-7,200: the landing on the lost hero's cell, the traded records and the blow
+  charged to the lost hero. 2,600 passes, all three agree.
+- seed 1502, frames 12,000-12,700: the dodge. 700 passes, all three agree.
+
+The hero who walks out and waits (seed 1501) uses the pilot's forced exit, which follow cannot carry, so
+it stays a harness observation. Seeds 1502 and 1505 with `--lose` are standing flights (49 in all).
 
 ### S-254 · free play's attract, the theft and death floors, and the lost hero with other heroes
 
@@ -118,10 +144,7 @@ In the flights:
 - in seed 1505 the corner was open, and the lost hero played on from it;
 - in seed 1502 hero 1 transported onto the lost hero's cell, and the two traded records more than once.
 
-Seed 1502 still differs at frame 12,515. The ROM's thief starts a dodge (`thief_find_aligned_shooter`,
-0x4FCF0) and gauntpy's does not. The shot involved was fired by a lost hero from (0, 0), and
-`shothit_dist_H` differs (ROM 0x7FC, gauntpy 0xF800). That is not followed up yet. Nothing here is
-replayed on MAME yet; the book says so.
+Seed 1502's difference at frame 12,515 is fixed in S-255, and these cases are replayed on MAME there.
 
 ### S-253 · the dragon's potions, health floors, a thief across the seam on MAME, and a hero with no position
 
