@@ -76,6 +76,11 @@ _UNREACHABLE_REASONS = {
                    "follows it or its step is undone, except over row 0, whose low slots hold the record back; "
                    "that drift is up from row 1, away from the cell below, or down from row 31, where the "
                    "march skips the cell below (0x5E308)",
+    "dragon compass": "a dragon turns between facing up (0) and left (6) only if both are open at its head, and "
+                      "its head never leaves its cell: it starts facing down (dragon setup) and turns only to an "
+                      "open direction (0x53FEC-0x54000, walls only), and in all 16 placements, 4 mazes "
+                      "(13, 41, 67, 78) under 4 mirrors, regular walls close up or left, so 0x540A0-0x540B0 "
+                      "never sees a turn of 6 either way",
     "tile refresh types": "refresh_tile_visual (0x5F5A0) is passed 0 or 2 by main_walls_random_move "
                           "(0x5E4C8-0x5E4CC), 0 by pf_replace at 0x5F388 and 0x5F4CE, and pf_replace's own "
                           "type at 0x5F432, only ever 0 or 0x10, so the 0x3E, 0x11 and 0x3F arms never run",
@@ -97,6 +102,7 @@ _UNREACHABLE = {
     **{a: "level-one text" for a in (0x4BFFA, 0x4C032, 0x4C042)},
     **{a: "camera pull-back" for a in (0x46E9A, 0x46EBE)},
     **{a: "march drift" for a in (0x5E19A, 0x5E264, 0x5E330)},
+    **{a: "dragon compass" for a in (0x540A6, 0x540B0)},
 }
 _UNREACHABLE_ROUTINES = {
     **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers
@@ -208,7 +214,7 @@ def _flight(name: str, argv: list[str]) -> dict:
     import unicorn
 
     parser = argparse.ArgumentParser()
-    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks", "--hoard", "--shove", "--rooms", "--edges"):
+    for flag in ("--warp", "--rich", "--dragon", "--secret", "--stall", "--powers", "--walls", "--thief", "--potions", "--shoot", "--tricks", "--hoard", "--shove", "--rooms", "--edges", "--seam"):
         parser.add_argument(flag, action="store_true")
     parser.add_argument("--pilot", type=int, default=0)       # as game_run.py: none, attract untouched
     parser.add_argument("--coins", type=int)
@@ -239,7 +245,7 @@ def _flight(name: str, argv: list[str]) -> dict:
         frame, found = game_run._fly(lockstep, args.frames, False, args.seed, args.pilot, args.warp, args.coins,
                                      args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls,
                                      args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
-                                     args.rooms, args.edges)
+                                     args.rooms, args.edges, args.seam)
     finally:
         lockstep.close()
     return {"name": name, "argv": argv, "frames": frame, "differences": found[:3], "ran": sorted(ran)}

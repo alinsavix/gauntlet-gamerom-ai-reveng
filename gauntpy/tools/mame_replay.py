@@ -102,10 +102,10 @@ def fly(args, stop: int | None = None):
                            args.powers,
                            deep=(args.warp or args.dragon or args.secret or args.walls or args.thief or args.potions
                                  or args.shoot or args.tricks or args.hoard or args.shove or args.rooms
-                                 or args.edges),
+                                 or args.edges or args.seam),
                            walls=args.walls, thief=args.thief, potions=args.potions, shoot=args.shoot,
                            tricks=args.tricks, hoard=args.hoard, shove=args.shove, rooms=args.rooms,
-                           edges=args.edges)
+                           edges=args.edges, seam=args.seam)
     start = args.start
     image = _image(lockstep.machine)
     inputs, digests, overflows = [], [], []
@@ -138,7 +138,7 @@ def fly(args, stop: int | None = None):
                                        0 if args.timing else overflow))
             if (args.warp or args.dragon or args.secret or args.stall or args.powers or args.walls or args.thief
                     or args.potions or args.shoot or args.tricks or args.hoard or args.shove or args.rooms
-                    or args.edges):
+                    or args.edges or args.seam):
                 before = _words(lockstep.machine)
                 pilot.warp(lockstep, frame)
                 changed = _pokes(before, _words(lockstep.machine))
@@ -330,6 +330,7 @@ def main() -> int:
     parser.add_argument("--shove", action="store_true", help="push movable walls into exits and transporters")
     parser.add_argument("--rooms", action="store_true", help="win a secret room each level and play its task")
     parser.add_argument("--edges", action="store_true", help="heroes left a few points; attract presses")
+    parser.add_argument("--seam", action="store_true", help="a hero the thief chases goes up over the row seam")
     parser.add_argument("--settings", type=lambda text: int(text, 0))
     parser.add_argument("--pricing", type=lambda text: int(text, 0))
     parser.add_argument("--from", dest="start", type=int, default=0,

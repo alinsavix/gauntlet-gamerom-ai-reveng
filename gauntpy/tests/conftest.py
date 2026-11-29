@@ -29,6 +29,8 @@ def pytest_configure(config: pytest.Config) -> None:
     report its file, so this takes it from pytest. A crash anywhere else is still
     reported.
     """
+    config.addinivalue_line(
+        "markers", "real_positions: probes take a record's position words as they are, even both zero")
     crash_log = config.stash.get(fault_handler_stderr_fd_key, None)
     if crash_log is None:                         # -p no:faulthandler
         return
@@ -47,3 +49,33 @@ def pytest_configure(config: pytest.Config) -> None:
 
     unicorn.Uc.mem_map = without_faulthandler(unicorn.Uc.mem_map)
     unicorn.Uc.emu_start = without_faulthandler(unicorn.Uc.emu_start)
+
+
+@pytest.fixture(autouse=True)
+def _fixture_records_stand_on_their_cells(request, monkeypatch):
+    """A test record given only a picture is probed where its cell is.
+
+    Fixtures often set a picture alone. The game takes a record's position words as they are,
+    and a record whose words are both zero overlaps nothing (it happens: a hero the thief has
+    moved off). Here such a record stands at its cell's anchor instead, as ``rom_exec.load_state``
+    places it on the ROM's side. Mark a test ``real_positions`` to probe the words as they are.
+    """
+    if request.node.get_closest_marker("real_positions"):
+        return
+    from gauntpy.game.coords import POS_SHIFT, native_v
+    from gauntpy.game.subsystems import mob_probes
+
+    real = mob_probes._probe_candidate_anchor
+
+    def anchor(state, candidate):
+        if state.mobs.hpos[candidate] == 0 and state.mobs.vpos[candidate] == 0:
+            saved = state.mobs.hpos[candidate], state.mobs.vpos[candidate]
+            state.mobs.hpos[candidate] = ((candidate & 0x1F) * 16 << POS_SHIFT) & 0xFFFF
+            state.mobs.vpos[candidate] = (native_v((candidate >> 5) * 16) << POS_SHIFT) & 0xFFFF
+            try:
+                return real(state, candidate)
+            finally:
+                state.mobs.hpos[candidate], state.mobs.vpos[candidate] = saved
+        return real(state, candidate)
+
+    monkeypatch.setattr(mob_probes, "_probe_candidate_anchor", anchor)

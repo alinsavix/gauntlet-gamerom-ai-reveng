@@ -243,7 +243,9 @@ def _cell_player_index(state: GameState, cell: int) -> int | None:
     question instead -- which live record *is* this cell -- because
     ``active_mob_ids`` is the identity and a nibble is only its colour
     (``FIDELITY.md`` rule 6).  Both answers are the same cell now that a hero's
-    record migrates with it.
+    record migrates with it, except for a hero whose H word the thief has cleared
+    (its nibble reads 0), so the contact tests ask ``_is_player_cell``, which wants
+    both.
     """
     for p in state.players:
         if p.active and p.mob_slot == cell:
@@ -329,7 +331,9 @@ def _commit_move(state: GameState, slot: int, index: int, d6: int, h: int,
         _move_tail(state, dest, index, frame_word, moved=True, acted=acted)
         return
 
-    if _cell_player_index(state, dest) is None:  # 0x413A2
+    # 0x413A2 asks the occupant's palette nibble. A hero whose H word the thief cleared has
+    # nibble 0, so a creature walking into its cell is only blocked.
+    if not _is_player_cell(state, dest):
         _move_tail(state, slot, index, frame_word, moved=False, acted=acted)
         return
     _march_hit_player(state, slot, dest, h, v)   # 0x413B0

@@ -10,6 +10,7 @@
     python tools/rom_sweeps.py pushes  # a movable wall pushed into an exit or a transporter
     python tools/rom_sweeps.py camera  # main_scroll_playfield on parties across the seams
     python tools/rom_sweeps.py marches # the four ray marches among close neighbours
+    python tools/rom_sweeps.py floors  # hits worth more than a hero's health, and the damage sample
 
 ``walk`` steps one continuous ROM run against gauntpy's movement and occupied-cell tail,
 comparing the result word, position, keys, the fight latch and how often
@@ -29,6 +30,10 @@ and compares the scroll word after each frame.
 the time by a maze edge or the column seam, and compares the cell it blocks on with gauntpy's
 ``_ray_march``. Neighbours that close reach the far-side arms, where a record in the cell ahead
 stands past the probe (0x5E19A, 0x5E20E-0x5E272, 0x5E330, 0x5E380).
+``floors`` charges a hero with little health left: standing in a lit forcefield of a real level
+(``main_move_players``, 0x4A53A), touched by each kind of monster at each strength
+(``monster_playerhit``, 0x495A6), and through ``player_damage_sample_update`` (0x50E34) with
+random sample words, a large pending charge among them. It compares health and the damage words.
 ``pushes`` walks a hero into a movable wall with an exit or transporter beyond it, in each
 direction and under trick 10 ("push a wall into the exit"), as ``walk`` does, and also compares
 the two cells' pictures and ``secret_player`` at every step.
@@ -73,7 +78,9 @@ from gauntpy.game.subsystems.shot_state import _shot_slot  # noqa: E402
 from gauntpy.game.subsystems.player_transport import scan_move_path_interactions  # noqa: E402
 from gauntpy.game.subsystems import player_transport  # noqa: E402
 from gauntpy.game.subsystems.camera import main_scroll_playfield, scroll_to_slot  # noqa: E402
-from gauntpy.game.subsystems import monster_movement  # noqa: E402
+from gauntpy.game.subsystems import maze_objects, monster_contact, monster_movement, player_lifecycle  # noqa: E402
+from gauntpy.game.subsystems.players import main_move_players  # noqa: E402
+from gauntpy.game.constants import MONSTER_TYPES  # noqa: E402
 from unicorn import m68k_const as registers  # noqa: E402
 
 _JOBS = default_jobs()
@@ -963,6 +970,126 @@ def _marches_case(seed: int) -> list[str]:
     return wrong
 
 
+_FORCEFIELD_MAZES = (13, 14, 17, 42, 46, 48, 50, 59, 60, 64, 67, 74, 80, 83, 88, 91, 99)
+_FLOOR_LEVELS: dict[int, tuple] = {}
+
+
+def _hero_words(machine, state: GameState) -> list[str]:
+    wrong = []
+    player = state.players[0]
+    health = int.from_bytes(bytes(machine.cpu.mem_read(0x904980, 4)), "big", signed=True)
+    if health != player.health:
+        wrong.append(f"health: ROM {health} PY {player.health}")
+    for name, address in (("pending_damage", 0x904AD6), ("cumulative_damage", 0x904ADE),
+                          ("damage_sample_timer", 0x904AE6), ("damage_sample_count", 0x904AEE)):
+        rom, ours = machine.r16(address), getattr(player, name) & 0xFFFF
+        if rom != ours:
+            wrong.append(f"{name}: ROM {rom:#x} PY {ours:#x}")
+    return wrong
+
+
+def _forcefield_floor(seed: int) -> list[str] | None:
+    """A hero in a lit forcefield with a few points left, one pass of main_move_players."""
+    rng = random.Random(seed)
+    maze = rng.choice(_FORCEFIELD_MAZES)
+    if maze not in _FLOOR_LEVELS:
+        level = GameState(game_mode=GameMode.NORMAL)
+        reset_and_load_level(level, 7, maze_number=maze)
+        maze_objects.forcefield_segments_setup(level)
+        cells = [cell for cell in range(0x40, 0x3E0)
+                 if not level.mobs.picture[cell] and maze_objects.check_forcefield_collision(level, cell)]
+        _FLOOR_LEVELS[maze] = (level, cells)
+    level, cells = _FLOOR_LEVELS[maze]
+    if not cells:
+        return None
+    cell = rng.choice(cells)
+    state = _with_hero(level, cell, powers=rng.choice((0, 0x02)))
+    player = state.players[0]
+    player.character = rng.randrange(4)
+    player.health = rng.randint(1, 12)
+    state.forcefield_color = rng.choice((0x0F00, 0x1234))
+    state.forcefield_segments_ready = True
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x53398, count=5_000_000)              # the segment table at 0x910780
+    machine.w16(0x904046, state.forcefield_color)
+    machine.call(0x4A53A, count=5_000_000)
+    if not machine.halted:
+        return [f"forcefield seed {seed}: the ROM stops (fault {machine.fault_pc})"]
+    main_move_players(state)
+    wrong = _hero_words(machine, state)
+    return [f"forcefield seed {seed} maze {maze} cell {cell:#x}: " + "; ".join(wrong)] if wrong else []
+
+
+def _contact_floor(seed: int) -> list[str]:
+    """A monster of each kind and strength touching a hero with a few points left."""
+    rng = random.Random(seed)
+    hero = (10 << 5) | 10
+    state = _state_with_hero(hero)
+    player = state.players[0]
+    player.character = rng.randrange(4)
+    player.powers = rng.choice((0, 0x02))
+    player.health = rng.randint(1, 40)
+    monster = hero + rng.choice((-1, 1, -0x20, 0x20))
+    obj_type = rng.choice(sorted(t for t in MONSTER_TYPES if t != int(MazeObjIds.MONST_IT)))
+    # A strength nibble whose damage row is in the table, rows 0-7 (0x495F0-0x49620): gauntpy
+    # deals nothing for any other, where the ROM reads on into the next table.
+    base = monster_contact._MAZEOBJ_HSIZE_TIER_TBL.get(obj_type, 0) - 2
+    offset = monster_contact._CONTACT_ROW_OFFSET.get(obj_type, 0)
+    tier = rng.choice([t for t in range(16) if 0 <= t - base + offset <= 7] or [base + 2])
+    # Now and then the demo, where acid's first touch hurts at once instead of winding up (0x49934),
+    # and a creature not yet moving.
+    if rng.random() < 0.25:
+        state.game_mode = GameMode.DEMO
+    moving = 0x20 if rng.random() < 0.75 else 0
+    state.mobs.create(monster, tile=1, hpos=((((monster & 0x1F) * 16 - 4) << 7) | moving | tier) & 0xFFFF,
+                      vpos=native_v((monster >> 5) * 16) << 7, obj_type=obj_type, state=0)
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x495A6, hero, monster, count=1_000_000)
+    if not machine.halted:
+        return [f"contact seed {seed}: the ROM stops (fault {machine.fault_pc})"]
+    monster_contact.monster_playerhit(state, 0, monster)
+    wrong = _hero_words(machine, state)
+    return [f"contact seed {seed} {_name(obj_type)} tier {tier}: " + "; ".join(wrong)] if wrong else []
+
+
+def _sample_floor(seed: int) -> list[str]:
+    """player_damage_sample_update with random sample words, the pending charge often large."""
+    rng = random.Random(seed)
+    state = _state_with_hero((10 << 5) | 10)
+    player = state.players[0]
+    player.health = rng.choice((rng.randint(1, 600), rng.randint(1, 5000)))
+    player.pending_damage = rng.choice((rng.randrange(0, 40), rng.randrange(0, 0x800), rng.randrange(0x8000)))
+    player.cumulative_damage = rng.choice((rng.randrange(0, 0x400), rng.randrange(0x7000, 0x7D01)))
+    player.damage_sample_timer = rng.choice((1, 1, rng.randrange(-3, 40)))
+    player.damage_sample_count = rng.randrange(0, 12)
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    for name, address in (("pending_damage", 0x904AD6), ("cumulative_damage", 0x904ADE),
+                          ("damage_sample_timer", 0x904AE6), ("damage_sample_count", 0x904AEE)):
+        machine.w16(address, getattr(player, name))
+    machine.w16(0x904BFC, state.rng.seed)
+    machine.call(0x50E34, 0, count=1_000_000)
+    if not machine.halted:
+        return [f"sample seed {seed}: the ROM stops (fault {machine.fault_pc})"]
+    player_lifecycle.player_damage_sample_update(state, 0)
+    wrong = _hero_words(machine, state)
+    return [f"sample seed {seed}: " + "; ".join(wrong)] if wrong else []
+
+
+def _floors_case(seed: int) -> list[str]:
+    return _contact_floor(seed) + _sample_floor(seed) + (_forcefield_floor(seed) or [])
+
+
+def floors(count: int = 3000) -> int:
+    """Hits worth more than the hero's health, and the damage sample, against the ROM."""
+    with concurrent.futures.ProcessPoolExecutor(_JOBS) as pool:
+        results = list(pool.map(_floors_case, range(count), chunksize=50))
+    bad = [line for wrong in results for line in wrong]
+    for line in bad[:10]:
+        print("  " + line)
+    print(f"floors: {len(bad)} of {3 * count} differ")
+    return len(bad)
+
+
 def marches(count: int = 20000) -> int:
     """The four ray marches (0x5E10C, 0x5E1D8, 0x5E2A2, 0x5E35E) among close neighbours."""
     with concurrent.futures.ProcessPoolExecutor(_JOBS) as pool:
@@ -1094,14 +1221,14 @@ def main() -> int:
     global _JOBS
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("sweep", choices=("walk", "scan", "routes", "reflect", "exits", "shots", "landings",
-                                          "pushes", "camera", "marches"))
+                                          "pushes", "camera", "marches", "floors"))
     parser.add_argument("--jobs", type=int, default=_JOBS,
                         help="worker processes for reflect; every case runs once whatever the count")
     args = parser.parse_args()
     _JOBS = max(1, args.jobs)
     sweep = {"walk": walk, "scan": scan, "routes": routes, "reflect": reflect, "exits": exits,
              "shots": shots, "landings": landings, "pushes": pushes, "camera": camera,
-             "marches": marches}[args.sweep]
+             "marches": marches, "floors": floors}[args.sweep]
     return 1 if sweep() else 0
 
 

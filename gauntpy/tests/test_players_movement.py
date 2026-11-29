@@ -151,6 +151,20 @@ class TestMobProbeUp:
         )
         assert result == wall_slot
 
+    @pytest.mark.real_positions
+    def test_a_picture_with_no_position_is_not_overlapped(self):
+        """0x407B6: the words are compared as they are, so a record at H 0, V 0 is far away.
+
+        A hero the thief has moved off is left so (game_run.py --pilot 1 --seam --seed 1305,
+        frame 5199), and the ROM's thief walks back into its cell without meeting it.
+        """
+        state = GameState()
+        state.mobs.picture[(4 << 5) | 5] = 0x0C3F
+        result = mob_probe_up(
+            state, (5 << 5) | 5, hpos=76 << 7, vpos=native_v(78) << 7,
+        )
+        assert result == -1
+
     def test_top_row_uses_the_live_v_boundary(self):
         state = GameState()
         result = mob_probe_up(state, (0 << 5) | 10, vpos=0xF812)

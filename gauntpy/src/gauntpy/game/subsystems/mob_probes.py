@@ -25,16 +25,15 @@ def _wrapped_position_delta(a: int, b: int) -> int:
     return abs(value)
 
 
-# ROM: part game:0x407A6,game:0x42648 | Extracts both candidate routines' high-picture-bit H/V rounding arms; the zero-position synthetic-record fallback is Python-only.
+# ROM: part game:0x407A6,game:0x42648 | Extracts both candidate routines' high-picture-bit H/V rounding arms.
 def _probe_candidate_anchor(state: GameState, candidate: int) -> tuple[int, int]:
-    """Return tile_lookup_core's live/rounded collision anchor."""
+    """Return tile_lookup_core's live/rounded collision anchor.
+
+    The words are taken as they are, even both zero: a hero whose record the thief has moved
+    off keeps a picture with no position, which no probe overlaps.
+    """
     candidate_h = state.mobs.hpos[candidate]
     candidate_v = state.mobs.vpos[candidate]
-
-    if candidate_h == 0 and candidate_v == 0:
-        # Synthetic records in isolated tests may omit placement geometry.
-        candidate_h = ((candidate & 0x1F) * 16 << POS_SHIFT) & 0xFFFF
-        candidate_v = (native_v((candidate >> 5) * 16) << POS_SHIFT) & 0xFFFF
 
     if state.mobs.picture[candidate] & 0x8000:
         candidate_h = (((candidate_h + 0x280) & 0xF800) - 0x200) & 0xFFFF

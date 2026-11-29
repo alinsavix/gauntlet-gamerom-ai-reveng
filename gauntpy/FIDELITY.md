@@ -626,7 +626,9 @@ implementation specification.
    `tools/rom_sweeps.py` runs every object type through movement and the arrival scan, transports
    onto exits by pad and by Transportability, transports bound for a cell another hero is arriving at,
    movable walls pushed into exits and transporters, the camera following parties across the seams,
-   and the four ray marches among close neighbours. `tools/thief_walk.py` walks the thief through real
+   the four ray marches among close neighbours, and hits worth more than a hero's health (forcefields,
+   monster touches, the damage sample). `tools/dragon_walk.py` runs the dragon through waking, hits, stuns
+   and potions. `tools/thief_walk.py` walks the thief through real
    levels, over the seams too, and squeezes it round corners onto cells heroes are transporting to.
 7. To see behaviour the attract demo does not show, poke it: `tools/demo_compare.py`
    and `tools/mame_demo_trace.lua` write the same RAM change at the same iteration in
@@ -651,12 +653,13 @@ implementation specification.
    dragon on 9, potions on 12); `--rooms` wins a secret room each level and plays its task, carrying keys
    through doors and shooting secret walls open; `--edges` now and then leaves a hero a few points among
    IT, forcefields and thieves, and with `--coins` presses buttons and directions in attract and starts the
-   games counter at 2,000. `--tricks` warps
+   games counter at 2,000; `--seam` flies to deep levels, which wrap, and walks the hero a thief chases up
+   over the row seam, logging where the thief goes. `--tricks` warps
    each level to a maze whose secret trick is then live, and the heroes collect and shoot by turns.
    With no `--pilot`, attract runs untouched, through the demo, its messages and the legend pages. Besides the records, text, colour and playfield, every frame compares
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
    flight on MAME; `--from N` starts MAME from the harness's RAM at frame N, and `--follow` feeds
-   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 43` flies all forty-three standing flights.
+   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 45` flies all forty-five standing flights.
    `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, runs the other
    checks with `GAUNTPY_ROM_COVERAGE` set (every `rom_exec` machine then records too), and reports the
    routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run,

@@ -39,15 +39,14 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-252): with every check and flight
-  recorded, 5,418 of the 5,725 mapped blocks run (94.6%). 125 more are known unreachable and 96 run only on the
-  real machine, so 98.4% of the rest run, and every routine is entered. The 86 left, by what they handle:
-  - *Worth reaching still* (22):
-    - health floors (3): a monster's touch or a forcefield worth more than the hero's health (0x49A04, 0x4AAAE),
-      and pending damage passing 32,000 (0x50F00);
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-253): with every check and flight
+  recorded, 5,424 of the 5,725 mapped blocks run (94.7%). 125 more are known unreachable and 96 run only on the
+  real machine, so 98.5% of the rest run, and every routine is entered. The 80 left, by what they handle:
+  - *Worth reaching still* (16):
+    - lost when S-253's probe fix changed the flights' paths (2): the thief's 100-point theft from a hero with
+      less (0x4E244), and a message box cut short by the death countdown (0x46B40);
     - attract (10): the free-play arms, with `two_player_mode` 0 (0x44646-0x446E0), the legend's page turns
       (0x44826-0x4485C), a start from attract (0x448CE) and a message box cut short by it (0x4422A);
-    - the dragon (5): its turn across the compass wrap and its proximity flags;
     - the IT pair: the curse moving while someone holds it (0x49690), and a holder tagged again (0x4587A);
       and a door's opening stopped at the maze's top or bottom row (0x45CE4, 0x45DD4).
   - *Reachable, not worth steering* (64): the thief's centring step two cells from its record, or below
@@ -79,6 +78,60 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-253 · the dragon's potions, health floors, a thief across the seam on MAME, and a hero with no position
+
+`dragon_walk.py` has a `potion` scenario. The hero wakes the dragon, leaves, and drinks potions from afar
+(`main_handle_potions`, 0x46FEA): the first stuns the dragon and the second sends it back to sleep with its
+counter at -0x31 (0x470D2-0x47128). Each time, the hero steps back into the box, which reaches the proximity
+test's arms for a dragon falling asleep (0x54AC2, 0x54AC6) and a stunned one (0x54ADA). All 60 runs match.
+The turn across the compass wrap (0x540A6, 0x540B0) cannot happen. A dragon's head never leaves its cell,
+it starts facing down, and it turns only to a direction its cell leaves open. In all 16 placements (mazes
+13, 41, 67 and 78 under the four mirrors), regular walls close either up or left. `rom_coverage.py` lists
+the two blocks as unreachable ("dragon compass").
+
+`rom_sweeps.py floors` charges a hero with a few points left. It covers three cases, 9,000 in all:
+- standing in a lit forcefield of a real level (`main_move_players`);
+- touched by each kind of monster at each strength, now and then in the demo, where acid's first touch
+  hurts at once (`monster_playerhit`, 0x49934);
+- `player_damage_sample_update` with random sample words.
+
+The ROM decides a forcefield from the playfield itself, a cell whose top-left tile has palette 3 (0x5337A),
+so `rom_exec.load_state` now copies `playfield_ram` to 0x900000. The sweep found one difference in gauntpy.
+The damage total is a word add clamped by a signed compare (0x50EF0-0x50F04), so a total past 0x7FFF goes
+negative instead of stopping at 0x7D00. Its average is a `divs.w`, which rounds toward zero (0x50F22).
+gauntpy now does both. It takes about 32,000 damage without a quiet second, so play does not reach it.
+All 9,000 cases now match, and the three floors run (0x49A04, 0x4AAAE, 0x50F00).
+
+`game_run.py --seam` (with `--thief`) flies to levels from 104, whose mazes wrap. When the thief chases a
+hero, the pilot walks that hero up over the row seam and leaves it there, logging where the thief goes.
+In seeds 1302 and 1304 the thief stops on row 1, heading for a cell in row 0, as S-252's walk showed. On
+seed 1304 (level 329), it waits at 0x2B heading for 0x0B from frame 23,939. `mame_replay.py --follow`
+replays that on MAME: 900 passes, all three agree. Seed 1305 found a difference at frame 5,199:
+1. A hero's transport landed on the cell the thief had just walked into (0x387).
+2. When the thief transported on, the record left at 0x387, now the hero's, kept its picture with H and
+   V both zero.
+3. The ROM's probes compare those words as they are, so the record stands at (0, 0) and overlaps nothing
+   near it.
+
+gauntpy's probes placed any record with both words zero at its cell's anchor. That fallback was a
+convenience for test fixtures, and it made the thief's next step hit the hero and remove it. The fallback
+has moved to `tests/conftest.py`, where it gives picture-only test records their cell's position, as
+`rom_exec.load_state` does for the ROM. A test marked `real_positions` opts out. The same fix cleared seed
+1303's phantom corner squeeze at frame 19,978. On MAME the hero of seed 1305 vanishes from the screen and
+the stick no longer moves it: 600 passes, all three agree. It is out of play only until the escape clock
+reaches 0x5208. With the pilot's forced exit and coin feeding off, that is frame 26,171, when the walls
+become exits, and the hero starts its exit on the next frame and plays on from level 250. That run reaches
+attract at frame 29,939 with no difference. With the pilot's interventions left on, the same seed
+differed at frame 42,406: record 0x3A0's H word had bit 0x20 set in gauntpy and clear in the ROM (0xFE22
+against 0xFE02). It is the lost hero again. On level 191 a second hero record had been left with no
+position, at 0x3C0, and a grunt walked into that cell. When a creature steps into an occupied cell, the
+ROM asks the occupant's palette nibble (0x413A2, `hpos & 0xF >= 0xC`). The lost hero's is 0, so the grunt
+is only blocked. gauntpy asked which hero's record the cell is, so the grunt wound up an attack (the bit)
+on a hero it could not reach. That test now asks `_is_player_cell`, the nibble and the identity, as the
+probe's contact test (0x4129E) already did. `tests/test_monsters.py` has both cases, and seed 1305 now
+flies 100,000 frames with no difference. Flights 1304 and 1305 are now standing flights
+(45 in all). The book's bug appendix has both cases, with MAME frames.
 
 ### S-252 · the thief over the seams and round corners, and the ray marches among close neighbours
 

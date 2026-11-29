@@ -284,13 +284,16 @@ def player_damage_sample_update(state: GameState, player_index: int) -> None:
             player_lowhealth(state, player_index)
 
         if player.pending_damage > 20:
-            player.cumulative_damage = min(
-                player.cumulative_damage + player.pending_damage, 0x7D00
-            )
+            # 0x50EF0-0x50F04: a word add, clamped to 0x7D00 by a signed compare, so a total
+            # that passes 0x7FFF goes negative and stays there.
+            total = (player.cumulative_damage + player.pending_damage) & 0xFFFF
+            total -= 0x10000 if total & 0x8000 else 0
+            player.cumulative_damage = min(total, 0x7D00)
         else:
+            # 0x50F22: divs.w, which rounds toward zero.
+            count = player.damage_sample_count
             average = (
-                player.cumulative_damage // player.damage_sample_count
-                if player.damage_sample_count else 0
+                int(player.cumulative_damage / count) if count else 0
             )
             if average > 80 and player.damage_sample_count > 3:
                 speech = _DAMAGE_COMMENT_SPEECH_IDS[state.getrandom(2)]

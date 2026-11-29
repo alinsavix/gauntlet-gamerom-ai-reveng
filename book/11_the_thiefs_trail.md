@@ -226,6 +226,16 @@ than folding it back to the top. On a maze that does not wrap vertically,
 a thief escaping along the bottom edge therefore keeps heading down into
 the edge, where it is simply stopped, instead of turning back up the screen.
 
+A maze that does wrap from top to bottom has the opposite trouble. A hero
+who walks up off the top row reappears on the bottom row, but the trail
+records that crossing as a step up from the top row, toward cells that
+belong to the game's shots and animations rather than to the maze. The
+thief cannot step there, so it waits on the top row for as long as the hero
+stays away. The [appendix of bugs](appendix_bugs.md#the-thief-that-cannot-follow-over-the-top)
+shows it on MAME, together with a stranger accident of the thief's: a hero
+whose transport lands in the thief's cell
+[loses its place in the maze](appendix_bugs.md#a-hero-lost-where-the-thief-stood).
+
 The memory reuse is compact, but the stronger economy is in the work being
 done. Player movement already knows the old and new cells. Recording one
 direction there is cheap. Pursuit later reads one direction instead of

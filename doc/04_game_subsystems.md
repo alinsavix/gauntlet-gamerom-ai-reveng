@@ -592,7 +592,20 @@ requires the candidate and proposed player anchors to be less than 0x7C0 apart
 on **both** axes. Software wall markers first pass through the rounded
 `((H+0x280)&0xF800)-0x200` / `(V+0x100)&0xF800` anchor conversion. Omitting
 that distance gate turns each three-cell probe into a coarse whole-row/column
-barrier.
+barrier. The words are compared as they are: a record whose H and V are both 0
+stands at the maze's bottom-left corner as far as a probe is concerned, and
+overlaps nothing near it. That happens in play: a hero whose transport lands
+on the cell the thief has just entered shares the thief's record, and when the
+thief moves on it clears that record's position, so the hero is left with its
+picture and no position, the stick no longer moves it, and it drops off the screen
+(`game_run.py --pilot 1 --seam --seed 1305`, frame 5,163; MAME agrees). It stays so
+until the escape clock reaches 0x5208 and the walls become exits: in that flight,
+with the pilot's forced exit and feeding off, frame 26,171, and the hero starts its
+exit on the next frame and plays on from the next level. No creature can touch it
+meanwhile. A creature whose step carries it into an occupied cell asks the
+occupant's palette nibble (0x413A2, `hpos & 0xF >= 0xC`) before it calls
+`monster_playerhit`, and the lost hero's nibble is 0, so the creature is only
+blocked (the same flight, frame 42,406).
 
 The movement core retains the live player record slot from
 `active_mob_ids[player]` in D2 for that complete transaction. Its private
@@ -915,7 +928,11 @@ Treasure pickup applies the same ceiling (0x51A46) but holds a lone hero at 2.
 60-frame window. At expiry it increments the sample count. Health below 500 plus
 `pending_damage * 4 > health` calls the low-health dialog/voice path. Pending
 damage above 20 is added to the cumulative word and saturated at 0x7D00; that
-sample does not test commentary. A sample of 20 or less divides cumulative
+sample does not test commentary. The add is a word add and the saturation a signed
+compare (0x50EF0-0x50F04), so a total that passes 0x7FFF goes negative instead,
+escapes the clamp, and makes the next quiet sample's signed average (`divs.w`,
+0x50F22) negative, which clears the window. Reaching it takes about 32,000 damage
+in an unbroken run of busy samples. A sample of 20 or less divides cumulative
 damage by the sample count. An average strictly above 80 after strictly more
 than three samples draws `getrandom(2)` from ROM table 0x5B724: index 0 sends
 0x60, “THAT WAS A HEROIC EFFORT!”, and index 1 sends 0x5F, “I'VE NOT SEEN SUCH
@@ -2129,7 +2146,11 @@ row seam. The same scenario shows that a thief cannot follow a hero *up* over
 the row seam: the hero's record goes from row 1 straight to row 31, since row 0
 is the low slots (`migrate_player_record`), so the trail on row 1 points up, and
 the thief's next cell is in row 0, 0x00–0x1F. It stands on row 1 stepping for
-it. Both sides do the same for the whole 2,000-frame run.
+it. Both sides do the same for the whole 2,000-frame run, and so does a whole
+game: `game_run.py --pilot 1 --seam --seed 1304` leads a hero up over the seam
+on level 329, and the thief waits at 0x2B, heading for 0x0B, from frame 23,939
+on; `mame_replay.py --follow` shows the same on MAME, with all three agreeing
+for 900 passes.
 
 The grid is reset by display memory ownership rather than `thief_setup`.
 `path_direction_grid` starts at 0x905054, the byte view of hidden alpha columns

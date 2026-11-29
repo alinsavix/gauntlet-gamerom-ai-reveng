@@ -214,6 +214,61 @@ letting the reconstruction's tables spill into one another and into
 unrelated variables, as the original's memory does; the reconstruction
 records the case instead.
 
+## The thief that cannot follow over the top
+
+On a maze that wraps from top to bottom, a hero can walk up off the
+top row and come back in at the bottom. The top line of the maze's
+grid is not a row of the maze at all: its cells hold the game's shots,
+pop-up scores and animations. A hero crossing it keeps its place in
+the row below until it reaches the bottom row, and then moves straight
+there, so the trail the thief follows says "up" from the top row
+([Chapter 11](11_the_thiefs_trail.md) explains how the trail is
+recorded).
+
+The thief takes that literally. Its next cell is one of the reserved
+cells above the top row, which it can never enter, and it stands on
+the top row stepping toward it for as long as the hero stays away.
+A thief chasing a hero who has gone over the top waits there,
+directly across the seam, and never follows.
+
+![The Warrior on the bottom row, above the band of the reserved top line; the thief waiting on the top row below it](img/appendix_thief_seam_screen.png)
+
+The picture is MAME, playing level 329 of a scripted game. The Warrior
+stands just above the blue band, on the maze's bottom row; the band
+is the reserved line, drawn but not walls; the hooded thief stands
+just below it, on the top row, and stays there. gauntpy does the same.
+
+## A hero lost where the thief stood
+
+A hero who transports can land on the cell the thief has just walked
+into. The two then share one record: the hero takes it over, and the
+thief still counts it as its own. When the thief moves on, it clears
+the position of the record it leaves behind, which is the hero's.
+
+The hero keeps its picture, but its position now reads zero. It
+vanishes from the screen, and the stick no longer moves it; the camera
+stays where it was. Monsters cannot touch it either: one that walks
+into its cell is only blocked, as if by a wall, since the game knows a
+hero by the colour its position word carries. It is not gone for good. The level's escape clock
+runs on, and when it runs out, after about six minutes in which no
+hero has picked anything up, been touched by a monster or shot the
+dragon, the game turns the walls into exits. The lost hero is carried out through one at once and
+plays on from the next level. Its health counts down all the while,
+so a hero short of health dies first. In the scripted game the
+Warrior was lost for five minutes and fifty seconds, and came back
+with 833 of its 1,161 points.
+
+![The Warrior before the landing, and the same room afterwards](img/appendix_thief_lost_hero.png)
+
+These are MAME frames from level 233 of a scripted game, eight seconds
+apart: on the left the Warrior is in the room, just before it lands;
+on the right it is gone, and the thief waits beside the place it
+landed. gauntpy
+does the same. Until this game turned up the case, gauntpy found such
+a record anyway, by quietly placing any record with no position at
+its cell, a shortcut for its tests, and so parted from the original
+here.
+
 ## Looking past the edges of the maze
 
 Several routines compute a cell one or two steps away without
@@ -353,7 +408,7 @@ gauntpy reproduces it.
 
 ## Bugs no player can reach
 
-Two mistakes sit in code that ordinary play never drives into them.
+Three mistakes sit in code that ordinary play never drives into them.
 
 - **A potion blast that would never end.** A potion's blast walks the
   list of everything on screen and destroys what it reaches. If it
@@ -374,6 +429,15 @@ Two mistakes sit in code that ordinary play never drives into them.
   corresponding stages, but its other stages still cover every word.
   The Gauntlet FPGA project found this first, and Chapter 16 walks
   through the loop. gauntpy does not model the power-on tests.
+- **Praise that overflows.** Each second the game totals the damage a
+  hero has taken, and after a run of hard seconds it compares the
+  average with a threshold to decide whether to praise the hero's
+  bravery. The running total is meant to stop at 32,000, but the test
+  that stops it reads a total past 32,767 as negative, so such a total
+  slips past the limit and turns negative, and the hero is not praised.
+  It would take about 32,000 points of damage without a quiet second,
+  and so that much healing along the way, so it does not happen in
+  play. gauntpy reproduces it.
 
 ## Oddities that may be deliberate
 
@@ -433,6 +497,17 @@ Two mistakes sit in code that ordinary play never drives into them.
   --seed 815` at frame 27261; see the
   [reconstruction's issue log](../gauntpy/ISSUES.md), S-236, S-237 and
   S-246.
+- The thief over the top: `migrate_player_record` will not move a
+  hero into the low slots (`0x424EC`), so its trail goes from row 1 to
+  row 31; `calc_direction` (`0x510FC`) reads that as up, and
+  `thief_compute_path` (`0x4F912`) names a cell in row 0. MAME capture:
+  `game_run.py --pilot 1 --seam --seed 1304`, frames 23,640–24,300,
+  replayed with `mame_replay.py --follow`. Issue log S-253.
+- The lost hero: the same flight with `--seed 1305`, frames
+  5,100–5,700. The probe compares a record's words as they are
+  (`0x407B6`). With the pilot's forced exit and feeding turned off, the
+  escape clock reaches `0x5208` at frame 26,171 (`0x4AD0C`), the walls
+  become exits, and the hero leaves at frame 26,172. Issue log S-253.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
   `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table
@@ -468,6 +543,10 @@ Two mistakes sit in code that ordinary play never drives into them.
 - The memory test: `mem_test_short` (`0x0A2C`) in the OS ROM; the
   compare at `0x0B1C`, the watchdog write at `0x0B1E` and the `bcs` at
   `0x0B24`. See the [OS ROM](../doc/02_os_rom.md), §5.3.
+- The praise total: `player_damage_sample_update` (`0x50E34`) adds
+  with `add.w` at `0x50EF0` and clamps with `cmpi.w #$7D00` and `ble`
+  at `0x50EF8–0x50EFE`; the average is a `divs.w` at `0x50F22`. Issue
+  log S-253.
 
 [Previous: Reading the ROMs](18_reading_the_roms.md) |
 [Contents](README.md) |

@@ -79,6 +79,8 @@ _FLIGHTS = (
     ("--pilot", "3", "--edges", "--coins", "2", "--seed", "1201"),   # health floors, attract input, 2,000 games
     ("--pilot", "2", "--edges", "--coins", "2", "--seed", "1202", "--settings", "0x6890"),  # the thief's floor
     ("--pilot", "2", "--warp", "--seed", "1203", "--settings", "0x6890"),  # a treasure countdown with speech off
+    ("--pilot", "1", "--seam", "--seed", "1304"),     # the thief waits on row 1 for a hero across the seam
+    ("--pilot", "1", "--seam", "--seed", "1305"),     # a hero record the thief left with no position (5199)
 )
 
 
@@ -123,7 +125,7 @@ def _checks(flights: list[int]) -> list[tuple[str, list[str]]]:
     ]
     checks += [(f"sweep {sweep}", ["rom_sweeps.py", sweep])
                for sweep in ("walk", "scan", "routes", "reflect", "exits", "shots", "landings", "pushes", "camera",
-                             "marches")]
+                             "marches", "floors")]
     demos = (("none", _TRACES / "demo-state" / "20261031" / "trace.txt"),
              *((poke, _TRACES / "poked" / f"{poke}.txt") for poke in ("families", "lobbers", "death")))
     checks += [(f"demo {poke}", ["demo_compare.py", "compare", str(trace), "--poke", poke])

@@ -1177,10 +1177,21 @@ class TestPlayerDamageSampleUpdate:
         state = _active_state()
         p = _make_player_active(state, 0, health=500)
         p.damage_sample_timer = 1
-        p.pending_damage = 9999
+        p.pending_damage = 0x200
         p.cumulative_damage = 0x7C00
         player_lifecycle.player_damage_sample_update(state, 0)
         assert p.cumulative_damage == 0x7D00
+
+    def test_cumulative_damage_past_0x7FFF_wraps_negative(self):
+        """0x50EF0-0x50EFE: a word add and a signed compare, so 0x7C00 + 9999 is 0xA30F, below 0x7D00."""
+        state = _active_state()
+        p = _make_player_active(state, 0, health=500)
+        p.damage_sample_timer = 1
+        p.pending_damage = 9999
+        p.cumulative_damage = 0x7C00
+        player_lifecycle.player_damage_sample_update(state, 0)
+        assert p.cumulative_damage & 0xFFFF == 0xA30F
+        assert p.cumulative_damage < 0
 
     def test_pending_damage_cleared_on_expiry(self):
         """pending_damage is reset to 0 after the window expires (§4.3)."""

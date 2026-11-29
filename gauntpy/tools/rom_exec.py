@@ -232,6 +232,8 @@ class RomMachine:
         for base, words in ((_PICTURE, mobs.picture), (_HPOS, hpos), (_VPOS, vpos),
                             (_LINK, mobs.link), (_STATE, mobs.state_link)):
             self.cpu.mem_write(base, struct.pack(">1024H", *(w & 0xFFFF for w in words[:1024])))
+        # The playfield, which check_forcefield_collision reads a beam's palette from (0x5337A).
+        self.cpu.mem_write(0x900000, struct.pack(">4096H", *(w & 0xFFFF for w in state.playfield_ram[:4096])))
         self.w16(0x904BFC, state.rng.seed)
         self.load_depth_chain(mobs)
         self.w16(0x904876, state.current_player)

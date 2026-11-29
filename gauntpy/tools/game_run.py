@@ -594,7 +594,7 @@ class Pilot:
                  dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False,
                  deep: bool = True, walls: bool = False, thief: bool = False, potions: bool = False,
                  shoot: bool = False, tricks: bool = False, hoard: bool = False, shove: bool = False,
-                 rooms: bool = False, edges: bool = False) -> None:
+                 rooms: bool = False, edges: bool = False, seam: bool = False) -> None:
         self.rng = rng
         self.heroes = heroes
         self.coins = coins
@@ -642,6 +642,13 @@ class Pilot:
         # while. With coins, attract also gets button presses from every stick, and the games
         # counter starts at 2,000, so the first game to end asks for the high-score reset.
         self.edges = edges
+        # With --thief: deep levels, whose mazes wrap, and a hero the thief chases walks up over the
+        # row seam and stands beyond it (_seam_move), logging where the thief goes.
+        self.seam = seam
+        if seam:
+            self.thief = True
+        self.climbing = [0] * 4
+        self.crossed = [0] * 4
         self.frail_until = [0] * 4
         self.games_set = False
         self.room_shots_level = -1
@@ -686,11 +693,49 @@ class Pilot:
             cells.add(state.thief_mob_slot)
         return cells
 
+    def _seam_move(self, frame: int, state, index: int) -> int | None:
+        """Lead the thief's victim up over the row seam, and stand beyond it; None to steer as usual.
+
+        A hero going up from row 1 keeps its record there while it crosses row 0, which is the
+        low slots, and it migrates straight to row 31 (0x424EC). The trail on row 1 then points
+        up, at a cell in row 0, and this is how to see what the thief does with it.
+        """
+        cell = state.players[index].mob_slot
+        if self.crossed[index]:
+            since = frame - self.crossed[index]
+            if since % 60 == 0 and since <= 1800:
+                print(f"seam: frame {frame}: hero {index} at {cell:#x}; thief at {state.thief_current_pos:#x} "
+                      f"heading for {state.thief_next_pos:#x}, mode {state.thief_mode:#x}", flush=True)
+            return _IDLE
+        chased = (state.thief_mob_slot >= 0x20 and state.thief_mode & 1 and state.thief_victim == index)
+        if not chased and not self.climbing[index]:
+            return None
+        row = cell >> 5
+        if self.climbing[index] and row >= 28:
+            self.crossed[index] = frame
+            print(f"seam: frame {frame}: hero {index} crossed the row seam to {cell:#x}; thief at "
+                  f"{state.thief_current_pos:#x}", flush=True)
+            return _IDLE
+        if self.climbing[index] and frame - self.climbing[index] > 300:
+            self.climbing[index] = 0                            # blocked: look for another way up
+        if (cell >> 5) == 1 and not state.mobs.picture[(31 << 5) | (cell & 0x1F)]:
+            self.climbing[index] = self.climbing[index] or frame
+        if self.climbing[index]:
+            return _aligned(state, cell, 0xFF7F)                # up
+        gates = {(1 << 5) | column for column in range(32)
+                 if not any(state.mobs.picture[(row << 5) | column] for row in (1, 30, 31))}
+        stick = _towards(state, cell, gates)
+        return None if stick == _IDLE else _aligned(state, cell, stick)
+
     def _hero(self, frame: int, state, index: int) -> int:
         rng, player = self.rng, state.players[index]
         cell = player.mob_slot
         if not player.active or cell < 0x20:
             return _IDLE & ~1 if frame % 20 < 4 else _IDLE      # Magic starts a hero
+        if self.seam and state.wrap_v:
+            move = self._seam_move(frame, state, index)
+            if move is not None:
+                return move
         if self.thief:
             if state.player_tport_phase[index] < 0:
                 self.released[index] = None
@@ -857,6 +902,7 @@ class Pilot:
         if state.levelnum_current != self.level:
             self.level = state.levelnum_current
             self.arrived = frame
+            self.climbing, self.crossed = [0] * 4, [0] * 4
             if self.dragon:
                 self.target = (self.rng.randint(7, 400), self.rng.choice(_DRAGON_MAZES))
             elif self.walls:
@@ -887,7 +933,7 @@ class Pilot:
                 # From level 64 every level rolls a thief (0x4E480-0x4E494: level >> 3 against getrandom(8)).
                 # Half the levels go to a transportability trick's maze instead.
                 mazes = _TRICK_TPORT_MAZES if self.release_rng.random() < 0.5 else _TPORT_MAZES
-                self.target = (self.rng.randint(64, 400), self.rng.choice(mazes))
+                self.target = (self.rng.randint(104 if self.seam else 64, 400), self.rng.choice(mazes))
             else:
                 self.target = (self.rng.randint(7, 400), self.rng.randint(5, 0x65))
         if (self.rooms and self.room_level != self.level and state.mazenum_current in (0x73, 0x74)
@@ -1059,12 +1105,12 @@ def run(
     coins: int | None = None, rich: bool = False, settings: int | None = None, pricing: int | None = None,
     dragon: bool = False, secret: bool = False, stall: bool = False, powers: bool = False, walls: bool = False,
     thief: bool = False, potions: bool = False, shoot: bool = False, tricks: bool = False,
-    hoard: bool = False, shove: bool = False, rooms: bool = False, edges: bool = False,
+    hoard: bool = False, shove: bool = False, rooms: bool = False, edges: bool = False, seam: bool = False,
 ) -> tuple[int, list[str]]:
     lockstep = Lockstep(seed, settings, pricing)
     try:
         return _fly(lockstep, frames, play, seed, heroes, warp, coins, rich, dragon, secret, stall, powers, walls,
-                    thief, potions, shoot, tricks, hoard, shove, rooms, edges)
+                    thief, potions, shoot, tricks, hoard, shove, rooms, edges, seam)
     finally:
         lockstep.close()
 
@@ -1074,6 +1120,7 @@ def _fly(
     coins: int | None, rich: bool, dragon: bool = False, secret: bool = False, stall: bool = False,
     powers: bool = False, walls: bool = False, thief: bool = False, potions: bool = False, shoot: bool = False,
     tricks: bool = False, hoard: bool = False, shove: bool = False, rooms: bool = False, edges: bool = False,
+    seam: bool = False,
 ) -> tuple[int, list[str]]:
     rng = random.Random(seed)
     found = lockstep.differences()
@@ -1082,9 +1129,9 @@ def _fly(
     if heroes:
         pilot = Pilot(rng, heroes, coins, dragon, secret, stall, powers,
                       deep=(warp or dragon or secret or walls or thief or potions or shoot or tricks or hoard or shove
-                            or rooms or edges),
+                            or rooms or edges or seam),
                       walls=walls, thief=thief, potions=potions, shoot=shoot, tricks=tricks, hoard=hoard, shove=shove,
-                      rooms=rooms, edges=edges)
+                      rooms=rooms, edges=edges, seam=seam)
         for frame in range(1, frames + 1):
             if rich and frame == 100:
                 for index, player in enumerate(lockstep.state.players):
@@ -1098,7 +1145,7 @@ def _fly(
             if found:
                 return frame, found
             if (warp or dragon or secret or stall or powers or walls or thief or potions or shoot or tricks or hoard
-                    or shove or rooms or edges):
+                    or shove or rooms or edges or seam):
                 pilot.warp(lockstep, frame)
         return frames, []
     for frame, raw, coin in script(rng, frames, play):
@@ -1137,6 +1184,8 @@ def main() -> int:
                         help="win a secret room each level and play its task: pads, treasure or potions")
     parser.add_argument("--edges", action="store_true",
                         help="heroes left a few points among IT, forcefields and thieves; attract presses")
+    parser.add_argument("--seam", action="store_true",
+                        help="deep thief levels: a hero the thief chases goes up over the row seam and waits")
     parser.add_argument("--hoard", action="store_true",
                         help="heroes hold eleven keys and potions of twelve, and go for pickups")
     parser.add_argument("--shove", action="store_true",
@@ -1148,7 +1197,7 @@ def main() -> int:
     frame, found = run(args.frames, bool(args.play), args.seed, args.pilot, args.warp, args.coins, args.rich,
                        args.settings, args.pricing, args.dragon, args.secret, args.stall, args.powers,
                        args.walls, args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
-                       args.rooms, args.edges)
+                       args.rooms, args.edges, args.seam)
     if found:
         print(f"first difference at frame {frame}:")
         print(*found[:14], sep="\n")

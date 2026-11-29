@@ -12,7 +12,11 @@ scenario's own events are written to both sides.
 
 Scenarios: ``wake``, the hero arrives and wanders; ``leave``, the hero also leaves the box
 again, which reverses the wake; ``hits``, a shot lands on the dragon every 40 frames until the
-ninth kills it (``dragon_shot_hit``, 0x54112); ``stun``, a hit while the hero is away.
+ninth kills it (``dragon_shot_hit``, 0x54112); ``stun``, a hit while the hero is away;
+``potion``, the hero wakes the dragon and leaves, then uses potions from afar
+(``main_handle_potions``, 0x46FEA): the first stuns the dragon and the second sends it back to
+sleep (0x470D2-0x47128), and each time the hero steps back into the box, so that it meets a
+stunned dragon and one falling asleep (0x54AAA-0x54ADA).
 
 The run stops at the first difference. A difference is a lead, not a verdict: the RAM here
 is what ``rom_exec.load_state`` copies.
@@ -34,12 +38,14 @@ from gauntpy.game.coords import native_v  # noqa: E402
 from gauntpy.game.maze import reset_and_load_level  # noqa: E402
 from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
-from gauntpy.game.subsystems import dragon  # noqa: E402
+from gauntpy.game.subsystems import dragon, potions  # noqa: E402
 from gauntpy.game.subsystems.shot_damage import dragon_player_proximity  # noqa: E402
 from gauntpy.game.subsystems.shots import main_handle_shots  # noqa: E402
 
 MAZES = (13, 41, 67, 78)
-SCENARIOS = ("wake", "leave", "hits", "stun")
+SCENARIOS = ("wake", "leave", "hits", "stun", "potion")
+# How long after the second potion the hero steps back in, by seed.
+_PACES = {0x1234: 5, 0xBEEF: 13, 0x0F0F: 31}
 
 _WORDS = {
     "dragon_fire_cooldown": 0x90487C, "dragon_hits": 0x904880, "dragon_head_hpos": 0x904882,
@@ -107,6 +113,17 @@ def _move_hero(state: GameState, machine, cell: int) -> None:
     dragon_player_proximity(state, cell, previous)
 
 
+def _use_potion(state: GameState, machine) -> None:
+    """The hero presses Magic with a potion in hand, on both sides (0x46FEA)."""
+    hero = state.players[0]
+    hero.potionsnum = 1
+    machine.w8(0x904055, 1)
+    state.debounce_shift_magic[0] = 0x1C            # the press edge the routine wants
+    machine.w16(0x905F58, 0x1C)
+    machine.call(0x46FEA, count=2_000_000)
+    potions.main_handle_potions(state)
+
+
 def compare(machine, state: GameState, cells=()) -> list[str]:
     """``cells``: extra records to compare, such as where a dying dragon drops its loot."""
     out = []
@@ -165,13 +182,25 @@ def walk(state: GameState, scenario: str, frames: int = 1500, show: bool = False
         return 0, [], "no room"
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     _place_hero(state, machine, far[0])
+    pace = _PACES.get(state.rng.seed, 9)
     hits = 0
     last_hit = -100
     around: list[int] = []
     for frame in range(1, frames + 1):
         state.frame_counter = (state.frame_counter + 1) & 0xFFFF
         machine.w16(0x904006, state.frame_counter)
-        if frame == 2:
+        if scenario == "potion":
+            # In at 2, out at 100; a potion at 160 and back in at 180 (stunned); out at 260,
+            # two potions at 300 and 320, and back in at 320 + pace (falling asleep).
+            if frame == 2:
+                _move_hero(state, machine, near[0])
+            elif frame in (100, 260):
+                _move_hero(state, machine, far[0])
+            elif frame in (180, 320 + pace):
+                _move_hero(state, machine, near[1])
+            if frame in (160, 300, 320):
+                _use_potion(state, machine)
+        elif frame == 2:
             _move_hero(state, machine, near[0])
         elif frame > 2 and frame % 60 == 0:
             if scenario == "leave" and frame % 120 == 0:

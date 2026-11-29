@@ -3316,3 +3316,37 @@ class TestAttractModeReachability:
         assert families, "the demo maze has generators at all"
         assert families & set(_GEN_ATTRACT_GHOST_FAMILIES), \
             "and at least one of them takes the seed of 7"
+
+
+@pytest.mark.real_positions
+@pytest.mark.parametrize("nibble, hurt", [(0x0C, True), (0x00, False)])
+def test_a_creature_walking_into_a_hero_cell_asks_its_palette_nibble(nibble, hurt):
+    """0x413A2: the occupant of the cell a creature steps into is a hero only if its H word's
+    nibble is 0xC or more. A hero whose H word the thief cleared reads 0, so the grunt that walks
+    into its cell is blocked, does not wind up, and does not hurt it
+    (game_run.py --pilot 1 --seam --seed 1305, frame 42,406)."""
+    from gauntpy.game.constants import MazeObjIds, PlayerStatus
+    from gauntpy.game.coords import native_v
+    from gauntpy.game.subsystems import monster_movement as mm
+    from gauntpy.game.subsystems.monsters import _monster_index
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    grunt, hero = (10 << 5) | 10, (11 << 5) | 10
+    player = state.players[0]
+    player.status, player.mob_slot, player.health = PlayerStatus.ALIVE_HERE, hero, 500
+    hero_h = ((10 * 16 - 4) << 7) | nibble if nibble else 0
+    hero_v = native_v(11 * 16) << 7 if nibble else 0
+    state.mobs.create(hero, tile=0x0C3F, hpos=hero_h, vpos=hero_v, obj_type=int(MazeObjIds.PLAYERSTART))
+    grunt_h = (((10 * 16 - 4) << 7) | 0x20 | 2) & 0xFFFF
+    state.mobs.create(grunt, tile=0x09EA, hpos=grunt_h, vpos=native_v(10 * 16) << 7,
+                      obj_type=int(MazeObjIds.MONST_GRUNT))
+    # A clear probe has carried the grunt's V down into the hero's cell.
+    step_v = (native_v(10 * 16 + 9) << 7) & 0xFFFF
+    assert mm._destination_cell(grunt_h, step_v) == hero
+
+    mm._commit_move(state, grunt, _monster_index(int(MazeObjIds.MONST_GRUNT)), 0x1000,
+                    grunt_h, step_v, True, 0, False)
+
+    assert state.mobs.obj_type(grunt) == int(MazeObjIds.MONST_GRUNT)   # the grunt stays in its cell
+    assert state.mobs.picture[hero] == 0x0C3F
+    assert bool(state.mobs.hpos[grunt] & 0x20) == hurt          # it winds up only on a real hero
