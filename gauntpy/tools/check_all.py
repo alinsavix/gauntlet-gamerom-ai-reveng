@@ -85,6 +85,7 @@ _FLIGHTS = (
     ("--pilot", "2", "--edges", "--coins", "2", "--pricing", "0", "--seed", "1405"),  # and a start from select
     ("--pilot", "2", "--warp", "--lose", "--seed", "1502"),   # a hero lands on a lost hero; records traded
     ("--pilot", "2", "--warp", "--lose", "--seed", "1505"),   # a lost hero plays on from the open corner
+    ("--pilot", "4", "--it", "--seed", "1603"),               # IT tags a hero while another holds it
 )
 
 

@@ -124,7 +124,7 @@ _TRICK_MULTIPLAYER_LAST = 0x11
 # main_exit_move (0x5287C) -- the moving exit
 # ---------------------------------------------------------------------------
 
-# ROM: part game:0x438AE | Exit table and moving-exit timer portion of maze_new_level_setup, with a Python rescan guard; the legacy full-function name/ownership is stale.
+# ROM: part game:0x438AE | Exit table and moving-exit timer portion of maze_new_level_setup; the legacy full-function name/ownership is stale.
 def exit_scan_level(state: GameState) -> None:
     """Rebuild the level's exit table -- ``maze_new_level_setup``'s exit work.
 
@@ -143,24 +143,15 @@ def exit_scan_level(state: GameState) -> None:
     at ``FIRST_PLAYABLE_SLOT``: the ROM scan starts at slot 0x20
     (``moveq #$20,d3`` at 0x43DA6), and row 0 is reserved.
 
-    Safe to call twice for the same maze, which matters while the common
-    level-load path and this module's own transition path may both call it: the
-    pick *removes* the losing exits, so a naive re-scan would see a single exit
-    and disarm the level. The guard below recognises an already-picked table --
-    the fresh scan is explained by the previous ``exit_slots`` and the open exit
-    is still one of them -- and leaves it alone.
+    It runs once per level, as maze_new_level_setup does: the pick removes the
+    losing exits, so a second scan of the same level would see one exit and
+    disarm it. A level that reloads the maze before has the same exits, and the
+    ROM picks among them again (S-260).
     """
     slots = [
         slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
         if state.mobs.obj_type(slot) == int(MazeObjIds.EXIT)
     ][:_MAX_EXIT_SLOTS]
-
-    if (
-        state.exit_slots
-        and state.exit_open_id in slots
-        and set(slots) <= set(state.exit_slots)
-    ):
-        return                                            # already scanned
 
     state.exit_slots = slots
     # exit_close_id carries over: the ROM never clears it (its one reference is

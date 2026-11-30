@@ -1149,21 +1149,22 @@ class TestLoadLevelExitScan:
         assert state.exit_open_id != start
         assert state.exit_open_id in state.exit_slots
 
-    def test_a_second_scan_does_not_disturb_the_pick(self):
-        """WP-15's own transition path still calls ``exit_scan_level`` right
-        after reloading, so the two calls now meet. The scan's guard has to
-        recognise an already-picked table -- otherwise the re-scan would see
-        only the surviving exits and disarm the level."""
-        from gauntpy.game.subsystems.exits import exit_scan_level
-
+    def test_the_same_maze_on_the_next_level_picks_again(self):
+        """S-260: the scan runs once per level load. A level that reloads the maze
+        before finds the same exits and picks among them again, as the ROM does."""
         number = self._first_maze_with_moving_exits()
         state = GameState(game_mode=GameMode.NORMAL)
         gm.load_level(state, 1, maze_number=number)
-        before = (list(state.exit_slots), state.exit_open_id, state.exit_move_timer)
+        state.exit_move_timer = 0x65                     # the old level's countdown, part run
+        seed = state.rng.seed
 
-        exit_scan_level(state)
+        gm.load_level(state, 2, maze_number=number)
 
-        assert (list(state.exit_slots), state.exit_open_id, state.exit_move_timer) == before
+        assert state.rng.seed != seed
+        assert state.exit_move_timer == 0x12C            # 0x43B90
+        exits = [slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
+                 if state.mobs.obj_type(slot) == int(MazeObjIds.EXIT)]
+        assert exits == [state.exit_open_id]
 
     def test_a_reload_rescans_for_the_new_level(self):
         """A level change must not leave the previous maze's exits behind."""

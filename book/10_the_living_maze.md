@@ -362,7 +362,9 @@ memorizing one current exit coordinate is not.
 
 Choose-one-exit setup is different again. It selects a genuine exit
 from the recorded possibilities; with the fake-exit rule, the losing
-sites can retain indistinguishable exit artwork.
+sites can retain indistinguishable exit artwork. The choice is made
+afresh on every level, even one that brings back the maze before it,
+so the real exit need not be where it was last time.
 
 Touching a fake does not begin the player's departure. The game
 removes its interaction marker and can deliver its warning, but does

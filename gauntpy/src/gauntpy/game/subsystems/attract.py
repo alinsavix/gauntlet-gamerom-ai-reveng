@@ -678,7 +678,6 @@ def attract_demo_init(state: GameState) -> None:
     state.monster_generation_retry_timer = GENERATOR_RETRY_RELOAD
 
     from .. import maze
-    from .exits import exit_scan_level
     from .player_lifecycle import player_join, setup_infopanel
     from .session import player_coindrop
 
@@ -698,7 +697,6 @@ def attract_demo_init(state: GameState) -> None:
     if maze.reset_and_load_level(state, state.levelnum_current, maze_number=_DEMO_MAZE):
         # 0x449FC selects the demo's maze by bank alone: 0x904000 stays at attract's (0x44462).
         state.mazenum_current = _ATTRACT_MAZE
-        exit_scan_level(state)
         player_join(state, _DEMO_ACTIVE_PLAYER)          # 0x44A32, and nothing after it
         state.random_pickups_setup_done = True
 

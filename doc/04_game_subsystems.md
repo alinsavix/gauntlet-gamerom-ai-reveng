@@ -1050,6 +1050,8 @@ clears the old label, draws/announces the new one, and then stores the new
 player in 0x9049DC. When the IT monster tags the hero who already holds IT
 (0x4967A-0x496C2), the clear blanks that hero's label and the set returns at
 once (0x45872-0x4587A), so the holder is left with no label until IT passes.
+Both need a second IT monster on the level, since the one that tags is
+removed: mazes 18, 50 and 69 have two or more, most of them behind doors.
 
 The IT player variable is at `0x9049DC` (0xFFFF = nobody is IT).
 
@@ -1310,7 +1312,7 @@ Called when transitioning to a new level:
 10. If LFLAG4 `TrapsRandom` is set, draws `getrandom(3)` once and rotates every type-10/11/12 trap identity by that common offset modulo three.
 11. Scans all `mob_link` slots to repopulate transporter/exit tables and initialize the random-wall low/current/target cursors.
 12. Below maze 115 and above level 6, chooses one authored type-49/50 food uniformly, changes its picture to adaptive food `0x277B`, and normalizes its type to 49.
-13. Below maze 115 (secret mazes branch from 0x43AEC straight to step 14), runs exit selection: ExitMoves or Exit1of (0x43B62) picks one exit, ExitMoves then loads `exit_move_timer` with 0x12C (0x43B90), and otherwise `exit_open_id` is cleared (0x43B9A). It is never cleared before the pick, so a pick that finds nothing keeps the previous level's id, and `exit_close_id` is never cleared anywhere. LFLAG3 `WallsDeletable1` then draws one trap group and
+13. Below maze 115 (secret mazes branch from 0x43AEC straight to step 14), runs exit selection: ExitMoves or Exit1of (0x43B62) picks one exit, ExitMoves then loads `exit_move_timer` with 0x12C (0x43B90), and otherwise `exit_open_id` is cleared (0x43B9A). It is never cleared before the pick, so a pick that finds nothing keeps the previous level's id, and `exit_close_id` is never cleared anywhere. The pick runs on every level load, so a level that reloads the maze before it draws again among the same exits and re-arms the timer. LFLAG3 `WallsDeletable1` then draws one trap group and
     calls `maze_place_object_types` for its type-10/11/12 trigger; `WallsDeletable2`
     removes the drawn group and the next cyclic group. Each call replaces both
     that trigger type and its corresponding type-7/8/9 wall family with floor,
@@ -3420,7 +3422,10 @@ cell, and unconditionally turn **left**: 0→3, 1→0, 2→1, 3→2. The routine
 never examines the junction's shape mask or searches for another surviving
 branch. A nonmatching next picture clears the position word. Horizontal
 steps wrap within the row; upward steps reject row zero and downward steps
-reject positions at or beyond 0x400.
+reject positions at or beyond 0x400. The right and left arms repeat those
+two tests (0x45CDE, 0x45DCE), which a step inside the row never meets: right
+cannot reach 0x400, and left falls below 0x20 only on row zero, where no
+door can be. Their stop branches (0x45CE4, 0x45DD4) never run.
 
 Consequently a key need not open an entire connected spiral, and mirroring
 changes how far its fronts travel. Executing `maze_doors_setup`,

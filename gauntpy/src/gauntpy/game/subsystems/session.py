@@ -151,9 +151,7 @@ def start_attract_to_game(state: GameState) -> None:
     state.attract_timer = 0xFFFF        # 0x4436C: the attract machine stands down
     state.secret_need_hint = 0          # 0x44374: a dragon killed last game hints no more
     from .. import maze
-    from .exits import exit_scan_level
-    if maze.reset_and_load_level(state, 1):   # level 1 = maze 0 (I-08 spawn target)
-        exit_scan_level(state)                # maze_new_level_setup exit table
+    if maze.reset_and_load_level(state, 1):   # level 1 = maze 0 (I-08 spawn target), exits scanned
         from .secret_rooms import secret_new_level_setup
 
         secret_new_level_setup(state)         # 0x43916-0x4395C

@@ -624,27 +624,26 @@ class TestExitScan:
         assert state.exit_open_id == 0, "no ExitMoves -> the exit does not move"
         assert not state.mobs.is_occupied(300), "only one exit is real"
 
-    def test_scan_is_idempotent(self):
-        """The common level-load path and the transition path may both call it.
-
-        The pick removes the losing exits, so a second scan must not treat the
-        survivor as "the level's only exit" and disarm ExitMoves.
-        """
+    def test_the_same_maze_again_picks_again(self):
+        """S-260: a level that reloads the maze before has the same exits, and the
+        ROM picks among them again, with a fresh draw, and removes the losers."""
         state = GameState()
         state.level_flags_3 = _LFLAG3_EXIT_MOVES
         state.rng = GameRandom(seed=_seed_where_first_draw_is_zero(3))
         for slot in (64, 300, 700):
             _exit_at(state, slot)
+        exit_scan_level(state)
+        assert state.exit_open_id == 64
 
+        state.mobs = GameState().mobs            # the next level, the same maze
+        for slot in (64, 300, 700):
+            _exit_at(state, slot)
+        state.exit_move_timer = 0x65
+        seed = state.rng.seed
         exit_scan_level(state)
-        first = (list(state.exit_slots), state.exit_open_id)
-        assert not state.mobs.is_occupied(300)   # losers removed (Exit1of)
-
-        exit_scan_level(state)
-        exit_scan_level(state)
-        assert list(state.exit_slots) == first[0]
-        assert state.exit_open_id == first[1]
-        assert state.level_flags_3 & _LFLAG3_EXIT_MOVES
+        assert state.rng.seed != seed, "the pick draws again"
+        assert state.exit_move_timer == _EXIT_MOVE_TIMER_RELOAD
+        assert sum(state.mobs.obj_type(s) == int(MazeObjIds.EXIT) for s in (64, 300, 700)) == 1
 
     def test_a_new_maze_is_rescanned(self):
         state = GameState()

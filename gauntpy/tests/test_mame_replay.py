@@ -35,7 +35,7 @@ pytestmark = pytest.mark.skipif(
 
 def _args(start: int, frames: int) -> argparse.Namespace:
     flags = dict.fromkeys(("warp", "rich", "dragon", "secret", "stall", "powers", "walls", "thief", "potions",
-                           "shoot", "tricks", "hoard", "shove", "rooms", "edges", "seam", "lose", "timing"), False)
+                           "shoot", "tricks", "hoard", "shove", "rooms", "edges", "seam", "lose", "it", "timing"), False)
     return argparse.Namespace(seed=7, settings=None, pricing=None, pilot=1, coins=None, frames=frames,
                               start=start, **flags)
 

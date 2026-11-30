@@ -149,6 +149,15 @@ permanent Python object. Packed positions, bit fields, and explicitly
 masked arithmetic preserve relationships that ordinary unconstrained
 Python integers would not preserve automatically.
 
+The values keep the ROM's encodings too. Every direction is on the
+ROM's compass, 0 for up and 2 for right, whether a monster's, a hero's,
+a shot's or the thief's, and a hero's record has the ROM's object type
+0. A private encoding has to be converted wherever it meets ROM code
+and tables, and code that only compares the value has no conversion to
+find: when monsters and heroes moved off a compass of their own, a
+demon's range check that named left and right by number would have
+read the wrong axis, and only the tests caught it.
+
 The main loop in `gauntpy.game.mainloop` advances this state through
 twenty-eight explicitly ordered subsystem calls. Calling `tick`
 performs a modeled frame; it does not wait for the next

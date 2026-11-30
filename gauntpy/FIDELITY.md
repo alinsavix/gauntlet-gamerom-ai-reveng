@@ -666,13 +666,15 @@ implementation specification.
    so its presses walk attract's screens, leaves a hero in character select now and then until it times
    out, and leaves the last hero 1 point while a message box is up; `--seam` flies to deep levels, which wrap, and walks the hero a thief chases up
    over the row seam, logging where the thief goes; `--lose`, once every hero is in play after frame 3,000,
-   leaves hero 2 with no position, as the thief can, and stops forced exits. `mame_replay.py --follow`
+   leaves hero 2 with no position, as the thief can, and stops forced exits; `--it` flies to the mazes
+   with two or more IT monsters, gives the heroes keys for the doors in the way, and walks them into IT.
+   `mame_replay.py --follow`
    carries such position pokes across. `--tricks` warps
    each level to a maze whose secret trick is then live, and the heroes collect and shoot by turns.
    With no `--pilot`, attract runs untouched, through the demo, its messages and the legend pages. Besides the records, text, colour and playfield, every frame compares
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
    flight on MAME; `--from N` starts MAME from the harness's RAM at frame N, and `--follow` feeds
-   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 49` flies all forty-nine standing flights.
+   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 50` flies all fifty standing flights.
    `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, runs the other
    checks with `GAUNTPY_ROM_COVERAGE` set (every `rom_exec` machine then records too), and reports the
    routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run,

@@ -550,7 +550,9 @@ Three mistakes sit in code that ordinary play never drives into them.
   read for cell `0x400` and on lands at `0x904000`, with the colour
   pointers set at `0x44BB0–0x44BEC`. Issue log S-234, S-236 and S-252.
 - The IT label: `0x4967A–0x496C2`, with `player_it_label_set`
-  returning early at `0x45872–0x4587A`. Issue log S-239.
+  returning early at `0x45872–0x4587A`. `game_run.py --pilot 4 --it
+  --seed 1603` runs both against the ROM in lockstep, on the mazes with
+  two or more IT monsters (18, 50 and 69). Issue log S-239 and S-260.
 - Vanishing walls: `wall_crumble`'s first branch at `0x5305C–0x53098`.
   Issue log S-238.
 - The tricks: `secret_trick_check` at `0x52B60–0x52C4E` (the two-bit

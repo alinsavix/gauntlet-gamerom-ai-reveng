@@ -39,12 +39,10 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-258): with every check and flight
-  recorded, 5,438 of the 5,725 mapped blocks run (95.0%). 123 more are known unreachable and 96 run only on the
-  real machine, so 98.8% of the rest run, and every routine is entered. The 68 left, by what they handle:
-  - *Worth reaching still* (4):
-    - the IT pair: the curse moving while someone holds it (0x49690), and a holder tagged again (0x4587A);
-      and a door's opening stopped at the maze's top or bottom row (0x45CE4, 0x45DD4).
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-260): with every check and flight
+  recorded, 5,440 of the 5,725 mapped blocks run (95.0%). 125 more are known unreachable and 96 run only on the
+  real machine, so 98.8% of the rest run, and every routine is entered. None of the 64 left is worth a flight
+  of its own:
   - *Reachable, not worth steering* (64): the thief's centring step two cells from its record, or below
     row 31's anchor (0x4EAAE, 0x4EACC, 0x4EADC, S-252); the thief's tie-breaks for the richest hero, loot and setup arms
     (12); the monster loop and potion scan wrapping at the end of the depth chain or a priority bucket, and
@@ -74,6 +72,31 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-260 · the IT pair, a moving exit left unpicked, and two door edges that cannot happen
+
+`game_run.py --it` sends each level to a maze with two or more IT monsters (18, 50 or 69), gives the heroes
+six keys, since most of those IT monsters wait behind doors, and walks them into IT without firing (a shot
+only phases IT out). A second IT monster then tags a hero while another holds IT (0x49690), and sometimes the
+holder itself, whose label set returns at once (0x4587A). All nine seeds tried match the ROM for 30,000
+frames. `--pilot 4 --it --seed 1603` stands (50 flights).
+
+**The same maze twice skipped the exit pick.** `exit_scan_level` had a guard so it could be called twice for
+one level: it left the table alone when the fresh scan fitted inside the old `exit_slots` and the old
+`exit_open_id` was still among them. Two callers, game start (`session.py`) and the attract demo
+(`attract.py`), scanned again after `reset_and_load_level` had already scanned. But a level that reloads the
+maze before has the same exits, so the guard took it for the old level: no pick, no `getrandom`, the losing
+exits left in place and the old countdown running on. The ROM picks again (0x43D8C) and re-arms the timer
+(0x43B90). With three mazes to warp between, `--it` met this on three seeds in nine, between frames 15,745 and
+27,796. The pre-compass code (S-259) stops at the same frames. The random warps of the other flights rarely
+load one maze twice running. The guard and the two extra calls are
+gone, and the scan runs once per level load, as maze_new_level_setup does.
+
+**Two door edges are unreachable.** `main_open_doors` steps a door's opening right (0x45CBC) or left (0x45DAC)
+with the column masked to 0x1F inside its row, then repeats the up and down arms' edge tests. Right stops at
+cell 0x400 or more, which a row-masked cell never is (0x45CE4). Left stops below 0x20 (0x45DD4), which needs a
+door on row 0, whose cells hold the heroes' and shots' records. The queue starts at a touched door cell
+(0x51F9E), and the up arm stops short of row 0 (0x45C5A). `tools/rom_coverage.py` lists both as "door rows".
 
 ### S-259 · one compass: monsters and heroes keep the ROM's directions
 

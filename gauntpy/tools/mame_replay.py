@@ -102,10 +102,10 @@ def fly(args, stop: int | None = None):
                            args.powers,
                            deep=(args.warp or args.dragon or args.secret or args.walls or args.thief or args.potions
                                  or args.shoot or args.tricks or args.hoard or args.shove or args.rooms
-                                 or args.edges or args.seam or args.lose),
+                                 or args.edges or args.seam or args.lose or args.it),
                            walls=args.walls, thief=args.thief, potions=args.potions, shoot=args.shoot,
                            tricks=args.tricks, hoard=args.hoard, shove=args.shove, rooms=args.rooms,
-                           edges=args.edges, seam=args.seam, lose=args.lose)
+                           edges=args.edges, seam=args.seam, lose=args.lose, it=args.it)
     start = args.start
     image = _image(lockstep.machine)
     inputs, digests, overflows = [], [], []
@@ -138,7 +138,7 @@ def fly(args, stop: int | None = None):
                                        0 if args.timing else overflow))
             if (args.warp or args.dragon or args.secret or args.stall or args.powers or args.walls or args.thief
                     or args.potions or args.shoot or args.tricks or args.hoard or args.shove or args.rooms
-                    or args.edges or args.seam or args.lose):
+                    or args.edges or args.seam or args.lose or args.it):
                 before = _words(lockstep.machine)
                 pilot.warp(lockstep, frame)
                 changed = _pokes(before, _words(lockstep.machine))
@@ -344,6 +344,7 @@ def main() -> int:
     parser.add_argument("--edges", action="store_true", help="heroes left a few points; attract presses")
     parser.add_argument("--seam", action="store_true", help="a hero the thief chases goes up over the row seam")
     parser.add_argument("--lose", action="store_true", help="after frame 3000, hero 2 is left with no position")
+    parser.add_argument("--it", action="store_true", help="mazes with two or more IT monsters, walked into")
     parser.add_argument("--settings", type=lambda text: int(text, 0))
     parser.add_argument("--pricing", type=lambda text: int(text, 0))
     parser.add_argument("--from", dest="start", type=int, default=0,
