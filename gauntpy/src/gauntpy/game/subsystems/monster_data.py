@@ -46,17 +46,17 @@ _MONSTER_ODDANGLE_TABLE = (
     (0x01, 0x02, 0x00, 0x00),   # 9 IT
 )
 
-# Direction -> (dx, dy) unit step.  Same 0-7 compass players use
-# (players.py: 0=right, 2=down, 4=left, 6=up, odds are the diagonals).
+# Direction -> (column, row) unit step, on the ROM's compass, which heroes use too
+# (0=up, 1=up-right, 2=right, 3=down-right, 4=down, 5=down-left, 6=left, 7=up-left).
 _DIR_DELTAS = {
-    0: (1, 0),
-    1: (1, 1),
-    2: (0, 1),
-    3: (-1, 1),
-    4: (-1, 0),
-    5: (-1, -1),
-    6: (0, -1),
-    7: (1, -1),
+    0: (0, -1),
+    1: (1, -1),
+    2: (1, 0),
+    3: (1, 1),
+    4: (0, 1),
+    5: (-1, 1),
+    6: (-1, 0),
+    7: (-1, -1),
 }
 #: 0x410FA/0x4148A -- the blank sprite a sorcerer wears while blinked out.
 _BLANK_PICTURE = 0x1709

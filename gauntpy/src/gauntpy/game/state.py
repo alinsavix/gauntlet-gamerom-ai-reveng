@@ -249,9 +249,8 @@ class GameState:
     welcome_elapsed_frames: int = 0
     # 0x9049A4 ``player_facing_dir``, as reused by the status-0x08 branch of
     # main_move_players (0x4A672) for the death/exit animation frame, which
-    # counts 7 -> 4 one step per four frames.  Kept separate from
-    # ``Player.direction`` because that field carries the port's own facing
-    # encoding (0 = right), not the ROM's (0 = up).
+    # counts 7 -> 4 one step per four frames. Kept beside ``Player.direction``, the
+    # same word's facing, because the spin sets both.
     player_death_anim_frame: list[int] = field(
         default_factory=lambda: [7] * NUM_PLAYERS
     )

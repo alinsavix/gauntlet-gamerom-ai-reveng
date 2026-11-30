@@ -69,7 +69,7 @@ def test_legacy_player_exit_adapter_preserves_optional_arguments(monkeypatch, ar
     "name",
     (
         "_ANIM_TABLE_IDLE", "_ANIM_TABLE_WALKING", "_ANIM_TABLE_FIGHTING",
-        "_ANIM_TABLE_SHOOTING", "_PLAYER_EXIT_PICTURE", "_PORT_DIR_TO_ROM_DIR",
+        "_ANIM_TABLE_SHOOTING", "_PLAYER_EXIT_PICTURE",
         "_INVISIBILITY_FLASH_MASKS",
     ),
 )
@@ -142,7 +142,7 @@ def test_owned_picture_writer_preserves_action_counters_and_rng(
     player.health = 500
     player.mob_slot = 0x80
     player.character = int(Character.WARRIOR)
-    player.direction = 6  # up in the port's direction encoding
+    player.direction = 0  # up
     player.anim_counter = 4
     state.player_fighting_dir[0] = fighting
     state.player_walking[0] = walking

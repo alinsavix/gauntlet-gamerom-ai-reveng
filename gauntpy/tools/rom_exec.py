@@ -255,11 +255,9 @@ class RomMachine:
             self.w8(0x904055 + i, player.potionsnum)
             self.w16(0x904B2A + 2 * i, player.coin_count)
             self.w16(0x904BCE + 2 * i, state.player_tport_phase[i])
-            self.w16(0x9049A4 + 2 * i, (player.direction + 2) & 7)
+            self.w16(0x9049A4 + 2 * i, player.direction & 7)
             self.w16(0x9049BC + 2 * i, player.anim_counter)
-            # The latch is the facing plus one, on each side's own compass.
-            fighting = state.player_fighting_dir[i]
-            self.w16(0x9049AC + 2 * i, (fighting + 2) & 0xFFFF if fighting else 0)
+            self.w16(0x9049AC + 2 * i, state.player_fighting_dir[i])   # facing + 1, or 0
         pads = _tport_pos_table(state)
         for i, pad in enumerate(pads):
             self.w16(0x910700 + 2 * i, pad)

@@ -1194,9 +1194,8 @@ def _create_generic(state: GameState, slot: int, object_type: int) -> None:
     """
     hpos, vpos = placement_geometry(object_type, slot)
     picture = placement_picture(state, object_type)
-    # objects.c seeds ordinary monsters with ROM direction 4 (down). The
-    # monster subsystem's internal compass is rotated by two, so that is 2.
-    mob_state = 2 if (
+    # objects.c seeds ordinary monsters with direction 4 (down).
+    mob_state = 4 if (
         int(MazeObjIds.MONST_GHOST)
         <= object_type
         <= int(MazeObjIds.MONST_IT)

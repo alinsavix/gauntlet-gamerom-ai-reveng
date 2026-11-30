@@ -228,8 +228,6 @@ def player_exit_sequence(state: GameState, player_index: int,
         secret_trick_check as secret_trick_check,
     )
 
-    from .player_animation import _PORT_DIR_TO_ROM_DIR
-
     secret_trick_check(state, player_index)        # 0x52B60-0x52C4E
 
     if player_index == state.thief_victim:         # 0x52C50-0x52C58
@@ -276,9 +274,7 @@ def player_exit_sequence(state: GameState, player_index: int,
     player.mob_slot = anim_slot                    # 0x52DA0
     player.anim_counter = 0                        # 0x52DAE
     # The dissolve starts by spinning the hero's facing down to 4 (0x4A672).
-    state.player_death_anim_frame[player_index] = _PORT_DIR_TO_ROM_DIR[
-        player.direction & 0x07
-    ]
+    state.player_death_anim_frame[player_index] = player.direction & 0x07
 
     compute_next_level(state, exit_type)           # 0x52DB2 tail
 

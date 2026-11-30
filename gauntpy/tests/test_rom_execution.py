@@ -323,7 +323,7 @@ def test_a_transporting_hero_deletes_an_overlapped_monster(obj_type):
 @pytest.mark.parametrize("frame", [0, 3, 6])
 @pytest.mark.parametrize("direction", range(8))
 def test_firing_sets_the_shooters_state_word_like_the_rom(direction, frame):
-    """0x490DC takes the ROM compass; gauntpy's state field holds its own, two steps round."""
+    """0x490DC takes the ROM compass, which gauntpy's state field holds too."""
     state = GameState(game_mode=GameMode.NORMAL)
     slot = _cell(10, 10)
     state.mobs.create(
@@ -331,12 +331,11 @@ def test_firing_sets_the_shooters_state_word_like_the_rom(direction, frame):
         vpos=native_v(10 * 16) << 7, obj_type=int(MazeObjIds.MONST_DEMON),
         state=(frame << 3) | 1,
     )
-    rom_direction = (direction + 2) & 7
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
-    machine.call(0x490DC, slot, rom_direction, 5)
+    machine.call(0x490DC, slot, direction, 5)
     assert machine.halted
     monster_create_shot(state, slot, direction, 5)
-    assert machine.record(slot)[4] == rom_direction
+    assert machine.record(slot)[4] == direction
     assert state.mobs.state(slot) == direction
     assert machine.hpos(slot) == state.mobs.hpos[slot]
     assert machine.record(5)[:3] == _python_record(state, 5)[:3]
@@ -380,10 +379,6 @@ _HERO, _TARGET = _cell(10, 9), _cell(10, 10)
 _MONSTERS = range(int(MazeObjIds.MONST_GHOST), int(MazeObjIds.MONST_IT) + 1)
 
 
-def _rom_compass(word: int) -> int:
-    return (word & 0x38) | (((word & 7) + 2) & 7)
-
-
 def _contact_state(obj_type, *, fighting=False, movement_type=1, seed=0x1234, keys=0, low=None):
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = seed
@@ -409,10 +404,6 @@ def _contact_state(obj_type, *, fighting=False, movement_type=1, seed=0x1234, ke
 
 def _rom_for_contact(state):
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
-    if state.mobs.obj_type(_TARGET) in _MONSTERS:
-        word = state.mobs.state_link[_TARGET]
-        machine.w16(rom_exec._STATE + 2 * _TARGET,
-                    (word & 0x3FF) | (_rom_compass(word >> 10) << 10))
     return machine, machine.count_calls(0x549EA)
 
 
@@ -470,9 +461,7 @@ def test_hand_contact_matches_the_rom(obj_type, low, fighting, movement_type, se
     )
     machine = _compare_contact(state, monkeypatch)
     if state.mobs.picture[_TARGET] and obj_type in _MONSTERS:
-        assert machine.r16(rom_exec._STATE + 2 * _TARGET) >> 10 == _rom_compass(
-            state.mobs.state(_TARGET)
-        )
+        assert machine.r16(rom_exec._STATE + 2 * _TARGET) >> 10 == state.mobs.state(_TARGET)
 
 
 def test_a_killed_generator_draws_nothing_for_its_floor(monkeypatch):
@@ -527,7 +516,7 @@ def test_touching_a_super_sorcerer_sends_it_behind_that_hero(toucher):
     assert rom_home == our_home and rom_home != [target]
     home = rom_home[0]
     assert machine.record(home)[:4] == _python_record(state, home)[:4]
-    assert machine.r16(rom_exec._STATE + 2 * home) >> 10 == _rom_compass(state.mobs.state(home))
+    assert machine.r16(rom_exec._STATE + 2 * home) >> 10 == state.mobs.state(home)
 
 
 def test_a_super_sorcerer_with_nowhere_to_go_faces_the_hero_who_touched_it():
@@ -544,7 +533,7 @@ def test_a_super_sorcerer_with_nowhere_to_go_faces_the_hero_who_touched_it():
     assert player_movement._player_fight_collision(state, 0, target) == 0
     assert result == 0
     assert machine.picture(target) == state.mobs.picture[target]
-    assert machine.r16(rom_exec._STATE + 2 * target) >> 10 == _rom_compass(state.mobs.state(target))
+    assert machine.r16(rom_exec._STATE + 2 * target) >> 10 == state.mobs.state(target)
     assert (machine.r16(0x90490C), machine.r16(0x9048C6)) == (0, 0)
     assert (state.idle_timer, state.escape_timer) == (0, 0)
 

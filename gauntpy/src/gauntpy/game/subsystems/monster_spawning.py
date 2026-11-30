@@ -173,8 +173,7 @@ _MONSTER_WALK_PICTURES = {
 _GENERATOR_CELL_DX = (0, 1, 0, -1, 1, 1, -1, -1, 0, 1, 0, -1, -0x20, 0, 0x20)
 _GENERATOR_CELL_DY = (-0x20, 0, 0x20, 0, -0x20, 0x20, 0x20, -0x20,
                       -0x20, 0, 0x20, 0, 0, 2, 4)
-#: The ROM-compass code (0=north) written into the spawned creature's state
-#: word.  gauntpy's compass is the ROM's minus two -- see ``_write_direction``.
+#: The direction (0=up) written into the spawned creature's state word.
 _GENERATOR_SPAWN_DIRECTION = (0, 2, 4, 6, 1, 3, 5, 7, 0, 2, 4, 6, 0x200, 0x500, 0x600)
 #: 0x49312's ``getrandom`` bound, and the eight tries of 0x49434.
 _GEN_START_BOUND = 4
@@ -296,17 +295,16 @@ def handle_generate(state: GameState, gen_slot: int, gen_type: int,
         return
 
 
-# ROM: part game:0x414A4 | Extracts the frame-zero walk-picture table selection with a Python-to-ROM compass conversion.
+# ROM: part game:0x414A4 | Extracts the frame-zero walk-picture table selection.
 def monster_walk_picture(monster_type: int, direction: int) -> int:
     """The walk-table frame a creature of ``monster_type`` faces ``direction``
     with -- 0x414A4-0x414B8's lookup at animation frame 0.
 
-    ``direction`` is the gauntpy compass stored in the MOB state word
-    (0=right); the ROM's tables are indexed by its own compass, which is two
-    steps round (0=up), so the conversion is ``_write_direction``'s in reverse.
+    ``direction`` is the one stored in the MOB state word (0=up), which indexes
+    the ROM's tables as it is.
     """
     row = _MONSTER_WALK_PICTURES[monster_type]
-    return row[(direction + 2) & 0x07]
+    return row[direction & 0x07]
 
 
 # ROM: part game:0x492C0 | Extracts the wrapped generator candidate-cell arithmetic at 0x49326-0x49354.
@@ -399,7 +397,7 @@ def _spawn_monster(state: GameState, slot: int, monster_type: int,
     creature walk *away* from its generator -- and is the same field the
     per-frame picture writer reads, so art and heading cannot disagree.
     """
-    direction = (rom_direction - 2) & 0x07
+    direction = rom_direction & 0x07
     x = (slot & 0x1F) * 16 - _SPAWN_HPOS_CORRECTION
     y = ((slot >> 5) & 0x1F) * 16
     penalty = _GENERATOR_TIER_PENALTY[

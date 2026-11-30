@@ -546,9 +546,8 @@ def _handle_it(state: GameState, slot: int, shooter_id: int,
     previous = mobs.state_link[slot]
     mobs.state_link[slot] = previous & 0x1FFF
     if not (mobs.hpos[slot] & _MONST_PHASED):
-        # 0x4BC92: the old animation becomes the direction, which on gauntpy's compass
-        # sits two steps round from the ROM's.
-        direction = ((previous >> 13) - 2) & 7
+        # 0x4BC92: the old animation becomes the direction.
+        direction = (previous >> 13) & 7
         mobs.state_link[slot] = _u16((mobs.state_link[slot] & 0x3FF) | (direction << 10))
         mobs.hpos[slot] = _u16(mobs.hpos[slot] | _MONST_PHASED)
     return _score_tail(

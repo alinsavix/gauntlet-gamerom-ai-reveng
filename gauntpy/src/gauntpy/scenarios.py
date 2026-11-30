@@ -185,7 +185,7 @@ def _close_combat_state() -> GameState:
         vpos=encode_vpos_at_y(157, 3, 3),
         obj_type=MazeObjIds.MONST_SORC,
     )
-    player.direction = 0
+    player.direction = 2                    # facing right
     state.reflect_count[0] = 4          # as the fire press does (0x47BC8)
     player_create_shot(state, 0)
     return state

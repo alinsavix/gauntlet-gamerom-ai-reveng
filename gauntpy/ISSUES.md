@@ -75,7 +75,36 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-259 · one compass: monsters and heroes keep the ROM's directions
+
+gauntpy kept a monster's direction (the state word's low three bits) and a hero's facing
+(`player.direction`) two steps round from the ROM, with 0 = right, and converted wherever they met the
+ROM's tables. Shots, the thief and the dragon already used the ROM's compass (0 = up, 2 = right,
+... 7 = up-left). Now everything does. S-258 found no live bug in the conversions and called the change
+churn. That was the wrong test: the goal is to mirror the ROM, and a second compass is a place to part
+from it. The change showed that the old compass did cost something:
+- `tools/rom_exec.py` copies state words raw into the ROM test machine. A test that set up a monster
+  and called a ROM routine had handed it gauntpy's directions, unless the test converted them itself
+  (`test_rom_execution._rom_compass`, now gone). The machine's fighting latch (0x9049AC) was written
+  with a +2 for the same reason.
+- The lockstep converted the state field for monster types only, and skipped state words on the title
+  screen, where no type was left to say which compass they were in. It now compares every state word
+  as it is. It also compares each hero's facing (0x9049A4) and fighting latch (0x9049AC) through
+  `tools/ram_map.py`, in place of two hand-written checks. All 49 flights match with the wider comparison.
+
+Some crossings had no ±2 to find. The demon's range gate (0x41ACA) picks its horizontal check with bit 1
+of the direction, set for right (2) and left (6). gauntpy tested `direction in (0, 4)`, right and left on
+the old compass, and would have checked the wrong axis on the new one. The Super Sorcerer's touch
+(0x52782, 0x52830), the Death prize's state (0x4B5FC), level placement (facing down, 4) and the IT
+fold (0x4BC92) wrote old-compass values directly. The tests caught all of them before any flight ran.
+
+`tests/test_coordinate_boundaries.py::test_game_logic_keeps_one_compass` replaces S-258's guard. It
+fails on any quarter turn of a direction (`(x ± 2) & 7`, `(x ± 6) & 7`), or any table that is one, in
+game code.
+
 ### S-258 · the monsters' compass: an audit, and nothing to fix
+
+*Superseded by S-259, which moved monsters and heroes onto the ROM's compass.*
 
 gauntpy keeps a monster's direction in its state word on its own compass, the ROM's less two. Like the hero
 type (S-257) and screen rows (S-256), that is a private convention, so an audit asked where the two meet

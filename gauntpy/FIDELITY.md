@@ -591,6 +591,13 @@ implementation specification.
      it stays zero. ``doc/05_data_reference.md`` records them, ``tools/ram_widths.py --check`` holds
      ``tools/ram_map.py`` to the code, and a note in ``state.py`` is only a pointer to them.
 
+116. **Keep the ROM's encodings, not private ones.** A value gauntpy stores in a different form from the ROM
+     has to be converted at every crossing, and a crossing that only tests the value has no conversion to
+     find. The monsters' and heroes' old compass, two steps from the ROM's, hid a demon range gate that
+     tested the wrong axis once the values changed (S-259). Directions use the ROM's compass, 0 = up
+     (``test_game_logic_keeps_one_compass``). Hero records have type 0 (S-257), and positions use the
+     native V word (S-256).
+
 ## Investigation workflow
 
 1. Reproduce the reported behavior with the smallest deterministic scenario.

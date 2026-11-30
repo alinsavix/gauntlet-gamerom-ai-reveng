@@ -545,9 +545,6 @@ def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, lis
         if rom_link != py_link:
             found["link"].append(f"slot {slot:#x}: ROM {rom_link:#x} PY {py_link:#x}")
         rom_state, py_state = r16(rom_exec._STATE + 2 * slot), mobs.state_link[slot] & 0xFFFF
-        if py_link >> 10 in MONSTERS:     # gauntpy's compass is two steps round from the ROM's
-            field = py_state >> 10
-            py_state = (py_state & 0x3FF) | (((field & 0x38) | (((field & 7) + 2) & 7)) << 10)
         if rom_state != py_state:
             found["state"].append(f"slot {slot:#x}: ROM {rom_state:#x} PY {py_state:#x}")
     for i in range(64 * 64):

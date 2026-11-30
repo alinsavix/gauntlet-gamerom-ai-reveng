@@ -816,7 +816,7 @@ class TestPlaceDecodedObjectsMatchesGex:
             if row != 0 and 18 <= object_type <= 27
         ]
         assert monsters
-        assert all(state.mobs.state(slot) == 2 for slot in monsters)
+        assert all(state.mobs.state(slot) == 4 for slot in monsters)
 
     def test_super_sorcerer_starts_invisible_during_play(self):
         state = GameState(game_mode=GameMode.NORMAL)

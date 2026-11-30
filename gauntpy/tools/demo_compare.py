@@ -179,8 +179,7 @@ def _globals(state: GameState) -> dict[str, int]:
 
 
 def _record_differs(state: GameState, slot: int, mame: tuple[int, ...], heroes: set[int]) -> bool:
-    """Everything but the picture. Heroes have no meaningful type word here (0x0F vs 0),
-    and a monster's state field holds gauntpy's compass, two steps round from the ROM's."""
+    """Everything but the picture. Heroes are compared by position only."""
     mobs = state.mobs
     picture, link, h, v, word = mame
     if not picture and not mobs.picture[slot]:
@@ -192,9 +191,7 @@ def _record_differs(state: GameState, slot: int, mame: tuple[int, ...], heroes: 
     if mobs.obj_type(slot) != link >> 10:
         return True
     if link >> 10 in MONSTERS and bool(picture) == bool(mobs.picture[slot]):
-        ours = mobs.state(slot) & 0x3F
-        ours = (ours & 0x38) | (((ours & 7) + 2) & 7)
-        return ours != (word >> 10) & 0x3F
+        return mobs.state(slot) & 0x3F != (word >> 10) & 0x3F
     return False
 
 

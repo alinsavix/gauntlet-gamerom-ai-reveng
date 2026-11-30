@@ -8,7 +8,6 @@ from ..coords import encode_hpos, encode_vpos_at_y, position_field
 from ..state import NUM_PLAYERS, GameState
 from .player_animation import (
     _ANIM_TABLE_IDLE as _ANIM_TABLE_IDLE,
-    _PORT_DIR_TO_ROM_DIR,
     update_player_sprite as update_player_sprite,
 )
 from .player_names import _HIGHSCORE_NO_RANK as _HIGHSCORE_NO_RANK, highscore_check
@@ -505,7 +504,7 @@ def player_start_inner(state: GameState, player_index: int) -> int:
             from .shot_effects import tport_cycle_start
 
             tport_cycle_start(state, slot, player_index)
-        player.direction = 2                # facing down (§4.4)
+        player.direction = 4                # facing down (§4.4)
         player.death_damage_counter = 0
         player.pending_damage = 0
         player.cumulative_damage = 0
@@ -667,9 +666,7 @@ def _player_dies(state: GameState, player_index: int) -> None:
     # The ROM's animation frame *is* player_facing_dir (0x9049A4), so the death
     # sequence starts from whatever way the hero was facing and counts down to 4
     # (0x4A672).
-    state.player_death_anim_frame[player_index] = _PORT_DIR_TO_ROM_DIR[
-        player.direction & 0x07
-    ]
+    state.player_death_anim_frame[player_index] = player.direction & 0x07
     # The low-health latch and its speech timer survive a death: a coin (0x42C46)
     # or joining (0x48980) resets both, and food the latch alone (0x51D2C).
     _leave_death_drop(state, player_index, player.mob_slot)   # 0x467F2-0x46992

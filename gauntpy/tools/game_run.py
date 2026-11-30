@@ -390,11 +390,7 @@ class Lockstep:
             if links[slot] >> 10 != mobs.link[slot] >> 10:
                 out.append(f"type {slot:#x}: ROM {links[slot] >> 10:#x} PY {mobs.link[slot] >> 10:#x}")
             field = (mobs.state_link[slot] >> 10) & 0x3F
-            if links[slot] >> 10 in MONSTERS:
-                field = (field & 0x38) | (((field & 7) + 2) & 7)
-            # The title leaves the demo's state words under its own records, with
-            # no type left to say which compass they are in.
-            if mode != GameMode.TITLE and states[slot] >> 10 != field:
+            if states[slot] >> 10 != field:
                 out.append(f"state {slot:#x}: ROM {states[slot] >> 10:#x} PY {field:#x}")
         words = [
             ("seed", machine.r16(0x904BFC), state.rng.seed & 0xFFFF),
@@ -466,10 +462,6 @@ class Lockstep:
             if player.mob_slot:      # gauntpy only loads these words with the hero, as they first matter
                 words += [
                     (f"moved{index}", machine.r16(0x9048F0 + 2 * index), state.player_joystick[index] & 0xFFFF),
-                    (f"facing{index}", machine.r16(0x9049A4 + 2 * index), (player.direction + 2) & 7),
-                    # The latch holds a facing plus one, in each side's own compass.
-                    (f"fight{index}", machine.r16(0x9049AC + 2 * index),
-                     ((state.player_fighting_dir[index] + 1) & 7) + 1 if state.player_fighting_dir[index] else 0),
                     (f"pending{index}", machine.r16(0x904AD6 + 2 * index), player.pending_damage & 0xFFFF),
                     (f"cumulative{index}", machine.r16(0x904ADE + 2 * index), player.cumulative_damage & 0xFFFF),
                     (f"sampletimer{index}", machine.r16(0x904AE6 + 2 * index), player.damage_sample_timer & 0xFFFF),

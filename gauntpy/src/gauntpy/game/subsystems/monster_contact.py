@@ -300,9 +300,8 @@ def _acid_windup(state: GameState, player_index: int, monster_slot: int,
 
     from .thief import calc_direction
 
-    rom_field = ((calc_direction(state, monster_slot, p.mob_slot) << 10)
-                 + 0x2000) >> 10 & 0x3F
-    field = (rom_field & 0x38) | (((rom_field & 0x07) - 2) & 0x07)
+    field = ((calc_direction(state, monster_slot, p.mob_slot) << 10)
+             + 0x2000) >> 10 & 0x3F
     state.mobs.state_link[monster_slot] = (
         (field << 10) | (state.mobs.state_link[monster_slot] & 0x3FF)
     )

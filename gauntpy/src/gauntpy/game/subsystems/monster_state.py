@@ -234,11 +234,10 @@ def _set_direction(state: GameState, slot: int, direction: int) -> None:
     state.mobs.set_state(slot, upper | (direction & 0x07))
 
 
-# ROM: helper | Converts the Python compass representation to the ROM animation-table index.
+# ROM: helper | The six-bit state field that indexes the ROM animation tables.
 def _monster_animation_index(state: GameState, slot: int) -> int:
-    """Translate gauntpy's compass in the six-bit state to a ROM table index."""
-    packed = state.mobs.state(slot) & 0x3F
-    return (packed & 0x38) | (((packed & 0x07) + 2) & 0x07)
+    """The six-bit state field: animation row and direction, as the ROM's tables index it."""
+    return state.mobs.state(slot) & 0x3F
 
 
 # ROM: part game:0x414A4 | The table lookup and picture write at 0x414AE-0x414B8, shared by every animation site with its own bank.
@@ -315,9 +314,8 @@ def _aim_direction(u: int, v: int, override: int = 0, threshold: int = 0) -> int
     """Direction to face along (``u``, ``v``), 0x41810-0x4192C.
 
     ``u``/``v`` are deltas in the hardware's own axes, so ``v`` positive means
-    the target is *above*.  The ROM's compass is ``0=up, 1=up-right, 2=right
-    ...`` (``player_facing_dir``); gauntpy's is ``0=right, 1=down-right, ...``,
-    i.e. ROM = gauntpy + 2.
+    the target is *above*. The compass is the ROM's, ``0=up, 1=up-right, 2=right
+    ...`` (``player_facing_dir``).
 
     ``override`` is the family's ``monster_level_flag_overrides`` byte, zero
     unless that ODDANGLE level flag is set.  Every non-zero value yields an odd
@@ -335,13 +333,13 @@ def _aim_direction(u: int, v: int, override: int = 0, threshold: int = 0) -> int
             rom = 1 if v >= -u else 3
         else:
             rom = 5 if v < -u else 7
-        return (rom - 2) & 0x07
+        return rom
     if override & 0x20:                     # 0xA0
         if v < u:
             rom = 3 if v >= -u else 5
         else:
             rom = 7 if v < -u else 1
-        return (rom - 2) & 0x07
+        return rom
 
     au, av = abs(u), abs(v)
     if override:                            # 0x80
@@ -361,7 +359,7 @@ def _aim_direction(u: int, v: int, override: int = 0, threshold: int = 0) -> int
         rom = (8 - rom) & 0x07
     if v < 0:
         rom = (12 - rom) & 0x07
-    return (rom - 2) & 0x07
+    return rom
 
 
 # =============================================================================

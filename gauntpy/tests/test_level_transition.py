@@ -258,7 +258,7 @@ class TestPlayerExitSequence:
         state.levelnum_current = 1
         _active_player_with_mob(state, 0, pack_slot(10, 10))
         p = state.players[0]
-        p.direction = 4                      # ROM facing 6 -> two spin steps
+        p.direction = 6                      # facing left -> two spin steps
 
         ex.player_exit_sequence(state, 0, p.mob_slot, int(MazeObjIds.EXIT))
         state.game_mode = int(GameMode.NORMAL)
@@ -632,7 +632,7 @@ class TestPlayerStartInner:
         assert gp.player_start_inner(state, 0) == -1
         p = state.players[0]
         assert p.mob_slot == slot
-        assert p.direction == 2                         # facing down
+        assert p.direction == 4                         # facing down
         assert state.player_tile_or_tport_dest[0] == slot
         assert state.level_players_active == 1
 
@@ -758,7 +758,7 @@ class TestFrontEndFlow:
 class TestPlayerCreateShot:
     def test_fires_into_own_channel_with_velocity_from_facing(self):
         state = GameState()
-        _firing_player(state, 0, direction=0)           # facing right
+        _firing_player(state, 0, direction=2)           # facing right
         gp.player_create_shot(state, 0)
 
         shot_slot = 0 + SLOT_PLAYER_SHOTS.start         # slot 1
@@ -768,7 +768,7 @@ class TestPlayerCreateShot:
 
     def test_only_one_shot_per_channel_at_a_time(self):
         state = GameState()
-        _firing_player(state, 0, direction=0)
+        _firing_player(state, 0, direction=2)
         gp.player_create_shot(state, 0)
         state.shot_dx[1] = 999                            # tamper to detect a re-fire
         gp.player_create_shot(state, 0)                  # channel busy -> no-op
@@ -776,7 +776,7 @@ class TestPlayerCreateShot:
 
     def test_channel_rearms_after_it_clears(self):
         state = GameState()
-        _firing_player(state, 0, direction=6)            # facing up
+        _firing_player(state, 0, direction=0)            # facing up
         gp.player_create_shot(state, 0)
         state.mobs.picture[1] = 0                         # shot expired (WP-7)
         gp.player_create_shot(state, 0)
@@ -784,7 +784,7 @@ class TestPlayerCreateShot:
 
     def test_shot_speed_power_makes_shots_faster(self):
         state = GameState()
-        _firing_player(state, 0, direction=0)
+        _firing_player(state, 0, direction=2)
         state.players[0].powers |= gp._POWER_SHOTSPEED
         gp.player_create_shot(state, 0)
         assert state.shot_dx[1] == 4                      # ROM 0x200 is 4 px
@@ -792,13 +792,13 @@ class TestPlayerCreateShot:
     def test_diagonal_shot_is_slower_per_axis_than_cardinal(self):
         """The ROM's 0x100 diagonal component is 2 px in the native words."""
         state = GameState()
-        _firing_player(state, 0, direction=1)            # down-right
+        _firing_player(state, 0, direction=3)            # down-right
         gp.player_create_shot(state, 0)
         assert (state.shot_dx[1], state.shot_dy[1]) == (2, -2)
 
     def test_shot_plays_character_sound_and_consumes_supershot(self):
         state = GameState()
-        _firing_player(state, 0, direction=0)
+        _firing_player(state, 0, direction=2)
         state.players[0].character = Character.WIZARD
         state.players[0].supershot = 2
 
@@ -809,7 +809,7 @@ class TestPlayerCreateShot:
 
     def test_player2_uses_channel_3(self):
         state = GameState()
-        _firing_player(state, 2, direction=2)            # facing down
+        _firing_player(state, 2, direction=4)            # facing down
         gp.player_create_shot(state, 2)
         assert state.mobs.picture[3] != 0                # slot player_index+1
         assert state.shot_dy[3] == -4                    # down: native V falls

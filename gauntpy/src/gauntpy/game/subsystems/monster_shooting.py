@@ -158,10 +158,10 @@ def _demon_shoot(state: GameState, slot: int, direction: int,
         return False
 
     adx, adv = abs(dx), abs(dv)
-    if direction & 1:                                   # diagonal
+    if direction & 1:                                   # 0x41AB0: diagonal
         if adx < _DEMON_MIN_RANGE or abs(adx - adv) >= _DEMON_DIAG_SKEW:
             return False
-    elif direction in (0, 4):                           # left/right
+    elif direction & 2:                                 # 0x41ACA: right or left
         if adx < _DEMON_MIN_RANGE:
             return False
     elif adv < _DEMON_MIN_RANGE:                        # up/down
@@ -327,7 +327,7 @@ def monster_create_shot(state: GameState, slot: int, direction: int,
     words in the hardware's own axes, so they simply add.
     """
     channel = shot_slot - 1                    # shooter id, ROM's shot slot - 1
-    rom_dir = (direction + 2) & 0x07
+    rom_dir = direction & 0x07
 
     state.shot_timer_next[shot_slot - 5] = _SHOT_COOLDOWN
     state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK          # 0x4910E
@@ -339,7 +339,7 @@ def monster_create_shot(state: GameState, slot: int, direction: int,
     # 0x4915C stores the direction the projectile mover reads from ``shot_direction``,
     # and everything the shot helpers index with it -- ``shot_velocity_x/y``
     # (0x576E2/0x57792), the projectile picture tables and ``_direction_of``'s
-    # own recovery -- is on the ROM compass, not gauntpy's.
+    # own recovery -- is on the same compass as the state word.
     state.shot_direction[channel] = rom_dir
     state.shot_owner_mob[channel] = slot                # active_mob_ids[shot-1]
 
@@ -446,7 +446,7 @@ def _lobber_lead(state: GameState, slot: int, direction: int, target: int,
     vec_h += (dx + 2) * _LEAD_DELTA_SCALE
     vec_v += dv * _LEAD_DELTA_SCALE
 
-    rom_dir = (direction + 2) & 0x07
+    rom_dir = direction & 0x07
     vec_h -= (_LOBBER_SHOT_SPAWN_H[rom_dir] >> 8) * _LEAD_SPAWN_SCALE
     vec_v -= (_LOBBER_SHOT_SPAWN_V[rom_dir] >> 8) * _LEAD_SPAWN_SCALE
     return _s16(vec_h), _s16(vec_v)

@@ -363,9 +363,6 @@ def _slot_is_blocking(state: GameState, slot: int) -> bool:
     return state.mobs.obj_type(slot) in _BLOCKING_OBJ_TYPES
 
 
-#: gauntpy's compass value for the ROM's direction 0.
-_ROM_DIRECTION_ZERO = 6
-
 
 # ROM: adapter game:0x47DAE | Delegated contact-burst boundary to shot_effects.shot_impact_spawn.
 def _fight_effect(state: GameState, slot: int, player_index: int) -> None:
@@ -481,8 +478,8 @@ def _player_fight_collision(
         hpos, vpos = placement_geometry(reward, slot)
         state.mobs.create(
             slot, _MAZEOBJ_BASE_PICTURE_TBL[reward],
-            # State 0 is ROM direction 0 for the Death prize: six on gauntpy's compass.
-            hpos, vpos, reward, 6 if reward == int(MazeObjIds.MONST_DEATH) else 0,
+            # State 0: the Death prize faces up, direction 0.
+            hpos, vpos, reward, 0,
         )
         dragon_player_proximity(state, slot)
         _fight_counts_as_activity(state)
@@ -572,7 +569,7 @@ def _player_fight_collision(
         from .thief import calc_direction
 
         # 0x52782-0x52792 sets frame 7 outright, on the ROM's direction 0.
-        state.mobs.set_state(slot, (7 << 3) | _ROM_DIRECTION_ZERO)
+        state.mobs.set_state(slot, 7 << 3)
         state.mobs.hpos[slot] &= ~0x30
         destination = supersorc_place(state, slot, player_index)  # 0x527B4
         _fight_counts_as_activity(state)
@@ -584,8 +581,8 @@ def _player_fight_collision(
         # 0x52806: no new cell, so it faces the hero who touched it, by ORing the
         # direction in (0x52830) over whatever the search left in the field.
         direction = calc_direction(state, slot, player.mob_slot)  # 0x52826
-        placed = (state.mobs.state(slot) + 2) & 0x07
-        state.mobs.set_state(slot, (7 << 3) | (((placed | direction) - 2) & 0x07))
+        placed = state.mobs.state(slot) & 0x07
+        state.mobs.set_state(slot, (7 << 3) | ((placed | direction) & 0x07))
         monster_update_anim_tile(
             state, slot, int(MazeObjIds.MONST_SUPERSORC),
         )

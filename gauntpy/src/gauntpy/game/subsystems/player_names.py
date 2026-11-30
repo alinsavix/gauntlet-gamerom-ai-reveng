@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from ..constants import PlayerStatus
 from ..state import NUM_PLAYERS, GameState
-from .player_animation import _PORT_DIR_TO_ROM_DIR
 
 
 # player_state_timer reload values for the two status-0x04 dwells:
@@ -383,9 +382,7 @@ def player_death_sequence(state: GameState, player_index: int) -> None:
     player.status = int(PlayerStatus.RESPAWN_WAIT)
     player.exit_pending = 0
     player.anim_counter = 0
-    state.player_death_anim_frame[player_index] = _PORT_DIR_TO_ROM_DIR[
-        player.direction & 0x07
-    ]
+    state.player_death_anim_frame[player_index] = player.direction & 0x07
 
 
 # ROM: part game:0x49DE6 | Initials editor velocity, repeat and cursor-commit arm at 0x49E20-0x4A066.

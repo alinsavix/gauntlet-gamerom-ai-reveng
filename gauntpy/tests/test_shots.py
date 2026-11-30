@@ -1036,8 +1036,8 @@ class TestDispatchLeaves:
 
         assert resolve_shot_hit(state, SLOT, 0) == -1
         assert state.mobs.hpos[SLOT] & 0x10, "IT should be phased out"
-        # This word's compass is two steps from the ROM's, and 0x4BC4E folds the ROM's.
-        assert state.mobs.state_link[SLOT] == (0x1400 | prev_link)
+        # 0x4BC4E folds the old animation (7) down into the direction.
+        assert state.mobs.state_link[SLOT] == (0x1C00 | prev_link)
         assert state.mobs.picture[SLOT] != 0, "IT is never removed by a shot"
 
     def test_it_second_hit_only_masks_the_state_field(self):

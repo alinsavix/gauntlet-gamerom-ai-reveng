@@ -2303,29 +2303,28 @@ class TestShotSpawnGeometry:
         assert gp._SHOT_REFLECT_VDELTA == [
             0x0700, 0x0300, 0x0180, -0x0080, -0x0100, -0x0280, 0x0180, 0x0380,
         ]
-        assert player_animation._PORT_DIR_TO_ROM_DIR == [2, 3, 4, 5, 6, 7, 0, 1]
         assert gp._PLAYER_SHOT_PICTURE[:8] == [
             0x1C9F, 0x1CA7, 0x1CAF, 0x1CB7, 0x1CBF, 0x1CC7, 0x1CCF, 0x1C97,
         ]
 
     def test_picture_comes_from_the_rom_table(self):
-        state, _ = self._shooter(direction=0)          # port right = ROM 2
+        state, _ = self._shooter(direction=2)          # right
         gp.player_create_shot(state, 0)
         assert state.mobs.picture[1] == gp._PLAYER_SHOT_PICTURE[2]
 
     def test_picture_is_per_character(self):
-        state, _ = self._shooter(direction=0, character=Character.WIZARD)
+        state, _ = self._shooter(direction=2, character=Character.WIZARD)
         gp.player_create_shot(state, 0)
         assert state.mobs.picture[1] == gp._PLAYER_SHOT_PICTURE[2 * 8 + 2]
 
     def test_spawn_offset_is_applied(self):
-        state, _ = self._shooter(direction=0)          # right -> ROM dir 2
+        state, _ = self._shooter(direction=2)          # right
         gp.player_create_shot(state, 0)
         assert hpos_x(state.mobs.hpos[1]) == 100 + 12
         assert vpos_y(state.mobs.vpos[1]) == 200 - 3
 
     def test_upward_shot_spawns_above_the_player(self):
-        state, _ = self._shooter(direction=6)          # up -> ROM dir 0
+        state, _ = self._shooter(direction=0)          # up
         gp.player_create_shot(state, 0)
         assert hpos_x(state.mobs.hpos[1]) == 100 + 4
         assert vpos_y(state.mobs.vpos[1]) == 200 - 14
@@ -2339,12 +2338,12 @@ class TestShotSpawnGeometry:
         assert (state.mobs.hpos[3] & 0x0F) == player_data._SHOT_PALETTE_BASE + 2
 
     def test_shot_is_two_tiles_square(self):
-        state, _ = self._shooter(direction=0)
+        state, _ = self._shooter(direction=2)
         gp.player_create_shot(state, 0)
         assert (state.mobs.vpos[1] & 0x7F) == 9      # width 2, height 2
 
     def test_channel_stays_busy_until_the_shot_clears(self):
-        state, _ = self._shooter(direction=0)
+        state, _ = self._shooter(direction=2)
         gp.player_create_shot(state, 0)
         first = state.mobs.hpos[1]
         gp.player_create_shot(state, 0)
@@ -2395,7 +2394,7 @@ class TestDeathAnimationSeed:
         """The ROM's animation frame is player_facing_dir itself (0x4A672)."""
         state = _active_state()
         p = _make_player_active(state, 0, health=0)
-        p.direction = 2                 # port "down" -> ROM 4
+        p.direction = 4                 # down
         player_lifecycle.main_health_countdown(state)
         assert state.player_death_anim_frame[0] == 4
 
@@ -5143,7 +5142,7 @@ class TestHeroPictures:
 
         gp.main_move_players(state)
 
-        rom_direction = player_animation._PORT_DIR_TO_ROM_DIR[player.direction]
+        rom_direction = player.direction
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_IDLE[
             int(Character.WIZARD) * 8 + rom_direction
         ]
@@ -5157,7 +5156,7 @@ class TestHeroPictures:
 
         tick(state)
 
-        rom_direction = player_animation._PORT_DIR_TO_ROM_DIR[player.direction]
+        rom_direction = player.direction
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_IDLE[
             int(Character.VALKYRIE) * 8 + rom_direction
         ]
@@ -5174,7 +5173,7 @@ class TestHeroPictures:
 
         gp.main_move_players(state)
 
-        right = player_animation._PORT_DIR_TO_ROM_DIR[0]
+        right = 2
         for character, player in enumerate(heroes):
             assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_WALKING[
                 character * 32 + right * 4
@@ -5186,14 +5185,14 @@ class TestHeroPictures:
         from gauntpy.game.subsystems.input import JOY_FIRE_BIT
 
         state = _active_state()
-        player = self._hero(state, 0, Character.WIZARD, 0x80, direction=0)
+        player = self._hero(state, 0, Character.WIZARD, 0x80, direction=2)
         state.player_input_raw[0] = 0xFFFF & ~JOY_FIRE_BIT
 
         # main_handle_shots arms the throw (0x47B72) before main_move_players.
         gp.player_shooting_input_update(state)
         gp.main_move_players(state)
 
-        right = player_animation._PORT_DIR_TO_ROM_DIR[player.direction]
+        right = player.direction
         assert state.player_shooting[0] == -1
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_SHOOTING[
             int(Character.WIZARD) * 32 + right * 4
@@ -5215,7 +5214,7 @@ class TestHeroPictures:
         state = _active_state()
         slot = pack_slot(10, 10)
         wall = pack_slot(10, 11)
-        player = self._hero(state, 0, Character.ELF, slot, direction=0)
+        player = self._hero(state, 0, Character.ELF, slot, direction=2)
         state.mobs.hpos[slot] = (10 * 16 - 4) << 7
         state.mobs.create(
             wall, 0x8000, 11 * 16 << 7, native_v(10 * 16) << 7,
@@ -5228,7 +5227,7 @@ class TestHeroPictures:
             tick(state)
             pictures.append(state.mobs.picture[player.mob_slot])
 
-        right = player_animation._PORT_DIR_TO_ROM_DIR[player.direction]
+        right = player.direction
         row = int(Character.ELF) * 32 + right * 4
         assert set(pictures) >= {
             player_animation._ANIM_TABLE_SHOOTING[row],
@@ -5243,7 +5242,7 @@ class TestHeroPictures:
 
         player_animation.update_player_sprite(state, 0)
 
-        rom_direction = player_animation._PORT_DIR_TO_ROM_DIR[player.direction]
+        rom_direction = player.direction
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_FIGHTING[
             int(Character.ELF) * 64 + rom_direction * 8 + 7
         ]

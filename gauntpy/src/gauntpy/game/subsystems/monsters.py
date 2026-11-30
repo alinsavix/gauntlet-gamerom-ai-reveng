@@ -366,9 +366,8 @@ def _dispatch_monster(state: GameState, slot: int, obj_type: int,
         _monster_move_engine(state, slot, obj_type, index, frame_word)
         return
     if obj_type == int(MazeObjIds.MONST_ACID):                     # 0x4123A
-        # 0x41242-0x4124C store the roll in the ROM compass (0 = up); the
-        # state field holds gauntpy's compass, two steps round.
-        _set_direction(state, slot, (state.getrandom(8) - 2) & 0x07)
+        # 0x41242-0x4124C store the roll as the direction.
+        _set_direction(state, slot, state.getrandom(8))
     else:
         monster_find_and_shoot(state, slot, obj_type)
     _post_action(state, slot, obj_type, index, frame_word)

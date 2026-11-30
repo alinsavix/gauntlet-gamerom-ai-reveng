@@ -119,7 +119,7 @@ def _probe_phase(state: GameState, slot: int, step: int,
     """
     h = state.mobs.hpos[slot]
     v = state.mobs.vpos[slot]
-    rom_dir = (_get_direction(state, slot) + 2) & 0x07
+    rom_dir = _get_direction(state, slot)
     d6 = ((rom_dir << 10) + 0x400) & 0x1C00
     clear = False
 
@@ -285,13 +285,13 @@ def apply_direction_from_delta(state: GameState, slot: int, victim_cell: int,
         rom_dir = (8 - rom_dir) & 0x07
     if dv & 0x8000:                                         # 0x41BBA
         rom_dir = (12 - rom_dir) & 0x07
-    _set_direction(state, slot, (rom_dir - 2) & 0x07)
+    _set_direction(state, slot, rom_dir)
 
 
-# ROM: part game:0x4119A | Extracts the post-probe direction write at 0x4133E with Python compass conversion.
+# ROM: part game:0x4119A | Extracts the post-probe direction write at 0x4133E.
 def _write_direction(state: GameState, slot: int, d6: int) -> None:
-    """0x4133E -- store the ROM-compass direction field back into the state."""
-    _set_direction(state, slot, ((d6 >> 10) - 2) & 0x07)
+    """0x4133E -- store the probes' direction field back into the state."""
+    _set_direction(state, slot, (d6 >> 10) & 0x07)
 
 
 # ROM: part game:0x4119A | Extracted relocation-cell calculation at 0x41358-0x41374, delegated to the shared coordinate implementation.

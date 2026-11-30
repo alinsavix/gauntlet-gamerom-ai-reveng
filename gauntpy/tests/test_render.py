@@ -2070,7 +2070,6 @@ class TestAWizardRendersAsAWizard:
         from gauntpy.render.mobs import sprite_kind
         from gauntpy.game.subsystems.player_animation import (
             _ANIM_TABLE_IDLE,
-            _PORT_DIR_TO_ROM_DIR,
             update_player_sprite,
         )
 
@@ -2081,7 +2080,7 @@ class TestAWizardRendersAsAWizard:
         player = state.players[0]
         expected = _ANIM_TABLE_IDLE[
             int(Character.WIZARD) * 8
-            + _PORT_DIR_TO_ROM_DIR[player.direction]
+            + player.direction
         ]
         assert state.mobs.picture[slot] == expected
         assert sprite_kind(state, slot) == "wizard"

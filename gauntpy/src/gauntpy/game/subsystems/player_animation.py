@@ -11,13 +11,10 @@ from ..constants import PlayerPower, PlayerStatus
 from ..state import NUM_PLAYERS, GameState
 
 
-# ``player.direction`` -> the ROM's own ``player_facing_dir`` (0x9049A4)
-# encoding, which 05_data_reference documents as 0=up, 1=up-right, 2=right,
-# 3=down-right, 4=down, 5=down-left, 6=left, 7=up-left.  Every ROM table keyed
-# by facing (shot picture, shot spawn offset) is indexed through this map.  The
-# port keeps its own encoding in ``Player.direction`` because ``play.py`` and
-# the level-transition tests already render from it.
-_PORT_DIR_TO_ROM_DIR = [2, 3, 4, 5, 6, 7, 0, 1]
+# ``player.direction`` is the ROM's own ``player_facing_dir`` (0x9049A4), which
+# 05_data_reference documents as 0=up, 1=up-right, 2=right, 3=down-right, 4=down,
+# 5=down-left, 6=left, 7=up-left. Every ROM table keyed by facing (shot picture, shot
+# spawn offset, the animation tables) takes it as it is.
 # anim_table_idle -- ROM 0x58A4A, 4 characters x 8 facing directions, indexed
 # ``character * 8 + frame`` by the first half of
 # the status-0x08 branch at 0x4A696: the hero spins from its facing direction
@@ -42,9 +39,8 @@ _PLAYER_EXIT_PICTURE = [
 ]
 
 # The four player picture banks are literal game-ROM words, not host/gex
-# animation metadata.  The port direction is right, down-right, ... up-right;
-# ``_PORT_DIR_TO_ROM_DIR`` below maps that onto these ROM-order tables
-# (up, up-right, ... up-left).
+# animation metadata, indexed by the ROM compass (up, up-right, ... up-left),
+# which ``player.direction`` holds.
 # ROM: helper | Parses embedded hexadecimal picture data into Python tuples; animation-table addresses are data, not callables.
 def _rom_picture_table(words: str) -> tuple[int, ...]:
     return tuple(int(word, 16) for word in words.split())
@@ -180,7 +176,7 @@ def update_player_sprite(state: GameState, player_index: int,
         return
 
     character = player.character & 0x03
-    rom_direction = _PORT_DIR_TO_ROM_DIR[player.direction & 0x07]
+    rom_direction = player.direction & 0x07
     action = _player_animation_action(state, player_index, walking)
     counter = player.anim_counter & 0xFFFF
     if action == "fight":

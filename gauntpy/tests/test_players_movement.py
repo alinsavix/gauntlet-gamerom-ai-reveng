@@ -865,11 +865,11 @@ class TestGeneratorBlowsLeaveTheFloorAlone:
 class TestTurningFromAFight:
     """main_move_players 0x4A9A4-0x4A9BC -- a turn of more than one step ends it."""
 
-    # gauntpy's compass: right, then round through the diagonals.
+    # The ROM's compass: up, then clockwise through the diagonals.
     _STICK = (
-        gin.JOY_RIGHT, gin.JOY_RIGHT | gin.JOY_DOWN, gin.JOY_DOWN,
-        gin.JOY_DOWN | gin.JOY_LEFT, gin.JOY_LEFT, gin.JOY_LEFT | gin.JOY_UP,
-        gin.JOY_UP, gin.JOY_UP | gin.JOY_RIGHT,
+        gin.JOY_UP, gin.JOY_UP | gin.JOY_RIGHT, gin.JOY_RIGHT,
+        gin.JOY_RIGHT | gin.JOY_DOWN, gin.JOY_DOWN, gin.JOY_DOWN | gin.JOY_LEFT,
+        gin.JOY_LEFT, gin.JOY_LEFT | gin.JOY_UP,
     )
 
     @classmethod

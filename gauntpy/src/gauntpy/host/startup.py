@@ -63,7 +63,7 @@ def spawn_player(state: GameState, character: int) -> int:
         init_player_mob_palette(state, 0, character)
         p.status = PlayerStatus.ALIVE_HERE
         p.mob_slot = start
-        p.direction = 2
+        p.direction = 4                     # facing down
         state.level_players_active = 1
         state.player_tile_or_tport_dest[0] = start
 

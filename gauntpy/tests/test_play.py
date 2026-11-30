@@ -566,7 +566,6 @@ def test_front_end_character_commit_uses_the_selected_hero_picture():
     from gauntpy.game.coords import encode_hpos, encode_vpos_at_y, slot_to_pixels
     from gauntpy.game.subsystems.player_animation import (
         _ANIM_TABLE_IDLE,
-        _PORT_DIR_TO_ROM_DIR,
     )
     from gauntpy.game.subsystems.session import main_start_game
 
@@ -589,7 +588,7 @@ def test_front_end_character_commit_uses_the_selected_hero_picture():
     player = state.players[1]
     assert player.active
     assert state.mobs.picture[player.mob_slot] == _ANIM_TABLE_IDLE[
-        int(Character.WIZARD) * 8 + _PORT_DIR_TO_ROM_DIR[player.direction]
+        int(Character.WIZARD) * 8 + player.direction
     ]
 
 
@@ -662,12 +661,11 @@ class TestBuildState:
         state = play.build_state(1, Character.ELF)
         from gauntpy.game.subsystems.player_animation import (
             _ANIM_TABLE_IDLE,
-            _PORT_DIR_TO_ROM_DIR,
         )
 
         player = state.players[0]
         assert state.mobs.picture[player.mob_slot] == _ANIM_TABLE_IDLE[
-            int(Character.ELF) * 8 + _PORT_DIR_TO_ROM_DIR[player.direction]
+            int(Character.ELF) * 8 + player.direction
         ]
 
     def test_level_19_rom_maze_really_contains_four_it_creatures(self):

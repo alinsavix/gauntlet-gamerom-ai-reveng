@@ -227,7 +227,7 @@ def _fill_projectile_channels(state: GameState) -> None:
     from .game.subsystems.monster_shooting import monster_create_shot
     from .game.subsystems.players import player_create_shot
 
-    for player_index, direction in enumerate((0, 2, 6, 4)):
+    for player_index, direction in enumerate((2, 4, 0, 6)):
         state.players[player_index].direction = direction
         state.reflect_count[player_index] = 4      # as the fire press does (0x47BC8)
         player_create_shot(state, player_index)

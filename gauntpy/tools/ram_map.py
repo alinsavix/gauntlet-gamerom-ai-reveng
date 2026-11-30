@@ -90,6 +90,8 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('player', 'health', 0x904980, 4, 4),
     ('player', 'score', 0x904990, 4, 4),
     ('player', 'status', 0x9049a0, 1, 1),
+    ('player', 'direction', 0x9049a4, 2, 2),
+    ('state', 'player_fighting_dir', 0x9049ac, 2, 2),
     ('state', 'player_shooting', 0x9049b4, 2, 2),
     ('state', 'shot_direction', 0x9049c4, 2, 2),
     ('state', 'player_it', 0x9049dc, 2, 2),
@@ -186,8 +188,7 @@ UNCOMPARED: dict[str, str] = {
     'wrap_h': 'a bit of level_flags_4',
     'wrap_v': 'a bit of level_flags_4',
     'level_start_pending': "gauntpy's flag beside global_delay_timer (0x904A4E)",
-    'player_fighting_dir': "gauntpy's compass is two steps from the ROM's; the harness compares it converted",
-    'player_death_anim_frame': "0x9049A4 is the facing word, compared converted as each hero's facing",
+    'player_death_anim_frame': "0x9049A4 is the facing word, compared as each hero's direction",
     'tport_route_forward': '22 words to a 128-byte alpha row; the harness compares those rows',
     # The note names another word.
     'playfield_color_latch': 'state.py notes 0x904020, the floor colour base; the latch is 0x90401E',

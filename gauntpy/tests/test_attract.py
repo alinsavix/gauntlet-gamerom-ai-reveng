@@ -704,9 +704,9 @@ def test_demo_follows_the_mame_capture(tmp_path):
                 state.player_it & 0xFFFF, elf.potionsnum,
             ) == (seed, slot, h, v, offset, timer, it, potions), iteration
         if iteration == 309:
-            # MONST_ACID turned to ROM direction 6 (gauntpy 4).
+            # MONST_ACID turned to direction 6.
             assert (state.mobs.hpos[68], state.mobs.vpos[68]) == (0x1E01, 0xEA92)
-            assert state.mobs.state(68) & 7 == 4
+            assert state.mobs.state(68) & 7 == 6
         if iteration == 1032:
             assert state.mobs.picture[682] == 0x990
         if iteration == 325:
@@ -725,8 +725,8 @@ def test_demo_follows_the_mame_capture(tmp_path):
         if iteration == 5841:
             assert (state.mobs.hpos[792], state.mobs.vpos[792]) == (0xBD8C, 0x3812)
         if iteration == 6539:
-            # MONST_AUX_GRUNT faced ROM direction 2 (gauntpy 0) after contact.
-            assert state.mobs.state(343) & 7 == 0
+            # MONST_AUX_GRUNT faced direction 2 after contact.
+            assert state.mobs.state(343) & 7 == 2
 
     assert (state.rng.seed, state.demo_stream_pos[1], state.player_it & 0xFFFF) == (
         0xD90F, 148, 0xFFFF,

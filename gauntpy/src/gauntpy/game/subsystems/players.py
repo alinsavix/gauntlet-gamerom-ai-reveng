@@ -31,7 +31,6 @@ from .input import fire_held
 from .score import player_add_score_with_mult as player_add_score_with_mult
 # Explicit compatibility imports; implementations live with their ROM families.
 from .player_animation import (
-    _PORT_DIR_TO_ROM_DIR,
     _ANIM_TABLE_IDLE,
     _PLAYER_EXIT_PICTURE,
     _FIGHTING_ANIM_END,
@@ -308,7 +307,7 @@ def player_create_shot(state: GameState, player_index: int) -> None:
       * ``mob_vpos`` = firing player's Y + ``shot_spawn_vpos_tbl[facing]``
         (0x5BAC0) with the 2x2-tile size field the ROM writes as 9 (0x53768).
 
-    Facing indexes those tables through ``_PORT_DIR_TO_ROM_DIR``.  Motion,
+    The facing indexes those tables as it is.  Motion,
     lifetime and hit resolution stay WP-7's.
     """
     player = state.players[player_index]
@@ -320,8 +319,7 @@ def player_create_shot(state: GameState, player_index: int) -> None:
 
     base_h = position_field(state.mobs.hpos[player.mob_slot])
     base_v = position_field(state.mobs.vpos[player.mob_slot])
-    port_dir = player.direction & 0x07
-    rom_dir = _PORT_DIR_TO_ROM_DIR[port_dir]
+    rom_dir = player.direction & 0x07
     character = player.character & 0x03
 
     state.shot_anim_lifetime_counter[player_index] = 0   # 0x536B6
@@ -578,7 +576,7 @@ def main_move_players(state: GameState) -> None:
                 player.anim_counter = 0
                 frame = (frame - 1) & 0x07
                 state.player_death_anim_frame[player_index] = frame
-                player.direction = (frame - 2) & 0x07             # 0x4A67C
+                player.direction = frame                          # 0x4A67C
                 if player.mob_slot:
                     state.mobs.picture[player.mob_slot] = _ANIM_TABLE_IDLE[
                         (player.character & 0x03) * 8 + frame
@@ -663,7 +661,7 @@ def main_move_players(state: GameState) -> None:
                      > _FIGHTING_ANIM_END[player_index])):
             rom_direction = _direction_from_input(dirn)
             if rom_direction < 8:
-                player.direction = (rom_direction - 2) & 0x07
+                player.direction = rom_direction
         # 0x4A9A4-0x4A9BC: the latch holds the facing the fight began with, plus
         # one, so turning more than one step off that facing ends the fight and
         # lets this frame's move call start another.

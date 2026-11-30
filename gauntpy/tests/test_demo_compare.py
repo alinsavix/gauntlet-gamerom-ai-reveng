@@ -95,10 +95,9 @@ def test_a_poked_demon_fires_from_frame_zero_as_on_mame():
     for iteration, state in _run_demo("families"):
         if iteration in _FAMILIES_SLOT_850:
             mobs = state.mobs
-            ours = mobs.state(850) & 0x3F
             assert (
                 state.rng.seed, mobs.picture[850], mobs.hpos[850] & 0xFFFF,
-                mobs.vpos[850] & 0xFFFF, (ours & 0x38) | (((ours & 7) + 2) & 7),
+                mobs.vpos[850] & 0xFFFF, mobs.state(850) & 0x3F,
             ) == _FAMILIES_SLOT_850[iteration], iteration
         if iteration == 7200:
             elf = state.players[1].mob_slot
