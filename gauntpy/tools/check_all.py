@@ -4,6 +4,11 @@
     python tools/check_all.py --flights 6   # and the first six lockstep flights of 30,000 frames
     python tools/check_all.py --affected    # and the flights the working tree's changes can reach
     python tools/check_all.py --affected --game-only   # the same, a harness change set aside
+    python tools/check_all.py --flights 50 --coverage   # recording what ROM code each runs
+
+``--coverage`` flies each flight through ``rom_coverage.py fly``, which records its blocks, and
+runs the other checks with ``GAUNTPY_ROM_COVERAGE`` set, all into ``check_all_out/coverage``, so
+``rom_coverage.py all`` keeps every flight and check inside the one budget.
 
 ``--affected REV`` asks ``affected.py`` which checks and standing flights run the ROM routines the
 changes since ``REV`` (HEAD by default) model, from the coverage ``rom_coverage.py`` recorded.
@@ -33,6 +38,7 @@ from jobs import default_jobs  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 _TRACES = _ROOT / "traces" / "mame"
+_COVERAGE = _ROOT / "check_all_out" / "coverage"      # where rom_coverage.py records runs
 # Flights that between them reach deaths, initials, second games, doors and deep levels, and
 # from the twelfth on other operator settings and free play.
 _FLIGHTS = (
@@ -118,7 +124,12 @@ class _Budget:
             self.ready.notify_all()
 
 
-def _checks(flights: list[int]) -> list[tuple[str, list[str]]]:
+def flight_name(flight: tuple[str, ...]) -> str:
+    """The name ``rom_coverage.py`` files a flight's run under."""
+    return "_".join(argument.lstrip("-") for argument in flight)
+
+
+def _checks(flights: list[int], coverage: Path | None = None) -> list[tuple[str, list[str]]]:
     checks = [
         ("level loads", ["level_load_check.py"]),
         ("name entry", ["name_entry_check.py"]),
@@ -135,22 +146,31 @@ def _checks(flights: list[int]) -> list[tuple[str, list[str]]]:
              *((poke, _TRACES / "poked" / f"{poke}.txt") for poke in ("families", "lobbers", "death")))
     checks += [(f"demo {poke}", ["demo_compare.py", "compare", str(trace), "--poke", poke])
                for poke, trace in demos if trace.is_file()]
-    checks += [(f"flight {' '.join(_FLIGHTS[index])}", ["game_run.py", "--frames", "30000", *_FLIGHTS[index]])
-               for index in flights]
+    for index in flights:
+        name = f"flight {' '.join(_FLIGHTS[index])}"
+        if coverage is None:
+            checks.append((name, ["game_run.py", "--frames", "30000", *_FLIGHTS[index]]))
+        else:
+            checks.append((name, ["rom_coverage.py", "fly", flight_name(_FLIGHTS[index]), "--", *_FLIGHTS[index]]))
     return checks
 
 
-def _run(name: str, argv: list[str], out: Path, budget: _Budget, slots: int) -> tuple[str, int, float, str]:
+def _run(name: str, argv: list[str], out: Path, budget: _Budget, slots: int,
+         coverage: Path | None = None) -> tuple[str, int, float, str]:
     budget.take(slots)
     try:
-        return _run_one(name, argv, out, slots)
+        return _run_one(name, argv, out, slots, coverage)
     finally:
         budget.give(slots)
 
 
-def _run_one(name: str, argv: list[str], out: Path, slots: int) -> tuple[str, int, float, str]:
+def _run_one(name: str, argv: list[str], out: Path, slots: int,
+             coverage: Path | None = None) -> tuple[str, int, float, str]:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(_ROOT / "src"), str(_ROOT / "tools"))),
            "GAUNTPY_JOBS": str(slots), "GAUNTPY_CHECK": name}
+    if coverage is not None and argv[0] != "rom_coverage.py":
+        # A flight records through its own block hook; the other checks through rom_exec's.
+        env["GAUNTPY_ROM_COVERAGE"] = str(coverage)
     started = time.perf_counter()
     result = subprocess.run(
         [sys.executable, "-X", "utf8", str(_ROOT / "tools" / argv[0]), *argv[1:]],
@@ -173,10 +193,13 @@ def main() -> int:
     parser.add_argument("--game-only", action="store_true",
                         help="with --affected: set harness changes aside, for one known to leave flights as they were")
     parser.add_argument("--out", type=Path, default=_ROOT / "check_all_out")
+    parser.add_argument("--coverage", action="store_true",
+                        help="record the ROM code each flight and check runs, as rom_coverage.py all does")
     parser.add_argument("--jobs", type=int, default=default_jobs(),
                         help="processes kept busy at once (GAUNTPY_JOBS; a quarter of the CPUs by default)")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    args.coverage = _COVERAGE if args.coverage else None
     jobs = max(1, args.jobs)
     budget = _Budget(jobs)
     heavy_share = max(1, jobs // 2)
@@ -192,9 +215,10 @@ def main() -> int:
               f"{len(kept)} of {len(others)} checks, {len(flights)} of {len(_FLIGHTS)} flights", flush=True)
         for note in [*notes, *check_notes, *(f"set aside: {note}" for note in selection.set_aside)]:
             print(f"  {note}", flush=True)
-        checks = [check for check in _checks(flights) if check[0] in kept or check[0].startswith("flight ")]
+        checks = [check for check in _checks(flights, args.coverage)
+                  if check[0] in kept or check[0].startswith("flight ")]
     else:
-        checks = _checks(flights)
+        checks = _checks(flights, args.coverage)
     checks = sorted(checks, key=lambda check: check[0] not in _HEAVY)   # heavy first
     started = time.perf_counter()
     failed = 0
@@ -203,7 +227,7 @@ def main() -> int:
         futures = []
         for name, argv in checks:
             futures.append(pool.submit(_run, name, argv, args.out, budget,
-                                       heavy_share if name in _HEAVY else 1))
+                                       heavy_share if name in _HEAVY else 1, args.coverage))
             time.sleep(0.02)        # each thread takes its ticket in this order
         for future in concurrent.futures.as_completed(futures):
             name, code, seconds, last = future.result()

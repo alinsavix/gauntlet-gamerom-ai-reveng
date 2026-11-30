@@ -1092,10 +1092,11 @@ class TestMessageBox:
     def test_the_rom_message_lines_are_written_to_alpha_ram(self):
         state = GameState(game_mode=GameMode.NORMAL)
         dialog_first_encounter(state, 0, 1 << 3)
+        box_top = ((state.dialog_pos_ptr - 0x905000) >> 1) // score.ALPHA_ROW_STRIDE
         for offset, line in enumerate(state.dialog_message, 1):
             assert _alpha_text(
                 state, state.dialog_box_column,
-                state.dialog_box_row + offset, len(line),
+                box_top + offset, len(line),
             ) == line
         assert " SAVE KEYS TO  " in state.dialog_message
 
@@ -1108,10 +1109,11 @@ class TestMessageBox:
         vx, vy, vw, vh = PLAYFIELD_VIEWPORT
         expected_h = state.dialog_box_height * 8
         expected_w = (state.dialog_box_width + 2) * 8
-        top = vy + state.dialog_box_row * 8
+        box_top = ((state.dialog_pos_ptr - 0x905000) >> 1) // score.ALPHA_ROW_STRIDE
+        top = vy + box_top * 8
         left = vx + state.dialog_box_column * 8
         top_word = state.alpha_ram[
-            state.dialog_box_row * score.ALPHA_ROW_STRIDE
+            box_top * score.ALPHA_ROW_STRIDE
             + state.dialog_box_column
         ]
         assert top_word & 0x8000

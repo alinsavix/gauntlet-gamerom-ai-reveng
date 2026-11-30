@@ -624,9 +624,15 @@ class GameState:
     # Which player the box belongs to (-1 = centred/no owner), the argument
     # ``dialog_position_box`` (0x4CB50) takes; also selects its text palette.
     dialog_player: int = -1
-    # 0x904AA0/0x904AA2: alpha-cell origin chosen when the box is created.
-    dialog_box_column: int = -1
-    dialog_box_row: int = -1
+    # 0x904AA0/0x904AA2: the box's column, and a row cursor: dialog_position_box sets both to
+    # the box's top-left cell, and each line drawn but the last moves the row on one (0x4C5D8),
+    # so after a draw it is the box's bottom row. Like the size, they keep their values.
+    dialog_box_column: int = 0
+    dialog_box_row: int = 0
+    # 0x904A96 ``ptr_dialog_pos``: the alpha address of the box's first cell, set as it is
+    # drawn (0x4C59E, 0x4C81E, 0x4CA48); the expiry erases through it and leaves it a row
+    # below the box (0x4CCDC-0x4CD02).
+    dialog_pos_ptr: int = 0
     # 0x904BD6 ``thief_tport_timer``: the shared thief/effect transition
     # counter main_score_update's loop 1b advances. 0xFFFF/-1 = idle. Its two
     # companions are 0x904BCC (the thief picture saved across the dissolve) and

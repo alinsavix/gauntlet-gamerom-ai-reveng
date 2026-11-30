@@ -192,6 +192,10 @@ class RomMachine:
     def r16(self, address: int) -> int:
         return struct.unpack(">H", bytes(self.cpu.mem_read(address, 2)))[0]
 
+    def read_words(self, address: int, count: int) -> tuple[int, ...]:
+        """``count`` words from ``address`` in one read: a read per word costs far more than its word."""
+        return struct.unpack(f">{count}H", bytes(self.cpu.mem_read(address, 2 * count)))
+
     def w8(self, address: int, value: int) -> None:
         self.cpu.mem_write(address, bytes([value & 0xFF]))
 

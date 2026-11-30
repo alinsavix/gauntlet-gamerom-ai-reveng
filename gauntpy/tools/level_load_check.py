@@ -66,7 +66,7 @@ def new_state(level: int, seed: int, task: int = 0) -> GameState:
 
 
 def rom_load(state: GameState, maze: int) -> rom_exec.RomMachine:
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
     machine.install_slapstic()
     machine.w16(0x904000, maze)
     machine.w16(0x904004, state.levelnum_current)
@@ -95,7 +95,7 @@ def start_screen_state(maze: int, level: int, seed: int, next_treasure: int) -> 
 
 def rom_start_screen_load(state: GameState) -> rom_exec.RomMachine:
     """The start screen and then the load, as main_start_game runs them (0x4813A, 0x4820A)."""
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
     machine.install_slapstic()
     machine.w16(0x904000, state.mazenum_current)
     machine.w16(0x904004, state.levelnum_current)
@@ -129,10 +129,11 @@ def check_start_screen_state(state: GameState):
         return "gauntpy could not load it", {}
     found = differences(machine, state)
     # The panel reads OS coin settings the snapshot lacks, so only the field left of it.
+    alpha = machine.read_words(0x905000, 64 * 30)
     for index in range(64 * 30):
-        if index % 64 < 29 and machine.r16(0x905000 + 2 * index) != state.alpha_ram[index]:
+        if index % 64 < 29 and alpha[index] != state.alpha_ram[index]:
             found["splash text"].append(
-                f"row {index // 64} col {index % 64}: ROM {machine.r16(0x905000 + 2 * index):#x} "
+                f"row {index // 64} col {index % 64}: ROM {alpha[index]:#x} "
                 f"PY {state.alpha_ram[index]:#x}"
             )
     return "", found
@@ -233,7 +234,7 @@ def check_party(maze: int, level: int, seed: int, characters: tuple[int, ...],
 
 
 def _rom_with_party(state: GameState) -> rom_exec.RomMachine:
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
     machine.install_slapstic()
     machine.write_words(0x905000, state.alpha_ram[:64 * 30])
     for address, value in (
@@ -296,10 +297,11 @@ def _after_a_press(machine: rom_exec.RomMachine, state: GameState) -> dict[str, 
     ):
         if rom != python:
             found[name].append(f"ROM {rom:#x} PY {python:#x}")
+    alpha = machine.read_words(0x905000, 64 * 30)
     for index in range(64 * 30):
-        if index % 64 < 42 and machine.r16(0x905000 + 2 * index) != state.alpha_ram[index]:
+        if index % 64 < 42 and alpha[index] != state.alpha_ram[index]:
             found["alpha"].append(
-                f"row {index // 64} col {index % 64}: ROM {machine.r16(0x905000 + 2 * index):#x} "
+                f"row {index // 64} col {index % 64}: ROM {alpha[index]:#x} "
                 f"PY {state.alpha_ram[index]:#x}"
             )
     return found
@@ -383,7 +385,7 @@ def check_attract_screen(mode: int, seed: int, legend_page: int = 2) -> list[str
     state.title_intro_state = 3
     state.attract_legend = 2
     score.high_scores(state)
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
     machine.install_slapstic()
     machine.w16(0x904918, int(state.game_mode) & 0xFFFF)
     machine.w16(0x904004, 1)
@@ -418,18 +420,22 @@ def check_attract_screen(mode: int, seed: int, legend_page: int = 2) -> list[str
     ):
         if rom != python:
             out.append(f"{name}: ROM {rom} PY {python}")
+    alpha = machine.read_words(0x905000, 64 * 30)
     for index in range(64 * 30):
-        if index % 64 < 42 and machine.r16(0x905000 + 2 * index) != state.alpha_ram[index]:
+        if index % 64 < 42 and alpha[index] != state.alpha_ram[index]:
             out.append(f"alpha row {index // 64} col {index % 64}: ROM "
-                       f"{machine.r16(0x905000 + 2 * index):#x} PY {state.alpha_ram[index]:#x}")
+                       f"{alpha[index]:#x} PY {state.alpha_ram[index]:#x}")
+    pictures, hpos, vpos = (machine.read_words(table, 1024)
+                            for table in (rom_exec._PICTURE, rom_exec._HPOS, rom_exec._VPOS))
     for slot in range(32, 1024):
-        rom_record = (machine.picture(slot), machine.hpos(slot), machine.vpos(slot))
+        rom_record = (pictures[slot], hpos[slot], vpos[slot])
         our_record = (state.mobs.picture[slot], state.mobs.hpos[slot], state.mobs.vpos[slot])
         if (rom_record[0] or our_record[0]) and rom_record != our_record:
             out.append(f"record {slot:#x}: ROM {rom_record} PY {our_record}")
     if state.maze is not None:
+        playfield = machine.read_words(0x900000, 64 * 64)
         for index in range(64 * 64):
-            if machine.r16(0x900000 + 2 * index) != state.playfield_ram[index]:
+            if playfield[index] != state.playfield_ram[index]:
                 out.append(f"playfield [{index:#x}]")
                 break
     return out
@@ -462,7 +468,7 @@ def check_panel(rng: random.Random) -> list[str]:
     """setup_infopanel (0x452D0) on a random party, compared across the panel's columns."""
     state = panel_state(rng)
     selector = rng.choice((-1, -1, 0, 1, 2, 3))
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
     machine.write_words(0x905000, state.alpha_ram[:64 * 30])
     machine.w16(0x9049E2, state.two_player_mode)
     machine.w16(0x904A24, state.game_settings)
@@ -480,10 +486,11 @@ def check_panel(rng: random.Random) -> list[str]:
     if not machine.halted:
         return [f"ROM did not return (fault {machine.fault_pc})"]
     setup_infopanel(state, selector)
+    alpha = machine.read_words(0x905000, 64 * 30)
     return [
         f"row {row}: ROM {rom} PY {python}"
         for row in range(30)
-        if (rom := [machine.r16(0x905000 + 2 * (row * 64 + c)) for c in range(29, 42)])
+        if (rom := list(alpha[row * 64 + 29:row * 64 + 42]))
         != (python := list(state.alpha_ram[row * 64 + 29:row * 64 + 42]))
     ]
 
@@ -534,23 +541,29 @@ def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, lis
     for band in range(2, 64):
         scalar(f"slip_heads[{band}]", r16(0x905F80 + 2 * band), state.mobs.slip_heads[band - 2] & 0xFFFF)
     mobs = state.mobs
+    pictures, hpos, vpos, links, states = (
+        machine.read_words(table, 1024)
+        for table in (rom_exec._PICTURE, rom_exec._HPOS, rom_exec._VPOS, rom_exec._LINK, rom_exec._STATE)
+    )
     for slot in range(32, 1024):
-        rom = (machine.picture(slot), machine.hpos(slot), machine.vpos(slot))
+        rom = (pictures[slot], hpos[slot], vpos[slot])
         python = (mobs.picture[slot], mobs.hpos[slot], mobs.vpos[slot])
         if not (rom[0] or python[0]):     # an empty record's stale position words mean nothing
             continue
         if rom != python:
             found["record"].append(f"slot {slot:#x}: ROM {tuple(map(hex, rom))} PY {tuple(map(hex, python))}")
-        rom_link, py_link = r16(rom_exec._LINK + 2 * slot), mobs.link[slot] & 0xFFFF
+        rom_link, py_link = links[slot], mobs.link[slot] & 0xFFFF
         if rom_link != py_link:
             found["link"].append(f"slot {slot:#x}: ROM {rom_link:#x} PY {py_link:#x}")
-        rom_state, py_state = r16(rom_exec._STATE + 2 * slot), mobs.state_link[slot] & 0xFFFF
+        rom_state, py_state = states[slot], mobs.state_link[slot] & 0xFFFF
         if rom_state != py_state:
             found["state"].append(f"slot {slot:#x}: ROM {rom_state:#x} PY {py_state:#x}")
-    for i in range(64 * 64):
-        rom, python = r16(0x900000 + 2 * i), state.playfield_ram[i]
-        if rom != python:
-            found["playfield"].append(f"[{i:#x}] ROM {rom:#x} PY {python:#x}")
+    playfield = machine.read_words(0x900000, 64 * 64)
+    if list(playfield) != state.playfield_ram:
+        for i in range(64 * 64):
+            rom, python = playfield[i], state.playfield_ram[i]
+            if rom != python:
+                found["playfield"].append(f"[{i:#x}] ROM {rom:#x} PY {python:#x}")
     return found
 
 

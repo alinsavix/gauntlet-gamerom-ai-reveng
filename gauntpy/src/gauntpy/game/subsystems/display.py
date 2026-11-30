@@ -402,14 +402,14 @@ def update_title_logo_colors(state: GameState) -> None:
             state.logo_bright_accum = LOGO_BRIGHT_MIN
             state.logo_color_dir = -state.logo_color_dir
             state.logo_bright_accum += state.logo_color_dir
+            # 0x4DDAC-0x4DDCA: read the word at logo_anim_ptr and step past it; if the word
+            # it now points at is the table's zero, it goes back to the start.
             state.logo_color_cur = LOGO_BRIGHTNESS_SEQUENCE[
                 state.logo_color_index
             ]
             state.logo_color_index += 1
-            if state.logo_color_cur == 0:
+            if LOGO_BRIGHTNESS_SEQUENCE[state.logo_color_index] == 0:
                 state.logo_color_index = 0
-                state.logo_color_cur = LOGO_BRIGHTNESS_SEQUENCE[0]
-                state.logo_color_index = 1
 
     state.mob_color_ram[153] = (
         (state.logo_bright_accum << 12) + state.logo_color_cur

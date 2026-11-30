@@ -2373,9 +2373,15 @@ tall plus one per further line (0x4C550). `dialog_position_box` (0x4CB50) places
 it near the player, or near a transporting player's destination cell while
 `player_tport_phase` is not negative (0x4CB7E-0x4CBBA). Every row, including the
 blank rows above and below the text, is drawn starting at the box column, with
-no margin. `main_msgbox_countdown` (0x4CCBC) erases exactly that width and
-height when the timer runs out. In the numeric record, the two-digit field is
-drawn over the line in the unshifted player palette (0x4C63C-0x4C67A).
+no margin. Drawing starts `ptr_dialog_pos` (0x904A96) at the box's first cell
+(0x4C59E) and moves the row word on one after each line but the closing blank
+row (0x4C5D8), so the row word ends on the box's bottom row.
+`main_msgbox_countdown` (0x4CCBC) erases exactly that width and height through
+`ptr_dialog_pos` when the timer runs out, and touches nothing else: the message
+buffer and the box's size and position words keep their values.
+`dialog_clear_message` (0x4C70A) only fills the buffer with spaces. In the
+numeric record, the two-digit field is drawn over the line in the unshifted
+player palette (0x4C63C-0x4C67A).
 
 ### 10.5 Continue Prompt (`show_continue_prompt`, 0x44C7E)
 

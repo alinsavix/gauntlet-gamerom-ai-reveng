@@ -705,24 +705,35 @@ def test_a_null_short_record_shows_nothing() -> None:
     assert state.dialog_timer == 0
 
 
-def test_the_countdown_clears_the_message_at_zero() -> None:
+def test_the_countdown_erases_the_box_at_zero() -> None:
+    """0x4CCBC erases the box's cells through ptr_dialog_pos and touches nothing else."""
     state = _normal_state()
     dialog_first_encounter(state, 0, 1 << 2)
     state.dialog_timer = 1
+    drawn_at, height, width = state.dialog_pos_ptr, state.dialog_box_height, state.dialog_box_width
+    top = ((drawn_at - 0x905000) >> 1) // 64
+    message = list(state.dialog_message)
 
     main_msgbox_countdown(state)
 
     assert state.dialog_timer == 0
-    assert state.dialog_message == []
-    assert state.dialog_box_height == 0
+    assert all(state.alpha_ram[(top + row) * 64 + state.dialog_box_column + col] == 0
+               for row in range(height) for col in range(width))
+    assert state.dialog_pos_ptr == drawn_at + 0x80 * height
+    assert (state.dialog_message, state.dialog_box_height, state.dialog_box_width) == (message, height, width)
 
 
-def test_dialog_clear_message_empties_the_record() -> None:
+def test_dialog_clear_message_empties_only_the_buffer() -> None:
+    """0x4C70A fills the message buffer and nothing else: the box stays on screen."""
     state = _normal_state()
     dialog_first_encounter(state, 0, 1 << 2)
+    alpha = list(state.alpha_ram)
+    geometry = (state.dialog_box_column, state.dialog_box_row, state.dialog_box_width, state.dialog_box_height)
     dialog_clear_message(state)
     assert state.dialog_message == []
-    assert state.dialog_player == -1
+    assert state.alpha_ram == alpha
+    assert (state.dialog_box_column, state.dialog_box_row, state.dialog_box_width,
+            state.dialog_box_height) == geometry
 
 
 def test_every_dialog_record_has_between_one_and_three_lines() -> None:

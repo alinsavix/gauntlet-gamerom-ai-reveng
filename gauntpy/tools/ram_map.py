@@ -27,6 +27,8 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'treas_mazerand_num', 0x904018, 2, 2),
     ('state', 'cyclic_wall_timer', 0x90401a, 2, 2),
     ('state', 'cyclic_wall_phase', 0x90401c, 1, 1),
+    ('state', 'playfield_color_latch', 0x90401e, 2, 2),
+    ('state', 'playfield_color_base', 0x904020, 2, 2),
     ('state', 'potion_player', 0x904022, 2, 2),
     ('state', 'shothit_dist_H', 0x904028, 2, 2),
     ('state', 'palette_pulse_dir_a', 0x90402e, 2, 2),
@@ -126,7 +128,12 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'monster_cull_h_origin', 0x904a62, 2, 2),
     ('state', 'monster_cull_v_origin', 0x904a64, 2, 2),
     ('state', 'door_endpoint_pos', 0x904a76, 2, 2),
+    ('state', 'dialog_pos_ptr', 0x904a96, 4, 4),
+    ('state', 'dialog_box_width', 0x904a9a, 2, 2),
+    ('state', 'dialog_box_height', 0x904a9c, 2, 2),
     ('state', 'dialog_timer', 0x904a9e, 2, 2),
+    ('state', 'dialog_box_column', 0x904aa0, 2, 2),
+    ('state', 'dialog_box_row', 0x904aa2, 2, 2),
     ('state', 'welcome_elapsed_frames', 0x904ac6, 4, 4),
     ('state', 'player_lowhealth_spoken', 0x904aca, 1, 1),
     ('state', 'player_respawn_speech_timer', 0x904ace, 2, 2),
@@ -176,6 +183,7 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'debounce_shift_magic', 0x905f58, 2, 2),
     ('state', 'debounce_shift_fire', 0x905f60, 2, 2),
     ('player', 'supershot', 0x905f68, 1, 1),
+    ('state', 'secret_saved_supershot', 0x905f6d, 1, 1),
     ('state', 'vblank_scroll_word', 0x905f6e, 2, 2),
 )
 
@@ -191,23 +199,25 @@ UNCOMPARED: dict[str, str] = {
     'pending_character': 'the same word as character (0x9048E8)',
     'wrap_h': 'a bit of level_flags_4',
     'wrap_v': 'a bit of level_flags_4',
-    'level_start_pending': "gauntpy's flag beside global_delay_timer (0x904A4E)",
+    'level_start_pending': "gauntpy's own flag for a level loaded behind the start screen; the ROM keeps no word, "
+                           "only where main_start_game is, and global_delay_timer (0x904A4E) is compared",
     'player_death_anim_frame': "0x9049A4 is the facing word, compared as each hero's direction",
     'tport_route_forward': '22 words to a 128-byte alpha row; the harness compares those rows',
     # The note names another word.
-    'playfield_color_latch': 'state.py notes 0x904020, the floor colour base; the latch is 0x90401E',
-    'secret_saved_keys': "state.py notes 0x90405A, player 0's keys",
+    'secret_saved_keys': 'a copy of monster_spawn_probability_bonus (0x90405F), compared there',
+    'secret_saved_potions': "a copy of player 0's keys (0x90405A), compared there",
     'exit_slots': "0x904A06 holds the ROM's exit count; game_run compares it and the list at 0x910740",
-    'exit_anim_frame': "0x90489C holds the ROM's script pointer (a long), gauntpy a frame index",
-    'logo_color_index': "0x904A20 holds the ROM's table pointer (a long), gauntpy an index",
-    'logo_motion_index': "0x904A10 holds the ROM's table pointer (a long), gauntpy an index",
+    'exit_anim_frame': "gauntpy's frame of the exit stamp; 0x90489C is the level's script pointer, which "
+                       "game_run compares against the maze's floor pattern",
+    'logo_color_index': "0x904A20 is the table pointer; game_run compares it as 0x5AC20 + 2 * index",
+    'logo_motion_index': "0x904A10 is the program pointer; game_run compares it as the program + 4 * index",
     # gauntpy marks "none" where the ROM keeps an old value.
-    'dialog_box_width': 'gauntpy zeroes the box geometry when a box closes, as its no-box mark',
-    'dialog_box_column': 'gauntpy marks no box with -1',
     # Set by the ROM only when first used.
     'secret_name_buffer': "0x904AA4 is also the ROM's dialog text buffer, which gauntpy keeps apart as "
-                          "dialog_message",
-    'last_coin_state': "0x9049EA holds the ROM's last coin-switch longword, gauntpy its own edge state",
+                          "dialog_message; the name entry is compared frame by frame (secret_check.py), but "
+                          "whether a box can open during it, and overwrite the name, is not checked",
+    'last_coin_state': "0x9049EA is a copy of the OS's four coin bytes at 0x904FEC (0x42B84), which the OS "
+                       "counts and gauntpy, not running the OS, models as two-bit counts",
     # Timing the harness does not model.
     'vblank_semaphore': 'the harness drives VBLANK once a pass; the overrun model sets it only at level entry',
 }

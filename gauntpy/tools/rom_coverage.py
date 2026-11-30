@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import bisect
-import concurrent.futures
 import json
 import os
 import shutil
@@ -330,23 +329,24 @@ def main() -> int:
         (_OUT / f"run_{args.name}.json").write_text(json.dumps(run))
         print(f"{args.name}: {run['frames']} frames, {len(run['ran'])} translated blocks run"
               + (f", stopped: {run['differences'][0]}" if run["differences"] else ""))
+        if run["differences"]:
+            return 1
     if args.command == "all":
+        # Every flight and check through check_all, in one budget: the longest start first, and
+        # the pool never idles at the end of one half while the other waits.
         sys.path.insert(0, str(_HERE))
         from check_all import _FLIGHTS
-        from jobs import default_jobs
 
         for stale in _OUT.glob("run_*.json"):
-            if not stale.name.startswith("run_proc_"):
-                stale.unlink()
-        names = ["_".join(a.lstrip("-") for a in flight) for flight in _FLIGHTS]
-        with concurrent.futures.ThreadPoolExecutor(default_jobs()) as pool:
-            for result in pool.map(lambda pair: subprocess.run(
-                    [sys.executable, "-X", "utf8", str(Path(__file__)), "fly", pair[0], "--", *pair[1]],
-                    capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
-                    env={**os.environ, "PYTHONPATH": os.pathsep.join((str(_ROOT / "src"), str(_HERE)))}),
-                    zip(names, _FLIGHTS)):
-                print((result.stdout.strip().splitlines() or [result.stderr.strip()[-300:]])[-1])
-    if args.command in ("checks", "all"):
+            stale.unlink()
+        result = subprocess.run(
+            [sys.executable, "-X", "utf8", str(_HERE / "check_all.py"), "--flights", str(len(_FLIGHTS)),
+             "--coverage"],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        lines = result.stdout.strip().splitlines() or [result.stderr.strip()[-300:]]
+        print(*(line for line in lines if line.startswith("FAIL")), sep="\n")
+        print(lines[-1])
+    if args.command == "checks":
         # Every other ROM comparison, recorded by rom_exec's own hook in each of its processes.
         for stale in _OUT.glob("run_proc_*.json"):
             stale.unlink()

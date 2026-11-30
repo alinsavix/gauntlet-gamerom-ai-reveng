@@ -11,7 +11,6 @@ position, type and state.
 
 from __future__ import annotations
 
-import copy
 from pathlib import Path
 import sys
 
@@ -43,7 +42,7 @@ def check(maze: int, level: int) -> list[str]:
     real_cycles = maze_objects.maze_forcefield_setup
 
     def segments(state: GameState) -> None:
-        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        machine = rom_exec.RomMachine.from_state(state)
         machine.call(0x53398, count=5_000_000)
         real_segments(state)
         if not machine.halted:
@@ -61,7 +60,7 @@ def check(maze: int, level: int) -> list[str]:
         differences.extend("after segments: " + d for d in _records(machine, state)[:4])
 
     def cycles(state: GameState) -> None:
-        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        machine = rom_exec.RomMachine.from_state(state)
         machine.call(0x52F26, count=5_000_000)
         real_cycles(state)
         rom = list(bytes(machine.cpu.mem_read(0x910600, 256)))

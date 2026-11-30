@@ -617,8 +617,8 @@ implementation specification.
    but a flight with no recorded run always flies. ``--game-only`` sets a harness change aside
    when it is known to leave the existing flights as they were, such as a new pilot mode.
    After changing the pilot, re-record with ``rom_coverage.py all``. ``--flights 50`` flies every
-   standing flight regardless, with the checks, in about nine minutes for each; ``rom_coverage.py all``
-   runs them one after the other, about twenty. Both keep to the ``GAUNTPY_JOBS``
+   standing flight regardless, with the checks; ``rom_coverage.py all`` runs the same through
+   ``check_all.py --coverage``, recording as it goes, in about sixteen minutes. Both keep to the ``GAUNTPY_JOBS``
    budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
    `ISSUES.md` once per completed batch instead of repeatedly during iteration.
@@ -678,8 +678,9 @@ implementation specification.
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
    flight on MAME; `--from N` starts MAME from the harness's RAM at frame N, and `--follow` feeds
    MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 50` flies all fifty standing flights.
-   `tools/rom_coverage.py all` flies them again recording which game-ROM blocks run, runs the other
-   checks with `GAUNTPY_ROM_COVERAGE` set (every `rom_exec` machine then records too), and reports the
+   `tools/rom_coverage.py all` flies them recording which game-ROM blocks run, with the other checks
+   run alongside under `GAUNTPY_ROM_COVERAGE` (every `rom_exec` machine then records too), all in one
+   process budget through `check_all.py --coverage`, and reports the
    routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run,
    and blocks only the real machine runs (OS entries, interrupts, the EEPROM, the sound board, the main
    loop's edges), are listed in the tool with the reason for each, and counted apart.

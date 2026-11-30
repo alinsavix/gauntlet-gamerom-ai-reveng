@@ -662,6 +662,24 @@ def _real_level(maze, hero_slot=None, avoid=()):
 
 
 @requires_mazes
+@pytest.mark.parametrize("maze", [6, 39, 52, 76])
+def test_loading_a_state_into_the_rom_leaves_it_unchanged(maze):
+    """The check tools hand load_state the very state gauntpy goes on to run, uncopied.
+
+    It must only read it, a picture-only fixture's records included.
+    """
+    import pickle
+
+    state = _real_level(maze)
+    state.mobs.picture[0x3A0] = 0x1000               # a record with a picture and no position
+    state.mobs.hpos[0x3A0] = state.mobs.vpos[0x3A0] = 0
+    state.shot_owner_mob[6] = 0x155
+    before = pickle.dumps(state)
+    rom_exec.RomMachine.from_state(state)
+    assert pickle.dumps(state) == before
+
+
+@requires_mazes
 @pytest.mark.parametrize("maze,trigger", [
     (6, MazeObjIds.TILE_TRAP1), (6, MazeObjIds.TILE_TRAP2), (7, MazeObjIds.TILE_TRAP1),
     (15, MazeObjIds.TILE_TRAP1), (29, MazeObjIds.TILE_TRAP1), (43, MazeObjIds.TILE_TRAP1),

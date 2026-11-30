@@ -559,6 +559,17 @@ class Lockstep:
             self.ram_compared = True
         if self.ram_compared:
             out += _ram_differences(ram, state)
+            # Three ROM pointers gauntpy keeps as an index or derives from its maze.
+            floorpattern = getattr(state.maze, "floorpattern", None)
+            motion = 0x5AC2E if state.title_logo_full_program else 0x5AC4E
+            pointers = [
+                ("logo_anim_ptr", 0x904A20, 0x5AC20 + 2 * state.logo_color_index),
+                ("logo_scroll_ptr", 0x904A10, motion + 4 * state.logo_motion_index),
+            ]
+            if floorpattern is not None:
+                pointers.append(("ptr_exit_openclose_anim", 0x90489C, 0x5B81C + 0x40 * (int(floorpattern) & 0x0F)))
+            out += [f"ram {name} {address:#x}: ROM {r32(address):#x} PY {value & 0xFFFFFFFF:#x}"
+                    for name, address, value in pointers if r32(address) != value & 0xFFFFFFFF]
         return out
 
 

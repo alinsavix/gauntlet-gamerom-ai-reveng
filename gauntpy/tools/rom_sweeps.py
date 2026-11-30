@@ -160,7 +160,7 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: in
         maze_place_object(state, beyond, beyond_type, 1)
     if obj_type == int(MazeObjIds.HIDDENPOT) and picture is None:
         state.mobs.picture[target] = 0xA728       # 0x4C86A indexes a table by the picture
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     machine.install_slapstic()                    # an exit reads the maze table, 0x52EF2
     if beyond is not None:
         machine.w8(0x904063, state.secret_player & 0xFF)        # secret_player: no winner yet
@@ -250,7 +250,7 @@ def routes(count: int = 4000) -> int:
         destination = rng.choice((*ordered, rng.randrange(0x40, 0x3C0)))
         other = (destination + rng.choice((1, -1, 32, -32, 33, -33, 31, -31))) & 0x3FF
         if_empty = rng.random() < 0.5
-        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        machine = rom_exec.RomMachine.from_state(state)
         machine.call(0x4E73A if if_empty else 0x4E684, source, destination, other)
         (thief.tport_route_connect_if_empty if if_empty else thief.tport_route_connect)(
             state, source, destination, other,
@@ -301,7 +301,7 @@ def _reflect_pair(pair: tuple[int, int, int, int]) -> tuple[int, int, list[str]]
                         state.mobs.picture[slot] = 0x1000
                         state.mobs.hpos[slot] = column * 16 << 7
                         state.mobs.vpos[slot] = 0xF900 if top else native_v(row * 16) << 7
-                        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+                        machine = rom_exec.RomMachine.from_state(state)
                         rom = machine.call(0x53818, raw_target, shooter, count=500_000) & 0xFFFF
                         ours = shot_reflect_calc(state, raw_target, shooter) & 0xFFFF
                         pairs = (
@@ -387,7 +387,7 @@ def exits(count: int = 1500) -> int:
         state.thief_victim = rng.choice((-1, hero))
         state.level_flags_3 |= rng.choice((0, 0x40, 0x80))
         state.movement_type = rng.choice((0, 2))
-        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        machine = rom_exec.RomMachine.from_state(state)
         machine.install_slapstic()
         machine.call(0x40D4E, maze, count=100_000)
         for address, value in (
@@ -533,7 +533,7 @@ def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int,
     if shooter < 4:
         state.reflect_count[shooter] = 2
         state.player_shot_last_wall_pos[shooter] = target - 1
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     machine.install_slapstic()
     for address, value in ((0x904000, 20), (0x904004, 8), (0x904B5C, int(state.maze.floorpattern)),
                            (0x904B5E, int(state.maze.wallpattern))):
@@ -705,7 +705,7 @@ def _starts(state: GameState, delta: int) -> int | None:
 def _land(state: GameState, delta: int, stick: int) -> str:
     """Step a hero until a transport starts, then move it on both sides and compare."""
     player = state.players[0]
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     machine.install_slapstic()                    # an exit reads the maze table, 0x52EF2
     for _ in range(24):
         state.movement_type = 2
@@ -896,7 +896,7 @@ def _camera_case(seed: int) -> list[str]:
         else:
             state.player_tile_or_tport_dest[index] = cell
     state.level_players_active = len(cells)
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     wrong = []
     for frame in range(3):
         machine.call(0x46CAA, count=200_000)
@@ -1014,7 +1014,7 @@ def _forcefield_floor(seed: int) -> list[str] | None:
     player.health = rng.randint(1, 12)
     state.forcefield_color = rng.choice((0x0F00, 0x1234))
     state.forcefield_segments_ready = True
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     machine.call(0x53398, count=5_000_000)              # the segment table at 0x910780
     machine.w16(0x904046, state.forcefield_color)
     machine.call(0x4A53A, count=5_000_000)
@@ -1048,7 +1048,7 @@ def _contact_floor(seed: int) -> list[str]:
     moving = 0x20 if rng.random() < 0.75 else 0
     state.mobs.create(monster, tile=1, hpos=((((monster & 0x1F) * 16 - 4) << 7) | moving | tier) & 0xFFFF,
                       vpos=native_v((monster >> 5) * 16) << 7, obj_type=obj_type, state=0)
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     machine.call(0x495A6, hero, monster, count=1_000_000)
     if not machine.halted:
         return [f"contact seed {seed}: the ROM stops (fault {machine.fault_pc})"]
@@ -1067,7 +1067,7 @@ def _sample_floor(seed: int) -> list[str]:
     player.cumulative_damage = rng.choice((rng.randrange(0, 0x400), rng.randrange(0x7000, 0x7D01)))
     player.damage_sample_timer = rng.choice((1, 1, rng.randrange(-3, 40)))
     player.damage_sample_count = rng.randrange(0, 12)
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     for name, address in (("pending_damage", 0x904AD6), ("cumulative_damage", 0x904ADE),
                           ("damage_sample_timer", 0x904AE6), ("damage_sample_count", 0x904AEE)):
         machine.w16(address, getattr(player, name))
@@ -1125,7 +1125,7 @@ def _dragon_aim_case(seed: int) -> list[str]:
         state.mobs.create(cell, tile=0x1E0D, hpos=h | (0x0C + index), vpos=v | 0x12,
                           obj_type=0, state=index)
         state.player_tile_or_tport_dest[index] = cell
-    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine = rom_exec.RomMachine.from_state(state)
     machine.call(0x53E4A, count=200_000)
     if not machine.halted:
         return [f"seed {seed}: the ROM stops (fault {machine.fault_pc})"]
@@ -1244,7 +1244,7 @@ def scan() -> int:
             state.mobs.create(left, tile=0x8001 if marker else 0x0AFC, hpos=(9 * 16) << 7,
                               vpos=native_v(10 * 16) << 7, obj_type=obj_type)
             if obj_type not in rom_skipped:
-                machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+                machine = rom_exec.RomMachine.from_state(state)
                 machine.call(0x50BB8, 0x4083A, hero, 0, count=1_500_000)
                 if machine.fault_pc is not None:
                     faults.append((_name(obj_type), hex(machine.fault_pc)))
@@ -1267,7 +1267,7 @@ def scan() -> int:
         state = _state_with_hero(hero)
         state.secret_trick_id = trick
         state.mobs.create(left, tile=0x0AFC, hpos=(9 * 16) << 7, vpos=native_v(10 * 16) << 7, obj_type=int(obj_type))
-        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        machine = rom_exec.RomMachine.from_state(state)
         machine.w8(0x904063, state.secret_player & 0xFF)
         machine.call(0x50BB8, 0x4083A, hero, 0, count=1_500_000)
         scan_move_path_interactions(state, hero, 0)

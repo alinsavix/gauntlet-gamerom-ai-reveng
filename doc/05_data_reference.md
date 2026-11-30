@@ -101,7 +101,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x904890 | 2 B | `dragon_state` | State bitmask: bit 0 sleeping/wake transition (zero is normal active), bit 1 stunned, bit 2 turning, bit 3 locked flame. `dragon_player_proximity` clears stun on a proximity-box entry event. |
 | 0x904892 | 2 B | `dragon_anim_ctr` | Signed sleep/wake/turn counter or active 0–127 path counter. Path phase = ctr >> 3. A reverse-to-sleep count stops at zero until a proximity entry starts +49. |
 | 0x904894 | 2 B × 4 | `dragon_seg_mob_ids` | Dragon segment MOB slot IDs: [0] = head/main MOB (used by `main_handle_dragon`), [1..3] = body segments (0x904896/98/9A, previously undocumented); fireballs spawn from the segment selected by table 0x5D4B8[pose + facing*2] |
-| 0x90489C | 4 B | `ptr_exit_openclose_anim` | Pointer to exit open/close animation for current tileset |
+| 0x90489C | 4 B | `ptr_exit_openclose_anim` | Pointer to exit open/close animation for current tileset: set once per level, after `maze_decode`, to `exit_desc_by_floorpattern` (0x5B81C) + floor pattern × 0x40 (0x44B9A–0x44BAA); the exit code only reads it. |
 
 ### 1.6 Wall Randomizer
 
@@ -182,14 +182,14 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 
 | Address | Size | Name | Description |
 |---------|------|------|-------------|
-| 0x904A10 | 4 B | `logo_scroll_ptr` | ROM scroll record pointer for title animation |
+| 0x904A10 | 4 B | `logo_scroll_ptr` | ROM scroll record pointer for title animation: starts four bytes before `logo_motion_program_full` (0x5AC2E) or `_short` (0x5AC4E) (0x4DC98–0x4DC9A) and steps one four-byte record (0x4DDEC). |
 | 0x904A14 | 2 B | `logo_scroll_timer` | Logo scroll animation timer |
 | 0x904A16 | 2 B | `logo_color_dir` | Color direction (+/- for pulsing) |
 | 0x904A18 | 2 B | `logo_cycle_timer` | Outer color cycle timer. Reset value from ROM at `0x5BA68`. Bit 15 stops the cycle: every attract-screen expiry writes 0xFFFF (0x44866), and the title's logo setup reloads it. |
 | 0x904A1A | 2 B | `logo_bright_timer` | Inner brightness timer. Reset value from ROM at `0x5BA6A`. |
 | 0x904A1C | 2 B | `logo_bright_accum` | Brightness accumulator (via a3 pointer). Clamped between ROM min `0x5BA6C` and max `0x5BA6E`. |
 | 0x904A1E | 2 B | `logo_color_cur` | Current logo color value; written to color RAM at `0x910332`. |
-| 0x904A20 | 4 B | `logo_anim_ptr` | ROM animation sequence pointer (advances by 2 each cycle through table at `0x5AC20`). |
+| 0x904A20 | 4 B | `logo_anim_ptr` | ROM animation sequence pointer (advances by 2 each cycle through table at `0x5AC20`). After each step it tests the word it now points at, and on the table's zero goes back to the start (0x4DDBC–0x4DDCA). |
 | 0x910204 | W | `color_ram_mob_pal` | Color RAM MOB palette start; shifted each frame for logo rainbow effect (7 words copied from 0x910206 → 0x910204, 10 rows × 16-byte stride). |
 | 0x910332 | W | `color_ram_logo_bright` | Color RAM entry written each frame with current logo brightness value. |
 
@@ -238,12 +238,12 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 
 | Address | Size | Name | Description |
 |---------|------|------|-------------|
-| 0x904A96 | 4 B | `ptr_dialog_pos` | Pointer to dialog position in alpha RAM |
+| 0x904A96 | 4 B | `ptr_dialog_pos` | Pointer to dialog position in alpha RAM: the box's first cell, from `calc_alpha_address` as each kind of box is drawn (0x4C59E, 0x4C81E, 0x4CA48). `main_msgbox_countdown` erases the box through it and leaves it one row below the box (0x4CCDC–0x4CD02). |
 | 0x904A9A | 2 B | `dialog_box_width` | Dialog horizontal dimension |
 | 0x904A9C | 2 B | `dialog_box_height` | Dialog vertical dimension |
 | 0x904A9E | 2 B | `dialog_timer` | Dialog lifetime countdown. Nonzero means a dialog is active and suppresses conflicting gameplay/display work; `main_msgbox_countdown` decrements it and erases the box when it reaches zero. Values of 1 are also used to force immediate cleanup during screen transitions. |
-| 0x904AA0 | 2 B | `ptr_dialog_box_x` | Dialog X position pointer |
-| 0x904AA2 | 2 B | `ptr_dialog_box_y` | Dialog Y position pointer |
+| 0x904AA0 | 2 B | `ptr_dialog_box_x` | Dialog box column in alpha cells (a word, not a pointer), set by `dialog_position_box` (0x4CB50). |
+| 0x904AA2 | 2 B | `ptr_dialog_box_y` | Dialog box row cursor (a word, not a pointer): `dialog_position_box` sets the top row, and each line drawn but the closing blank row moves it on one (`addq.w #1,(a2)`, 0x4C5D8), so after a draw it is the box's bottom row. Nothing resets it when the box goes. |
 | 0x904AA4 | 30 B | `dialog_msg_buf` | Buffer for dialog/name-entry message string (the buffer itself, not a pointer — `secret_getname` fills it with 'A' + 28 spaces + NUL directly). On completion the result setup blanks all 29 old alpha cells before replacing this buffer with the contest code. |
 
 ### 1.13 Player Death / Respawn

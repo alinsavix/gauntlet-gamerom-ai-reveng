@@ -860,6 +860,8 @@ DEMO_MESSAGES: tuple[tuple[str, ...], ...] = (
 #: Sound 0x1C, "Message appears on screen" (§11.5), played at 0x4C6EE.
 SOUND_MESSAGE_APPEARS = 0x1C
 
+#: Alpha RAM, which ptr_dialog_pos (0x904A96) points into.
+_ALPHA_BASE = 0x905000
 #: Box height: three rows plus one per extra line (0x4C54C).
 DIALOG_BOX_BASE_ROWS = 3
 POWERUP_BOX_WIDTH = 0x16
@@ -867,24 +869,26 @@ POWERUP_BOX_WIDTH = 0x16
 
 # ROM: part game:0x4CCBC | Extracted expired-box rectangle erasure from main_msgbox_countdown; unlike 0x4C70A, this clears alpha cells rather than filling a string buffer.
 def _clear_dialog_alpha(state: GameState) -> None:
-    if state.dialog_box_column < 0 or state.dialog_box_row < 0:
-        return
-    # 0x4CCD8-0x4CD10 clears exactly width by height cells.
+    # 0x4CCD8-0x4CD10 clears exactly width by height cells from ptr_dialog_pos, moving it on a
+    # row (0x80 bytes) at the end of each.
+    cell = ((state.dialog_pos_ptr - _ALPHA_BASE) >> 1) & 0xFFFF
     fill_alpha_rect(
-        state, state.dialog_box_column, state.dialog_box_row,
+        state, cell % 64, cell // 64,
         state.dialog_box_width, state.dialog_box_height, 0,
     )
+    state.dialog_pos_ptr = (state.dialog_pos_ptr + 0x80 * max(0, state.dialog_box_height)) & 0xFFFFFFFF
 
 
 # ROM: part game:0x4C440,game:0x4C9A2 | Shared extraction of first-encounter/demo box background and line drawing; these are portions of the two dialog entries.
-def _write_dialog_alpha(state: GameState, attribute: int | None = None) -> None:
+def _write_dialog_alpha(state: GameState, attribute: int | None = None) -> int:
     """Write the positioned box: a blank row, its lines, a blank row (0x4C5C8-0x4C5E6).
 
     Each line is drawn at the box column, and a blank row is a width-long line of
-    spaces (0x4C5C2). ``attribute`` defaults to the first-encounter palette.
+    spaces (0x4C5C2). ``attribute`` defaults to the first-encounter palette. Returns the
+    box's top row; the row word ends on the box's bottom row.
     """
-    if state.dialog_box_column < 0 or state.dialog_box_row < 0:
-        return
+    top = state.dialog_box_row
+    state.dialog_pos_ptr = _ALPHA_BASE + 2 * (top * 64 + state.dialog_box_column)   # 0x4C598-0x4C59E
     if attribute is None:
         attribute = (
             PLAYER_TEXT_PALETTE_WORDS[state.dialog_player] - 0x1000
@@ -894,27 +898,24 @@ def _write_dialog_alpha(state: GameState, attribute: int | None = None) -> None:
     rows = [blank, *state.dialog_message, blank]
     for offset, line in enumerate(rows):
         write_alpha_text(
-            state, state.dialog_box_column, state.dialog_box_row + offset,
+            state, state.dialog_box_column, top + offset,
             line, attribute,
         )
+    # addq.w #1,(a2) after each line but the closing blank row, which goes where the
+    # cursor stands (0x4C5D8, 0x4C5F8, 0x4C624, 0x4C692).
+    state.dialog_box_row = (top + len(rows) - 1) & 0xFFFF
+    return top
 
 
 # ROM: adapter game:0x4C70A | Replaces the fixed space-filled/NUL-terminated dialog buffer with an empty Python message list; the original takes a last-character index.
-# ROM: part game:0x4CCBC | Also owns the high-level box-retirement path through _clear_dialog_alpha; resetting all Python dialog metadata is broader than the ROM buffer filler.
 def dialog_clear_message(state: GameState) -> None:
     """0x4C70A -- blank the message buffer at 0x904AA4.
 
-    The ROM writes spaces over the previous message's cells before drawing the
-    new one; here the buffer *is* the message, so clearing it is the whole
-    effect and it is also what removes the box from the HUD.
+    The ROM writes spaces over the buffer before a new message goes in; here the
+    buffer is the list of lines. It touches nothing else: the box on screen is
+    erased when it expires (0x4CCBC), and its size and origin keep their values.
     """
-    _clear_dialog_alpha(state)
     state.dialog_message = []
-    state.dialog_box_width = 0
-    state.dialog_box_height = 0
-    state.dialog_player = -1
-    state.dialog_box_column = -1
-    state.dialog_box_row = -1
 
 
 # ROM: direct game:0x4CB50 | Player-relative or centered box-positioning boundary using modeled MOB/scroll coordinates.
@@ -1065,13 +1066,13 @@ def dialog_first_encounter(
     state.dialog_box_width = max(len(line) for line in lines)
     state.dialog_player = player_index if 0 <= player_index < NUM_PLAYERS else -1
     dialog_position_box(state, state.dialog_player)
-    _write_dialog_alpha(state)
-    if 0 <= state.dialog_player < NUM_PLAYERS and state.dialog_box_column >= 0:
+    top = _write_dialog_alpha(state)
+    if 0 <= state.dialog_player < NUM_PLAYERS:
         for offset, line in enumerate(lines, 1):
-            if line == DIALOG_NUMERIC_LINE:          # 0x4C63C-0x4C67A
+            if line == DIALOG_NUMERIC_LINE:          # 0x4C63C-0x4C67A: the row just drawn
                 write_alpha_text(
                     state, state.dialog_box_column + DIALOG_NUMERIC_COLUMN,
-                    state.dialog_box_row + offset,
+                    top + offset,
                     format_field(numeric_value, DIALOG_NUMERIC_WIDTH),
                     PLAYER_TEXT_PALETTE_WORDS[state.dialog_player],
                 )
@@ -1118,7 +1119,7 @@ def powerup_box_finish(state: GameState) -> None:
 # Main-loop calls (WP-14 owns these three addresses)
 # ---------------------------------------------------------------------------
 
-# ROM: direct game:0x4CCBC | Timer/expiry boundary; rectangle erasure is split into _clear_dialog_alpha through the broader Python cleanup wrapper.
+# ROM: direct game:0x4CCBC | Timer/expiry boundary; the rectangle erasure is split into _clear_dialog_alpha.
 def main_msgbox_countdown(state: GameState) -> None:
     """0x4CCBC -- decrement ``dialog_timer`` and erase the box at zero.
 
@@ -1130,7 +1131,7 @@ def main_msgbox_countdown(state: GameState) -> None:
         return
     state.dialog_timer -= 1
     if state.dialog_timer == 0:
-        dialog_clear_message(state)
+        _clear_dialog_alpha(state)          # 0x4CCD4-0x4CD10: the box's cells, and nothing else
 
 
 #: Fixed MOB slots the two transition passes drive (constants.SLOT_TPORT_ANIMS

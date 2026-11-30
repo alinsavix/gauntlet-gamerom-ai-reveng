@@ -79,9 +79,12 @@ def test_leaving_attract_retires_an_open_box():
         state = GameState(game_mode=GameMode.DEMO)
         demo_message_show(state, -1, 0)
         assert state.dialog_timer
+        drawn_at = state.dialog_pos_ptr
         leave(state)
         assert state.dialog_timer == 0
-        assert state.dialog_message == []
+        # The expiry erased the box, which leaves its pointer a row below it (0x4CCDC-0x4CD02);
+        # the ROM keeps the message buffer itself.
+        assert state.dialog_pos_ptr == drawn_at + 0x80 * state.dialog_box_height
 
 
 def test_the_secret_code_matches_the_rom():

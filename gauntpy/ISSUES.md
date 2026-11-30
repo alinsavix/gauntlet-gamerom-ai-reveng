@@ -72,6 +72,40 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-262 · a full run in sixteen minutes, and the rest of the uncompared words
+
+**Faster at the same budget.** The process budget, not idle time, sets the floor: 50 flights and 23 checks need
+about 6,400 process-seconds, 18 minutes at six processes, so running the flights beside the checks could save
+only the idle tail of each half. The work inside the checks was the larger lever:
+- `level_load_check.py` read the record tables and the playfield one word at a time, about 8,300 Unicorn reads a
+  case, and deep-copied each state before loading it into the ROM. `RomMachine.read_words` reads a table at once,
+  and the copies are gone: `load_state` only reads the state, which
+  `test_loading_a_state_into_the_rom_leaves_it_unchanged` holds it to. The check takes 136 s on its three
+  processes instead of 304, with every planted difference still reported.
+- The reflect sweep spent 85% of its time deep-copying an empty state for each of its 110,592 cases; the other
+  sweeps, the thief and dragon walks, the forcefield and name-entry checks did the same. All load the state as it
+  is now.
+- `rom_coverage.py all` runs everything through `check_all.py --coverage`, one budget with the longest jobs
+  first: flights record through `rom_coverage.py fly` (which now exits 1 on a difference), the other checks
+  through `GAUNTPY_ROM_COVERAGE`. The whole run took 991 s, from about 20 minutes.
+
+**The uncompared words.** Of the 17 left in `tools/ram_map.py`:
+- Compared as they are: the playfield colour latch (0x90401E) and its base (0x904020), whose note had named the
+  wrong word, and `secret_saved_supershot` (0x905F6D), which demon shooter 5 reads and nothing compared.
+- The dialog box, now in the ROM's form and compared: `dialog_clear_message` (0x4C70A) only fills the buffer,
+  the expiry (0x4CCBC) only erases the box, and nothing resets the geometry, where gauntpy had done all three in
+  one function and marked "no box" with zeros and -1. The row word is a cursor that each line drawn but the last
+  moves on (0x4C5D8): compared, it differed the frame the first box was drawn, by the box's height. The expiry
+  erases through `ptr_dialog_pos` (0x904A96), which gauntpy now keeps and compares.
+- Compared as pointers: the logo colour table (0x904A20 = 0x5AC20 + 2 x index), the logo motion program
+  (0x904A10, four bytes a record), and the exit script (0x90489C, set once a level from the floor pattern). The
+  colour step now tests the word after the one it read, as 0x4DDBC does, so the index is always the pointer's.
+- Left, each with the reason in `ram_map.py`: `secret_saved_keys` and `secret_saved_potions`, copies of compared
+  words; `last_coin_state`, a copy of the OS's coin bytes, which gauntpy does not run; the secret name buffer,
+  which the ROM shares with the dialog text (whether a box can open during the entry is not checked);
+  `level_start_pending`, gauntpy's own flag where the ROM has only its place in `main_start_game`; and the VBLANK
+  semaphore.
+
 ### S-261 · faster lockstep checks, gauntpy's own guards, and four words moved to the ROM's form
 
 **Why the checks were slow.** A flight spent 45% of its time in `Lockstep.differences`: about 170 words a frame
