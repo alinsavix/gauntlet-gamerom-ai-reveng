@@ -184,3 +184,41 @@ def test_cells_are_matched_to_heroes_only_where_audited():
         "a cell matched to a hero by its slot; check what the ROM tests (palette, type or state "
         "word) and audit it:\n" + "\n".join(unaudited)
     )
+
+
+# gauntpy keeps a monster's direction in its state word on its own compass, the ROM's less two, and
+# converts where the two meet (the probes, shots, spawns, placement, animation tables). Reading the
+# field anywhere else would read gauntpy's compass as the ROM's. The lockstep compares every state
+# word every frame, but only in the states the flights reach (S-258).
+_STATE_FIELD_READERS = {
+    ("game/subsystems/monster_state.py", "_get_direction"): "gauntpy's compass, by name",
+    ("game/subsystems/monster_state.py", "_monster_animation_index"): "converted to the ROM's for its tables",
+    ("game/subsystems/shot_damage.py", "_handle_player_victim"): "a hero's state word: its player, no direction",
+    ("game/subsystems/monster_movement.py", "_march_hit_player"): "a hero's state word: the player charged (0x495CA)",
+}
+
+
+def test_state_word_directions_are_read_only_through_the_monster_helpers():
+    found = set()
+    for path in sorted((SRC / "game").rglob("*.py")):
+        relative = path.relative_to(SRC).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for function in ast.walk(tree):
+            if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for node in ast.walk(function):
+                if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitAnd)):
+                    continue
+                masks = [side for side in (node.left, node.right)
+                         if isinstance(side, ast.Constant) and side.value in (0x07, 0x3F)]
+                reads = [side for side in (node.left, node.right)
+                         if isinstance(side, ast.Call) and isinstance(side.func, ast.Attribute)
+                         and side.func.attr == "state"]
+                if masks and reads:
+                    found.add((relative, function.name, node.lineno))
+    unlisted = sorted(f"{path}:{line} in {name}" for path, name, line in found
+                      if (path, name) not in _STATE_FIELD_READERS)
+    assert unlisted == [], (
+        "a state word's direction bits read outside monster_state's helpers; they hold gauntpy's "
+        "compass, the ROM's less two:\n" + "\n".join(unlisted)
+    )

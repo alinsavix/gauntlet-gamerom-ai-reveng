@@ -39,7 +39,7 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-257): with every check and flight
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-258): with every check and flight
   recorded, 5,438 of the 5,725 mapped blocks run (95.0%). 123 more are known unreachable and 96 run only on the
   real machine, so 98.8% of the rest run, and every routine is entered. The 68 left, by what they handle:
   - *Worth reaching still* (4):
@@ -74,6 +74,28 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-258 · the monsters' compass: an audit, and nothing to fix
+
+gauntpy keeps a monster's direction in its state word on its own compass, the ROM's less two. Like the hero
+type (S-257) and screen rows (S-256), that is a private convention, so an audit asked where the two meet
+and whether any crossing could part from the ROM. None does:
+- The direction bits are read and written only through `monster_state._get_direction`, `_set_direction`
+  and `monster_movement._write_direction`. No other code reads them.
+- Every crossing converts: the four probes (0x41272), the post-probe write (0x4133E), the turn from a
+  delta (0x41B7E), the random roll (0x41242), the animation tables (`_monster_animation_index`),
+  monster shots (`monster_create_shot`), generator spawns, level placement (ROM down, 4, stored as 2),
+  the locked treasure's Death prize (ROM 0, stored as 6), and the acid's windup (0x49948-0x49988, which
+  keeps the low 10 bits as the ROM does).
+- No record keeps its state word across a change between a monster type and another: the potion blast
+  swaps generator types only, and the other type changes are traps, exits and generator tiers.
+- The lockstep compares every record's state word every frame, converting the direction for monster
+  types, so a mismatch in any state the flights reach would already show.
+
+`tests/test_coordinate_boundaries.py::test_state_word_directions_are_read_only_through_the_monster_helpers`
+fails if a state word's direction bits are read anywhere but the helpers and two audited reads of a hero's
+player index. Storing the ROM's compass instead, as S-257 did for the type, would remove the conversions;
+with nothing parting, it would be churn for no gain.
 
 ### S-257 · how gauntpy knows a hero: an audit
 
