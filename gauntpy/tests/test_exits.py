@@ -286,10 +286,11 @@ class TestTreasureTimer:
         assert state.treasure_timer == 0        # did not go negative
         assert state.game_mode == initial_mode  # no transition
 
-    def test_negative_timer_is_noop(self):
-        state = _treasure_state(-1)
+    def test_only_zero_stops_the_timer(self):
+        """0x4D2BC tests the word for zero (beq), so a top-bit word counts on down."""
+        state = _treasure_state(0xFFFF)
         main_treasure_timer(state)
-        assert state.treasure_timer == -1
+        assert state.treasure_timer == 0xFFFE
 
     def test_multiple_active_players_counted(self):
         """player_activecount (0x4D900) counts statuses 1, 2, 8 and 0x10."""

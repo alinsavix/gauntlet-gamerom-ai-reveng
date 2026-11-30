@@ -56,7 +56,7 @@ def _claim_effect_slot(state: GameState, fallback_channel: int,
     picture = state.mobs.picture[slot]
     if preserve_tport and _TPORT_EFFECT_FIRST <= picture <= _TPORT_EFFECT_LAST:
         return None
-    state.mobs.unlink_and_clear(slot)
+    state.mobs.depth_remove(slot - 1)                   # 0x47C6C, 0x47E36
     return slot
 
 

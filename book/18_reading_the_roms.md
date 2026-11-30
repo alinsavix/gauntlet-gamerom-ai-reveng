@@ -300,6 +300,15 @@ word directly would have stopped the run on the frame the new game
 began, next to its cause. That is why the comparison now extends to the
 working memory itself.
 
+A word can only be compared if the reconstruction keeps it as the
+original does. Where it kept a form of its own, a marker for "none" or a
+convenience copy, the word had to be left out, and a difference behind
+it went unseen. The thief's transporter counter was one. The
+reconstruction reset it at the start of every level, which the original
+never does, and since its starting value was already different, nobody
+had compared it. Kept in the original's form, it stopped the run on the
+first frame it was compared.
+
 Comparing memory first requires knowing what each variable is, and the
 original states that plainly. A 68000 instruction names its operand
 size: `move.w` writes two bytes, `clr.b` one, `move.l` four. An array's

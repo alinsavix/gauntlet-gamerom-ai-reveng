@@ -161,6 +161,7 @@ def test_thief_bounty_uses_shared_score_and_keeps_no_award_sentinel(player_index
     state.special_bonus_score = 321
     state.thief_victim = -1
     state.thief_enter_time = 42
+    state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
     expected = deepcopy(state)
     expected.special_bonus_score = 0
     expected.thief_item_carried = 0x7D30

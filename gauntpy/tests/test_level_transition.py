@@ -633,7 +633,7 @@ class TestPlayerStartInner:
         p = state.players[0]
         assert p.mob_slot == slot
         assert p.direction == 4                         # facing down
-        assert state.player_tile_or_tport_dest[0] == slot
+        assert state.player_tile_or_tport_dest[0] == 0          # only a transport writes it
         assert state.level_players_active == 1
 
     def test_second_player_takes_a_distinct_start(self):

@@ -275,35 +275,15 @@ def main_handle_shots(state: GameState) -> None:
         slot = _shot_slot(shooter_id)
         if state.mobs.picture[slot] == 0:
             if shooter_id < 4:
-                state.shot_owner_mob[shooter_id] = -1
                 # 0x4754A: a free player channel goes to the fire gate at its own turn,
                 # after the channels before it: a fellow hero's shot that stunned this one
                 # a moment earlier keeps the press from arming a throw (0x47B7E).
                 _player_shooting_input_update_one(state, shooter_id)
             continue
 
+        # The creators (player_create_shot, monster_create_shot, dragon_fire_setup) set the
+        # shot's depth key, owner, counter and arc; main_handle_shots reads them as they are.
         cell = state.mobs.depth_key[slot]
-        if state.shot_owner_mob[shooter_id] < 0:
-            # Identity is location: a fresh shot still sits on its shooter.
-            state.shot_owner_mob[shooter_id] = _shot_cell(state, slot)
-            if not cell:
-                cell = state.shot_owner_mob[shooter_id]
-                state.mobs.depth_key[slot] = cell
-            if shooter_id >= 4:
-                # The ROM seeds the counter in monster_create_shot (0x490FE)
-                # and dragon_fire_setup (0x5480E/0x548A4).  Both of the port's
-                # creators do so too, but a channel armed by anything else
-                # would otherwise start at zero -- and for 8-11 this word *is*
-                # the shot's lifetime, so that would kill it immediately.
-                state.shot_anim_lifetime_counter[shooter_id] = (
-                    _SHOT_COUNTER_RELOAD[shooter_id]
-                )
-            if shooter_id >= 8:
-                # Same reasoning for the arc accumulators (0x49216/0x4922A):
-                # a channel that reached here without ``monster_create_shot``
-                # has none, and an unseeded pair would teleport the rock to
-                # the top-left corner on its first step.
-                lobber_accumulator_seed(state, shooter_id)
 
         # ---- collision (0x4755C) ----
         probe = True

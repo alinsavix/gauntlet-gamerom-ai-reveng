@@ -54,12 +54,11 @@ None of these is a known difference in play the harness can see; each is a limit
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
   and H, `treas_mazerand_num` (0x904018) its link and `dialog_once_flags` (0x90487E) its state, and the thief goes
-  on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. `game_run.py --pilot 2 --tricks --seed 815`
+  on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. (The H words that test reads for cells
+  0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
   reaches it at frame 27261. This is a bug in the original game, left unmodelled on purpose: reproducing it would
   mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
   (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
-* **`thief_tport_timer` boots at -1 in gauntpy and 0 in the ROM** until a thief first appears (0x4DFA2). gauntpy's
-  synthetic scenarios and thief tests rely on the -1, so it stays, uncompared (S-232).
 * **`ptr_maze_data` (0x904B88) is 0x3E4B7 in the harness and 0x384B7 on MAME**, the same offset in another
   Slapstic bank (S-226). Nothing has followed from it.
 * **Crowded passes that overrun on the arcade are not modelled** (rule 110, decided in S-244), so gauntpy played on
@@ -72,6 +71,52 @@ None of these is a known difference in play the harness can see; each is a limit
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-261 · faster lockstep checks, gauntpy's own guards, and four words moved to the ROM's form
+
+**Why the checks were slow.** A flight spent 45% of its time in `Lockstep.differences`: about 170 words a frame
+read from Unicorn one call each, and every array (records, playfield, alpha, colour RAM, the thief's grid) walked
+element by element even when it matched. It now reads game RAM once a frame, and each array is compared whole
+first, walking only to say what differs: a 30,000-frame flight takes 52 s instead of 60. Planted differences in each
+compared area are all still reported. The rest is the budget: `tools/jobs.py` keeps every tool to a quarter of the
+logical CPUs (6 of 24 here; S-224 ran the checks and 8 flights on all of them in about 2.5 minutes), there are now 50 flights of
+about a minute each, and `rom_coverage.py all` runs the flights and then the checks. The checks take 9.5 minutes,
+led by level loads (304 s) and the reflect sweep (248 s), each on half the budget.
+
+**gauntpy's own guards.** S-260's bug was a guard the ROM does not have. A pass over the guards, clamps and
+fallbacks in game code that a ROM note or a comment admits changed these:
+- `main_treasure_timer` tests both timers as the ROM does (`tst.w`, 0x4D2B2 and 0x4D2BC) and counts the treasure
+  timer as a word, so only zero stops it.
+- The spawn chance with no hero on the level reads the byte before its table (0x40E45, 0x00), as 0x40F7E does,
+  rather than clamping to the first entry.
+- The thief's arrival delay has no floor on `level - 6` and no guard on the random range (0x4E59A-0x4E5A2); the
+  delay is only drawn from level 8, where neither mattered.
+These cannot be reached, each for the reason given, and stay: the moving exit's no-exit and same-exit returns
+(only mazes 3, 16, 18, 25, 74, 94 and 106 move their exits, with 2 to 11 each); the thief grid's bounds check, which
+raises rather than carrying on; the shot-victim index check, which the ROM lacks but a hero palette only ever
+carries a player index; the `max(0, ...)` floors on `level_players_active` and on the hurt cooldown (always 0x12, a
+multiple of the 6 it loses); and the score-per-coin division's coin guard, where a victim always has a coin.
+
+**Four words in the ROM's form, and compared.**
+- `active_mob_ids` (0x9048C8): gauntpy marked a free shot channel -1 and filled in its owner, depth key, counter and
+  arc on the first move, for channels armed by hand. The creators set all of them, so the words now keep the last
+  shooter as the ROM's do, and words 4-11 are compared.
+- `thief_tport_timer` (0x904BD6): `thief_setup` parked it at -1 every level, which the ROM never does; only a
+  deployment (0x4DFA4), a departure (0x4F6A2) and a transport's end (0x4725A) park it, and a transport starts it at
+  0 (0x4FC24). It boots 0 and is compared. Comparing it found the difference on frame 60 of the four flights tried.
+- `player_tile_or_tport_dest` (0x904BD8): gauntpy copied each hero's cell into it every frame, and at a join. Only
+  the transport routines write it (0x50224, 0x50662), and every reader waits on a transport. Compared.
+- The exit table: `game_run.py` compares the count (0x904A06) and the cells (0x910740) every frame, which would have
+  caught S-260 in any flight.
+Measuring the speed-up showed one more: when an effect runs out the ROM calls `mob_depth_remove` and clears only its
+picture (0x4741A-0x4742A), and its H and V words stay, where gauntpy cleared all five. Those are the words the thief
+reads for cells 0x40D-0x410 from past row 31. gauntpy keeps them now. At a level change the ROM also keeps old H and
+V words under empty cells from 0x20 on; nothing reads them, so that is left. `monster_iter_ptr` is compared doubled,
+and the exit script pointer, the dialog box marks, the logo indices and the coin edge state stay as they are.
+
+**On MAME.** `mame_replay.py --pilot 4 --it --seed 1603 --follow`: frames 5,400-5,900, a second IT tag while a hero
+holds IT (frame 5694), 500 passes, 31 overrunning; and frames 7,000-7,400, the holder tagged again (7131 and 7304),
+400 passes, 39 overrunning. gauntpy, the harness and MAME agree throughout, with the new comparisons on.
 
 ### S-260 · the IT pair, a moving exit left unpicked, and two door edges that cannot happen
 

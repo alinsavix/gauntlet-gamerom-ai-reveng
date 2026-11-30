@@ -134,17 +134,17 @@ def main_treasure_timer(state: GameState) -> None:
 
     # main_treasure_timer only tests this shared timer. main_start_game owns its
     # decrement and transition actions at 0x4817C-0x481E8.
-    if state.global_delay_timer > 0:
+    if state.global_delay_timer:               # 0x4D2B2 tst.w / bne
         return
 
-    if state.treasure_timer <= 0:              # 0x4D2BC (also guards negatives)
+    if state.treasure_timer == 0:              # 0x4D2BC tst.w / beq
         return
     if state.game_mode != int(GameMode.NORMAL):   # 0x4D2C6
         return
     if not in_bonus_room(state):               # 0x4D2D0
         return
 
-    state.treasure_timer -= 1                  # 0x4D2DC
+    state.treasure_timer = (state.treasure_timer - 1) & 0xFFFF   # 0x4D2DC, a word
 
     # Every full second (60 frames), including the final zero.
     if state.treasure_timer % 60 == 0:         # 0x4D2EA divu #0x3C, remainder

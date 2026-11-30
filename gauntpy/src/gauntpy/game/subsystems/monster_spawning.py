@@ -47,6 +47,8 @@ _MONSTER_SPAWN_PROBABILITY_TABLE = [
     0x10, 0x17, 0x1B, 0x1E,   # difficulty 6
     0x12, 0x19, 0x1D, 0x20,   # difficulty 7
 ]
+#: The byte before the table (0x40E45), read when no hero is on the level.
+_SPAWN_TABLE_BYTE_BEFORE = 0x00
 
 # Which generator type spawns which creature.  Generators come in three tiers
 # each (28-45); the spawned creature is fixed by family.
@@ -237,10 +239,11 @@ def _spawn_probability(state: GameState) -> int:
     """
     if state.frame_overflow:
         return 0
-    idx = ((state.game_settings & 0xE0) >> 3) + state.level_players_active - 1
-    idx = max(0, min(idx, len(_MONSTER_SPAWN_PROBABILITY_TABLE) - 1))
+    idx = ((state.game_settings & 0xE0) >> 3) + state.level_players_active - 1   # 0x40F5C-0x40F6E
+    # With no hero on the level the index is -1, and 0x40F7E reads the byte before the table.
+    entry = _MONSTER_SPAWN_PROBABILITY_TABLE[idx] if idx >= 0 else _SPAWN_TABLE_BYTE_BEFORE
     bonus = _signed_byte(state.monster_spawn_probability_bonus)
-    prob = (bonus & 0xFF00) | ((bonus + _MONSTER_SPAWN_PROBABILITY_TABLE[idx]) & 0xFF)
+    prob = (bonus & 0xFF00) | ((bonus + entry) & 0xFF)
     level = state.levelnum_current
     if level != 1:
         prob = min(prob, level * 2)                    # 0x40F90: an unsigned word compare

@@ -596,7 +596,9 @@ implementation specification.
      find. The monsters' and heroes' old compass, two steps from the ROM's, hid a demon range gate that
      tested the wrong axis once the values changed (S-259). Directions use the ROM's compass, 0 = up
      (``test_game_logic_keeps_one_compass``). Hero records have type 0 (S-257), and positions use the
-     native V word (S-256).
+     native V word (S-256). A word kept in another form cannot be compared either: the thief's transport
+     counter hid a per-level reset the ROM never makes until it was kept as the ROM keeps it (S-261), and
+     ``tools/ram_map.py``'s UNCOMPARED list is where the rest of such words wait.
 
 ## Investigation workflow
 
@@ -614,8 +616,9 @@ implementation specification.
    pilot, or code the map cannot place selects them all; one outside game code selects none,
    but a flight with no recorded run always flies. ``--game-only`` sets a harness change aside
    when it is known to leave the existing flights as they were, such as a new pilot mode.
-   After changing the pilot, re-record with ``rom_coverage.py all``. ``--flights 43`` flies every
-   standing flight regardless, about ten minutes. Both keep to the ``GAUNTPY_JOBS``
+   After changing the pilot, re-record with ``rom_coverage.py all``. ``--flights 50`` flies every
+   standing flight regardless, with the checks, in about nine minutes for each; ``rom_coverage.py all``
+   runs them one after the other, about twenty. Both keep to the ``GAUNTPY_JOBS``
    budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
    `ISSUES.md` once per completed batch instead of repeatedly during iteration.

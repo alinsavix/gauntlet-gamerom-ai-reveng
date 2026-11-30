@@ -93,7 +93,10 @@ _TPORT_TRANSITION_PICTURES = (
 
 # ROM: part game:0x4715E | Extracted shared-effect expiry removal from main_score_update's third loop; no separate effect-removal entry identified.
 def _remove_effect(state: GameState, channel: int) -> None:
-    state.mobs.unlink_and_clear(0x0D + channel)
+    # 0x4740A-0x4742A: mob_depth_remove, then the picture alone is cleared. The H and V
+    # words stay, as words the thief can read from past row 31 (0x5004C, cells 0x40D-0x410).
+    state.mobs.depth_remove(0x0D + channel - 1)
+    state.mobs.picture[0x0D + channel] = 0
 
 
 # ROM: part game:0x4715E | Extracted per-channel effect-aging third loop of main_score_update.

@@ -84,7 +84,6 @@ from .player_lifecycle import (
     speech_welcome as speech_welcome,
 )
 from .player_movement import (
-    _PLAYER_SPEED_NORMAL,
     _direction_from_input,
     _player_record_cell,
     _track_thief_victim_move,
@@ -772,18 +771,8 @@ def main_move_players(state: GameState) -> None:
         )
         keys_held += player.keysnum                  # 0x4AC8C: add.w -2(a6),d2
 
-    # Maintain the camera-tracking arrays (0x904BD8 / 0x904BCE) from live
-    # player state -- the player subsystem owns these; the camera only reads
-    # them (§17).  A player's current cell is the cell its migrating record now
-    # occupies, which is ``mob_slot`` itself except on the rare frame where an
-    # occupied destination held the record back.
-    for i, player in enumerate(state.players):
-        # Mid-transition, player_tile_or_tport_dest already holds the
-        # destination cell and main_scroll_playfield is panning towards it, so
-        # recomputing it from the hero's (still unmoved) pixels would drag the
-        # camera back.
-        if player.active and state.player_tport_phase[i] < 0:
-            state.player_tile_or_tport_dest[i] = _player_record_cell(state, i)
+    # player_tile_or_tport_dest (0x904BD8) is the transport routines' alone (0x50224,
+    # 0x50662): every reader, the camera's (0x46D36) included, waits on a transport.
 
     # ── Section 4: post-loop ──────────────────────────────────────────────────
     # 0x4ACD4 (``tst.w -4(a6)`` / ``beq 0x4AD44``) gates the whole block -- both
@@ -821,6 +810,3 @@ def main_move_players(state: GameState) -> None:
             _sound_play(state, _SOUND_ESCAPE_WALLS)
         state.escape_timer = 0
         state.level_flags_3 &= ~_ESCAPE_CLEARS_LEVEL_FLAGS_3 & 0xFF
-# Fallback used only when player context is unavailable (Warrior base).
-_PLAYER_SPEED = _PLAYER_SPEED_NORMAL[0] >> POS_SHIFT   # 1 px
-_WORLD_PIXELS = 512   # 32 cells × 16 px/cell

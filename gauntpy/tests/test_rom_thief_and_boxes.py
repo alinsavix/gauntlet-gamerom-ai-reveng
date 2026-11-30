@@ -287,6 +287,7 @@ def _thief_on_level(state: GameState, mode: int = 0) -> None:
     state.thief_mode = mode
     state.thief_victim = 0
     state.thief_enter_time = -1
+    state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
 
 
 @pytest.mark.parametrize("fields", [

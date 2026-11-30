@@ -311,8 +311,7 @@ class RomMachine:
         for i, slot in enumerate(state.dragon_seg_mob_ids):
             self.w16(0x904894 + 2 * i, slot)
         for channel in range(4, 12):
-            owner = state.shot_owner_mob[channel]
-            self.w16(0x9048C8 + 2 * channel, owner if owner >= 0 else 0)
+            self.w16(0x9048C8 + 2 * channel, state.shot_owner_mob[channel])
         for channel, counter in enumerate(state.shot_anim_lifetime_counter):
             self.w16(0x904B02 + 2 * channel, counter)
         for i, timer in enumerate(state.shot_timer_next):

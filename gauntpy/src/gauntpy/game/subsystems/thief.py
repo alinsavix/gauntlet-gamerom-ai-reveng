@@ -401,7 +401,6 @@ def thief_setup(state: GameState) -> None:
     state.thief_item_carried = _THIEF_CARRIED_EMPTY
     state.mugger_item_carried = 0
     state.thief_mode = THIEF_DEAD
-    state.thief_tport_timer = -1
     state.thief_tport_dest = 0
 
     if state.game_mode < 0 or state.mazenum_current >= _THIEF_MAZE_LIMIT:
@@ -423,8 +422,9 @@ def thief_setup(state: GameState) -> None:
 def _thief_delay_frames(state: GameState) -> int:
     """The target-score delay arithmetic at 0x4E568-0x4E620."""
     player = state.players[state.thief_victim]
-    wealth = (player.score >> 13) // max(1, player.coin_count)
-    level_delta = min(max(0, state.levelnum_current - 6), 100)
+    wealth = (player.score >> 13) // max(1, player.coin_count)   # 0x4E584 divu; a victim has a coin
+    level_delta = min(state.levelnum_current - 6, 100)              # 0x4E59A-0x4E5A2, no floor
+    # The ROM halves and fifths it with asr (0x4E5A6, 0x4E5E6), as >> does for a negative.
     if state.mazenum_current >= 0x68:
         wealth = min(wealth, 5)
         decrement = 3 - (level_delta >> 5)
@@ -435,7 +435,7 @@ def _thief_delay_frames(state: GameState) -> int:
         decrement = 50 - (level_delta >> 1)
         span = wealth + 10 + decrement
         base = 20
-    return ((base - wealth) + state.getrandom(max(1, span))) * 60
+    return ((base - wealth) + state.getrandom(span)) * 60
 
 
 # ROM: direct game:0x4E4D8 | Selects the remaining thief/mugger variant and schedules its arrival.

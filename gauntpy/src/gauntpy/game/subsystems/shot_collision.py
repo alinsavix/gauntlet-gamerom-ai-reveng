@@ -299,8 +299,7 @@ def _shot_owner(state: GameState, shooter_id: int) -> int:
     """``active_mob_ids[shooter]`` (0x9048C8) -- the MOB that fired."""
     if shooter_id < 4:
         return state.players[shooter_id].mob_slot
-    owner = state.shot_owner_mob[shooter_id]
-    return owner if owner >= 0 else 0
+    return state.shot_owner_mob[shooter_id]
 
 
 # =============================================================================

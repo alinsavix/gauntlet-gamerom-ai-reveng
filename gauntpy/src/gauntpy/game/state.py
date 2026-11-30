@@ -356,10 +356,10 @@ class GameState:
     player_fight_contact: bool = False
     # 0x9048C8 ``active_mob_ids`` entries 4-11: the MOB slot that fired each
     # monster/dragon shot channel, so a shot cannot hit its own shooter.
-    # Entries 0-3 come from ``Player.mob_slot`` and are refreshed each frame.
-    # -1 = unknown. Monster/dragon creation writes the firing MOB identity;
-    # main_handle_shots retains a fallback for manually armed channels.
-    shot_owner_mob: list[int] = field(default_factory=lambda: [-1] * 12)
+    # Entries 0-3 are the heroes' slots, read from ``Player.mob_slot``; they are
+    # unused here. Monster and dragon creation write the shooter, and the word
+    # keeps it after the shot is gone, as on the ROM; it boots 0.
+    shot_owner_mob: list[int] = field(default_factory=lambda: [0] * 12)
     # Destructible-wall crumble stage, one entry per damaged wall slot.
     # wall_crumble (0x5303A) keeps the stage in the playfield tile itself: on a
     # shrub level (``wallpattern >= 6``) it is which of the three
@@ -632,7 +632,9 @@ class GameState:
     # companions are 0x904BCC (the thief picture saved across the dissolve) and
     # 0x904BE0 (the slot the thief re-emerges in). WP-14 owns them because
     # loop 1b is their only reader; WP-10 arms them when a thief teleports.
-    thief_tport_timer: int = -1                 # the ROM boots 0 and parks -1 when a thief appears (0x4DFA2)
+    # It boots 0 and is parked at -1 only when a thief is deployed (0x4DFA2), leaves (0x4F6A2)
+    # or ends a transport (0x4725A); a thief's transport starts it at 0 (0x4FC24).
+    thief_tport_timer: int = 0
     thief_tport_saved_picture: int = 0
     thief_tport_dest: int = 0
     thief_level_setup_done: bool = False

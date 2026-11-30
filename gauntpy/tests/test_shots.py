@@ -1613,23 +1613,7 @@ class TestMainHandleShots:
         assert state.mobs.picture[slot] == 0
         assert state.mobs.picture[0x0D] != 0     # the impact effect
 
-    def test_a_new_special_channel_gets_its_rom_lifetime(self):
-        """The port's creators do not seed 0x904B02, so the loop does (0x5480E)."""
-        state = _make_state()
-        slot = 9
-        state.mobs.picture[slot] = 1
-        state.mobs.hpos[slot] = 160 << 7
-        state.mobs.vpos[slot] = native_v(160) << 7
-        state.shot_dx[slot] = 4
-        state.shot_dy[slot] = 0
-        state.frame_counter = 1                  # not this channel's anim frame
-        _centre_camera(state)
-        main_handle_shots(state)
-        assert state.shot_anim_lifetime_counter[8] == 0x20
-        assert state.mobs.picture[slot] != 0, "a fresh dragon shot must survive"
-        assert state.shot_owner_mob[8] == (10 << 5) | 10
-
-    def test_a_new_monster_channel_gets_its_rom_reload(self):
+    def test_a_hand_armed_monster_channel_recovers_its_direction(self):
         state = _make_state()
         slot = 5
         state.mobs.picture[slot] = 1
@@ -1641,7 +1625,6 @@ class TestMainHandleShots:
         state.frame_counter = 1                  # (1 ^ 4) & 1 == 1: not eligible
         _centre_camera(state)
         main_handle_shots(state)
-        assert state.shot_anim_lifetime_counter[4] == 0x01
         assert state.shot_direction[4] == 2
 
     def test_special_channel_does_not_collide_while_its_counter_is_high(self):
@@ -1859,23 +1842,6 @@ class TestLobberArc:
 
         assert hpos_x(state.mobs.hpos[slot]) == 163      # still 1.5 px
         assert state.mobs.hpos[slot] & 0x7F == 0x35
-
-    def test_a_channel_armed_by_hand_gets_its_accumulator_latched(self):
-        """0x49216's seed, replayed by the go-live latch for anything else."""
-        state = _make_state()
-        slot = 9
-        state.mobs.picture[slot] = 1
-        state.mobs.hpos[slot] = (160 << 7) | 1
-        state.mobs.vpos[slot] = (native_v(160) << 7) | 9
-        state.lobber_shot_vec_h[0] = 0x100
-        state.frame_counter = 1
-        _centre_camera(state)
-
-        main_handle_shots(state)
-
-        assert state.lobber_shot_h_accum[0] == (160 << 7) + 0x100
-        assert hpos_x(state.mobs.hpos[slot]) == 162
-        assert state.mobs.hpos[slot] & 0x7F == 1
 
     def test_shot_dx_is_left_to_the_creator(self):
         """The vector never changes in flight, so nothing needs refreshing."""

@@ -56,7 +56,6 @@ def _spawn(state: GameState, index: int, slot: int) -> object:
         obj_type=int(MazeObjIds.PLAYERSTART),
         state=index,
     )
-    state.player_tile_or_tport_dest[index] = slot
     # These tests are about the record, not the independent offscreen gate.
     state.level_flags_4 |= 0x80
     return player
@@ -405,7 +404,8 @@ class TestCameraAndTilePositionAgree:
                 break
 
         assert player.mob_slot != start
-        assert state.player_tile_or_tport_dest[0] == player.mob_slot
+        # Only a transport writes 0x904BD8 (0x50224, 0x50662); the camera follows the record.
+        assert state.player_tile_or_tport_dest[0] == 0
 
         target = _camera_target(state, include_camera=False)
         assert target == (
@@ -579,7 +579,7 @@ class TestTheTransporterStillRelocatesTheRecord:
         assert state.player_tport_phase[0] < 0
         assert player.mob_slot == start
         assert (state.mobs.hpos[start], state.mobs.vpos[start]) == before
-        assert state.player_tile_or_tport_dest[0] == start
+        assert state.player_tile_or_tport_dest[0] == 0          # an aborted entry writes no 0x904BD8
         assert state.thief_victim_pos == start
         assert state.path_direction_grid == bytearray(route_before)
 
@@ -663,7 +663,7 @@ class TestSpawnPlacesTheRecordInItsOwnCell:
         assert joined in (first - 1, first + 1, first - 0x20, first + 0x20)
         assert state.mobs.state(joined) == 1
         assert state.mobs.obj_type(joined) == 0           # a hero's record: type 0, as the ROM makes it
-        assert state.player_tile_or_tport_dest[1] == joined
+        assert state.player_tile_or_tport_dest[1] == 0          # a join does not write 0x904BD8
         assert mob_cell_of(
             state.mobs.hpos[joined], state.mobs.vpos[joined],
         ) == joined

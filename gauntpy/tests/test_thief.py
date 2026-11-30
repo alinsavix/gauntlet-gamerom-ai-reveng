@@ -405,6 +405,7 @@ class TestThiefComputePath:
     def _state_at(slot: int) -> GameState:
         state = GameState()
         state.thief_current_pos = slot
+        state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
         state.thief_next_pos = slot
         return state
 
@@ -531,6 +532,7 @@ class TestRouteGridMovement:
         _active(state, 0, victim_slot)
         state.thief_mob_slot = thief_slot
         state.thief_current_pos = thief_slot
+        state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
         state.thief_next_pos = thief_slot
         state.thief_victim = 0
         state.thief_mode = THIEF_PURSUE
@@ -553,6 +555,7 @@ class TestRouteGridMovement:
         _active(state, 0, victim_slot)
         state.thief_mob_slot = thief_slot
         state.thief_current_pos = thief_slot
+        state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
         state.thief_next_pos = thief_slot
         state.thief_victim = 0
         state.thief_mode = THIEF_PURSUE
@@ -574,6 +577,7 @@ def _thief_at(state: GameState, slot: int, direction: int = 8) -> None:
     row, col = slot >> 5, slot & 0x1F
     state.thief_mob_slot = slot
     state.thief_current_pos = slot
+    state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
     state.thief_previous_pos = slot
     state.thief_next_pos = slot
     state.thief_direction = direction

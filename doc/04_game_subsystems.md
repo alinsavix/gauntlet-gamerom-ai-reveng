@@ -3085,9 +3085,9 @@ Computes the ideal scroll position based on all active players' positions, then 
    leaves a permanent −512 delta and produces endless leftward scrolling.
 
 **RAM used:**
-- `0x904BD8` `player_tile_or_tport_dest`: per-player tile position outside a
-  transport, destination slot during one
-  transition
+- `0x904BD8` `player_tile_or_tport_dest`: per-player destination slot of a
+  transport; only the transport routines write it (0x50224, 0x50662), and
+  the camera reads it only while `player_tport_phase` is not negative
 - `0x904BCE` `player_tport_phase`: transport phase; its sign also supplies the
   camera's in-maze eligibility view
 - `0x9048C8`: per-player MOB slot
@@ -3535,7 +3535,7 @@ between the first and second loops:
 
 **Loop 2 (per-player transitions):** Uses the same milestone structure for per-player transporter/transition MOBs through helpers 0x50616, 0x50662, and 0x50B88.
 
-**Loop 3 (effect MOB animations):** Updates the four `mob_effect_anim_counter` bytes at `0x90497C` and selects pictures from tables at 0x576B6, 0x576D2, and 0x576DA according to each counter's range.
+**Loop 3 (effect MOB animations):** Updates the four `mob_effect_anim_counter` bytes at `0x90497C` and selects pictures from tables at 0x576B6, 0x576D2, and 0x576DA according to each counter's range. An effect that has run its course is unlinked with `mob_depth_remove` (0x4741A) and only its picture word is cleared (0x4742A); its H and V words stay, and the thief reads them as cells 0x40D–0x410 from past row 31.
 
 Projectile movement is separate: `main_handle_shots` (0x474F6) is an
 independent top-level main-loop call, not a `main_score_update` sub-function.

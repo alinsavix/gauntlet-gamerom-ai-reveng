@@ -152,6 +152,8 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'thief_victim_pos', 0x904b98, 2, 2),
     ('state', 'thief_victim', 0x904b9a, 2, 2),
     ('state', 'thief_direction', 0x904b9c, 2, 2),
+    ('state', 'thief_tport_timer', 0x904bd6, 2, 2),
+    ('state', 'player_tile_or_tport_dest', 0x904bd8, 2, 2),
     ('state', 'thief_enter_time', 0x904b9e, 2, 2),
     ('state', 'thief_mode', 0x904ba0, 2, 2),
     ('state', 'thief_previous_pos', 0x904ba2, 2, 2),
@@ -180,6 +182,8 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
 # (owner, field, address, size, stride, first, encoding)
 CONVERTED: tuple[tuple[str, str, int, int, int, int, str], ...] = (
     ('state', 'monster_iter_ptr', 0x904a60, 2, 2, 0, 'x2'),
+    # active_mob_ids: words 0-3 are the heroes' slots, compared as each hero's slot.
+    ('state', 'shot_owner_mob', 0x9048c8, 2, 2, 4, 'same'),
 )
 
 UNCOMPARED: dict[str, str] = {
@@ -193,20 +197,14 @@ UNCOMPARED: dict[str, str] = {
     # The note names another word.
     'playfield_color_latch': 'state.py notes 0x904020, the floor colour base; the latch is 0x90401E',
     'secret_saved_keys': "state.py notes 0x90405A, player 0's keys",
-    'exit_slots': "0x904A06 holds the ROM's exit count; gauntpy keeps the list of exit cells",
+    'exit_slots': "0x904A06 holds the ROM's exit count; game_run compares it and the list at 0x910740",
     'exit_anim_frame': "0x90489C holds the ROM's script pointer (a long), gauntpy a frame index",
     'logo_color_index': "0x904A20 holds the ROM's table pointer (a long), gauntpy an index",
     'logo_motion_index': "0x904A10 holds the ROM's table pointer (a long), gauntpy an index",
-    'player_tile_or_tport_dest': "the ROM writes it only in a transport (0x50600-0x50A86); gauntpy tracks the "
-                                 "hero's cell there every frame for its camera",
     # gauntpy marks "none" where the ROM keeps an old value.
     'dialog_box_width': 'gauntpy zeroes the box geometry when a box closes, as its no-box mark',
     'dialog_box_column': 'gauntpy marks no box with -1',
-    'shot_owner_mob': "words 0-3 are the heroes' slots; for shots gauntpy marks a new or finished shot -1 and "
-                      "takes its cell on the first move (shots.py), where the ROM keeps the last owner",
     # Set by the ROM only when first used.
-    'thief_tport_timer': "0x904BD6: the ROM boots it 0 and parks it at -1 when a thief appears (0x4DFA2) or "
-                         "goes (0x4F6A0); gauntpy boots -1, which its scenario builders and thief tests rely on",
     'secret_name_buffer': "0x904AA4 is also the ROM's dialog text buffer, which gauntpy keeps apart as "
                           "dialog_message",
     'last_coin_state': "0x9049EA holds the ROM's last coin-switch longword, gauntpy its own edge state",

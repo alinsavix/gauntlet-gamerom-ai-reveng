@@ -365,9 +365,9 @@ assembled from the graphics ROMs at runtime, driven by the genuine `coincheck`
 
 ```bash
 cd gauntpy && uv run gauntpy        # headless loop-structure demo (no ROMs/deps)
-cd gauntpy && uv run pytest -q      # the test suite, one worker per core
+cd gauntpy && uv run pytest -q      # the test suite, on the GAUNTPY_JOBS budget (a quarter of the CPUs)
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --affected   # the comparisons a change can reach
-GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --flights 49  # every ROM comparison
+GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --flights 50  # every ROM comparison
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --seed 142 --frames 6000  # the same on MAME
 ```
 

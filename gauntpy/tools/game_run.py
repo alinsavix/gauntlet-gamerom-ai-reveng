@@ -106,9 +106,16 @@ _ENCODE = {
 }
 
 
-def _ram_differences(machine, state) -> list[str]:
-    """Every word ram_map mirrors, read in one go, against gauntpy's state."""
-    ram = bytes(machine.cpu.mem_read(_RAM_LO, _RAM_HI - _RAM_LO))
+# The thief's route grid spans 0x905054-0x905C53, but only each 128-byte row's off-screen columns
+# (84 and up) are its own: the rest of the span is the alpha layer.
+_GRID_RUNS = tuple(
+    (start, min(start + (0x80 - (0x54 + start) % 0x80), 0xC00))
+    for start in range(0xC00) if (0x54 + start) % 0x80 == 84
+)
+
+
+def _ram_differences(ram: bytes, state) -> list[str]:
+    """Every word ram_map mirrors, from game RAM read in one go, against gauntpy's state."""
     out: list[str] = []
     fields = [(*field, 0, "same") for field in ram_map.FIELDS] + list(ram_map.CONVERTED)
     for owner, field, address, size, stride, first, encoding in fields:
@@ -370,14 +377,39 @@ class Lockstep:
         machine, state = self.machine, self.state
         mobs = state.mobs
         out: list[str] = []
+        # Game RAM is read once a frame and every word below comes from it: a Unicorn read per
+        # word cost more than the frame it checked.
+        ram = bytes(machine.cpu.mem_read(_RAM_LO, _RAM_HI - _RAM_LO))
+
+        def r8(address: int) -> int:
+            return ram[address - _RAM_LO]
+
+        def r16(address: int) -> int:
+            at = address - _RAM_LO
+            return (ram[at] << 8) | ram[at + 1]
+
+        def r32(address: int, signed: bool = False) -> int:
+            at = address - _RAM_LO
+            return int.from_bytes(ram[at:at + 4], "big", signed=signed)
+
         pictures = _words(machine, 0x902000, 1024)
         hpos = _words(machine, 0x902800, 1024)
         vpos = _words(machine, 0x903000, 1024)
         links = _words(machine, 0x903800, 1024)
-        states = _words(machine, 0x904066, 1024)
+        states = struct.unpack(">1024H", ram[0x66:0x66 + 2048])
         heroes = {player.mob_slot for player in state.players if player.mob_slot}
         mode = int(state.game_mode)
-        for slot in range(1024):
+        # Equal as they stand means equal masked: the walk below only runs to say what differs.
+        # It skips empty records, whose H and V words the ROM leaves as they were.
+        live = [slot for slot, picture in enumerate(pictures) if picture]
+        same_records = (
+            list(pictures) == mobs.picture
+            and [hpos[slot] for slot in live] == [mobs.hpos[slot] for slot in live]
+            and [vpos[slot] for slot in live] == [mobs.vpos[slot] for slot in live]
+            and [word >> 10 for word in links] == [word >> 10 for word in mobs.link]
+            and [word >> 10 for word in states] == [(word >> 10) & 0x3F for word in mobs.state_link]
+        )
+        for slot in () if same_records else range(1024):
             if not (pictures[slot] or mobs.picture[slot]):
                 continue
             if (pictures[slot], hpos[slot], vpos[slot]) != (
@@ -395,87 +427,95 @@ class Lockstep:
             if states[slot] >> 10 != field:
                 out.append(f"state {slot:#x}: ROM {states[slot] >> 10:#x} PY {field:#x}")
         words = [
-            ("seed", machine.r16(0x904BFC), state.rng.seed & 0xFFFF),
-            ("frame", machine.r16(0x904006), state.frame_counter & 0xFFFF),
-            ("mode", machine.r16(0x904918), int(state.game_mode) & 0xFFFF),
-            ("level", machine.r16(0x904004), state.levelnum_current),
-            ("maze", machine.r16(0x904000), state.mazenum_current),
-            ("attract", machine.r16(0x904B7C), state.attract_timer & 0xFFFF),
-            ("delay", machine.r16(0x904A4E), state.global_delay_timer & 0xFFFF),
-            ("treasure", machine.r16(0x9049E8), state.treasure_timer & 0xFFFF),
-            ("dialog", machine.r16(0x904A9E), state.dialog_timer & 0xFFFF),
-            ("active", machine.r16(0x904928), state.level_players_active),
-            ("scroll", (machine.r16(0x904008), machine.r16(0x90400A)), (state.scroll_x & 0xFFFF, state.scroll_y & 0xFFFF)),
-            ("secret hint", machine.r16(0x90486E), state.secret_need_hint & 0xFFFF),
-            ("popup timers", tuple(machine.r16(0x90493A + 2 * i) for i in range(4)),
+            ("seed", r16(0x904BFC), state.rng.seed & 0xFFFF),
+            ("frame", r16(0x904006), state.frame_counter & 0xFFFF),
+            ("mode", r16(0x904918), int(state.game_mode) & 0xFFFF),
+            ("level", r16(0x904004), state.levelnum_current),
+            ("maze", r16(0x904000), state.mazenum_current),
+            ("attract", r16(0x904B7C), state.attract_timer & 0xFFFF),
+            ("delay", r16(0x904A4E), state.global_delay_timer & 0xFFFF),
+            ("treasure", r16(0x9049E8), state.treasure_timer & 0xFFFF),
+            ("dialog", r16(0x904A9E), state.dialog_timer & 0xFFFF),
+            ("active", r16(0x904928), state.level_players_active),
+            ("scroll", (r16(0x904008), r16(0x90400A)), (state.scroll_x & 0xFFFF, state.scroll_y & 0xFFFF)),
+            ("secret hint", r16(0x90486E), state.secret_need_hint & 0xFFFF),
+            ("popup timers", tuple(r16(0x90493A + 2 * i) for i in range(4)),
              tuple(t & 0xFFFF for t in state.score_display_timer)),
-            ("transporter cycle", (machine.r16(0x904030), machine.r16(0x904032), machine.r16(0x904034)),
+            ("transporter cycle", (r16(0x904030), r16(0x904032), r16(0x904034)),
              (state.tport_cycle_pos & 0xFFFF, state.tport_cycle_dir & 0xFFFF, state.tport_cycle_divider & 0xFFFF)),
         ]
         if mode >= 0:      # a new game sets the loot words, and gauntpy boots with them set
             words += [
-                ("thief mode", machine.r16(0x904BA0), state.thief_mode & 0xFFFF),
-                ("thief cell", machine.r16(0x904BA4), state.thief_current_pos & 0xFFFF),
-                ("thief next", machine.r16(0x904BA6), state.thief_next_pos & 0xFFFF),
-                ("thief previous", machine.r16(0x904BA2), state.thief_previous_pos & 0xFFFF),
-                ("thief heading", machine.r16(0x904B9C), state.thief_direction & 0xFFFF),
-                ("thief timer", machine.r16(0x904B9E), state.thief_enter_time & 0xFFFF),
-                ("thief speed", machine.r16(0x9048BC), state.thief_speed & 0xFFFF),
-                ("thief contact", machine.r16(0x904BB8), state.thief_collision_direction_code & 0xFFFF),
-                ("thief count", machine.r16(0x904BBC), state.thief_stolen_item & 0xFFFF),
-                ("thief carried", machine.r32(0x904BB4), state.thief_item_carried & 0xFFFFFFFF),
-                ("mugger carried", machine.r32(0x904BB0), state.mugger_item_carried & 0xFFFFFFFF),
-                ("thief next level", machine.r32(0x904BAC), state.thief_item_nextlevel & 0xFFFFFFFF),
-                ("mugger next level", machine.r32(0x904BA8), state.mugger_item_nextlevel & 0xFFFFFFFF),
-                ("next level", machine.r16(0x904B52), state.level_next & 0xFFFF),
-                ("next maze", machine.r16(0x904B54), state.maze_next & 0xFFFF),
-                ("treasure in", machine.r16(0x904B80), state.level_next_treasure & 0xFFFF),
-                ("potion in", machine.r16(0x904B7E), state.level_next_potion & 0xFFFF),
-                ("secret in", machine.r16(0x904878), state.secret_possible_counter & 0xFFFF),
-                ("idle", machine.r16(0x90490C), state.idle_timer & 0xFFFF),
-                ("escape", machine.r16(0x9048C6), state.escape_timer & 0xFFFF),
-                ("spawn bonus", machine.r8(0x90405F), state.monster_spawn_probability_bonus & 0xFF),
+                ("thief mode", r16(0x904BA0), state.thief_mode & 0xFFFF),
+                ("thief cell", r16(0x904BA4), state.thief_current_pos & 0xFFFF),
+                ("thief next", r16(0x904BA6), state.thief_next_pos & 0xFFFF),
+                ("thief previous", r16(0x904BA2), state.thief_previous_pos & 0xFFFF),
+                ("thief heading", r16(0x904B9C), state.thief_direction & 0xFFFF),
+                ("thief timer", r16(0x904B9E), state.thief_enter_time & 0xFFFF),
+                ("thief speed", r16(0x9048BC), state.thief_speed & 0xFFFF),
+                ("thief contact", r16(0x904BB8), state.thief_collision_direction_code & 0xFFFF),
+                ("thief count", r16(0x904BBC), state.thief_stolen_item & 0xFFFF),
+                ("thief carried", r32(0x904BB4), state.thief_item_carried & 0xFFFFFFFF),
+                ("mugger carried", r32(0x904BB0), state.mugger_item_carried & 0xFFFFFFFF),
+                ("thief next level", r32(0x904BAC), state.thief_item_nextlevel & 0xFFFFFFFF),
+                ("mugger next level", r32(0x904BA8), state.mugger_item_nextlevel & 0xFFFFFFFF),
+                ("next level", r16(0x904B52), state.level_next & 0xFFFF),
+                ("next maze", r16(0x904B54), state.maze_next & 0xFFFF),
+                ("treasure in", r16(0x904B80), state.level_next_treasure & 0xFFFF),
+                ("potion in", r16(0x904B7E), state.level_next_potion & 0xFFFF),
+                ("secret in", r16(0x904878), state.secret_possible_counter & 0xFFFF),
+                ("idle", r16(0x90490C), state.idle_timer & 0xFFFF),
+                ("escape", r16(0x9048C6), state.escape_timer & 0xFFFF),
+                ("spawn bonus", r8(0x90405F), state.monster_spawn_probability_bonus & 0xFF),
             ]
         for index, player in enumerate(state.players):
             words += [
-                (f"status{index}", machine.r8(0x9049A0 + index), int(player.status)),
-                (f"slot{index}", machine.r16(0x9048C8 + 2 * index), player.mob_slot),
-                (f"health{index}", struct.unpack(">i", bytes(machine.cpu.mem_read(0x904980 + 4 * index, 4)))[0], player.health),
-                (f"score{index}", struct.unpack(">I", bytes(machine.cpu.mem_read(0x904990 + 4 * index, 4)))[0], player.score & 0xFFFFFFFF),
-                (f"keys{index}", machine.r8(0x90405A + index), player.keysnum & 0xFF),
-                (f"potions{index}", machine.r8(0x904055 + index), player.potionsnum & 0xFF),
-                (f"powers{index}", machine.r16(0x9048E0 + 2 * index), player.powers & 0xFFFF),
-                (f"coins{index}", machine.r16(0x904B2A + 2 * index), player.coin_count & 0xFFFF),
-                (f"anim{index}", machine.r16(0x9049BC + 2 * index), player.anim_counter & 0xFFFF),
-                (f"shoot{index}", machine.r16(0x9049B4 + 2 * index), state.player_shooting[index] & 0xFFFF),
-                (f"stun{index}", machine.r16(0x904A54 + 2 * index), player.stundelay & 0xFFFF),
-                (f"bonus{index}", machine.r16(0x90490E + 2 * index), player.bonusmult & 0xFFFF),
-                (f"supershot{index}", machine.r8(0x905F68 + 1 * index), player.supershot & 0xFF),
-                (f"invuln{index}", machine.r16(0x905F40 + 2 * index), player.invuln_timer & 0xFFFF),
-                (f"invis{index}", machine.r16(0x905F50 + 2 * index), state.player_invis_timer[index] & 0xFFFF),
-                (f"repulse{index}", machine.r16(0x905F38 + 2 * index), state.player_repulse_timer[index] & 0xFFFF),
-                (f"dizzy{index}", machine.r16(0x905F48 + 2 * index), state.player_dizzy_timer[index] & 0xFFFF),
-                (f"hurt{index}", machine.r16(0x905F30 + 2 * index), player.hurt_cooldown & 0xFFFF),
-                (f"statetimer{index}", machine.r16(0x904A26 + 2 * index), player.state_timer & 0xFFFF),
-                (f"magic{index}", machine.r16(0x905F58 + 2 * index), state.debounce_shift_magic[index] & 0xFFFF),
-                (f"fire{index}", machine.r16(0x905F60 + 2 * index), state.debounce_shift_fire[index] & 0xFFFF),
-                (f"character{index}", machine.r16(0x9048E8 + 2 * index), int(player.character) & 0xFFFF),
+                (f"status{index}", r8(0x9049A0 + index), int(player.status)),
+                (f"slot{index}", r16(0x9048C8 + 2 * index), player.mob_slot),
+                (f"health{index}", r32(0x904980 + 4 * index, signed=True), player.health),
+                (f"score{index}", r32(0x904990 + 4 * index), player.score & 0xFFFFFFFF),
+                (f"keys{index}", r8(0x90405A + index), player.keysnum & 0xFF),
+                (f"potions{index}", r8(0x904055 + index), player.potionsnum & 0xFF),
+                (f"powers{index}", r16(0x9048E0 + 2 * index), player.powers & 0xFFFF),
+                (f"coins{index}", r16(0x904B2A + 2 * index), player.coin_count & 0xFFFF),
+                (f"anim{index}", r16(0x9049BC + 2 * index), player.anim_counter & 0xFFFF),
+                (f"shoot{index}", r16(0x9049B4 + 2 * index), state.player_shooting[index] & 0xFFFF),
+                (f"stun{index}", r16(0x904A54 + 2 * index), player.stundelay & 0xFFFF),
+                (f"bonus{index}", r16(0x90490E + 2 * index), player.bonusmult & 0xFFFF),
+                (f"supershot{index}", r8(0x905F68 + 1 * index), player.supershot & 0xFF),
+                (f"invuln{index}", r16(0x905F40 + 2 * index), player.invuln_timer & 0xFFFF),
+                (f"invis{index}", r16(0x905F50 + 2 * index), state.player_invis_timer[index] & 0xFFFF),
+                (f"repulse{index}", r16(0x905F38 + 2 * index), state.player_repulse_timer[index] & 0xFFFF),
+                (f"dizzy{index}", r16(0x905F48 + 2 * index), state.player_dizzy_timer[index] & 0xFFFF),
+                (f"hurt{index}", r16(0x905F30 + 2 * index), player.hurt_cooldown & 0xFFFF),
+                (f"statetimer{index}", r16(0x904A26 + 2 * index), player.state_timer & 0xFFFF),
+                (f"magic{index}", r16(0x905F58 + 2 * index), state.debounce_shift_magic[index] & 0xFFFF),
+                (f"fire{index}", r16(0x905F60 + 2 * index), state.debounce_shift_fire[index] & 0xFFFF),
+                (f"character{index}", r16(0x9048E8 + 2 * index), int(player.character) & 0xFFFF),
             ]
             if player.mob_slot:      # gauntpy only loads these words with the hero, as they first matter
                 words += [
-                    (f"moved{index}", machine.r16(0x9048F0 + 2 * index), state.player_joystick[index] & 0xFFFF),
-                    (f"pending{index}", machine.r16(0x904AD6 + 2 * index), player.pending_damage & 0xFFFF),
-                    (f"cumulative{index}", machine.r16(0x904ADE + 2 * index), player.cumulative_damage & 0xFFFF),
-                    (f"sampletimer{index}", machine.r16(0x904AE6 + 2 * index), player.damage_sample_timer & 0xFFFF),
-                    (f"samplecount{index}", machine.r16(0x904AEE + 2 * index), player.damage_sample_count & 0xFFFF),
+                    (f"moved{index}", r16(0x9048F0 + 2 * index), state.player_joystick[index] & 0xFFFF),
+                    (f"pending{index}", r16(0x904AD6 + 2 * index), player.pending_damage & 0xFFFF),
+                    (f"cumulative{index}", r16(0x904ADE + 2 * index), player.cumulative_damage & 0xFFFF),
+                    (f"sampletimer{index}", r16(0x904AE6 + 2 * index), player.damage_sample_timer & 0xFFFF),
+                    (f"samplecount{index}", r16(0x904AEE + 2 * index), player.damage_sample_count & 0xFFFF),
                 ]
+        # maze_new_level_setup's exit table (0x43A34-0x43A5A): the count at 0x904A06 and the
+        # cells at exit_slot_list (0x910740), which main_exit_move walks.
+        exit_count = r16(0x904A06)
+        words += [
+            ("exit count", exit_count, len(state.exit_slots)),
+            ("exit cells", _words(machine, 0x910740, min(exit_count, 32)), tuple(state.exit_slots)),
+        ]
         out += [f"{name}: ROM {rom} PY {python}" for name, rom, python in words if rom != python]
         if self.rom_sounds != self.python_sounds:
             out.append(f"sounds: ROM {[hex(s) for s in self.rom_sounds]} PY {[hex(s) for s in self.python_sounds]}")
         if mode >= 0:
-            grid = bytes(machine.cpu.mem_read(0x905054, 0xC00))
+            grid = ram[0x1054:0x1054 + 0xC00]
             # Only the offscreen columns are the thief's: the rest of the span is the alpha below.
-            bad = [
+            ours = state.path_direction_grid
+            bad = [] if all(grid[a:b] == ours[a:b] for a, b in _GRID_RUNS) else [
                 i for i in range(0xC00)
                 if (0x54 + i) % 0x80 >= 84 and grid[i] != state.path_direction_grid[i]
             ]
@@ -487,11 +527,13 @@ class Lockstep:
                                  ("transporter routes back", 0x905D54, state.tport_route_reverse)):
             for index in range(1, len(ours)):
                 address = base + (index // 22) * 128 + (index % 22) * 2
-                if machine.r16(address) != ours[index] & 0xFFFF:
-                    out.append(f"{name} [{index}]: ROM {machine.r16(address):#x} PY {ours[index] & 0xFFFF:#x}")
+                if r16(address) != ours[index] & 0xFFFF:
+                    out.append(f"{name} [{index}]: ROM {r16(address):#x} PY {ours[index] & 0xFFFF:#x}")
                     break
-        alpha = _words(machine, 0x905000, 64 * 30)
-        bad = [i for i in range(64 * 30) if i % 64 < 42 and alpha[i] != state.alpha_ram[i]]
+        alpha = struct.unpack(f">{64 * 30}H", ram[0x1000:0x1000 + 2 * 64 * 30])
+        bad = [] if list(alpha) == state.alpha_ram else [
+            i for i in range(64 * 30) if i % 64 < 42 and alpha[i] != state.alpha_ram[i]
+        ]
         if bad:
             at = bad[0]
             out.append(f"alpha row {at // 64} col {at % 64}: ROM {alpha[at]:#x} PY {state.alpha_ram[at]:#x} ({len(bad)} cells)")
@@ -500,19 +542,23 @@ class Lockstep:
                                  ("mob color", 0x100, state.mob_color_ram),
                                  ("playfield shadow color", 0x200, state.playfield_shadow_color_ram),
                                  ("playfield color", 0x280, state.playfield_color_ram)):
+            if list(colors[base:base + len(ours)]) == ours:
+                continue
             bad = [i for i, word in enumerate(ours) if colors[base + i] != word & 0xFFFF]
             if bad:
                 at = bad[0]
                 out.append(f"{name} [{at}]: ROM {colors[base + at]:#x} PY {ours[at] & 0xFFFF:#x} ({len(bad)} words)")
         playfield = _words(machine, 0x900000, 64 * 64)
-        bad = [i for i in range(64 * 64) if playfield[i] != state.playfield_ram[i]]
+        bad = [] if list(playfield) == state.playfield_ram else [
+            i for i in range(64 * 64) if playfield[i] != state.playfield_ram[i]
+        ]
         if bad:
             at = bad[0]
             out.append(f"playfield [{at:#x}]: ROM {playfield[at]:#x} PY {state.playfield_ram[at]:#x} ({len(bad)} words)")
         if mode >= 0 and self.frame >= _RAM_FROM and state.level_players_active > 0:
             self.ram_compared = True
         if self.ram_compared:
-            out += _ram_differences(machine, state)
+            out += _ram_differences(ram, state)
         return out
 
 

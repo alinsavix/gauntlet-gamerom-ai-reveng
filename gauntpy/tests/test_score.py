@@ -756,7 +756,7 @@ def _run_frames(state: GameState, n: int) -> None:
 def test_transition_loops_idle_while_their_animation_mob_is_empty() -> None:
     state = _normal_state()
     _run_frames(state, 10)
-    assert state.thief_tport_timer == -1
+    assert state.thief_tport_timer == 0           # its boot value: no thief has come
     assert state.player_tport_phase == [-1] * 4
 
 

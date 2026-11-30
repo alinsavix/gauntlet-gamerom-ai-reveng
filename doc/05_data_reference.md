@@ -125,7 +125,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x9048BC | 2 B | `thief_speed` | How fast the thief moves |
 | 0x9048BE | 2 B × 4 | `reflect_count` | Bounces left on a player's shot: every new shot loads 4 (0x47BC8), and each reflection decrements it (0x53CBE) |
 | 0x9048C6 | 2 B | `escape_timer` | Frames since a player was last hit; at 20000, all walls turn to exits |
-| 0x9048C8 | 2 B × 12 | `active_mob_ids` | Logical actor/projectile channel → hardware MOB slot mapping. Entries 0–3 are the four player MOB IDs; later entries are used for monster/dragon shot channels. Exact range 0x9048C8–0x9048DF. |
+| 0x9048C8 | 2 B × 12 | `active_mob_ids` | Logical actor/projectile channel → hardware MOB slot mapping. Entries 0–3 are the four player MOB IDs; later entries are used for monster/dragon shot channels: `monster_create_shot` and the dragon's fire write the shooter, and nothing clears an entry, so it keeps the last shooter after the shot is gone. Exact range 0x9048C8–0x9048DF. |
 | 0x9048E0 | 2 B × 4 | `player_powers` | Per-player power bits (see Character Powers enum) |
 | 0x9048E8 | 2 B × 4 | `player_character` | Per-player character identity (0=Warrior, 1=Valkyrie, 2=Wizard, 3=Elf) |
 | 0x9048F0 | 2 B × 4 | `player_joystick` | Per-player active-low direction result achieved by `main_move_players` in the current frame (`0xF0` = stationary). Lobber lead reads this movement result; it is not the raw input word at 0x904920. |
@@ -327,8 +327,8 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x904BC4 | 2 B × 4 | `tport_saved_picture` | Per-player saved MOB picture words. `tport_restore_player_picture` indexes this array with `player × 2` and leaves the word saved after copying it back; exact range 0x904BC4–0x904BCB. |
 | 0x904BCC | 2 B | `tport_saved_mob_state` | Saved MOB state during transport (word) |
 | 0x904BCE | 2 B × 4 | `player_tport_phase` | Per-player transport phase/state words. `main_scroll_playfield` also treats a negative value as “player active/in maze”; exact range 0x904BCE–0x904BD5. |
-| 0x904BD6 | 2 B | `tport_frame_counter` | Shared transporter transition frame counter. The animation path increments the word and tests its low bit through byte 0x904BD7. |
-| 0x904BD8 | 2 B × 4 | `player_tile_or_tport_dest` | Per-player packed destination/tile-position words. Transport code uses them as destination slots; `compute_screen_coords` and `main_scroll_playfield` use the same values as player tile positions. Exact range 0x904BD8–0x904BDF. |
+| 0x904BD6 | 2 B | `tport_frame_counter` | Shared transporter transition frame counter. The animation path increments the word and tests its low bit through byte 0x904BD7. It boots 0; a thief's transport clears it to start (0x4FC24), and it is set to −1 when that transport ends (0x4725A), when a thief is deployed (0x4DFA4) and when one leaves (0x4F6A2). `thief_setup` does not touch it. |
+| 0x904BD8 | 2 B × 4 | `player_tile_or_tport_dest` | Per-player packed destination/tile-position words. Only the transport routines write them (`0x50224`'s corner transport and `tport_player_move` 0x50662: 0x50600, 0x50768, 0x50836, 0x50A86), and every reader, `main_scroll_playfield` (0x46D36) and the dialog box (0x4CB7E) included, uses a hero's word only while that hero's transport phase is live. Exact range 0x904BD8–0x904BDF. |
 | 0x904BE0 | 2 B | `tport_transition_mob` | MOB slot used for transition effect |
 | 0x904BE2 | 2 B × 4 | `player_tport_type` | Per-player transporter type/source-state words, exact range 0x904BE2–0x904BE9. |
 | 0x904BEA | 2 B × 4 | `player_tport_route_state` | Per-player transporter direction/route state. Player teleport movement reads its direction nibble, and route-building passes the word into `tport_route_connect`. |
