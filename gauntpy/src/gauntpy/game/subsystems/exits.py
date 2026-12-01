@@ -213,9 +213,8 @@ def maze_pick_one_exit(state: GameState) -> None:
         if fake_exits:
             state.mobs.hpos[slot] |= _EXIT_FAKE_MARK      # 0x43EAC
         else:
-            from ..maze import clear_cell_descriptor
-            state.mobs.unlink_and_clear(slot)             # 0x43EBC mob_remove
-            clear_cell_descriptor(state, slot)
+            from ..playfield import pf_replace
+            pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))   # 0x43EBC: a marker keeps its H and V
 
 
 # ROM: direct game:0x52B06 | Zero-based exit-table search returning table length on a miss.

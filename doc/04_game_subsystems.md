@@ -3170,6 +3170,14 @@ object type in D1. `pf_replace(uint16 packed_slot, uint16 new_object_type)`
 unlink/clear an old dynamic MOB where required, update picture/link fields,
 redraw the changed cell, update adjacent doors, create special multi-cell
 objects, and reserve the dragon footprint for type 0x3C. Both return void.
+Replacing with floor takes three branches (0x5F352): a tile marker (picture
+0x8000 or 0x8001) loses only its picture and link words (0x5F37E–0x5F384),
+so its H, V and state words stay; any other record goes through
+`moblist_remove_and_clear` (0x5F36C), which zeroes all five; an empty cell
+is left alone. The level setup removes its unchosen exits (0x43EBC), its
+unchosen player starts (0x43E7E) and its deletable trap walls (through
+0x5E7A6) this way, so those cells keep the positions of the markers that
+were there.
 
 Door classification is exact: `pf_isdoor` and `pf_isdoor_stack` return class 1
 for pictures 0x9D18–0x9D3B, class 2 for 0x9D3C–0x9D7B, class 3 for

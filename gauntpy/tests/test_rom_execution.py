@@ -837,3 +837,22 @@ def test_starting_unicorn_is_quiet_and_a_real_crash_is_not(tmp_path):
     assert run.returncode != 0
     assert run.stderr.count("Current thread") == 1, run.stderr
     assert "test_crash.py" in run.stderr
+
+
+def test_a_reused_machine_starts_as_a_new_one():
+    """RomMachine(reuse=True) hands out one CPU per process, reset to a new machine's state."""
+    fresh = rom_exec.RomMachine()
+    first = rom_exec.RomMachine(reuse=True)
+    first.w16(0x904BFC, 0x1234)
+    first.w16(0x100000, 0xBEEF)
+    hits = first.count_calls(0x5FC4E)
+    first.install_slapstic()
+    first.cpu.reg_write(rom_exec.registers.UC_M68K_REG_D3, 0x55)
+
+    second = rom_exec.RomMachine(reuse=True)
+    assert first.cpu is None, "the machine that had the CPU gives it up"
+    assert (second.r16(0x904BFC), second.r16(0x100000)) == (0, 0)
+    assert bytes(second.cpu.mem_read(0x38000, 0x8000)) == bytes(fresh.cpu.mem_read(0x38000, 0x8000))
+    assert second.cpu.reg_read(rom_exec.registers.UC_M68K_REG_D3) == 0
+    second.call(0x5FC4E)                            # getrandom: the old counting hook is gone
+    assert hits == [0]

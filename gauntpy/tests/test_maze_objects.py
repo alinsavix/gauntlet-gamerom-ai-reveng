@@ -542,3 +542,19 @@ class TestRandomWalls:
 
         assert state.mobs.picture[slots[0]] == 0x8000
         assert state.random_wall_current == slots[0] - 1
+
+
+def test_flooring_a_tile_marker_keeps_its_position_and_state_words():
+    """pf_replace (0x5F37E-0x5F384) clears only a marker's picture and link: the H, V and state
+    words stay, as the ROM leaves them for the exits, starts and trap walls a level removes."""
+    from gauntpy.game.playfield import pf_replace
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    for picture in (0x8000, 0x8001):
+        slot = pack_slot(6, 9)
+        state.mobs.create(slot, tile=picture, hpos=encode_hpos(9 * 16), vpos=encode_vpos_at_y(6 * 16),
+                          obj_type=int(MazeObjIds.WALL_REGULAR), state=5, link_into_chain=False)
+        words = (state.mobs.hpos[slot], state.mobs.vpos[slot], state.mobs.state_link[slot])
+        pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))
+        assert (state.mobs.picture[slot], state.mobs.link[slot]) == (0, 0)
+        assert (state.mobs.hpos[slot], state.mobs.vpos[slot], state.mobs.state_link[slot]) == words

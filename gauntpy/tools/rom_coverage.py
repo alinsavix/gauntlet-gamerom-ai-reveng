@@ -11,8 +11,10 @@ block the CPU runs; a mapped block counts as run when its first instruction lies
     python tools/rom_coverage.py report                   # merge every run so far
     python tools/rom_coverage.py all                      # map, flights, other checks, report
 
-The other checks record through ``rom_exec``: with ``GAUNTPY_ROM_COVERAGE`` set, every ROM machine
-hooks the game ROM and its process writes what ran there.
+A flight's hook narrows as it goes, to the gaps between the block starts already recorded, so a
+block it has seen runs with no call into Python; ``GAUNTPY_COVERAGE_FULL_HOOK=1`` keeps one hook over
+the whole ROM. The other checks record through ``rom_exec``: with ``GAUNTPY_ROM_COVERAGE`` set, every
+ROM machine hooks the game ROM and its process writes what ran there.
 
 The report counts blocks, not instructions or paths: a block that ran once counts as covered.
 Code outside the analysed routines (inline data, unreferenced code) is not in the map.
@@ -36,6 +38,9 @@ _REPO = _ROOT.parent
 _OUT = _ROOT / "check_all_out" / "coverage"
 _MAP = _OUT / "rom_blocks.json"
 _GAME = (0x40000, 0x60000)
+# When a coverage flight narrows its hook to the code not yet seen: often at first, then steadily.
+_REHOOK_EARLY = frozenset({30, 100, 300, 1000})
+_REHOOK = 2000
 
 # Blocks no play of the shipped game can run, each with the reason. The report counts them apart
 # so the gaps it lists are ones a comparison could still reach. Add a block only with its proof.
@@ -210,7 +215,7 @@ def build_map() -> dict:
 
 
 def _flight(name: str, argv: list[str]) -> dict:
-    """Fly one game_run flight with a self-removing hook on every mapped block."""
+    """Fly one game_run flight, recording every translated block the game ROM runs."""
     sys.path.insert(0, str(_HERE))
     import faulthandler
 
@@ -230,29 +235,59 @@ def _flight(name: str, argv: list[str]) -> dict:
     args = parser.parse_args(argv)
 
     ran: set[tuple[int, int]] = set()
+    starts: set[int] = set()
+    hooks: list = []
 
-    # One block hook over the game ROM costs little; thousands of per-address code hooks cost
-    # in proportion to their number on every instrumented instruction.
+    # A block hook calls Python each time a translated block starts inside its range. A block
+    # that starts where one already ran covers what that one covered, so every _REHOOK frames the
+    # hook is replaced by hooks over the gaps between the starts seen so far, and the translation
+    # cache flushed: blocks already recorded then run with no call, and a new start still lands
+    # in a gap. GAUNTPY_COVERAGE_FULL_HOOK=1 keeps the one hook over the whole ROM, to compare.
     def hit(uc, address, size, data):
         ran.add((address, size))
+        starts.add(address)
+
+    def hook_gaps(cpu, first: bool = False) -> None:
+        for handle in hooks:
+            cpu.hook_del(handle)
+        hooks.clear()
+        low = _GAME[0]
+        for start in [*([] if first else sorted(starts)), _GAME[1]]:
+            if start > low:
+                hooks.append(cpu.hook_add(unicorn.UC_HOOK_BLOCK, hit, begin=low, end=start - 1))
+            low = start + 1
+        cpu.ctl_flush_tb()
 
     # The hook goes in before the harness boots the ROM, so boot code counts too.
     boot = game_run.Lockstep._boot_rom
+    step = game_run.Lockstep.step
+    narrowing = os.environ.get("GAUNTPY_COVERAGE_FULL_HOOK") != "1"
 
     def hooked_boot(self, seed):
-        self.machine.cpu.hook_add(unicorn.UC_HOOK_BLOCK, hit, begin=_GAME[0], end=_GAME[1] - 1)
-        self.machine.cpu.ctl_flush_tb()
+        hook_gaps(self.machine.cpu, first=True)
+        self.passes = 0
         boot(self, seed)
 
+    def hooked_step(self, raw):
+        step(self, raw)
+        self.passes += 1
+        if narrowing and (self.passes in _REHOOK_EARLY or self.passes % _REHOOK == 0):
+            hook_gaps(self.machine.cpu)
+
     game_run.Lockstep._boot_rom = hooked_boot
-    lockstep = game_run.Lockstep(args.seed, args.settings, args.pricing)
+    game_run.Lockstep.step = hooked_step
     try:
-        frame, found = game_run._fly(lockstep, args.frames, False, args.seed, args.pilot, args.warp, args.coins,
-                                     args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls,
-                                     args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
-                                     args.rooms, args.edges, args.seam, args.lose, args.it)
+        lockstep = game_run.Lockstep(args.seed, args.settings, args.pricing)
+        try:
+            frame, found = game_run._fly(lockstep, args.frames, False, args.seed, args.pilot, args.warp, args.coins,
+                                         args.rich, args.dragon, args.secret, args.stall, args.powers, args.walls,
+                                         args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
+                                         args.rooms, args.edges, args.seam, args.lose, args.it)
+        finally:
+            lockstep.close()
     finally:
-        lockstep.close()
+        game_run.Lockstep._boot_rom = boot          # a test process flies more than once
+        game_run.Lockstep.step = step
     return {"name": name, "argv": argv, "frames": frame, "differences": found[:3], "ran": sorted(ran)}
 
 

@@ -66,7 +66,7 @@ def new_state(level: int, seed: int, task: int = 0) -> GameState:
 
 
 def rom_load(state: GameState, maze: int) -> rom_exec.RomMachine:
-    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)   # load_state only reads it
     machine.install_slapstic()
     machine.w16(0x904000, maze)
     machine.w16(0x904004, state.levelnum_current)
@@ -95,7 +95,7 @@ def start_screen_state(maze: int, level: int, seed: int, next_treasure: int) -> 
 
 def rom_start_screen_load(state: GameState) -> rom_exec.RomMachine:
     """The start screen and then the load, as main_start_game runs them (0x4813A, 0x4820A)."""
-    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)   # load_state only reads it
     machine.install_slapstic()
     machine.w16(0x904000, state.mazenum_current)
     machine.w16(0x904004, state.levelnum_current)
@@ -182,7 +182,7 @@ def check_party(maze: int, level: int, seed: int, characters: tuple[int, ...],
 
     regs = rom_exec.registers
     machine.cpu.ctl_flush_tb()
-    machine.cpu.hook_add(rom_exec.unicorn.UC_HOOK_CODE, note_sound, begin=0x4AD76, end=0x4AD76)
+    machine.hook_add(rom_exec.unicorn.UC_HOOK_CODE, note_sound, begin=0x4AD76, end=0x4AD76)
     machine.cpu.reg_write(regs.UC_M68K_REG_A2, 0x904000)
     machine.cpu.reg_write(regs.UC_M68K_REG_A3, 0x904A4E)
     machine.cpu.reg_write(regs.UC_M68K_REG_A6, rom_exec.STACK_TOP)
@@ -234,7 +234,7 @@ def check_party(maze: int, level: int, seed: int, characters: tuple[int, ...],
 
 
 def _rom_with_party(state: GameState) -> rom_exec.RomMachine:
-    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)   # load_state only reads it
     machine.install_slapstic()
     machine.write_words(0x905000, state.alpha_ram[:64 * 30])
     for address, value in (
@@ -385,7 +385,7 @@ def check_attract_screen(mode: int, seed: int, legend_page: int = 2) -> list[str
     state.title_intro_state = 3
     state.attract_legend = 2
     score.high_scores(state)
-    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)   # load_state only reads it
     machine.install_slapstic()
     machine.w16(0x904918, int(state.game_mode) & 0xFFFF)
     machine.w16(0x904004, 1)
@@ -468,7 +468,7 @@ def check_panel(rng: random.Random) -> list[str]:
     """setup_infopanel (0x452D0) on a random party, compared across the panel's columns."""
     state = panel_state(rng)
     selector = rng.choice((-1, -1, 0, 1, 2, 3))
-    machine = rom_exec.RomMachine.from_state(state)   # load_state only reads it
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)   # load_state only reads it
     machine.write_words(0x905000, state.alpha_ram[:64 * 30])
     machine.w16(0x9049E2, state.two_player_mode)
     machine.w16(0x904A24, state.game_settings)
@@ -548,9 +548,7 @@ def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, lis
     for slot in range(32, 1024):
         rom = (pictures[slot], hpos[slot], vpos[slot])
         python = (mobs.picture[slot], mobs.hpos[slot], mobs.vpos[slot])
-        if not (rom[0] or python[0]):     # an empty record's stale position words mean nothing
-            continue
-        if rom != python:
+        if rom != python:                 # empty records too: a floored marker keeps its H and V (S-264)
             found["record"].append(f"slot {slot:#x}: ROM {tuple(map(hex, rom))} PY {tuple(map(hex, python))}")
         rom_link, py_link = links[slot], mobs.link[slot] & 0xFFFF
         if rom_link != py_link:

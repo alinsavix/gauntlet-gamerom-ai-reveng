@@ -143,14 +143,39 @@ if _COVERAGE_DIR:
     multiprocessing.util.Finalize(None, _write_coverage, exitpriority=100)
 
 
-class RomMachine:
-    """A 68000 with the ROMs and RAM mapped, ready to call game routines."""
+# One CPU a process hands out again and again (RomMachine(reuse=True)), reset each time to how a
+# new one starts. Making a machine, and translating the ROM's code afresh in it, cost more than
+# most cases do; a reused CPU keeps its translations.
+_REUSED: dict = {}
+# GAUNTPY_ROM_REUSE=0 gives every machine its own CPU, to compare.
+_REUSE = os.environ.get("GAUNTPY_ROM_REUSE") != "0"
+_REGISTERS = [getattr(registers, f"UC_M68K_REG_{name}{i}") for name in ("D", "A") for i in range(8)]
+_REGISTERS += [registers.UC_M68K_REG_SR, registers.UC_M68K_REG_PC]
+# Under coverage a reused CPU narrows its hook to the gaps between the block starts seen so far,
+# as rom_coverage.py's flights do, after this many cases and then every _REHOOK_CASES.
+_REHOOK_CASES = 200
 
-    def __init__(self) -> None:
+
+class RomMachine:
+    """A 68000 with the ROMs and RAM mapped, ready to call game routines.
+
+    ``reuse=True`` takes the process's shared CPU instead of a new one, reset to the same state:
+    RAM zeroed, the ROM area as loaded, no Slapstic, no hooks, registers as a new CPU's. The
+    machine it last went to loses it, so only one such machine is live at a time.
+    """
+
+    def __init__(self, reuse: bool = False) -> None:
+        self.halted = False
+        self.fault_pc: int | None = None
+        reuse = reuse and _REUSE
+        if reuse and _REUSED:
+            self._take_reused()
+            return
         cpu = unicorn.Uc(unicorn.UC_ARCH_M68K, unicorn.UC_MODE_BIG_ENDIAN)
         cpu.ctl_set_cpu_model(registers.UC_CPU_M68K_M68000)
+        coverage_hooks = []
         if _COVERAGE_DIR:
-            cpu.hook_add(unicorn.UC_HOOK_BLOCK, _record_block, begin=0x40000, end=0x5FFFF)
+            coverage_hooks.append(cpu.hook_add(unicorn.UC_HOOK_BLOCK, _record_block, begin=0x40000, end=0x5FFFF))
         cpu.mem_map(0x0, 0x60000)
         for name, base in ROM_FILES.items():
             cpu.mem_write(base, (REPO_ROOT / name).read_bytes())
@@ -158,12 +183,59 @@ class RomMachine:
         cpu.mem_map(0x800000, 0x200000)
         cpu.mem_map(0x100000, 0x10000)
         self.cpu = cpu
-        self.halted = False
-        self.fault_pc: int | None = None
+        self._hooks: list = []
+        self._slapstic_mapped = False
+        if reuse:
+            _REUSED.update(cpu=cpu, low=bytes(cpu.mem_read(0, 0x60000)), owner=self, cases=0,
+                           registers=[cpu.reg_read(r) for r in _REGISTERS], coverage_hooks=coverage_hooks)
+
+    def _take_reused(self) -> None:
+        """Reset the shared CPU to a new one's state and take it from the machine that had it."""
+        cpu = _REUSED["cpu"]
+        previous = _REUSED["owner"]
+        for handle in previous._hooks:
+            cpu.hook_del(handle)
+        if previous._slapstic_mapped:
+            cpu.mem_unmap(0x38000, 0x8000)
+            cpu.mem_map(0x38000, 0x8000)
+            cpu.mem_write(0x38000, _REUSED["low"][0x38000:0x40000])
+        previous.cpu = None                       # a stale machine fails at once rather than share
+        if bytes(cpu.mem_read(0, 0x60000)) != _REUSED["low"]:
+            cpu.mem_write(0, _REUSED["low"])      # (only now: a write there flushes the translations)
+        cpu.mem_write(0x800000, bytes(0x200000))
+        cpu.mem_write(0x100000, bytes(0x10000))
+        for register, value in zip(_REGISTERS, _REUSED["registers"]):
+            cpu.reg_write(register, value)
+        self.cpu = cpu
+        self._hooks = []
+        self._slapstic_mapped = False
+        _REUSED["owner"] = self
+        _REUSED["cases"] += 1
+        if _COVERAGE_DIR and _REUSED["cases"] % _REHOOK_CASES == 0:
+            self._narrow_coverage_hook()
+
+    def _narrow_coverage_hook(self) -> None:
+        """Hook only the gaps between the block starts recorded so far (see rom_coverage.py)."""
+        cpu = self.cpu
+        for handle in _REUSED["coverage_hooks"]:
+            cpu.hook_del(handle)
+        hooks, low = [], 0x40000
+        for start in [*sorted({address for address, _ in _covered}), 0x60000]:
+            if start > low:
+                hooks.append(cpu.hook_add(unicorn.UC_HOOK_BLOCK, _record_block, begin=low, end=start - 1))
+            low = start + 1
+        _REUSED["coverage_hooks"] = hooks
+        cpu.ctl_flush_tb()
+
+    def hook_add(self, kind, callback, begin: int = 1, end: int = 0):
+        """A hook on this machine's CPU, removed when a reused CPU goes to the next machine."""
+        handle = self.cpu.hook_add(kind, callback, begin=begin, end=end)
+        self._hooks.append(handle)
+        return handle
 
     @classmethod
-    def from_state(cls, state) -> "RomMachine":
-        machine = cls()
+    def from_state(cls, state, reuse: bool = False) -> "RomMachine":
+        machine = cls(reuse=reuse)
         machine.load_state(state)
         return machine
 
@@ -172,9 +244,10 @@ class RomMachine:
         slapstic = Slapstic((REPO_ROOT / "row10.bin").read_bytes())
         self.cpu.mem_unmap(0x38000, 0x8000)
         self.cpu.mmio_map(0x38000, 0x8000, slapstic.read, None, slapstic.write, None)
+        self._slapstic_mapped = True
         # The alternate select's first step is no data access: the chip sees the 68000 prefetch
         # the word after 0x56E54 (``move.w (a0),(a1)``), whose address has the low bits it wants.
-        self.cpu.hook_add(
+        self.hook_add(
             unicorn.UC_HOOK_CODE, lambda *_: slapstic.access(0x2B), begin=0x56E54, end=0x56E54,
         )
         return slapstic
@@ -383,7 +456,7 @@ class RomMachine:
         def hook(_cpu, _address, _size, _data):
             hits[0] += 1
 
-        self.cpu.hook_add(unicorn.UC_HOOK_CODE, hook, begin=address, end=address)
+        self.hook_add(unicorn.UC_HOOK_CODE, hook, begin=address, end=address)
         return hits
 
     # --- reading -------------------------------------------------------------

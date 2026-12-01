@@ -74,6 +74,55 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-264 · cheaper flights, the band heads compared, and every record compared
+
+**Cheaper flights.** A 30,000-frame flight takes 38 s, from 52. In the lockstep, `_ram_differences` reads each
+field in one unpack and walks only one that differs, and the record checks compare the raw link and state words
+before shifting them. The pilot's target scan reads the link and picture lists directly, a goal's object types
+built once, and its walk binds its lookups. `MobTable.rebuild_slips`, which runs on every insert and unlink, walks
+the chain inline. A flight ends in the same state as before to the bit.
+
+Under `rom_coverage.py fly` a flight took about 68 s: its block hook called Python for every block the ROM ran. A
+block that starts where one already ran covers the same instructions, so the flight now replaces its hook at
+frames 30, 100, 300, 1000 and then every 2000 with hooks over the gaps between the starts seen so far, and flushes
+the translation cache: only a new start calls Python, about 40 a frame. A coverage flight takes about 50 s. The
+blocks recorded are the same, block for block, as with the one hook over the whole ROM
+(`GAUNTPY_COVERAGE_FULL_HOOK=1`) on a warp, a thief and a game-over flight, and
+`test_the_narrowed_hook_records_what_the_full_one_does` holds them to it. `rom_coverage.py all` took 1,033 s, from
+1,143, with the same 5,440 blocks. The rest is the checks: each `rom_exec` machine they create hooks the whole ROM,
+and they create thousands, so recording doubles the level-load check (46 s to 100 s on two mazes) and adds a fifth to
+the reflect sweep.
+
+So the checks reuse their CPU. `RomMachine(reuse=True)` hands each process one CPU, reset to a new machine's state for
+each case: RAM zeroed, the ROM area rewritten only if a routine changed it (a write there would flush the
+translations), the plain maze ROM back where a Slapstic was, the hooks the last case added removed, the registers
+as a new CPU's; the machine that had it loses it, so a stale one fails at once
+(`test_a_reused_machine_starts_as_a_new_one`). A reused CPU keeps its translated code, and under coverage it narrows
+its hook every 200 cases as a flight does. `level_load_check.py` and `rom_sweeps.py` use it: two mazes' level
+loads take 36 s instead of 46 plain and 51 instead of 100 recording; a slice of the reflect sweep 10 s instead of
+15 plain and 9.5 instead of 18 recording. The blocks recorded are the same with reuse as without
+(`GAUNTPY_ROM_REUSE=0`), 1,595 of them over those runs, and the loads still agree. `rom_coverage.py all` took 785 s,
+from 1,033, with the same 5,440 blocks.
+
+**The band heads.** `priority_bucket_heads` (0x905F80) pick the stretch of the chain the monster walk covers
+(0x49076), and only the level-load check compared them. The lockstep now compares them every frame. gauntpy
+rebuilds them whole where the ROM updates them as it inserts and removes (0x5DD5E, 0x5DE90), taking a removed
+low slot's band from its raw slot; the two agree on every frame of all 50 flights. On the title screen the ROM's
+are all 0, because the title links its records directly (0x4DAE2), while gauntpy chains them for its renderer,
+so the title is left out.
+
+**Every record compared.** The lockstep compared only records with a picture, since the ROM leaves old words in
+empty ones. They now match gauntpy's, and every record is compared:
+- an effect that runs out keeps its H and V words (S-261);
+- `pf_replace` floors a tile marker (0x8000 or 0x8001) by clearing only its picture and link (0x5F37E-0x5F384),
+  where gauntpy also cleared its state; and the level setup's own removals go that way, which gauntpy did with a
+  full clear: the unchosen exits (0x43EBC), the unchosen player starts (0x43E7E) and the deletable trap walls
+  (through 0x5E7A6). Write hooks on the ROM's record tables over a level load showed each such cell given a
+  marker and a position, then floored at 0x5F380.
+The level change itself clears the old records on both sides. A probe that compares empty records' H, V, link and
+state words found nothing left over 12,000 frames of a warp flight and of a thief flight, and all 50 flights pass
+with every record compared. `level_load_check.py` compares empty records too, and its 14,663 loads agree.
+
 ### S-263 · the newly compared words on MAME
 
 S-261 and S-262 compare their words between gauntpy and the harness every frame, and `--follow` compares the

@@ -618,7 +618,7 @@ implementation specification.
    when it is known to leave the existing flights as they were, such as a new pilot mode.
    After changing the pilot, re-record with ``rom_coverage.py all``. ``--flights 50`` flies every
    standing flight regardless, with the checks; ``rom_coverage.py all`` runs the same through
-   ``check_all.py --coverage``, recording as it goes, in about sixteen minutes. Both keep to the ``GAUNTPY_JOBS``
+   ``check_all.py --coverage``, recording as it goes, in about thirteen minutes. Both keep to the ``GAUNTPY_JOBS``
    budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
    `ISSUES.md` once per completed batch instead of repeatedly during iteration.

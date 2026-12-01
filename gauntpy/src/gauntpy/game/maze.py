@@ -1328,8 +1328,12 @@ def maze_place_object_types(state: GameState, trap_type: int) -> bool:
 
             if not tile_near_screen_test(state, slot):
                 continue
-        # 0x5F36C removes the record before 0x5F376 redraws the doors beside it.
-        state.mobs.unlink_and_clear(slot)
+        # 0x5E7A6 floors the cell through pf_replace: a wall is a marker (0x5F37E), which keeps its
+        # H, V and state words; a real record is removed (0x5F36C).
+        if state.mobs.picture[slot] in (0x8000, 0x8001):
+            state.mobs.clear_marker(slot)
+        else:
+            state.mobs.unlink_and_clear(slot)
         clear_cell_descriptor(state, slot)
     return found_wall
 
@@ -1425,7 +1429,11 @@ def select_player_start_slot(state: GameState) -> None:
         if slot != selected and state.level_flags_4 & 0x40:
             state.mobs.hpos[slot] |= 0x10
             continue
-        state.mobs.unlink_and_clear(slot)
+        # 0x43E7E: pf_replace with floor, which leaves a marker its H, V and state words.
+        if state.mobs.picture[slot] in (0x8000, 0x8001):
+            state.mobs.clear_marker(slot)
+        else:
+            state.mobs.unlink_and_clear(slot)
         if data is not None:
             row, col = coords.unpack_slot(slot)
             data.pop((col, row), None)

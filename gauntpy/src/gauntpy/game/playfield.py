@@ -16,8 +16,8 @@ def pf_replace(state: GameState, slot: int, obj_type: int) -> None:
     """``pf_replace`` (0x5F31E) -- retile a maze cell in place.
 
     Replacing with floor takes the ROM's three-way branch at 0x5F352: a static
-    tile marker (picture 0x8000/0x8001) only loses its picture and type, so the
-    cell keeps the H/V words a following ``shot_impact_spawn`` reads back; a
+    tile marker (picture 0x8000/0x8001) only loses its picture and link words, so the
+    cell keeps the H/V and state words a following ``shot_impact_spawn`` reads back; a
     real MOB goes through ``mob_free``; an empty cell is left alone.  Stamping
     a new type uses ``maze._place_one``, the port's single reviewed copy of the
     ROM's tile write, which unlinks the previous occupant exactly as
@@ -38,11 +38,7 @@ def pf_replace(state: GameState, slot: int, obj_type: int) -> None:
 
     picture = state.mobs.picture[slot]
     if picture in (0x8000, 0x8001):                # 0x5F37E-0x5F38C
-        hpos = state.mobs.hpos[slot]
-        vpos = state.mobs.vpos[slot]
-        state.mobs.unlink_and_clear(slot)
-        state.mobs.hpos[slot] = hpos
-        state.mobs.vpos[slot] = vpos
+        state.mobs.clear_marker(slot)
         clear_cell_descriptor(state, slot)
     elif picture:                                  # 0x5F36A-0x5F376: nothing else is redrawn
         state.mobs.unlink_and_clear(slot)

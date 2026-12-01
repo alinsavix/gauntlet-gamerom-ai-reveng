@@ -317,6 +317,18 @@ class MobTable:
         self.set_prev(slot, NULL_SLOT)
         self.rebuild_slips()
 
+    # ROM: part game:0x5F31E | pf_replace's marker branch at 0x5F37E-0x5F384, shared by the level setup's own removals.
+    def clear_marker(self, slot: int) -> None:
+        """Floor over a tile marker (picture 0x8000/0x8001): only its picture and link words go.
+
+        Its H, V and state words stay, for whatever reads the cell next: ``shot_impact_spawn``, or
+        the thief from past row 31. A level's markers are never in the chain; ``unlink`` leaves
+        such a record alone, and takes one a caller linked by hand back out first.
+        """
+        self.unlink(slot)
+        self.picture[slot] = 0
+        self.link[slot] = 0
+
     # ROM: adapter game:0x5DDDA,game:0x5DE44 | Shared wrapper/register unlink-and-zero operation through Python unlink; inherits synthetic-slot safety and head/SLIP differences.
     def unlink_and_clear(self, slot: int) -> None:
         """``moblist_remove_and_clear``: unlink, then zero all five words."""
@@ -383,15 +395,24 @@ class MobTable:
         replace it with incremental updates once the renderer is real, but only
         behind this same interface.
         """
+        # The walk of iter_chain and band_of, inline: this runs on every insert and unlink.
         heads = [NULL_SLOT] * NUM_SLIP_BANDS
-        marked = 0
-        for slot in self.iter_chain():
-            band = self.band_of(slot)
+        link, depth_key = self.link, self.depth_key
+        last = NUM_SLIP_BANDS - 1
+        marked = seen = 0
+        slot = self.depth_list_head
+        while slot != NULL_SLOT:
+            key = depth_key[slot] if slot < NUM_DEPTH_KEYS else slot
+            band = min((key >> 5) * BANDS_PER_ROW, last)
             while marked <= band:
                 heads[marked] = slot
                 marked += 1
-            if marked >= NUM_SLIP_BANDS:
+            if marked > last:
                 break
+            slot = link[slot] & LINK_MASK
+            seen += 1
+            if seen > NUM_MOB_SLOTS:
+                raise RuntimeError("cycle detected in MOB depth chain")
         self.slip_heads = heads
 
     # --- construction ---------------------------------------------------------------

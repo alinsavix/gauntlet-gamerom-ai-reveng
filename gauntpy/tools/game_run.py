@@ -114,16 +114,30 @@ _GRID_RUNS = tuple(
 )
 
 
+_RAM_FIELDS = [(*field, 0, "same") for field in ram_map.FIELDS] + list(ram_map.CONVERTED)
+_UNPACK = {1: "B", 2: "H", 4: "I"}
+
+
 def _ram_differences(ram: bytes, state) -> list[str]:
-    """Every word ram_map mirrors, from game RAM read in one go, against gauntpy's state."""
+    """Every word ram_map mirrors, from game RAM read in one go, against gauntpy's state.
+
+    A field whose elements sit side by side is read in one unpack and compared as it stands;
+    only one that differs is walked, masked and encoded, to say where.
+    """
     out: list[str] = []
-    fields = [(*field, 0, "same") for field in ram_map.FIELDS] + list(ram_map.CONVERTED)
-    for owner, field, address, size, stride, first, encoding in fields:
+    for owner, field, address, size, stride, first, encoding in _RAM_FIELDS:
         if owner == "player":
             ours = [getattr(player, field) for player in state.players]
         else:
             value = getattr(state, field)
             ours = list(value[:64]) if isinstance(value, list) else [value]
+        count = len(ours) - first
+        if count <= 0:
+            continue
+        at = address - _RAM_LO + first * stride
+        if encoding == "same" and stride == size and size in _UNPACK:
+            if list(struct.unpack_from(f">{count}{_UNPACK[size]}", ram, at)) == ours[first:]:
+                continue
         mask = (1 << (8 * size)) - 1
         encode = _ENCODE[encoding]
         for index in range(first, len(ours)):
@@ -400,18 +414,17 @@ class Lockstep:
         heroes = {player.mob_slot for player in state.players if player.mob_slot}
         mode = int(state.game_mode)
         # Equal as they stand means equal masked: the walk below only runs to say what differs.
-        # It skips empty records, whose H and V words the ROM leaves as they were.
-        live = [slot for slot, picture in enumerate(pictures) if picture]
+        # Empty records are compared too: gauntpy keeps the H and V words the ROM leaves in them.
         same_records = (
             list(pictures) == mobs.picture
-            and [hpos[slot] for slot in live] == [mobs.hpos[slot] for slot in live]
-            and [vpos[slot] for slot in live] == [mobs.vpos[slot] for slot in live]
-            and [word >> 10 for word in links] == [word >> 10 for word in mobs.link]
-            and [word >> 10 for word in states] == [(word >> 10) & 0x3F for word in mobs.state_link]
+            and list(hpos) == mobs.hpos
+            and list(vpos) == mobs.vpos
+            and (list(links) == mobs.link
+                 or [word >> 10 for word in links] == [word >> 10 for word in mobs.link])
+            and (list(states) == mobs.state_link
+                 or [word >> 10 for word in states] == [(word >> 10) & 0x3F for word in mobs.state_link])
         )
         for slot in () if same_records else range(1024):
-            if not (pictures[slot] or mobs.picture[slot]):
-                continue
             if (pictures[slot], hpos[slot], vpos[slot]) != (
                 mobs.picture[slot] & 0xFFFF, mobs.hpos[slot] & 0xFFFF, mobs.vpos[slot] & 0xFFFF,
             ):
@@ -557,6 +570,16 @@ class Lockstep:
             out.append(f"playfield [{at:#x}]: ROM {playfield[at]:#x} PY {state.playfield_ram[at]:#x} ({len(bad)} words)")
         if mode >= 0 and self.frame >= _RAM_FROM and state.level_players_active > 0:
             self.ram_compared = True
+        # The depth chain's band entry points (priority_bucket_heads, 0x905F80), which pick the stretch
+        # of the chain the monster walk covers (0x49076); gauntpy's are one ROM entry in from 2. The
+        # title links its records directly (0x4DAE2) and leaves the ROM's at 0, where gauntpy chains
+        # them for its renderer, so the title screen is left out.
+        slips = struct.unpack_from(">62H", ram, 0x1F84)
+        if (self.ram_compared and mode != GameMode.TITLE
+                and list(slips) != [head & 0xFFFF for head in state.mobs.slip_heads[:62]]):
+            band = next(b for b in range(62) if slips[b] != state.mobs.slip_heads[b] & 0xFFFF)
+            out.append(f"slip head [{band + 2}] {0x905F84 + 2 * band:#x}: ROM {slips[band]:#x} "
+                       f"PY {state.mobs.slip_heads[band] & 0xFFFF:#x}")
         if self.ram_compared:
             out += _ram_differences(ram, state)
             # Three ROM pointers gauntpy keeps as an index or derives from its maze.
@@ -594,34 +617,49 @@ def script(rng: random.Random, frames: int, play: bool):
         yield frame, held, False
 
 
+# The object types each goal but "monster" walks to; Pilot._goal_kinds adds that one.
+_GOAL_KINDS = {
+    "exit": frozenset(int(kind) for kind in _EXITS),
+    "item": frozenset(range(0x2E, 0x3F)),
+    "key": frozenset({int(MazeObjIds.KEY)}),
+    "door": frozenset({int(MazeObjIds.DOOR_HORIZ), int(MazeObjIds.DOOR_VERT)}),
+    "wall": frozenset({int(MazeObjIds.WALL_MOVABLE)}),
+    "tport": frozenset({int(MazeObjIds.TRANSPORTER)}),
+    "potion": frozenset(int(kind) for kind in _POTIONS),
+    "secret": frozenset({int(MazeObjIds.WALL_SECRET)}),
+    "it": frozenset({int(MazeObjIds.MONST_IT)}),
+}
+
+
 def _towards(state, start: int, wanted: set[int], through: frozenset[int] = frozenset()) -> int:
     """The stick that starts the shortest walk from a cell to one of the wanted cells, or idle.
 
     Doors and movable walls block the walk, except the object types in ``through``: doors, for a
     hero whose key opens them on the way.
     """
-    mobs = state.mobs
+    links, pictures = state.mobs.link, state.mobs.picture
     seen = {start: _IDLE}
     queue = deque([start])
+    pop, push = queue.popleft, queue.append
     while queue:
-        cell = queue.popleft()
+        cell = pop()
         if cell in wanted:
             return seen[cell]
+        first = seen[cell]
+        row, column = cell >> 5, cell & 0x1F
         for step, stick in _STEPS:
-            row, column = cell >> 5, cell & 0x1F
             if step in (-1, 1):
-                column = (column + step) & 0x1F
+                next_cell = row << 5 | ((column + step) & 0x1F)
             else:
-                row = (row + step // 32) & 0x1F
-            next_cell = row << 5 | column
+                next_cell = ((row + step // 32) & 0x1F) << 5 | column
             if next_cell in seen or next_cell < 0x20:
                 continue
-            kind = mobs.obj_type(next_cell)
-            blocked = (mobs.picture[next_cell] & 0x8000 or kind in _CLOSED) and kind not in through
+            kind = (links[next_cell] >> 10) & 0x3F
+            blocked = (pictures[next_cell] & 0x8000 or kind in _CLOSED) and kind not in through
             if blocked and next_cell not in wanted:
                 continue
-            seen[next_cell] = stick if cell == start else seen[cell]
-            queue.append(next_cell)
+            seen[next_cell] = stick if cell == start else first
+            push(next_cell)
     return _IDLE
 
 
@@ -740,30 +778,21 @@ class Pilot:
         self.patience = 3000
 
     def _targets(self, state, goal: str) -> set[int]:
-        mobs = state.mobs
-        cells = set()
-        for cell in range(0x20, 1024):
-            if not mobs.picture[cell]:
-                continue
-            kind = mobs.obj_type(cell)
-            if (
-                (goal == "exit" and kind in _EXITS)
-                or (goal == "monster" and (kind in MONSTERS or kind in _GENERATORS
-                                           or ((self.dragon or (self.tricks and state.secret_trick_id == 9))
-                                               and kind == MazeObjIds.MONST_DRAGON)))
-                or (goal == "item" and 0x2E <= kind <= 0x3E)
-                or (goal == "key" and kind == MazeObjIds.KEY)
-                or (goal == "door" and kind in (MazeObjIds.DOOR_HORIZ, MazeObjIds.DOOR_VERT))
-                or (goal == "wall" and kind == MazeObjIds.WALL_MOVABLE)
-                or (goal == "tport" and kind == MazeObjIds.TRANSPORTER)
-                or (goal == "potion" and kind in _POTIONS)
-                or (goal == "secret" and kind == MazeObjIds.WALL_SECRET)
-                or (goal == "it" and kind == MazeObjIds.MONST_IT)
-            ):
-                cells.add(cell)
+        kinds = self._goal_kinds(state, goal)
+        links, pictures = state.mobs.link, state.mobs.picture
+        cells = {cell for cell in range(0x20, 1024) if pictures[cell] and (links[cell] >> 10) & 0x3F in kinds}
         if goal == "thief" and state.thief_mob_slot >= 0x20:
             cells.add(state.thief_mob_slot)
         return cells
+
+    def _goal_kinds(self, state, goal: str) -> frozenset[int]:
+        """The object types a goal walks to."""
+        if goal == "monster":
+            kinds = {int(kind) for kind in MONSTERS} | set(_GENERATORS)
+            if self.dragon or (self.tricks and state.secret_trick_id == 9):
+                kinds.add(int(MazeObjIds.MONST_DRAGON))
+            return frozenset(kinds)
+        return _GOAL_KINDS.get(goal, frozenset())
 
     def _seam_move(self, frame: int, state, index: int) -> int | None:
         """Lead the thief's victim up over the row seam, and stand beyond it; None to steer as usual.
