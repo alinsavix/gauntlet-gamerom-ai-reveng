@@ -74,6 +74,22 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-265 · the record chain compared, and the smaller checks on one machine
+
+**The chain.** The lockstep compared each record's type and state bits, the top six of its link and state words,
+but not the low ten: the next and previous records in the depth chain, which order the monster walk and the
+drawing. A probe of every pointer found them equal on every frame of a warp, a thief and a game-over flight and of
+untouched attract, a level change included, except on the title screen, where the ROM's title links its records in
+its own order (0x4DAE2: record 0x74 goes on to 0x7C, gauntpy's to 0x75) while gauntpy chains them for its renderer.
+The lockstep now compares both pointers of every record on every frame but the title's, and all 50 flights pass.
+
+**The smaller checks.** The thief and dragon walks, the secret-room, name-entry and forcefield checks build their
+machines with `reuse=True` too, as S-264's level loads and sweeps do. `rom_coverage.py all` took 635 s, from 785,
+with the same 5,440 blocks.
+
+**The secret name.** The ROM keeps the secret winner's name in its dialog text buffer (0x904AA4), where gauntpy
+keeps the two apart. No play runs during the entry, so nothing opens a box over the name; `ram_map.py` says so.
+
 ### S-264 · cheaper flights, the band heads compared, and every record compared
 
 **Cheaper flights.** A 30,000-frame flight takes 38 s, from 52. In the lockstep, `_ram_differences` reads each

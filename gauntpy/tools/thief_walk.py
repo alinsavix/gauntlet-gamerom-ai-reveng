@@ -345,7 +345,7 @@ def _shot_ahead(state: GameState) -> tuple[int, int] | None:
 def walk(state: GameState, onward=(), scenario: str = "plain", frames: int = 2000,
          show: bool = False) -> tuple[int, list[str], str]:
     """``(frames compared, first differences, how the run ended)``."""
-    machine = rom_exec.RomMachine.from_state(state)
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)
     _load_depth_chain(machine, state)
     onward = list(onward)
     transported = False
@@ -460,7 +460,7 @@ def _squeeze_case(seed: int) -> list[str] | None:
         state.player_tile_or_tport_dest[index] = rng.choice(landings)
         state.player_tport_phase[index] = rng.choice((-1, 0, 7))
     obj_type = state.mobs.obj_type(candidate)
-    machine = rom_exec.RomMachine.from_state(state)
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)
     _load_depth_chain(machine, state)
     # corner_squeeze_geometry's thief arm tests the record in D4, which thief_probe_axis, the one
     # way in, leaves holding the candidate (0x4EE30).

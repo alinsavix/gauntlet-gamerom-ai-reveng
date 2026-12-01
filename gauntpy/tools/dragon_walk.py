@@ -179,7 +179,7 @@ def walk(state: GameState, scenario: str, frames: int = 1500, show: bool = False
     far = [cell for cell in _free_cells(state, head, 9) if cell not in _free_cells(state, head, 6)]
     if len(near) < 4 or not far:
         return 0, [], "no room"
-    machine = rom_exec.RomMachine.from_state(state)
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)
     _place_hero(state, machine, far[0])
     pace = _PACES.get(state.rng.seed, 9)
     hits = 0

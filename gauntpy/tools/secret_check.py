@@ -68,7 +68,7 @@ def secret_check_cases() -> list[str]:
                 state.secret_player = winner
                 state.secret_possible_start = start
                 state.secret_possible_counter = 3
-                machine = rom_exec.RomMachine.from_state(state)
+                machine = rom_exec.RomMachine.from_state(state, reuse=True)
                 _load_secret_words(machine, state)
                 machine.call(0x486FE)
                 secret_check(state)
@@ -106,7 +106,7 @@ def _check_winner_task(job: tuple) -> list[str]:
             state.secret_player = winner
             if 0 <= winner < 4:
                 state.secret_tricks_flags[winner] = progress
-            machine = rom_exec.RomMachine.from_state(state)
+            machine = rom_exec.RomMachine.from_state(state, reuse=True)
             _load_secret_words(machine, state)
             rom = _signed32(machine.call(0x4D1A4))
             py = -1 if secret_check_winner(state) else 0
@@ -201,7 +201,7 @@ def name_entry_cases(winners=(0, 2), settings=(0x2000, 0)) -> list[str]:
             state.secret_prev_maze, state.secret_trick_last, state.secret_trick_id = 37, 5, 0x54
             player = state.players[winner]
             player.status = PlayerStatus.ALIVE_NEXT
-            machine = rom_exec.RomMachine.from_state(state)
+            machine = rom_exec.RomMachine.from_state(state, reuse=True)
             _load_secret_words(machine, state)
             machine.w8(0x904064, state.secret_trick_last)
             machine.w16(_TIMER, state.global_delay_timer)

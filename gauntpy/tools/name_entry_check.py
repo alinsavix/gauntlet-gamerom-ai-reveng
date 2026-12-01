@@ -41,7 +41,7 @@ _MAGIC_HELD, _FIRE_HELD = _IDLE & ~1, _IDLE & ~2
 
 def _machine(state: GameState, player: int) -> rom_exec.RomMachine:
     hero = state.players[player]
-    machine = rom_exec.RomMachine.from_state(state)
+    machine = rom_exec.RomMachine.from_state(state, reuse=True)
     machine.write_words(0x905000, state.alpha_ram[:64 * 30])
     machine.w8(0x9049A0 + player, int(hero.status))
     machine.w16(0x904A26 + 2 * player, hero.state_timer)

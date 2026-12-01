@@ -214,8 +214,8 @@ UNCOMPARED: dict[str, str] = {
     # gauntpy marks "none" where the ROM keeps an old value.
     # Set by the ROM only when first used.
     'secret_name_buffer': "0x904AA4 is also the ROM's dialog text buffer, which gauntpy keeps apart as "
-                          "dialog_message; the name entry is compared frame by frame (secret_check.py), but "
-                          "whether a box can open during it, and overwrite the name, is not checked",
+                          "dialog_message; the name entry is compared frame by frame (secret_check.py), and no "
+                          "play runs during it, so nothing opens a box over the name",
     'last_coin_state': "0x9049EA is a copy of the OS's four coin bytes at 0x904FEC (0x42B84), which the OS "
                        "counts and gauntpy, not running the OS, models as two-bit counts",
     # Timing the harness does not model.

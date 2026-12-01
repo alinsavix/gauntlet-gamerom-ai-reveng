@@ -277,9 +277,10 @@ emulator library can run the entire original program from power-on,
 frame after frame, while the reconstruction runs beside it. Both receive
 identical stick and coin inputs from a scripted player that coins up,
 walks toward exits, fights, collects keys, dies, and enters initials.
-After every frame the two are compared: every MOB record, the random
-seed, the text layer, the colour memory, and the working-memory words
-the reconstruction claims to mirror. As with the demo comparison, the
+After every frame the two are compared: every MOB record, empty ones
+included, and the order of the chain that links them, the random seed,
+the text layer, the colour memory, and the working-memory words the
+reconstruction claims to mirror. As with the demo comparison, the
 run stops at the first difference.
 
 This catches what a hand-built example rarely provokes. A potion used

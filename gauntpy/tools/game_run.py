@@ -424,6 +424,16 @@ class Lockstep:
             and (list(states) == mobs.state_link
                  or [word >> 10 for word in states] == [(word >> 10) & 0x3F for word in mobs.state_link])
         )
+        # The chain itself: each record's next (link) and previous (state) pointer, the low ten bits.
+        # The title links its records itself (0x4DAE2), in its own order, where gauntpy chains them
+        # for its renderer, so the title screen is left out.
+        if mode != GameMode.TITLE and not (list(links) == mobs.link and list(states) == mobs.state_link):
+            for name, rom_words, our_words in (("next", links, mobs.link), ("previous", states, mobs.state_link)):
+                bad = [slot for slot in range(1024) if rom_words[slot] & 0x3FF != our_words[slot] & 0x3FF]
+                if bad:
+                    slot = bad[0]
+                    out.append(f"chain {name} of {slot:#x}: ROM {rom_words[slot] & 0x3FF:#x} "
+                               f"PY {our_words[slot] & 0x3FF:#x} ({len(bad)} records)")
         for slot in () if same_records else range(1024):
             if (pictures[slot], hpos[slot], vpos[slot]) != (
                 mobs.picture[slot] & 0xFFFF, mobs.hpos[slot] & 0xFFFF, mobs.vpos[slot] & 0xFFFF,
