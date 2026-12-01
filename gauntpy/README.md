@@ -369,6 +369,7 @@ cd gauntpy && uv run pytest -q      # the test suite, on the GAUNTPY_JOBS budget
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --affected   # the comparisons a change can reach
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --flights 50  # every ROM comparison
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --seed 142 --frames 6000  # the same on MAME
+GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --warp --seed 142 --frames 600 --dump 570  # MAME's RAM, word by word
 ```
 
 The suite runs in parallel through pytest-xdist; `-n 0` runs it in one process, which

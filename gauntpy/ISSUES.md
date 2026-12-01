@@ -65,12 +65,34 @@ None of these is a known difference in play the harness can see; each is a limit
   its own never throttles generators or sound for lateness. On MAME that is most of a crowded deep level: the
   generators were held off on 87% of 1,265 passes at level 64, and 17% of 1,469 at level 81 (S-242). gauntpy's
   response to the flag matches the ROM. Lateness is predictable from cycle cost, but modelling that cost was judged
-  not worth it.
+  not worth it. A long pass also runs VBLANK more than once: level 1's load spans 28 fields on MAME, and the 27 extra
+  VBLANKs step the playfield colour pulse (0x403C4) about 13 times with the frame counter standing still, so the
+  pulsing colours run a phase apart from the harness's for the rest of the level (S-263). Only the pulse reads them.
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
 
 ## Resolved issues
+
+### S-263 · the newly compared words on MAME
+
+S-261 and S-262 compare their words between gauntpy and the harness every frame, and `--follow` compares the
+harness with MAME, but only by records and the seed. So MAME's own RAM was dumped after chosen passes and
+compared with the harness's. `mame_replay.py --dump N` now does that in full: it names every differing word from
+`ram_map.py` and the words `game_run.py` compares beside it, groups the record states, alpha cells and colour RAM,
+sets the sound board's words apart, and says when MAME ran late before the pass, or that the flight ends before it
+(`tests/test_mame_dump_report.py`). The dumps:
+- seed 142, `--pilot 2 --warp`: frame 570, a box up (row cursor 9, its bottom row, under a box five rows high), and
+  frame 795, after it went (`ptr_dialog_pos` moved down exactly five rows, size and place kept);
+- attract with no pilot, frame 300: the logo pointers;
+- seed 516, `--pilot 2 --thief`, each from `--from` a few passes before: frame 2333, a hero mid-transport
+  (destination 0x2FE); frame 2773, a demon's shot (owner 0x3A2); and frame 14186, the thief's transport timer at 5.
+Every word agreed: the dialog box's five words and pointer, the logo and exit pointers, the colour latch and base,
+the saved supershot, the transport destinations and phases, the shot owners, the thief's transport timer and the
+exit table. Past the sound board's idle timer (0x9049F2), which the harness answers for, the dumps differed only
+where MAME's timing does: the thief dump's pass ran late on MAME (frame_overflow 8), which moved the seed and one
+record (`--follow` over frames 14,100-14,400 then agrees for 300 passes, 35 late), and the two level-1 dumps held
+six playfield colours a pulse phase apart, from the extra VBLANKs of the level load (open issues).
 
 ### S-262 · a full run in sixteen minutes, and the rest of the uncompared words
 

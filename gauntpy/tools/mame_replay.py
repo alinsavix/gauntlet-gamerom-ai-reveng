@@ -10,6 +10,11 @@ Pass numbers then count from N.
 ``--snaps F,F,...`` saves MAME's screen after those frames of the flight into ``--snapdir``, as
 ``frame_F.png``, to see what a state looks like on the real machine.
 
+``--dump N`` compares MAME's game RAM, alpha RAM and colour RAM with the harness's after pass N,
+word by word, naming each word from ``ram_map.py`` and the other words ``game_run.py`` compares,
+and says when MAME ran late before it, since then its timing reaches the seed, the generators and
+the colour pulse. Without ``--follow`` that is the comparison of memory itself on the real machine.
+
 ``--follow`` takes the real machine's timing back into lockstep. A crowded pass that overruns its
 video field sets frame_overflow (0x42B4E), which zeroes the generators' chance on the next pass
 (0x40F96), so after the first overrun MAME draws fewer random numbers than the harness, which
@@ -45,6 +50,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import game_run  # noqa: E402
+import ram_map  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]
 _LUA = Path(__file__).resolve().with_name("mame_replay.lua")
@@ -223,8 +229,81 @@ def _mame_tables(records: dict[int, tuple[int, ...]]) -> list[bytes]:
     return [struct.pack(">1024H", *column) for column in columns]
 
 
+# Words game_run.py compares outside ram_map's tables, as (name, address, bytes).
+_COMPARED_ELSEWHERE = (
+    ("logo_scroll_ptr", 0x904A10, 4), ("logo_anim_ptr", 0x904A20, 4),
+    ("ptr_exit_openclose_anim", 0x90489C, 4), ("exit_count", 0x904A06, 2), ("seed", 0x904BFC, 2),
+    *((f"active_mob_ids[{i}] (hero {i}'s slot)", 0x9048C8 + 2 * i, 2) for i in range(4)),
+    *((f"exit_slot_list[{i}]", 0x910740 + 2 * i, 2) for i in range(32)),
+)
+# Words the harness answers for itself: the sound board's handshake and idle timer.
+_HARNESS_WORDS = {0x9049EE: "sound_holdoff", 0x9049F0: "sound_queue_state", 0x9049F2: "sound_idle_timer",
+                  0x9049F4: "sound_retry_count"}
+
+
+def word_names() -> dict[int, str]:
+    """The name of every word address the lockstep compares, from ram_map and game_run."""
+    from gauntpy.game.state import GameState
+
+    state = GameState()
+    names: dict[int, str] = {}
+    fields = [(*field, 0) for field in ram_map.FIELDS] + [field[:6] for field in ram_map.CONVERTED]
+    for owner, field, address, size, stride, first in fields:
+        value = None if owner == "player" else getattr(state, field)
+        count = 4 if owner == "player" else len(value) if isinstance(value, (list, bytearray)) else 1
+        for index in range(first, count):
+            label = f"{field}[{index}]" if count > 1 else field
+            start = address + index * stride
+            for word in range(start & ~1, start + size, 2):
+                _add_name(names, word, label)
+    for label, address, size in _COMPARED_ELSEWHERE:
+        for word in range(address, address + size, 2):
+            _add_name(names, word, label)
+    return names
+
+
+def _add_name(names: dict[int, str], word: int, label: str) -> None:
+    """A word holding two byte fields gets both names."""
+    if word not in names:
+        names[word] = label
+    elif label not in names[word].split(" / "):
+        names[word] += f" / {label}"
+
+
+def describe_dump(ours: dict[int, int], mame: dict[int, int], names: dict[int, str]) -> list[str]:
+    """What differs between two dumps, by kind: named words in full, the rest counted."""
+    wrong = [address for address in sorted(mame) if ours.get(address) != mame[address]]
+    named, harness, states, alpha, colour, other = [], [], [], [], [], []
+    for address in wrong:
+        line = f"{address:#x}: harness {ours.get(address, 0):#06x} MAME {mame[address]:#06x}"
+        if address in _HARNESS_WORDS:
+            harness.append(f"{_HARNESS_WORDS[address]} {line}")
+        elif address in names:
+            named.append(f"{names[address]} {line}")
+        elif 0x904066 <= address < 0x904866:
+            states.append(f"record {(address - 0x904066) // 2:#x} state {line}")
+        elif 0x905000 <= address < 0x905F00:
+            cell = (address - 0x905000) // 2
+            alpha.append(f"alpha row {cell // 64} col {cell % 64} {line}")
+        elif address >= 0x910000:
+            colour.append(f"colour RAM [{(address - 0x910000) // 2:#x}] {line}")
+        else:
+            other.append(line)
+    out = [f"{len(wrong)} of {len(mame)} dumped words differ"]
+    for title, lines, shown in (("compared words", named, None), ("record state words", states, 20),
+                                ("alpha cells", alpha, 10), ("colour RAM", colour, 10),
+                                ("other words", other, 40),
+                                ("answered by the harness (sound board)", harness, None)):
+        if lines:
+            out.append(f"  {title}: {len(lines)}")
+            out += [f"    {line}" for line in (lines if shown is None else lines[:shown])]
+            if shown is not None and len(lines) > shown:
+                out.append(f"    ... {len(lines) - shown} more")
+    return out
+
+
 def _dump(args, image: bytes, inputs, pokes) -> int:
-    """MAME's game RAM after pass ``--dump`` against the harness's, word by word."""
+    """MAME's game, alpha and colour RAM after pass ``--dump`` against the harness's, word by word."""
     with tempfile.TemporaryDirectory() as work:
         trace = Path(work) / "trace.txt"
         capture(args, image, inputs[:args.dump + 1], {k: v for k, v in pokes.items() if k <= args.dump}, trace)
@@ -236,15 +315,24 @@ def _dump(args, image: bytes, inputs, pokes) -> int:
                     start = int(start, 16)
                     for i in range(0, len(words), 4):
                         mame[start + i // 2] = int(words[i:i + 4], 16)
+        late, last = [], None
+        for number, _, _, _, _, vblanks, _ in passes(trace):
+            if last is not None and vblanks - last > 1:
+                late.append(number)
+            last = vblanks
+    if not mame:
+        print(f"MAME left no dump: the flight ends before pass {args.dump} (--frames is its last frame)")
+        return 1
     _, _, _, rom, _, _ = fly(args, stop=args.start + args.dump)
     try:
-        wrong = [(address, rom.machine.r16(address), word) for address, word in sorted(mame.items())
-                 if rom.machine.r16(address) != word]
+        ours = {address: rom.machine.r16(address) for address in mame}
     finally:
         rom.close()
-    print(f"{len(wrong)} words differ after pass {args.dump} (address: harness/MAME)")
-    for address, ours, theirs in wrong[:60]:
-        print(f"  {address:#x}: {ours:#06x}/{theirs:#06x}")
+    print(f"after pass {args.dump} (frame {args.start + args.dump}):", *describe_dump(ours, mame, word_names()),
+          sep="\n")
+    if late:
+        print(f"MAME ran late on {len(late)} pass(es) before it, from pass {late[0]}: its timing reaches the seed, "
+              f"the generators and the colour pulse, so those can differ; --follow compares under that timing")
     return 0
 
 

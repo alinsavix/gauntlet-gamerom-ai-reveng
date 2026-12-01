@@ -677,7 +677,9 @@ implementation specification.
    With no `--pilot`, attract runs untouched, through the demo, its messages and the legend pages. Besides the records, text, colour and playfield, every frame compares
    the game RAM in `tools/ram_map.py` once the first hero is placed. `tools/mame_replay.py` replays a
    flight on MAME; `--from N` starts MAME from the harness's RAM at frame N, and `--follow` feeds
-   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three, and `tools/check_all.py --flights 50` flies all fifty standing flights.
+   MAME's frame_overflow back into the harness and gauntpy after each pass, comparing all three; `--dump N`
+   compares MAME's game, alpha and colour RAM with the harness's after pass N, naming each word that
+   differs and saying when MAME ran late before it. `tools/check_all.py --flights 50` flies all fifty standing flights.
    `tools/rom_coverage.py all` flies them recording which game-ROM blocks run, with the other checks
    run alongside under `GAUNTPY_ROM_COVERAGE` (every `rom_exec` machine then records too), all in one
    process budget through `check_all.py --coverage`, and reports the
