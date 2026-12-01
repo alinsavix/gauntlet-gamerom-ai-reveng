@@ -310,6 +310,15 @@ keeps the two principal entrances but omits those reversal records.
 This is a motion description, not a sequence of replacement drawings.
 The small background-scroll adjustments let scenery participate too.
 
+The title's objects also skip the bookkeeping the game uses for its
+sprites. In play every object joins one chain, kept in screen order,
+and each band of the screen remembers where in the chain its objects
+begin. The title instead links its records itself, the letters in one
+run and the "II" in another, and each time the logo moves, the routine
+that moves it rewrites the band entries to point at the rows of letters
+and at the "II". The hardware finds the logo through those entries
+alone.
+
 Motion is only half of the effect. The color routine shifts entries
 through ten motion-object palettes and injects a color whose intensity
 rises and falls between bounds. When the intensity turns at its lower

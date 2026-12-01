@@ -791,3 +791,17 @@ class TestTitleLogoMotionSelection:
         assert state.title_logo_full_program is True
         assert state.title_intro_state == 0xFFFF
         assert 0x3B not in state.sound_log
+
+
+def test_the_title_links_its_records_as_title_logo_init_does():
+    """0x4DAE2 writes the title's link words itself: two groups, no chain head; scroll_apply
+    (0x4D956) points the band heads at the logo's rows."""
+    from gauntpy.game.subsystems.attract import start_attract_screen
+
+    state = GameState()
+    start_attract_screen(state, int(GameMode.TITLE))
+    link = [word & 0x3FF for word in state.mobs.link]
+    assert (link[0x74], link[0x7B], link[0xB7], link[0xBE]) == (0x7C, 0x87, 0xB8, 0xBE)
+    assert state.mobs.depth_list_head == 0
+    heads = [head for head in state.mobs.slip_heads if head]
+    assert heads[:11] == [0x20, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x82, 0x94, 0xA6, 0x75]   # 0x20 for the move

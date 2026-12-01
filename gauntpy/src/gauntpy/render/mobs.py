@@ -33,6 +33,7 @@ from ..game.constants import (
     SLIP_BAND_PIXELS,
     SLOT_DEMON_SHOTS,
     SLOT_PLAYER_SHOTS,
+    GameMode,
     MazeObjIds,
 )
 from ..game.coords import CELL_PIXELS, decode_hpos, decode_vpos, sprite_top_y
@@ -273,7 +274,13 @@ def iter_visible_mobs(
         scroll_y + viewport_h > 512
         or scroll_y < MAX_MOB_PIXELS + BAND_SLACK_PIXELS
     )
-    iterator = mobs.iter_chain() if wrapped_y else mobs.iter_from_band(first_band)
+    if state.game_mode == GameMode.TITLE and mobs.depth_list_head == 0:
+        # The title links its records as the ROM leaves them, in two groups with no chain head
+        # (attract._link_title_records): they are drawn in slot order, as the chain once had them.
+        wrapped_y = True
+        iterator = (slot for slot in range(len(mobs.picture)) if mobs.picture[slot])
+    else:
+        iterator = mobs.iter_chain() if wrapped_y else mobs.iter_from_band(first_band)
     for slot in iterator:
         band = mobs.band_of(slot)
         if not wrapped_y and band > last_band:

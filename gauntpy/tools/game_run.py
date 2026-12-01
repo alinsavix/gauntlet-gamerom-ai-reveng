@@ -425,9 +425,7 @@ class Lockstep:
                  or [word >> 10 for word in states] == [(word >> 10) & 0x3F for word in mobs.state_link])
         )
         # The chain itself: each record's next (link) and previous (state) pointer, the low ten bits.
-        # The title links its records itself (0x4DAE2), in its own order, where gauntpy chains them
-        # for its renderer, so the title screen is left out.
-        if mode != GameMode.TITLE and not (list(links) == mobs.link and list(states) == mobs.state_link):
+        if not (list(links) == mobs.link and list(states) == mobs.state_link):
             for name, rom_words, our_words in (("next", links, mobs.link), ("previous", states, mobs.state_link)):
                 bad = [slot for slot in range(1024) if rom_words[slot] & 0x3FF != our_words[slot] & 0x3FF]
                 if bad:
@@ -493,36 +491,36 @@ class Lockstep:
             ]
         for index, player in enumerate(state.players):
             words += [
-                (f"status{index}", r8(0x9049A0 + index), int(player.status)),
-                (f"slot{index}", r16(0x9048C8 + 2 * index), player.mob_slot),
-                (f"health{index}", r32(0x904980 + 4 * index, signed=True), player.health),
-                (f"score{index}", r32(0x904990 + 4 * index), player.score & 0xFFFFFFFF),
-                (f"keys{index}", r8(0x90405A + index), player.keysnum & 0xFF),
-                (f"potions{index}", r8(0x904055 + index), player.potionsnum & 0xFF),
-                (f"powers{index}", r16(0x9048E0 + 2 * index), player.powers & 0xFFFF),
-                (f"coins{index}", r16(0x904B2A + 2 * index), player.coin_count & 0xFFFF),
-                (f"anim{index}", r16(0x9049BC + 2 * index), player.anim_counter & 0xFFFF),
-                (f"shoot{index}", r16(0x9049B4 + 2 * index), state.player_shooting[index] & 0xFFFF),
-                (f"stun{index}", r16(0x904A54 + 2 * index), player.stundelay & 0xFFFF),
-                (f"bonus{index}", r16(0x90490E + 2 * index), player.bonusmult & 0xFFFF),
-                (f"supershot{index}", r8(0x905F68 + 1 * index), player.supershot & 0xFF),
-                (f"invuln{index}", r16(0x905F40 + 2 * index), player.invuln_timer & 0xFFFF),
-                (f"invis{index}", r16(0x905F50 + 2 * index), state.player_invis_timer[index] & 0xFFFF),
-                (f"repulse{index}", r16(0x905F38 + 2 * index), state.player_repulse_timer[index] & 0xFFFF),
-                (f"dizzy{index}", r16(0x905F48 + 2 * index), state.player_dizzy_timer[index] & 0xFFFF),
-                (f"hurt{index}", r16(0x905F30 + 2 * index), player.hurt_cooldown & 0xFFFF),
-                (f"statetimer{index}", r16(0x904A26 + 2 * index), player.state_timer & 0xFFFF),
-                (f"magic{index}", r16(0x905F58 + 2 * index), state.debounce_shift_magic[index] & 0xFFFF),
-                (f"fire{index}", r16(0x905F60 + 2 * index), state.debounce_shift_fire[index] & 0xFFFF),
-                (f"character{index}", r16(0x9048E8 + 2 * index), int(player.character) & 0xFFFF),
+                (("status", index), r8(0x9049A0 + index), int(player.status)),
+                (("slot", index), r16(0x9048C8 + 2 * index), player.mob_slot),
+                (("health", index), r32(0x904980 + 4 * index, signed=True), player.health),
+                (("score", index), r32(0x904990 + 4 * index), player.score & 0xFFFFFFFF),
+                (("keys", index), r8(0x90405A + index), player.keysnum & 0xFF),
+                (("potions", index), r8(0x904055 + index), player.potionsnum & 0xFF),
+                (("powers", index), r16(0x9048E0 + 2 * index), player.powers & 0xFFFF),
+                (("coins", index), r16(0x904B2A + 2 * index), player.coin_count & 0xFFFF),
+                (("anim", index), r16(0x9049BC + 2 * index), player.anim_counter & 0xFFFF),
+                (("shoot", index), r16(0x9049B4 + 2 * index), state.player_shooting[index] & 0xFFFF),
+                (("stun", index), r16(0x904A54 + 2 * index), player.stundelay & 0xFFFF),
+                (("bonus", index), r16(0x90490E + 2 * index), player.bonusmult & 0xFFFF),
+                (("supershot", index), r8(0x905F68 + 1 * index), player.supershot & 0xFF),
+                (("invuln", index), r16(0x905F40 + 2 * index), player.invuln_timer & 0xFFFF),
+                (("invis", index), r16(0x905F50 + 2 * index), state.player_invis_timer[index] & 0xFFFF),
+                (("repulse", index), r16(0x905F38 + 2 * index), state.player_repulse_timer[index] & 0xFFFF),
+                (("dizzy", index), r16(0x905F48 + 2 * index), state.player_dizzy_timer[index] & 0xFFFF),
+                (("hurt", index), r16(0x905F30 + 2 * index), player.hurt_cooldown & 0xFFFF),
+                (("statetimer", index), r16(0x904A26 + 2 * index), player.state_timer & 0xFFFF),
+                (("magic", index), r16(0x905F58 + 2 * index), state.debounce_shift_magic[index] & 0xFFFF),
+                (("fire", index), r16(0x905F60 + 2 * index), state.debounce_shift_fire[index] & 0xFFFF),
+                (("character", index), r16(0x9048E8 + 2 * index), int(player.character) & 0xFFFF),
             ]
             if player.mob_slot:      # gauntpy only loads these words with the hero, as they first matter
                 words += [
-                    (f"moved{index}", r16(0x9048F0 + 2 * index), state.player_joystick[index] & 0xFFFF),
-                    (f"pending{index}", r16(0x904AD6 + 2 * index), player.pending_damage & 0xFFFF),
-                    (f"cumulative{index}", r16(0x904ADE + 2 * index), player.cumulative_damage & 0xFFFF),
-                    (f"sampletimer{index}", r16(0x904AE6 + 2 * index), player.damage_sample_timer & 0xFFFF),
-                    (f"samplecount{index}", r16(0x904AEE + 2 * index), player.damage_sample_count & 0xFFFF),
+                    (("moved", index), r16(0x9048F0 + 2 * index), state.player_joystick[index] & 0xFFFF),
+                    (("pending", index), r16(0x904AD6 + 2 * index), player.pending_damage & 0xFFFF),
+                    (("cumulative", index), r16(0x904ADE + 2 * index), player.cumulative_damage & 0xFFFF),
+                    (("sampletimer", index), r16(0x904AE6 + 2 * index), player.damage_sample_timer & 0xFFFF),
+                    (("samplecount", index), r16(0x904AEE + 2 * index), player.damage_sample_count & 0xFFFF),
                 ]
         # maze_new_level_setup's exit table (0x43A34-0x43A5A): the count at 0x904A06 and the
         # cells at exit_slot_list (0x910740), which main_exit_move walks.
@@ -531,7 +529,9 @@ class Lockstep:
             ("exit count", exit_count, len(state.exit_slots)),
             ("exit cells", _words(machine, 0x910740, min(exit_count, 32)), tuple(state.exit_slots)),
         ]
-        out += [f"{name}: ROM {rom} PY {python}" for name, rom, python in words if rom != python]
+        # A hero's words are named (name, index), joined only when one differs.
+        out += [f"{name if isinstance(name, str) else '%s%d' % name}: ROM {rom} PY {python}"
+                for name, rom, python in words if rom != python]
         if self.rom_sounds != self.python_sounds:
             out.append(f"sounds: ROM {[hex(s) for s in self.rom_sounds]} PY {[hex(s) for s in self.python_sounds]}")
         if mode >= 0:
@@ -581,12 +581,9 @@ class Lockstep:
         if mode >= 0 and self.frame >= _RAM_FROM and state.level_players_active > 0:
             self.ram_compared = True
         # The depth chain's band entry points (priority_bucket_heads, 0x905F80), which pick the stretch
-        # of the chain the monster walk covers (0x49076); gauntpy's are one ROM entry in from 2. The
-        # title links its records directly (0x4DAE2) and leaves the ROM's at 0, where gauntpy chains
-        # them for its renderer, so the title screen is left out.
+        # of the chain the monster walk covers (0x49076); gauntpy's are one ROM entry in from 2.
         slips = struct.unpack_from(">62H", ram, 0x1F84)
-        if (self.ram_compared and mode != GameMode.TITLE
-                and list(slips) != [head & 0xFFFF for head in state.mobs.slip_heads[:62]]):
+        if self.ram_compared and list(slips) != [head & 0xFFFF for head in state.mobs.slip_heads[:62]]:
             band = next(b for b in range(62) if slips[b] != state.mobs.slip_heads[b] & 0xFFFF)
             out.append(f"slip head [{band + 2}] {0x905F84 + 2 * band:#x}: ROM {slips[band]:#x} "
                        f"PY {state.mobs.slip_heads[band] & 0xFFFF:#x}")

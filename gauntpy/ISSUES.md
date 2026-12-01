@@ -74,6 +74,28 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-266 · the title screen's chain and band heads, and the plain run's floor
+
+**The title.** S-264 and S-265 left the title screen out of the band-head and chain comparisons, on a reading that
+the ROM's title had no chain head and no band heads. Half of that was wrong. `title_logo_init` writes its records'
+link words itself (from 0x4DAE2): the logo's records and the "II" records (pictures 0x2700-0x2727) each link on to
+the next record of their own group, the logo's last (0xB7) to the slot after it, the "II"'s last (0xBE) to itself,
+and nothing is the chain head. But `scroll_apply` (0x4D956), which moves the title, writes the band heads too: from
+the band of record 0x20's V word it points them at 0x20 (when the logo moved), at the first record of each of the
+nine rows, and at 0x75 to the end of the table; and a move of zero links rows 4-8's last logo records on to 0x75. A
+write hook on the ROM's link table over the title found those five writes, all from 0x4D97C. gauntpy's title now
+links its records that way (`_link_title_records`) instead of inserting them, and its `scroll_apply` port writes
+the band heads and does the zero-move relink, and moves records while their link words are nonzero, as the ROM
+does. The renderer draws the title's records in slot order while the chain has no head, which is the order the
+chain used to give them. Pointers and band heads then match the ROM on every frame of untouched attract, and the
+lockstep compares both on the title too. `test_the_title_links_its_records_as_title_logo_init_does` holds the
+layout.
+
+**The plain run.** `check_all.py --flights 50`, every flight and check without recording coverage, takes 537 s.
+That is at the budget's floor: its jobs need about 3,200 process-seconds, 540 s at six processes, with level loads
+the longest single job at 124 s. Going further means less work per flight, and gauntpy's own tick is now about half
+of a flight's time; the comparison names a hero's words only when one differs, which trims a little more.
+
 ### S-265 · the record chain compared, and the smaller checks on one machine
 
 **The chain.** The lockstep compared each record's type and state bits, the top six of its link and state words,
@@ -82,6 +104,7 @@ drawing. A probe of every pointer found them equal on every frame of a warp, a t
 untouched attract, a level change included, except on the title screen, where the ROM's title links its records in
 its own order (0x4DAE2: record 0x74 goes on to 0x7C, gauntpy's to 0x75) while gauntpy chains them for its renderer.
 The lockstep now compares both pointers of every record on every frame but the title's, and all 50 flights pass.
+(S-266 mirrors the title too.)
 
 **The smaller checks.** The thief and dragon walks, the secret-room, name-entry and forcefield checks build their
 machines with `reuse=True` too, as S-264's level loads and sweeps do. `rom_coverage.py all` took 635 s, from 785,
@@ -125,7 +148,7 @@ from 1,033, with the same 5,440 blocks.
 rebuilds them whole where the ROM updates them as it inserts and removes (0x5DD5E, 0x5DE90), taking a removed
 low slot's band from its raw slot; the two agree on every frame of all 50 flights. On the title screen the ROM's
 are all 0, because the title links its records directly (0x4DAE2), while gauntpy chains them for its renderer,
-so the title is left out.
+so the title is left out. (S-266: they are not all 0; `scroll_apply` writes them, and the title now mirrors it.)
 
 **Every record compared.** The lockstep compared only records with a picture, since the ROM leaves old words in
 empty ones. They now match gauntpy's, and every record is compared:

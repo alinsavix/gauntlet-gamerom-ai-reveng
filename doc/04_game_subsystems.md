@@ -2968,7 +2968,7 @@ writable external EEPROM. Usage and availability are documented in
 
 ### 14.3 Logo Color Cycling (`main_logo_updcolors`, 0x4DCBA)
 
-`title_logo_init` (0x4DA3E) is the separate no-argument initializer called only by the TITLE branch of `start_attract_screen`. It initializes the brightness sequence and timers, clears ten MOB-color words, then constructs the multi-row logo from MOB slots beginning at 0x21 by writing picture, H/V position, and link arrays. It writes the link words itself (from 0x4DAE2), never through `moblist_insert`, so the title's chain runs in the order it builds the records (record 0x74 links on to 0x7C, for one), and `priority_bucket_heads` keep the zeros the screen clear left them (0x5FD14). It selects the full or short four-byte motion program at 0x5AC2E/0x5AC4E from `title_intro_state`, backs the pointer up one record for the update routine's pre-increment convention, and starts the logo off-screen with `scroll_apply(-128, 0)`. The routine has its own frame and returns at 0x4DCB8; it is not a tail of `scroll_apply`.
+`title_logo_init` (0x4DA3E) is the separate no-argument initializer called only by the TITLE branch of `start_attract_screen`. It initializes the brightness sequence and timers, clears ten MOB-color words, then constructs the multi-row logo from MOB slots beginning at 0x21 by writing picture, H/V position, and link arrays. It writes the link words itself (from 0x4DAE2), never through `moblist_insert`, and nothing becomes the chain head: the logo's records and the "II" records (pictures 0x2700–0x2727) each link on to the next record of their own group, the logo's last (0xB7) to the slot after it, and the "II"'s last (0xBE) to itself. It selects the full or short four-byte motion program at 0x5AC2E/0x5AC4E from `title_intro_state`, backs the pointer up one record for the update routine's pre-increment convention, and starts the logo off-screen with `scroll_apply(-128, 0)`. The routine has its own frame and returns at 0x4DCB8; it is not a tail of `scroll_apply`.
 
 **SCORES mode:** Calls `score_screen_color_cycle` (0x4DE76): every 16th frame,
 saves the final four words of alpha color-RAM block 144–159, shifts the
@@ -2986,6 +2986,8 @@ RGBA raster freezes the logo even if the counters advance; each rendered frame
 must apply the live ten-palette shift and the injected brightness/color word.
 
 Also: scroll animation driven by 4-byte records at ROM pointer `0x904A10`: `[timer, X_delta, Y_delta, Y_addend]`. Calls `scroll_apply` (0x4D956) with pixel-scaled deltas.
+
+`scroll_apply(logo_delta, ii_delta)` moves the title's records and points the band heads at them. With both deltas zero (0x4D96C–0x4D98E) it moves nothing: it links the last logo record of rows 4–8 (0x6F, 0x81, 0x93, 0xA5, 0xB7) on to the "II" (0x75) and returns −1. Otherwise it adds the deltas to the V word of every record from 0x20 on while the record's link word is nonzero (0x4D9A0), the "II" pictures by `ii_delta`, so a stale link past the title's records would carry the move on. It then takes the band of record 0x20's V word, `((0x1FF − (V >> 7)) >> 3) − 1`, and writes `priority_bucket_heads` from that entry down: 0x20 when the logo moved, the first record of each of the nine rows (0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x82, 0x94, 0xA6), and 0x75 to the end of the table (0x4D9BE–0x4DA30). The entries above keep what they held. This is how the hardware finds the title's sprites, since the title has no chain head.
 
 ---
 

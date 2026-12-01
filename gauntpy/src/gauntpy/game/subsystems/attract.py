@@ -23,6 +23,8 @@ interruption test blocks, and the three expiry outcomes at 0x44860-0x4491A
 
 from __future__ import annotations
 
+from ..coords import vpos_v
+
 from .. import romtext
 from ..constants import GameMode, PlayerStatus
 from ..state import GameState
@@ -116,8 +118,31 @@ def _title_mob_record(
     state: GameState, slot: int, picture: int, hpos: int, vpos: int,
 ) -> None:
     state_word = state.mobs.state_link[slot]   # 0x4DAE2 writes four of the five tables
-    state.mobs.create(slot, tile=picture, hpos=hpos, vpos=vpos, obj_type=0)
+    # It writes the link word itself rather than inserting the record (_link_title_records).
+    state.mobs.create(slot, tile=picture, hpos=hpos, vpos=vpos, obj_type=0, link_into_chain=False)
     state.mobs.state_link[slot] = state_word
+
+
+#: The "II" of the title's logo, the second of the two record groups title_logo_init links.
+_TITLE_II_PICTURES = range(0x2700, 0x2728)
+
+
+# ROM: part game:0x4DA3E | The link words title_logo_init writes for its records (from 0x4DAE2), not through moblist_insert.
+def _link_title_records(state: GameState) -> None:
+    """Chain the title's records as title_logo_init leaves them.
+
+    It writes each record's link word itself: the logo's records and its "II" records each link
+    on to the next record of their own group, the logo's last to the slot after it, and the
+    "II"'s last to itself. Nothing is inserted, so the chain head and the band heads keep the
+    zeros the screen clear left (0x5FD14), and no record has a previous link.
+    """
+    mobs = state.mobs
+    title = [slot for slot in range(_TITLE_MOB_FIRST, _TITLE_MOB_LAST + 1) if mobs.picture[slot]]
+    logo = [slot for slot in title if mobs.picture[slot] not in _TITLE_II_PICTURES]
+    second = [slot for slot in title if mobs.picture[slot] in _TITLE_II_PICTURES]
+    for group, last in ((logo, logo[-1] + 1), (second, second[-1])):
+        for slot, following in zip(group, [*group[1:], last]):
+            mobs.link[slot] = following         # type 0, next record
 
 
 # ROM: part game:0x4DA3E | MOB construction and initial motion state extracted from title_logo_init; colors and full/short selection are elsewhere, and no title_logo_init Python function exists.
@@ -191,24 +216,50 @@ def _init_title_logo_mobs(state: GameState) -> None:
         ii_hpos += 0x0400
 
     assert slot - 1 == _TITLE_MOB_LAST
+    _link_title_records(state)
     _scroll_title_mobs(state, -1, 0)
     state.logo_motion_index = -1
     state.logo_scroll_timer = 0
 
 
-# ROM: direct game:0x4D956 | Renamed scroll_apply boundary over title MOB groups; Boolean result and zero-delta no-op differ from the documented sentinel/anchor-reset branch.
+#: The first logo record of each of the title's rows 4-8 (0x4D974: 0x9038DE, 0x24 bytes apart).
+_TITLE_ROW_ENDS = range(0x6F, 0x6F + 5 * 18, 18)
+#: Where a row of the title's records starts: rows 0-4 hold 16 records, rows 5-8 hold 18.
+_TITLE_ROW_STARTS = (0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x82, 0x94, 0xA6)
+#: priority_bucket_heads has 64 entries; gauntpy's slip_heads[i] is the ROM's entry i + 2.
+_ROM_BUCKETS = 64
+
+
+# ROM: direct game:0x4D956 | scroll_apply over the title's two record groups, its band heads and its zero-move relink; the Boolean result keeps the caller's own use.
 def _scroll_title_mobs(
     state: GameState, body_delta: int, ii_delta: int,
 ) -> bool:
-    """Port scroll_apply 0x4D956 for the title's two MOB groups."""
+    """scroll_apply (0x4D956): move the title's records and point the band heads at its rows.
+
+    A zero move (0x4D96C-0x4D98E) links the last record of rows 4-8 on to the "II" (0x75) and
+    moves nothing. Otherwise every record from 0x20 on moves, while its link word is nonzero
+    (0x4D9A0), so past the title too if a stale link leads on; the "II" pictures by ``ii_delta``.
+    The band heads are then written from the band of record 0x20's V word down (0x4D9BE-0x4DA30):
+    0x20 if the logo itself moved, each row's first record, and 0x75 to the end of the table.
+    Entries above that band keep what they held.
+    """
+    mobs = state.mobs
     if body_delta == 0 and ii_delta == 0:
+        for slot in _TITLE_ROW_ENDS:
+            mobs.link[slot] = 0x75
         return False
-    for slot in range(_TITLE_MOB_FIRST, _TITLE_MOB_LAST + 1):
-        picture = state.mobs.picture[slot] & 0x7FFF
-        delta = ii_delta if 0x2700 <= picture < 0x2728 else body_delta
-        state.mobs.vpos[slot] = (
-            state.mobs.vpos[slot] + (delta << 7)
-        ) & 0xFFFF
+    slot = _TITLE_MOB_FIRST
+    while slot < len(mobs.link) and mobs.link[slot]:
+        delta = ii_delta if 0x2700 <= mobs.picture[slot] < 0x2728 else body_delta
+        mobs.vpos[slot] = (mobs.vpos[slot] + (delta << 7)) & 0xFFFF
+        slot += 1
+    first = ((0x1FF - vpos_v(mobs.vpos[_TITLE_MOB_FIRST])) >> 3) - 1     # lsr.l #7 of the word (0x4D9CA)
+    heads = ([_TITLE_MOB_FIRST] if body_delta else []) + list(_TITLE_ROW_STARTS)
+    heads += [0x75] * max(0, _ROM_BUCKETS - first - len(heads))
+    for offset, head in enumerate(heads):
+        entry = first + offset - 2
+        if 0 <= entry < len(mobs.slip_heads) and first + offset < _ROM_BUCKETS:
+            mobs.slip_heads[entry] = head
     return True
 
 

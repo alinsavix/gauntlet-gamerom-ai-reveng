@@ -617,7 +617,7 @@ implementation specification.
    but a flight with no recorded run always flies. ``--game-only`` sets a harness change aside
    when it is known to leave the existing flights as they were, such as a new pilot mode.
    After changing the pilot, re-record with ``rom_coverage.py all``. ``--flights 50`` flies every
-   standing flight regardless, with the checks; ``rom_coverage.py all`` runs the same through
+   standing flight regardless, with the checks, in about nine minutes; ``rom_coverage.py all`` runs the same through
    ``check_all.py --coverage``, recording as it goes, in about eleven minutes. Both keep to the ``GAUNTPY_JOBS``
    budget (``tools/jobs.py``), a quarter of the CPUs by default.
 4. Record terse source/ROM findings while working. Update `doc/`, `book/`, and
