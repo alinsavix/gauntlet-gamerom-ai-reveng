@@ -216,7 +216,7 @@ class MobTable:
     # --- chain mutation -----------------------------------------------------------
 
     # ROM: merged game:0x5DCBC,game:0x5DFA6 | Unifies dynamic and managed-slot ordering bodies; stores a head instead of ROM tail and rebuilds SLIPs wholesale. It accepts resolved physical slots, so slot-bias wrappers are not all direct mappings here.
-    def insert(self, slot: int, depth_key: int | None = None) -> None:
+    def insert(self, slot: int, depth_key: int | None = None, *, rebuild: bool = True) -> None:
         """Insert ``slot`` into the depth chain -- ``moblist_insert`` (0x5DCBC).
 
         ``depth_key`` is the explicit ordering key the managed low-slot
@@ -230,6 +230,9 @@ class MobTable:
         whose own depth key is greater than or equal to it. Equal keys
         therefore go *before* a managed slot and *after* a dynamic one, which
         is exactly what 0x5DFE6-0x5E016 does.
+
+        ``rebuild=False`` leaves the band entries to the caller, which rebuilds
+        them before anything reads them.
         """
         if depth_key is not None and slot < NUM_DEPTH_KEYS:
             self.depth_key[slot] = depth_key
@@ -263,7 +266,8 @@ class MobTable:
         else:
             self.set_next(prev, slot)
 
-        self.rebuild_slips()
+        if rebuild:
+            self.rebuild_slips()
 
     # ROM: adapter game:0x5DCBC | Preserves the existing-picture guard then delegates to merged insert; adds a boolean result and uses the port's head/SLIP representation.
     def moblist_insert(self, slot: int) -> bool:
@@ -366,8 +370,13 @@ class MobTable:
         (``failed_door_post`` 0x42802) and a live hero
         (``player_try_move_core`` 0x42520) all end here: identity is location,
         so moving means changing which slot holds the record.
+
+        The band entries are rebuilt once, after both halves: the copy between
+        them changes no link, and nothing reads them in between.
         """
-        self.moblist_insert(dst)
+        inserted = self.picture[dst] in LINKABLE_PICTURES    # moblist_insert's guard
+        if inserted:
+            self.insert(dst, rebuild=False)
 
         self.picture[dst] = self.picture[src]
         self.hpos[dst] = self.hpos[src]
@@ -375,6 +384,8 @@ class MobTable:
         self.set_obj_type(dst, self.obj_type(src))
         self.set_state(dst, self.state(src))
 
+        if inserted and not self.is_linked(src):
+            self.rebuild_slips()                # unlink_and_clear leaves an unlinked source alone
         self.unlink_and_clear(src)
 
     # --- SLIP maintenance ----------------------------------------------------------
@@ -395,7 +406,7 @@ class MobTable:
         replace it with incremental updates once the renderer is real, but only
         behind this same interface.
         """
-        # The walk of iter_chain and band_of, inline: this runs on every insert and unlink.
+        # The walk of iter_chain and band_of, inline: this runs on nearly every insert and unlink.
         heads = [NULL_SLOT] * NUM_SLIP_BANDS
         link, depth_key = self.link, self.depth_key
         last = NUM_SLIP_BANDS - 1
@@ -403,7 +414,9 @@ class MobTable:
         slot = self.depth_list_head
         while slot != NULL_SLOT:
             key = depth_key[slot] if slot < NUM_DEPTH_KEYS else slot
-            band = min((key >> 5) * BANDS_PER_ROW, last)
+            band = (key >> 5) * BANDS_PER_ROW
+            if band > last:
+                band = last
             while marked <= band:
                 heads[marked] = slot
                 marked += 1

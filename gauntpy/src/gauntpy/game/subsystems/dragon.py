@@ -13,7 +13,7 @@ damage row -- is ``shots.py``'s demon path acting on the H word written here.
 
 from __future__ import annotations
 
-from ..constants import MazeObjIds
+from ..constants import NUM_MOB_SLOTS, MazeObjIds
 from ..coords import (
     POS_SHIFT,
     hpos_x,
@@ -21,6 +21,7 @@ from ..coords import (
     position_field,
     vpos_v,
 )
+from ..mob import LINK_MASK, UPPER_MASK, UPPER_SHIFT
 from ..state import GameState
 from .sound import sound_play as _sound_play
 
@@ -191,11 +192,19 @@ def _dragon_slot(state: GameState) -> int | None:
         if not state.dragon_seg_mob_ids[0]:
             dragon_setup_segments(state, state.dragon_mob_slot)
         return state.dragon_mob_slot
-    for slot in state.mobs.iter_chain():
-        if state.mobs.obj_type(slot) == int(MazeObjIds.MONST_DRAGON):
+    # The chain is walked inline: on a level with no dragon this runs every frame, to the end.
+    link = state.mobs.link
+    dragon = int(MazeObjIds.MONST_DRAGON)
+    slot = state.mobs.depth_list_head
+    for _ in range(NUM_MOB_SLOTS + 1):
+        if not slot:
+            return None
+        word = link[slot]
+        if (word >> UPPER_SHIFT) & UPPER_MASK == dragon:
             dragon_setup_segments(state, slot)
             return slot
-    return None
+        slot = word & LINK_MASK
+    raise RuntimeError("cycle detected in MOB depth chain")
 
 
 # ROM: part game:0x53D10,game:0x54112,game:0x54454,game:0x545FA,game:0x54748 | Shared extraction of path-program lookup by program number and counter phase; not a separate ROM callable.

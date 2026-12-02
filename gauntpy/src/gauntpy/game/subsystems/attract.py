@@ -222,7 +222,7 @@ def _init_title_logo_mobs(state: GameState) -> None:
     state.logo_scroll_timer = 0
 
 
-#: The first logo record of each of the title's rows 4-8 (0x4D974: 0x9038DE, 0x24 bytes apart).
+#: The last logo record of each of the title's rows 4-8 (0x4D974: 0x9038DE, 0x24 bytes apart).
 _TITLE_ROW_ENDS = range(0x6F, 0x6F + 5 * 18, 18)
 #: Where a row of the title's records starts: rows 0-4 hold 16 records, rows 5-8 hold 18.
 _TITLE_ROW_STARTS = (0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x82, 0x94, 0xA6)

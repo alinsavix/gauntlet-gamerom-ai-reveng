@@ -21,7 +21,10 @@ Needs GEX_ROM_DIR and the ROMs ``rom_exec.py`` needs.
 from __future__ import annotations
 
 import argparse
+from array import array
 from collections import deque
+from itertools import compress
+import operator
 from pathlib import Path
 import random
 import struct
@@ -85,8 +88,16 @@ _POTIONS = {int(MazeObjIds.POT_DESTRUCTABLE), int(MazeObjIds.POT_INVULN)}
 _STICK = (0xFFEF, 0xFFDF, 0xFFBF, 0xFF7F, 0xFFEF & 0xFF7F, 0xFFDF & 0xFF7F, 0xFFEF & 0xFFBF, 0xFFDF & 0xFFBF)
 
 
-def _words(machine: rom_exec.RomMachine, address: int, count: int) -> tuple[int, ...]:
-    return struct.unpack(f">{count}H", bytes(machine.cpu.mem_read(address, count * 2)))
+def _word_list(raw: bytes) -> list[int]:
+    """Big-endian words as a list, to compare with gauntpy's own lists as they stand."""
+    words = array("H", raw)
+    if sys.byteorder == "little":
+        words.byteswap()
+    return words.tolist()
+
+
+def _words(machine: rom_exec.RomMachine, address: int, count: int) -> list[int]:
+    return _word_list(machine.cpu.mem_read(address, count * 2))
 
 
 def _sound_request_trampoline(state, sound_id: int) -> None:
@@ -118,14 +129,45 @@ _RAM_FIELDS = [(*field, 0, "same") for field in ram_map.FIELDS] + list(ram_map.C
 _UNPACK = {1: "B", 2: "H", 4: "I"}
 
 
+_SCALAR_PLAN: list = []
+
+
+def _scalar_plan(state) -> tuple[struct.Struct, operator.attrgetter, tuple[int, ...], list[tuple]]:
+    """The single-word fields of the state, read in one unpack and fetched in one attrgetter.
+
+    The fields are taken in address order, one that overlaps the field before it left out, with
+    the mask of each (gauntpy holds some as -1), and the other fields are returned for the loop.
+    Built once, from the first state it is given: a field that later holds something else only
+    makes the quick test fail, and the loop decides.
+    """
+    if not _SCALAR_PLAN:
+        picked = sorted((address, size, field) for owner, field, address, size, _stride, first, encoding
+                        in _RAM_FIELDS if owner == "state" and encoding == "same" and first == 0
+                        and size in _UNPACK and not isinstance(getattr(state, field), list))
+        layout, at, kept = [">"], _RAM_LO, set()
+        for address, size, field in picked:
+            if address >= at:
+                layout.append(f"{address - at}x{_UNPACK[size]}")
+                at = address + size
+                kept.add(field)
+        order = [(field, (1 << 8 * size) - 1) for _address, size, field in picked if field in kept]
+        rest = [entry for entry in _RAM_FIELDS if entry[0] != "state" or entry[1] not in kept]
+        _SCALAR_PLAN[:] = [struct.Struct("".join(layout)), operator.attrgetter(*(field for field, _ in order)),
+                           tuple(mask for _, mask in order), rest]
+    return tuple(_SCALAR_PLAN)
+
+
 def _ram_differences(ram: bytes, state) -> list[str]:
     """Every word ram_map mirrors, from game RAM read in one go, against gauntpy's state.
 
-    A field whose elements sit side by side is read in one unpack and compared as it stands;
-    only one that differs is walked, masked and encoded, to say where.
+    The single-word fields are first compared all at once, as they stand; then a field whose
+    elements sit side by side is read in one unpack and compared as it stands. Only one that
+    differs is walked, masked and encoded, to say where.
     """
     out: list[str] = []
-    for owner, field, address, size, stride, first, encoding in _RAM_FIELDS:
+    scalars, values, masks, rest = _scalar_plan(state)
+    quick = scalars.unpack_from(ram) == tuple(map(operator.and_, values(state), masks))
+    for owner, field, address, size, stride, first, encoding in rest if quick else _RAM_FIELDS:
         if owner == "player":
             ours = [getattr(player, field) for player in state.players]
         else:
@@ -406,26 +448,25 @@ class Lockstep:
             at = address - _RAM_LO
             return int.from_bytes(ram[at:at + 4], "big", signed=signed)
 
-        pictures = _words(machine, 0x902000, 1024)
-        hpos = _words(machine, 0x902800, 1024)
-        vpos = _words(machine, 0x903000, 1024)
-        links = _words(machine, 0x903800, 1024)
-        states = struct.unpack(">1024H", ram[0x66:0x66 + 2048])
+        # The four record tables sit side by side: one read.
+        records = _words(machine, 0x902000, 4 * 1024)
+        pictures, hpos, vpos, links = (records[at:at + 1024] for at in range(0, 4 * 1024, 1024))
+        states = _word_list(ram[0x66:0x66 + 2048])
         heroes = {player.mob_slot for player in state.players if player.mob_slot}
         mode = int(state.game_mode)
         # Equal as they stand means equal masked: the walk below only runs to say what differs.
         # Empty records are compared too: gauntpy keeps the H and V words the ROM leaves in them.
+        same_links = links == mobs.link and states == mobs.state_link
         same_records = (
-            list(pictures) == mobs.picture
-            and list(hpos) == mobs.hpos
-            and list(vpos) == mobs.vpos
-            and (list(links) == mobs.link
-                 or [word >> 10 for word in links] == [word >> 10 for word in mobs.link])
-            and (list(states) == mobs.state_link
-                 or [word >> 10 for word in states] == [(word >> 10) & 0x3F for word in mobs.state_link])
+            pictures == mobs.picture
+            and hpos == mobs.hpos
+            and vpos == mobs.vpos
+            and (same_links or (
+                [word >> 10 for word in links] == [word >> 10 for word in mobs.link]
+                and [word >> 10 for word in states] == [(word >> 10) & 0x3F for word in mobs.state_link]))
         )
         # The chain itself: each record's next (link) and previous (state) pointer, the low ten bits.
-        if not (list(links) == mobs.link and list(states) == mobs.state_link):
+        if not same_links:
             for name, rom_words, our_words in (("next", links, mobs.link), ("previous", states, mobs.state_link)):
                 bad = [slot for slot in range(1024) if rom_words[slot] & 0x3FF != our_words[slot] & 0x3FF]
                 if bad:
@@ -527,7 +568,7 @@ class Lockstep:
         exit_count = r16(0x904A06)
         words += [
             ("exit count", exit_count, len(state.exit_slots)),
-            ("exit cells", _words(machine, 0x910740, min(exit_count, 32)), tuple(state.exit_slots)),
+            ("exit cells", _words(machine, 0x910740, min(exit_count, 32)), list(state.exit_slots)),
         ]
         # A hero's words are named (name, index), joined only when one differs.
         out += [f"{name if isinstance(name, str) else '%s%d' % name}: ROM {rom} PY {python}"
@@ -553,8 +594,8 @@ class Lockstep:
                 if r16(address) != ours[index] & 0xFFFF:
                     out.append(f"{name} [{index}]: ROM {r16(address):#x} PY {ours[index] & 0xFFFF:#x}")
                     break
-        alpha = struct.unpack(f">{64 * 30}H", ram[0x1000:0x1000 + 2 * 64 * 30])
-        bad = [] if list(alpha) == state.alpha_ram else [
+        alpha = _word_list(ram[0x1000:0x1000 + 2 * 64 * 30])
+        bad = [] if alpha == state.alpha_ram else [
             i for i in range(64 * 30) if i % 64 < 42 and alpha[i] != state.alpha_ram[i]
         ]
         if bad:
@@ -565,14 +606,14 @@ class Lockstep:
                                  ("mob color", 0x100, state.mob_color_ram),
                                  ("playfield shadow color", 0x200, state.playfield_shadow_color_ram),
                                  ("playfield color", 0x280, state.playfield_color_ram)):
-            if list(colors[base:base + len(ours)]) == ours:
+            if colors[base:base + len(ours)] == ours:
                 continue
             bad = [i for i, word in enumerate(ours) if colors[base + i] != word & 0xFFFF]
             if bad:
                 at = bad[0]
                 out.append(f"{name} [{at}]: ROM {colors[base + at]:#x} PY {ours[at] & 0xFFFF:#x} ({len(bad)} words)")
         playfield = _words(machine, 0x900000, 64 * 64)
-        bad = [] if list(playfield) == state.playfield_ram else [
+        bad = [] if playfield == state.playfield_ram else [
             i for i in range(64 * 64) if playfield[i] != state.playfield_ram[i]
         ]
         if bad:
@@ -638,6 +679,23 @@ _GOAL_KINDS = {
 }
 
 
+def _step(cell: int, step: int) -> int:
+    """The cell one step away: a row wraps in itself, and rows wrap top to bottom."""
+    row, column = cell >> 5, cell & 0x1F
+    if step in (-1, 1):
+        return row << 5 | ((column + step) & 0x1F)
+    return ((row + step // 32) & 0x1F) << 5 | column
+
+
+# Each cell's neighbours a walk may enter, in _STEPS order, with the stick for each: row 0 is the
+# low slots, which no walk enters.
+_NEIGHBOURS = tuple(
+    tuple((next_cell, stick) for next_cell, stick in ((_step(cell, step), stick) for step, stick in _STEPS)
+          if next_cell >= 0x20)
+    for cell in range(1024)
+)
+
+
 def _towards(state, start: int, wanted: set[int], through: frozenset[int] = frozenset()) -> int:
     """The stick that starts the shortest walk from a cell to one of the wanted cells, or idle.
 
@@ -653,13 +711,8 @@ def _towards(state, start: int, wanted: set[int], through: frozenset[int] = froz
         if cell in wanted:
             return seen[cell]
         first = seen[cell]
-        row, column = cell >> 5, cell & 0x1F
-        for step, stick in _STEPS:
-            if step in (-1, 1):
-                next_cell = row << 5 | ((column + step) & 0x1F)
-            else:
-                next_cell = ((row + step // 32) & 0x1F) << 5 | column
-            if next_cell in seen or next_cell < 0x20:
+        for next_cell, stick in _NEIGHBOURS[cell]:
+            if next_cell in seen:
                 continue
             kind = (links[next_cell] >> 10) & 0x3F
             blocked = (pictures[next_cell] & 0x8000 or kind in _CLOSED) and kind not in through
@@ -787,7 +840,7 @@ class Pilot:
     def _targets(self, state, goal: str) -> set[int]:
         kinds = self._goal_kinds(state, goal)
         links, pictures = state.mobs.link, state.mobs.picture
-        cells = {cell for cell in range(0x20, 1024) if pictures[cell] and (links[cell] >> 10) & 0x3F in kinds}
+        cells = {cell for cell in compress(range(0x20, 1024), pictures[0x20:]) if (links[cell] >> 10) & 0x3F in kinds}
         if goal == "thief" and state.thief_mob_slot >= 0x20:
             cells.add(state.thief_mob_slot)
         return cells

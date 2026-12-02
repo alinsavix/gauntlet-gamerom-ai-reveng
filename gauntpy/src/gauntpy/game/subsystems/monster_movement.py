@@ -311,8 +311,6 @@ def _destination_cell(h: int, v: int) -> int:
 def _commit_move(state: GameState, slot: int, index: int, d6: int, h: int,
                  v: int, clear: bool, frame_word: int, acted: bool) -> None:
     """0x4133E-0x413AE -- store the heading, then relocate if a probe was clear."""
-    from .monster_contact import monster_playerhit
-
     _write_direction(state, slot, d6)
     h &= ~_HPOS_FLAG_MOVING                    # 0x41348: bclr #5
     state.mobs.hpos[slot] = h

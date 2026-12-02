@@ -74,6 +74,34 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-267 · where a flight's time goes, and a quarter of it saved
+
+S-266 put gauntpy's own tick at about half of a flight. Timed without a profiler, it was a quarter: of a
+30,000-frame flight (pilot 3, warp, seed 143, 35.6 s), the comparison took 10.4 s, gauntpy's tick 9.1 s, the
+pilot 8.3 s and the ROM 7.5 s; the other flights split the same way, the comparison always the largest. All
+three Python parts were made cheaper, none of them changing what runs:
+
+- **The tick.** The monster walk decodes each record's type itself and only dispatches the types 0x40FB4 acts
+  on (treasure, generators and monsters), so walls and floor items no longer cost a call each. On a level with
+  no dragon, `_dragon_slot` walked the whole chain through the iterator every frame; it now walks the link
+  words inline. A record move (`move_slot`) rebuilds the band entries once, after both its halves, instead of
+  after each; and `_commit_move` lost an import it never used, which ran on every monster step. The monster
+  walk went from 4.4 s to 3.7 s of that flight, and the dragon from 0.66 s to 0.26 s.
+- **The comparison.** The four record tables come in one read, every table is compared as a list of words
+  without being copied first, and the 114 single-word fields `ram_map.py` mirrors are compared at once, with one
+  unpack and one `attrgetter`, masked as the loop masks them; the loop then walks only the other fields, or all
+  of them when one of those differs. A frame's comparison went from 308 to 208 µs.
+- **The pilot.** The route search takes each cell's neighbours from a table built once, in the same order, and
+  the target scan skips empty cells in C.
+
+That flight now takes 29.4 s. Four wide end-state digests (every record word, the band entries, the playfield,
+the alpha layer and the route grid, after 20,000 to 30,000 frames) are the same as before, and differences
+planted in each kind of compared word are each still reported. All 50 flights and the checks pass. That run took
+576 s, against S-266's 537, but on a slower machine: the checks this left alone ran about a quarter slower too
+(level loads 157 s against 124), while the flights' own time came to 1,740 process-seconds against 1,769. A full
+run's wall time moves with the laptop's heat as much as with the code; timing one flight alone is the fair
+comparison.
+
 ### S-266 · the title screen's chain and band heads, and the plain run's floor
 
 **The title.** S-264 and S-265 left the title screen out of the band-head and chain comparisons, on a reading that
@@ -93,8 +121,8 @@ layout.
 
 **The plain run.** `check_all.py --flights 50`, every flight and check without recording coverage, takes 537 s.
 That is at the budget's floor: its jobs need about 3,200 process-seconds, 540 s at six processes, with level loads
-the longest single job at 124 s. Going further means less work per flight, and gauntpy's own tick is now about half
-of a flight's time; the comparison names a hero's words only when one differs, which trims a little more.
+the longest single job at 124 s. Going further means less work per flight (S-267 measures where it goes); the
+comparison names a hero's words only when one differs, which trims a little more.
 
 ### S-265 · the record chain compared, and the smaller checks on one machine
 

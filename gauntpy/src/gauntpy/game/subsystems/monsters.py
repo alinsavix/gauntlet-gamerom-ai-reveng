@@ -57,6 +57,7 @@ from ..constants import (
     MazeObjIds,
 )
 from ..coords import POS_SHIFT
+from ..mob import LINK_MASK, UPPER_MASK, UPPER_SHIFT
 from ..state import GameState
 from .sound import sound_play as _sound_play
 
@@ -242,17 +243,23 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
     if start_slot is None:
         start_slot = _walk_band_head(state, -_WALK_HALF_SPAN)
 
-    slot = start_slot or state.mobs.depth_list_head
-    for _ in range(len(state.mobs.picture) + 1):        # cycle guard
+    mobs = state.mobs
+    link = mobs.link
+    slot = start_slot or mobs.depth_list_head
+    for _ in range(len(mobs.picture) + 1):        # cycle guard
         if slot == 0:
             return
         # 0x414C8 re-reads the chain head every lap, so a creature that
         # relocated (and re-headed the list) cannot strand the walk.
-        head = state.mobs.depth_list_head
+        head = mobs.depth_list_head
         if head == 0:
             return
-        nxt = state.mobs.next_slot(slot) or head
-        _dispatch_chain_entry(state, slot, frame_word)
+        word = link[slot]
+        nxt = (word & LINK_MASK) or head
+        # Most of the arc is walls and floor items, which the dispatch would turn away on
+        # their type alone: it is decoded here, once, as 0x40FB4 does.
+        if ((word >> UPPER_SHIFT) & UPPER_MASK) in _WALKED_TYPES:
+            _dispatch_chain_entry(state, slot, frame_word)
         # 0x414D0 compares *after* processing, so the entry the walk starts on
         # is always handled even when it is the marker itself.
         slot = nxt
@@ -261,11 +268,17 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
     raise RuntimeError("cycle detected in the monster walk")
 
 
+# The types the walk acts on: everything else leaves 0x40FB4 for the next record.
+_TREASURE = int(MazeObjIds.TREASURE)
+_SUPERSORC = int(MazeObjIds.MONST_SUPERSORC)
+_WALKED_TYPES = frozenset({_TREASURE, *GENERATOR_TYPES, *MONSTER_TYPES})
+
+
 # ROM: part game:0x40FAE | Extracts core type decode, culling and family routing at 0x40FB4-0x4105E.
 def _dispatch_chain_entry(state: GameState, slot: int, frame_word: int) -> None:
     """0x40FB4-0x4105E -- type decode, culling, then the family dispatch."""
     obj_type = state.mobs.obj_type(slot)
-    if obj_type == int(MazeObjIds.TREASURE):
+    if obj_type == _TREASURE:
         # 0x40FBA-0x40FE2: treasure in the walked arc shimmers through its
         # three pictures every fourth frame, before the culling test.
         if frame_word & 6:
@@ -281,7 +294,7 @@ def _dispatch_chain_entry(state: GameState, slot: int, frame_word: int) -> None:
         return
     if obj_type in GENERATOR_TYPES:
         _handle_generator(state, slot, obj_type, frame_word)
-    elif obj_type == int(MazeObjIds.MONST_SUPERSORC):
+    elif obj_type == _SUPERSORC:
         _supersorc_dispatch(state, slot, frame_word)
     else:
         _dispatch_monster(state, slot, obj_type, frame_word)
