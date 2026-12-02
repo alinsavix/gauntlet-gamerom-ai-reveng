@@ -7,7 +7,7 @@ Acceptance criteria (PLAN §6, WP-6 brief):
      increments player.keysnum.
   3. Forcefield damage table: all 8 character × armor combinations yield the
      documented values.
-  4. Dying status sequence: DYING(0x04) → RESPAWN_WAIT(0x08) → REMOVED;
+  4. Dying status sequence: DYING(0x04) → REMOVED;
      when the last player is removed, show_continue_prompt is called.
   5. player_add_score_with_mult: adds base_score × bonusmult; does NOT call
      highscore_check.
@@ -709,12 +709,13 @@ class TestForcefieldDamageTable:
 # =============================================================================
 
 class TestDyingStatusSequence:
+    """Status 0x04 is a ranked hero's initials dwell (0x49DE6), entered only from highscore_check."""
 
     def _setup_dying(self, player_index: int = 0) -> GameState:
         state = _active_state()
         player = state.players[player_index]
         player.status = int(PlayerStatus.DYING)
-        player.highscore_rank = 10               # highscore_check's GAME OVER: no rank
+        player.highscore_rank = 9
         player.state_timer = 0
         return state
 
@@ -730,15 +731,13 @@ class TestDyingStatusSequence:
         # 0x4A068 tests the countdown on the very frame it reaches zero, so the
         # dwell ends there rather than a frame later.
         gp.main_move_players(state)
-        assert p.state_timer == 0
-        assert p.status == int(PlayerStatus.RESPAWN_WAIT)
+        assert p.status == int(PlayerStatus.REMOVED)
 
-    def test_dying_transitions_to_respawn_wait(self):
-        """An expired countdown ends status 0x04 (0x4A06C)."""
+    def test_an_expired_dwell_removes_the_hero(self):
+        """An expired countdown ends status 0x04 with the status cleared (0x4A0D8)."""
         state = self._setup_dying(0)
         gp.main_move_players(state)
-        assert state.players[0].status == int(PlayerStatus.RESPAWN_WAIT), \
-            "DYING must transition to RESPAWN_WAIT"
+        assert state.players[0].status == int(PlayerStatus.REMOVED)
 
     def test_name_entry_and_game_over_reloads_are_the_rom_values(self):
         """highscore_check's two loads: 0x0A8C initials, 0x0258 GAME OVER."""
@@ -790,93 +789,43 @@ class TestDyingStatusSequence:
 
         assert 0x16 in state.sound_log
 
-    def test_respawn_wait_animation_runs_on_the_four_frame_cadence(self):
-        """0x4A646-0x4A696: one animation step per four frames, 7 down to 4."""
+    def test_the_exit_spin_runs_on_the_four_frame_cadence(self):
+        """0x4A646-0x4A696: the facing word steps down to 4, one step per four frames."""
         state = _active_state()
         p = state.players[0]
-        p.status = int(PlayerStatus.RESPAWN_WAIT)
+        p.status = int(PlayerStatus.EXITING)
         p.character = int(Character.WARRIOR)
         p.mob_slot = 30
         p.anim_counter = 0
-        state.player_death_anim_frame[0] = 7
+        p.direction = 7
 
         for _ in range(4):
             gp.main_move_players(state)
-        assert state.player_death_anim_frame[0] == 6
+        assert p.direction == 6
         assert state.mobs.picture[30] == player_animation._ANIM_TABLE_IDLE[6]
 
         for _ in range(8):
             gp.main_move_players(state)
-        assert state.player_death_anim_frame[0] == 4
-        assert p.status == int(PlayerStatus.RESPAWN_WAIT)
+        assert p.direction == 4
+        assert p.status == int(PlayerStatus.EXITING)
 
-    def test_respawn_wait_transitions_to_removed(self):
-        """After RESPAWN_WAIT threshold, player becomes REMOVED (0x00)."""
+    def test_the_end_of_the_exit_clears_the_it_player(self):
+        """0x4A6D6: the IT player leaving resets 0x9049DC to 0xFFFF."""
         state = _active_state()
         p = state.players[0]
-        p.status = int(PlayerStatus.RESPAWN_WAIT)
+        p.status = int(PlayerStatus.EXITING)
         p.anim_counter = 0
-        state.player_death_anim_frame[0] = 4    # animation already finished
-        for _ in range(gp._RESPAWN_WAIT_LIMIT + 1):
-            gp.main_move_players(state)
-        assert p.status == int(PlayerStatus.REMOVED)
-
-    def test_removal_clears_the_it_player(self):
-        """0x4A6D6: removing the IT player resets 0x9049DC to 0xFFFF."""
-        state = _active_state()
-        p = state.players[0]
-        p.status = int(PlayerStatus.RESPAWN_WAIT)
-        p.anim_counter = 0
-        state.player_death_anim_frame[0] = 4
+        p.direction = 4
         state.player_it = 0
-        for _ in range(gp._RESPAWN_WAIT_LIMIT + 1):
+        state.level_players_active = 2
+        for _ in range(gp._EXIT_ANIM_LIMIT + 1):
             gp.main_move_players(state)
         assert state.player_it == 0xFFFF
 
-    def test_show_continue_prompt_called_when_last_player_removed(self):
-        """show_continue_prompt must be called when no players remain (§4.1)."""
-        called = []
-        original = gp.show_continue_prompt
-
-        def _mock(st: GameState) -> None:
-            called.append(True)
-
-        gp.show_continue_prompt = _mock
-        try:
-            state = _active_state()
-            p = state.players[0]
-            p.status = int(PlayerStatus.RESPAWN_WAIT)
-            state.player_death_anim_frame[0] = 4
-            p.anim_counter = gp._RESPAWN_WAIT_LIMIT - 1  # one frame before removal
-            gp.main_move_players(state)
-            assert called, "show_continue_prompt must fire when last player removed"
-        finally:
-            gp.show_continue_prompt = original
-
-    def test_show_continue_not_called_when_other_players_active(self):
-        """show_continue_prompt must NOT fire if another player is still active."""
-        called = []
-        original = gp.show_continue_prompt
-
-        def _mock(st: GameState) -> None:
-            called.append(True)
-
-        gp.show_continue_prompt = _mock
-        try:
-            state = _active_state()
-            # Player 0 near removal, player 1 still active.
-            state.players[0].status = int(PlayerStatus.RESPAWN_WAIT)
-            state.player_death_anim_frame[0] = 4
-            state.players[0].anim_counter = gp._RESPAWN_WAIT_LIMIT - 1
-            _make_player_active(state, 1, health=500)
-            gp.main_move_players(state)
-            assert not called, "must NOT call show_continue_prompt while player 1 is alive"
-        finally:
-            gp.show_continue_prompt = original
-
     def test_full_lifecycle_dying_to_removed(self):
-        """Full DYING → RESPAWN_WAIT → REMOVED sequence without error."""
+        """A full dwell, DYING to REMOVED, without error."""
         state = self._setup_dying(0)
+        state.players[0].state_timer = 150
         for _ in range(200):
             gp.main_move_players(state)
         assert state.players[0].status == int(PlayerStatus.REMOVED)
@@ -2389,14 +2338,6 @@ class TestHandleTport:
 
 
 class TestDeathAnimationSeed:
-
-    def test_frame_starts_from_the_rom_facing(self):
-        """The ROM's animation frame is player_facing_dir itself (0x4A672)."""
-        state = _active_state()
-        p = _make_player_active(state, 0, health=0)
-        p.direction = 4                 # down
-        player_lifecycle.main_health_countdown(state)
-        assert state.player_death_anim_frame[0] == 4
 
     def test_death_clears_the_live_migrated_record_before_reset(self):
         state = _active_state()
@@ -4825,6 +4766,25 @@ class TestNameEntry:
 
         state.player_input_raw[0] = JOY_IDLE & ~mask
 
+    def test_the_editor_redraws_only_the_initial_that_changes(self):
+        """0x49DE6 draws through name_entry_draw_large_char (0x4A44A) at 0x49F14, 0x49FF2 and
+        0x4A05C only: a frame that steps nothing paints nothing, and a step paints its initial."""
+        state = self._entering()
+        prompt = 0 * 5 + 7                        # the panel's first row, setup_infopanel's
+        state.alpha_ram[prompt * 64 + 29] = 0x1234
+        cells = list(state.alpha_ram)
+        state.players[0].name_entry_repeat_delay = 5
+        gp.main_move_players(state)
+        assert state.alpha_ram == cells, "nothing stepped, nothing drawn"
+
+        state.players[0].name_entry_repeat_delay = 1
+        self._hold(state, 0x10)                   # up: steps the initial under the cursor
+        gp.main_move_players(state)
+        changed = {i for i, (old, new) in enumerate(zip(cells, state.alpha_ram)) if old != new}
+        assert changed, "the stepped initial is drawn"
+        assert all(i % 64 in (36, 37) for i in changed), "only the first initial's two columns"
+        assert state.alpha_ram[prompt * 64 + 29] == 0x1234
+
     def test_the_ring_is_backspace_space_a_to_z(self):
         """0x55440: 8 -> space -> 'A'..'Z' -> 8, and back the other way."""
         step = player_names.name_entry_step_char
@@ -4942,19 +4902,6 @@ class TestNameEntry:
         assert ladder[0] == (1_000_000, "Z  "), "a backspace glyph stores as a space"
         assert p.status == int(PlayerStatus.REMOVED)
 
-    def test_an_unranked_player_never_edits_anything(self):
-        state = _active_state()
-        p = _make_player_active(state, 0)
-        p.status = int(PlayerStatus.DYING)
-        p.highscore_rank = player_names._HIGHSCORE_NO_RANK
-        p.state_timer = 2
-        p.initials = [ord("A")] * 3
-        state.debounce_shift_magic[0] = 0x0C
-        gp.main_move_players(state)
-        assert p.initials == [ord("A")] * 3
-        assert p.initials_cursor == 0
-        assert p.status == int(PlayerStatus.DYING)
-
     def test_ranked_entry_writes_prompt_score_rank_and_large_initials(self):
         state = self._entering()
         p = state.players[0]
@@ -5002,57 +4949,26 @@ class TestNameEntry:
 
 
 # =============================================================================
-# 36. Status 0x08 carries two meanings and they must not be conflated
+# 36. Status 0x08 is the exit animation
 # =============================================================================
 
-class TestExitingIsNotRespawnWait:
-    """``player_exit_sequence`` (0x52C66) is the ROM's only writer of status 8;
-    this port also parks a dying hero there for its own death animation, so
-    ``exit_pending`` has to keep the two tails apart."""
-
-    def test_the_two_names_are_the_same_byte(self):
-        assert int(PlayerStatus.EXITING) == int(PlayerStatus.RESPAWN_WAIT) == 0x08
-
-    def test_a_dying_hero_ends_removed_and_never_ends_the_level(self):
-        ended = []
-        state = _active_state()
-        p = state.players[0]
-        p.status = int(PlayerStatus.RESPAWN_WAIT)
-        p.exit_pending = 0
-        p.mob_slot = 30
-        state.player_death_anim_frame[0] = 4
-        state.level_players_active = 1
-
-        from gauntpy.game.subsystems import treasure_rooms
-
-        original = treasure_rooms.show_level_end_bonus_screen
-        treasure_rooms.show_level_end_bonus_screen = lambda st: ended.append(st)
-        try:
-            for _ in range(gp._RESPAWN_WAIT_LIMIT + 8):
-                gp.main_move_players(state)
-        finally:
-            treasure_rooms.show_level_end_bonus_screen = original
-
-        assert p.status == int(PlayerStatus.REMOVED)
-        assert ended == [], "a death is not an exit"
-        assert state.level_players_active == 1, "the death path already counted it"
+class TestExitingIsTheExitAnimation:
+    """``player_exit_sequence`` (0x52C66) is the ROM's only writer of status 8."""
 
     def test_an_exiting_hero_ends_alive_next_and_releases_its_mob(self):
         state = _active_state()
         p = state.players[0]
         p.status = int(PlayerStatus.EXITING)
-        p.exit_pending = 1
         p.mob_slot = 21                       # SLOT_EXIT_ANIMS[0]
         state.mobs.create(21, tile=0x1234, hpos=0, vpos=0, obj_type=0)
-        state.player_death_anim_frame[0] = 4
+        p.direction = 4
         state.level_players_active = 2        # somebody else is still playing
         state.player_it = 0
 
-        for _ in range(gp._RESPAWN_WAIT_LIMIT + 8):
+        for _ in range(gp._EXIT_ANIM_LIMIT + 8):
             gp.main_move_players(state)
 
         assert p.status == int(PlayerStatus.ALIVE_NEXT)   # 0x4A6B2
-        assert p.exit_pending == 0
         assert p.mob_slot == 0                            # 0x4A6D2
         # 0x4A6C0 is mob_depth_remove: out of the chain, picture and position stay.
         assert 21 not in list(state.mobs.iter_chain())
@@ -5066,15 +4982,14 @@ class TestExitingIsNotRespawnWait:
         state = _active_state()
         p = state.players[0]
         p.status = int(PlayerStatus.EXITING)
-        p.exit_pending = 1
         p.character = int(Character.ELF)
         p.mob_slot = 24                       # SLOT_EXIT_ANIMS[3]
         p.anim_counter = 0
-        state.player_death_anim_frame[0] = 4
+        p.direction = 4
         state.level_players_active = 2
 
         seen = []
-        for _ in range(gp._RESPAWN_WAIT_LIMIT):
+        for _ in range(gp._EXIT_ANIM_LIMIT):
             gp.main_move_players(state)
             picture = state.mobs.picture[24]
             if picture and (not seen or seen[-1] != picture):

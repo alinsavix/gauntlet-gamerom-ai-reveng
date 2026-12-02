@@ -71,8 +71,72 @@ None of these is a known difference in play the harness can see; each is a limit
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
+* **Python-only structure the call-graph review found** (S-268). None changes what the lockstep sees; each is
+  shape the ROM does not have, recorded in `CALL_GRAPH_REVIEW.csv` or the crosswalk notes:
+  - Lazy set-ups for a state built without a level load: the forcefield segments
+    (`forcefield_segments_ready`, from `main_cycle_tport_and_ffield` and `_check_forcefield_collision`),
+    the cyclic and random walls (`cyclic_wall_setup_ready`, `random_wall_setup_ready`), the dragon's
+    identity repair (`_dragon_slot`), and `main_start_thief`'s `thief_setup` fallback. The ROM runs each
+    once, in level set-up. Removing them means the tests that build such states call the set-up themselves.
+  - `player_start_inner` snaps the camera onto the first hero placed; `attract_demo_init` gives the demo's
+    Elf a coin through `player_coindrop` before joining it.
+  - `MobTable` keeps the chain's head where the ROM keeps its tail (`mob_depth_list_head`, 0x9049DE, not
+    compared), and the potion scan's `_chain_tail` walks the chain for it; `slip_heads[i]` is the ROM's
+    band entry i + 2 (0x905F84 on), and entries 0 and 1 are not kept.
+  - `shot_dx`/`shot_dy` are Python-only shot fields, read only by `_live_direction`'s fallback for a shot
+    with no direction; the shot creators unlink a slot before a depth placement that never finds it linked.
+  - `_is_player_cell` asks for a live hero's record as well as the ROM's palette nibble (S-257 audited it).
 
 ## Resolved issues
+
+### S-268 · the notes on gauntpy's own forms, and the ROM's call graph against gauntpy's
+
+**The notes.** 116 `# ROM:` notes on game functions say the function holds or does something in a form of its
+own. Each was read against the code. Most still hold; these did not:
+- `_walk_band_head`'s comment said the ROM's band table is screen-relative and gauntpy's playfield-relative.
+  Both are the same playfield bands: the lockstep compares the table every frame. The function now reads as
+  0x49076 and 0x490AC do, from the scroll word less 8 and plus 0x118, and its note names the one real
+  difference, that `slip_heads[k]` is the ROM's entry k + 2 (an odd entry k + 1, which the ROM reads, always
+  names the same record as the even one after it).
+- `_is_player_cell`'s note said it uses gauntpy's identity instead of the palette nibble; it tests the nibble
+  first (S-257). `main_move_players`' note named synthetic-record clean-up and demo accommodations it no
+  longer has. `_pixel_to_slot`, whose docstring said the probes use it, had no callers and is gone.
+- The death sequence kept "the port's own death animation": an unranked hero in status 4 was parked in status
+  8 to spin and dissolve, told apart from an exiting hero by `Player.exit_pending`. `highscore_check` puts
+  only a ranked hero in status 4 (an unranked one keeps its status and gets the GAME OVER dwell), so that arm
+  could not run. It is gone, with `exit_pending`, the `RESPAWN_WAIT` name for 0x08 (now `EXITING`, its only
+  meaning, written only by `player_exit_sequence`) and `player_death_anim_frame`: the spin reads and writes
+  the facing word itself, as 0x4A666-0x4A67C do. `player_death_sequence` runs the editor and its finish for
+  every status-4 hero, as 0x49DE6 does. doc/04 and doc/05 had described status 8 as "dead/respawn wait"; they
+  now give the exit animation.
+- `GameState.getrandom` and gex's `intn` were tagged as `getrandom` itself; they delegate to
+  `GameRandom.getrandom`, which carries all four of the ROM's entries, and are now helpers.
+
+**The call graph.** `tools/rom_callgraph.py` compares, for each game routine, the routines the ROM calls with
+those its Python functions reach. The ROM's side comes from radare2 over every game root and OS routine, plus
+two kinds of call radare2 does not report: `jsr (An)` after a `movea.l #routine,An` (the compiler keeps
+`sound_play` in a2, for one: 258 calls), and a routine's address pushed as an argument (the thief's axis probe
+is handed `mob_probe_up` and its siblings). It is kept in `ROM_CALL_GRAPH.csv`, 2,653 references. The Python
+side follows calls and functions named as values through helpers; a function tagged `part` is a piece of a
+routine's body, so reaching it is not a call; a routine gauntpy has no function for is looked through.
+
+Of 114 differences, two were behaviour gauntpy did not share:
+- `main_treasure_timer` ended a treasure room at the timer's end when `player_activecount` (statuses 1, 2, 8,
+  0x10) was nonzero. 0x4D45E tests `level_players_active`: once every hero has left, the exits have already
+  ended the level and the timer's end does nothing more. It now tests the word.
+- The initials editor redrew its whole panel twice a frame. 0x49DE6 draws one initial at a time through
+  `name_entry_draw_large_char` (0x4A44A): the stepped one in the cursor's palette (0x49F14), and on a commit
+  the committed one in the player's text palette (0x49FF2), then the new cursor (0x4A05C). The panel is
+  `setup_infopanel`'s, drawn as the dwell begins. It now draws as the ROM does, through `draw_initial`, which
+  the panel's own loop (0x4A418) uses too; the secret-name editor had the same fault (S-214).
+
+The other 112 are recorded with their reasons in `CALL_GRAPH_REVIEW.csv`, by class: the record-chain plumbing
+(MobTable's methods for the ROM's placement wrappers and register variants), the alpha text services
+(gauntpy's writers take a cell, not an address), screen set-up done in gauntpy's loaders, the EEPROM model,
+gex's maze decoding, the playfield writers split by what they write, a shared tail the ROM enters by branches,
+and the Python-only structure now listed among the open issues. 90 more calls go to routines the crosswalk
+records as unported. `test_rom_callgraph.py` fails on a new difference until it has a reason, and on a reason
+whose difference has gone.
 
 ### S-267 · where a flight's time goes, and a quarter of it saved
 

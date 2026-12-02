@@ -244,7 +244,6 @@ def test_skip_level_neutralizes_an_in_flight_exit():
     expected = (state.level_next, state.maze_next, state.maze_stride)
     player = state.players[0]
     player.status = PlayerStatus.EXITING
-    player.exit_pending = 1
 
     assert debug_skip_level(state)
 
@@ -252,7 +251,6 @@ def test_skip_level_neutralizes_an_in_flight_exit():
         state.levelnum_current, state.mazenum_current, state.maze_stride,
     ) == expected
     assert player.status == PlayerStatus.ALIVE_NEXT
-    assert player.exit_pending == 0
     assert state.level_start_pending
 
 

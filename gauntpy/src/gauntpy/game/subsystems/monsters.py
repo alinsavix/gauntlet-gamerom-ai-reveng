@@ -176,8 +176,8 @@ def main_move_monsters(state: GameState) -> None:
 
     # 0x49076-0x490CC: two SLIP bucket heads bracket the on-screen band of the
     # chain -- the walk starts at one and stops at the other.
-    start_slot = _walk_band_head(state, -_WALK_HALF_SPAN)
-    state.monster_iter_ptr = (_walk_band_head(state, _WALK_HALF_SPAN)
+    start_slot = _walk_band_head(state, _WALK_START)
+    state.monster_iter_ptr = (_walk_band_head(state, _WALK_STOP)
                               or state.mobs.depth_list_head)
 
     # monsters_everything 0x40E9A branches to the potion scan instead of its
@@ -241,7 +241,7 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
         state.monster_iter_ptr = 0
         return
     if start_slot is None:
-        start_slot = _walk_band_head(state, -_WALK_HALF_SPAN)
+        start_slot = _walk_band_head(state, _WALK_START)
 
     mobs = state.mobs
     link = mobs.link
@@ -300,33 +300,27 @@ def _dispatch_chain_entry(state: GameState, slot: int, frame_word: int) -> None:
         _dispatch_monster(state, slot, obj_type, frame_word)
 
 
-# 0x49076/0x490AC -- the walk covers the arc of the chain between two SLIP
-# bucket heads, 8 px above the visible band and 56 px below it: 288 px in all,
-# comfortably wider than the 263 px culling rectangle so nothing on screen can
-# be skipped by the arc alone.  The ROM's buckets are *screen*-relative (the
-# hardware SLIP list); gauntpy's ``MobTable.slip_heads`` are playfield-relative
-# by design (see mob.py), so the same window is re-derived from the camera
-# midpoint instead of from ``pf_vscroll_lo`` directly.
-_WALK_HALF_SPAN = 144
-_CAM_MID_OFFSET = 0x88          # midpoint of ROM's scroll-8 .. scroll+280 arc
-_SLIP_BAND_PIXELS = 8
+# 0x490AC and 0x49076 -- the walk covers the arc of the chain between the band
+# entries for the vertical scroll word less 8 and plus 0x118: 288 px, wider than
+# the 263 px culling rectangle, so nothing on screen is skipped by the arc alone.
+_WALK_START = -8
+_WALK_STOP = 0x118
 
 
-# ROM: part game:0x49034 | Extracts SLIP start/stop selection using Python playfield-relative bucket representation.
+# ROM: part game:0x49034 | Extracts the band-entry reads at 0x49076-0x490C6; gauntpy's band list starts two ROM entries in (mob.py).
 def _walk_band_head(state: GameState, offset: int) -> int:
-    """The chain entry ``offset`` pixels from the camera midpoint."""
-    mid_y = state.scroll_y + _CAM_MID_OFFSET
-    # 0x49076/0x490AC mask the scroll-relative coordinate with 0x1F0 before
-    # indexing the word table at 0x905F82.  The mask wraps the scan window at
-    # the vertical maze seam.  MobTable's band indices are already shifted one
-    # entry earlier than the ROM's biased tail view (see mob.py).
-    band = ((mid_y + offset) & 0x1F0) // _SLIP_BAND_PIXELS
-    heads = state.mobs.slip_heads
-    if band >= len(heads):
-        # Past the last band: the ROM falls back to ``priority_bucket_heads``,
-        # so the walk wraps once and stops at the chain head.
-        return state.mobs.depth_list_head
-    return heads[band] or state.mobs.depth_list_head
+    """The chain entry for the band ``offset`` pixels from the vertical scroll word.
+
+    0x49076 and 0x490AC mask ``scroll + offset`` with 0x1F0, which wraps the window
+    at the maze's vertical seam, and read the word that many bytes, shifted right
+    by two, past 0x905F82. That is the ROM's entry ``k + 1``, with ``k`` the masked
+    value shifted right by three; gauntpy's ``slip_heads[k]`` holds the ROM's entry
+    ``k + 2``. Every band a record has is even (mob.py), so an odd entry always
+    names the same record as the even one after it. An empty entry means the
+    chain's first record, which the ROM keeps at 0x905F80.
+    """
+    band = ((state.scroll_y + offset) & 0x1F0) >> 3
+    return state.mobs.slip_heads[band] or state.mobs.depth_list_head
 
 
 # ROM: direct game:0x4119A | Represents monster_special_handler, the shared moving, attack and idle branch entry.

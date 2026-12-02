@@ -112,20 +112,15 @@ class GameMode(IntEnum):
 class PlayerStatus(IntEnum):
     """``player_status`` (0x9049A0), one byte per player. §4.1.
 
-    0x08 carries two meanings that the ROM never has to tell apart because it
-    only ever *writes* it from one place: ``player_exit_sequence`` (0x52C66)
-    parks a hero in it for the exit animation the status-8 branch of
-    ``main_move_players`` (0x4A646-0x4A6E6) runs.  This port also animates a
-    dying hero -- the ROM's death path resets the player outright -- so
-    ``Player.exit_pending`` says which of the two a status-8 player is in, and
-    ``EXITING`` is the name to use at the exit call sites.
+    0x08 is written in one place, ``player_exit_sequence`` (0x52C66), which parks
+    a hero in it for the exit animation the status-8 branch of
+    ``main_move_players`` (0x4A646-0x4A6E6) runs.
     """
 
     REMOVED = 0x00
     ALIVE_HERE = 0x01
     ALIVE_NEXT = 0x02
     DYING = 0x04
-    RESPAWN_WAIT = 0x08
     EXITING = 0x08
     SELECTING = 0x10
     SECRET_NAME_ENTRY = 0x20

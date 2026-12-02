@@ -16,12 +16,12 @@ def player_activecount(state: GameState) -> int:
     """0x4D900 ``player_activecount`` -- players with status 1, 2, 8 or 0x10.
 
     Reference: doc/04_game_subsystems.md §16; PlayerStatus values 1/2/8/0x10
-    = ALIVE_HERE / ALIVE_NEXT / RESPAWN_WAIT / SELECTING.
+    = ALIVE_HERE / ALIVE_NEXT / EXITING / SELECTING.
     """
     active_statuses = (
         int(PlayerStatus.ALIVE_HERE),
         int(PlayerStatus.ALIVE_NEXT),
-        int(PlayerStatus.RESPAWN_WAIT),
+        int(PlayerStatus.EXITING),
         int(PlayerStatus.SELECTING),
     )
     return sum(1 for p in state.players if p.status in active_statuses)

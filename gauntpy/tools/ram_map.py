@@ -201,7 +201,6 @@ UNCOMPARED: dict[str, str] = {
     'wrap_v': 'a bit of level_flags_4',
     'level_start_pending': "gauntpy's own flag for a level loaded behind the start screen; the ROM keeps no word, "
                            "only where main_start_game is, and global_delay_timer (0x904A4E) is compared",
-    'player_death_anim_frame': "0x9049A4 is the facing word, compared as each hero's direction",
     'tport_route_forward': '22 words to a 128-byte alpha row; the harness compares those rows',
     # The note names another word.
     'secret_saved_keys': 'a copy of monster_spawn_probability_bonus (0x90405F), compared there',

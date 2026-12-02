@@ -407,12 +407,12 @@ def _secret_room_payout(state: GameState, completed: bool) -> bool:
         player = state.players[winner]
         if (completed                                            # 0x4D748
                 and player.status in (int(PlayerStatus.ALIVE_NEXT),
-                                      int(PlayerStatus.RESPAWN_WAIT))):
+                                      int(PlayerStatus.EXITING))):
             open_name_entry = True
             bonus = _SECRET_ROOM_BONUS * (player.coin_count & 0xFFFF)  # 0x4D778
             player.score += bonus                                # 0x4D788
             state.bonus_amount = bonus
-        if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.RESPAWN_WAIT)):
+        if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.EXITING)):
             from .treasure_rooms import _hero_leaves_for_the_tally
 
             _hero_leaves_for_the_tally(state, winner)            # 0x4D7C0-0x4D85C

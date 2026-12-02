@@ -142,7 +142,7 @@ def _run_exit_animation(state: GameState, frames: int = 96) -> None:
     if state.game_mode < 0:
         state.game_mode = int(GameMode.NORMAL)
     for _ in range(frames):
-        if not any(p.exit_pending for p in state.players):
+        if not any(p.status == int(PlayerStatus.EXITING) for p in state.players):
             return
         main_move_players(state)
     raise AssertionError("the exit animation never finished")
@@ -160,6 +160,7 @@ def _treasure_state(timer: int, *, player_alive: bool = True) -> GameState:
     state.treasure_timer = timer
     if player_alive:
         state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.level_players_active = 1
     return state
 
 
@@ -292,12 +293,17 @@ class TestTreasureTimer:
         main_treasure_timer(state)
         assert state.treasure_timer == 0xFFFE
 
-    def test_multiple_active_players_counted(self):
-        """player_activecount (0x4D900) counts statuses 1, 2, 8 and 0x10."""
+    def test_the_end_tests_the_heroes_still_on_the_level(self):
+        """0x4D45E tests level_players_active, not the statuses player_activecount counts."""
         state = _treasure_state(1, player_alive=False)
         state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
-        state.players[1].status = int(PlayerStatus.RESPAWN_WAIT)
+        state.players[1].status = int(PlayerStatus.EXITING)
         state.players[2].status = int(PlayerStatus.SELECTING)
+        main_treasure_timer(state)
+        assert state.game_mode == GameMode.NORMAL, "every hero has left: the exits ended the level"
+
+        state = _treasure_state(1, player_alive=False)
+        state.level_players_active = 1
         main_treasure_timer(state)
         assert state.game_mode == GameMode.TREAS_EXIT
 

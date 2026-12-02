@@ -323,7 +323,7 @@ def _name_entry_finish(state: GameState, player_index: int) -> None:
     show_continue_prompt(state)                              # 0x4A110
 
 
-# ROM: direct game:0x49DE6 | Status-4 countdown/editor boundary with extracted edit/finish arms; Python's additional unranked status-8 death animation is not a separate ROM routine.
+# ROM: direct game:0x49DE6 | Status-4 countdown/editor boundary with extracted edit/finish arms.
 def player_death_sequence(state: GameState, player_index: int) -> None:
     """0x49DE6 -- the status-0x04 per-frame handler (§4.1, player lifecycle).
 
@@ -332,13 +332,12 @@ def player_death_sequence(state: GameState, player_index: int) -> None:
     *countdown*: ``player_state_timer`` (0x904A26) is decremented once per
     frame while it is non-zero, and the state ends when it reaches zero
     (0x4A06C).  There is no fixed 0x40 death animation anywhere in the
-    lifecycle -- the animated part is the status-0x08 branch of
-    main_move_players, which runs on the per-four-frame cadence below.
+    lifecycle.
 
-    Status 0x04 is entered only from ``highscore_check`` (0x49DA6): with
-    initials to enter it loads 0x0A8C (2700 frames, 45 s, 0x49D88); the plain
-    GAME OVER display loads 0x0258 (600 frames, 0x49DCA).  05_data_reference's
-    0x904A26 entry documents both.
+    Status 0x04 is entered only from ``highscore_check`` (0x49DA6), for a hero
+    with initials to enter, and it loads 0x0A8C (2700 frames, 45 s, 0x49D88);
+    the plain GAME OVER display loads 0x0258 (600 frames, 0x49DCA) and leaves
+    the status alone.  05_data_reference's 0x904A26 entry documents both.
 
     The body in between is the initials editor, and all of it is RAM:
 
@@ -356,38 +355,38 @@ def player_death_sequence(state: GameState, player_index: int) -> None:
       * the dwell ends when the countdown expires **or** the cursor passes the
         third initial (0x4A068), and the record is inserted there.
 
-    A plain death does not pass through the ROM's copy of this at all: the
-    health-zero path in main_health_countdown resets the player outright and
-    only ``highscore_check`` can put it in status 4.  This port keeps its own
-    death animation afterwards, so the expired dwell hands over to the
-    status-0x08 branch instead of straight to REMOVED.
+    A plain death does not pass through this at all: the health-zero path in
+    main_health_countdown resets the player outright.
     """
     player = state.players[player_index]
-    editing = 0 <= player.highscore_rank < _HIGHSCORE_NO_RANK
-
     if player.state_timer > 0:                       # 0x49E12: tst / subq #1
         player.state_timer -= 1
-
-    if editing:
-        _name_entry_edit(state, player_index)
-        # 0x4A068: still running while the countdown has time left and the
-        # cursor has not walked past the third initial.
-        if player.state_timer > 0 and player.initials_cursor != _NAME_ENTRY_LENGTH:
-            return
-        _name_entry_finish(state, player_index)
+    _name_entry_edit(state, player_index)
+    # 0x4A068: still running while the countdown has time left and the
+    # cursor has not walked past the third initial.
+    if player.state_timer > 0 and player.initials_cursor != _NAME_ENTRY_LENGTH:
         return
-    elif player.state_timer > 0:
-        return
+    _name_entry_finish(state, player_index)
 
-    player.status = int(PlayerStatus.RESPAWN_WAIT)
-    player.exit_pending = 0
-    player.anim_counter = 0
-    state.player_death_anim_frame[player_index] = player.direction & 0x07
+
+# ROM: helper | The cursor's palette word in the initials editor, 0xC000 + (player << 10) (0x49EDC-0x49EE0).
+def _cursor_palette(player_index: int) -> int:
+    from .score import PLAYER_TEXT_PALETTE_WORDS
+
+    return PLAYER_TEXT_PALETTE_WORDS[player_index] - 0x1000
 
 
 # ROM: part game:0x49DE6 | Initials editor velocity, repeat and cursor-commit arm at 0x49E20-0x4A066.
 def _name_entry_edit(state: GameState, player_index: int) -> None:
-    """0x49E20-0x4A066 -- one frame of the initials editor."""
+    """0x49E20-0x4A066 -- one frame of the initials editor.
+
+    It redraws only what changes, through ``name_entry_draw_large_char`` (0x4A44A): the
+    stepped initial in the cursor's palette (0x49F14), and on a commit the committed one in
+    the player's text palette (0x49FF2) and then the new cursor's (0x4A05C). The rest of the
+    panel is ``setup_infopanel``'s, drawn when the dwell began.
+    """
+    from .score import PLAYER_TEXT_PALETTE_WORDS, draw_initial
+
     player = state.players[player_index]
 
     # 0x49E20-0x49E34: the raw input word's direction nibble, active-high.
@@ -411,23 +410,24 @@ def _name_entry_edit(state: GameState, player_index: int) -> None:
                 player.initials[cursor] = name_entry_step_char(
                     player.initials[cursor], velocity, bool(cursor),
                 )                                    # 0x49ED0/0x49EEE
+                draw_initial(state, player_index, cursor, _cursor_palette(player_index))   # 0x49F14
         # 0x49F32-0x49F60: reload from the accumulated velocity.
         delay = ((_NAME_ENTRY_VELOCITY_LIMIT - abs(velocity))
                  >> _NAME_ENTRY_REPEAT_SHIFT) + _NAME_ENTRY_REPEAT_BASE
     player.name_entry_repeat_delay = delay & 0xFF    # 0x49F62
-    from .score import draw_player_initials_entry
-
-    draw_player_initials_entry(state, player_index)
 
     if not _name_entry_commit_pressed(state, player_index):
         return
     if player.state_timer >= _NAME_ENTRY_COMMIT_ARMED_BELOW:   # 0x49FAA
         return
+    if 0 <= cursor < _NAME_ENTRY_LENGTH:             # 0x49FC0-0x49FF2: the committed one, in text colours
+        draw_initial(state, player_index, cursor, PLAYER_TEXT_PALETTE_WORDS[player_index])
     if 0 <= cursor < _NAME_ENTRY_LENGTH and \
             player.initials[cursor] == _NAME_ENTRY_BACKSPACE:  # 0x49FFC
         cursor -= 1                                  # 0x4A016
     else:
         cursor += 1                                  # 0x4A008
         player.state_timer = _NAME_ENTRY_STEP_TIMEOUT           # 0x4A00E
+    if 0 <= cursor < _NAME_ENTRY_LENGTH:             # 0x4A018-0x4A05C: the new cursor
+        draw_initial(state, player_index, cursor, _cursor_palette(player_index))
     player.initials_cursor = max(0, cursor)          # 0x4A066
-    draw_player_initials_entry(state, player_index)

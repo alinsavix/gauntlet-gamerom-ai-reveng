@@ -342,7 +342,6 @@ def player_resetcounters(state: GameState, player_index: int) -> None:
     player.stundelay = 0                                     # 0x904A54
     state.player_tport_phase[player_index] = -1              # 0x904BCE = 0xFFFF
     state.player_walking[player_index] = 0                    # port-side frame result
-    player.exit_pending = 0
 
 
 # ROM: part game:0x4017E | Delegates only the game_vblank player palette subsection at 0x401DE-0x40304 to display.player_palette_vblank, not the full interrupt entry.
@@ -662,10 +661,6 @@ def _player_dies(state: GameState, player_index: int) -> None:
     character = player.character
     # death_damage_counter is left alone: only player_start_inner (0x48E52) and the Death
     # dismissal (0x49A50) write it, so a dead hero's count stands until the hero joins again.
-    # The ROM's animation frame *is* player_facing_dir (0x9049A4), so the death
-    # sequence starts from whatever way the hero was facing and counts down to 4
-    # (0x4A672).
-    state.player_death_anim_frame[player_index] = player.direction & 0x07
     # The low-health latch and its speech timer survive a death: a coin (0x42C46)
     # or joining (0x48980) resets both, and food the latch alone (0x51D2C).
     _leave_death_drop(state, player_index, player.mob_slot)   # 0x467F2-0x46992

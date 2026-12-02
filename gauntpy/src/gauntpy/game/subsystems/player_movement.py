@@ -104,26 +104,6 @@ def _player_speed(player) -> int:  # noqa: ANN001
 # Slot/pixel helpers (§23)
 # ---------------------------------------------------------------------------
 
-# ROM: helper | Python sprite-origin/body-cell conversion used by compatibility collision logic; deliberately differs from native record-cell migration.
-def _pixel_to_slot(x: int, y: int) -> int:
-    """Convert a hero MOB origin to the cell its *body* is probing from (§23).
-
-    A 3x3 hero is centred in a 16-pixel cell by storing its horizontal origin
-    four pixels to the left, so the column takes the ROM's HOFFSET+8 (12 px)
-    correction and names the cell under the sprite centre. The row is the plain
-    one the collision probes want -- the cell the hero's feet are in.
-
-    This is deliberately *not* ``coords.mob_cell_of``: that one is where the
-    record lives (it hands the row over half a cell early, so a hero leaning
-    into the next row already owns it), and the two disagree for seven pixels
-    per row. ``migrate_player_record`` uses the record rule; the directional
-    probes use this one.
-    """
-    row = (y >> 4) & 0x1F
-    col = ((x + 12) >> 4) & 0x1F
-    return (row << 5) | col
-
-
 # ROM: helper | Bridges Python active-high directions to the ROM direction-table representation; 0x580FC is a data table, not a routine.
 def _direction_from_input(delta: int) -> int:
     """Translate gauntpy's active-high direction bits through ROM 0x580FC."""

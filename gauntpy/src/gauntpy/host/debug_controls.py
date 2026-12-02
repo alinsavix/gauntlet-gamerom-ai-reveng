@@ -121,10 +121,7 @@ def debug_skip_level(state: GameState) -> bool:
                 int(PlayerStatus.ALIVE_HERE),
                 int(PlayerStatus.ALIVE_NEXT),
             )
-            or (
-                player.status == int(PlayerStatus.EXITING)
-                and player.exit_pending
-            )
+            or player.status == int(PlayerStatus.EXITING)
         )
     ]
     if not survivors:
@@ -141,7 +138,7 @@ def debug_skip_level(state: GameState) -> bool:
     was_bonus_room = in_bonus_room(state)
     was_secret_room = in_secret_room(state)
     transition_in_flight = any(
-        state.players[index].exit_pending for index in survivors
+        state.players[index].status == int(PlayerStatus.EXITING) for index in survivors
     )
     if not was_bonus_room and not transition_in_flight:
         compute_next_level(state, int(MazeObjIds.EXIT))
@@ -149,7 +146,6 @@ def debug_skip_level(state: GameState) -> bool:
     for index in survivors:
         player = state.players[index]
         player.status = int(PlayerStatus.ALIVE_NEXT)
-        player.exit_pending = 0
 
     advance_level_countdowns(state)
     if was_bonus_room:

@@ -177,7 +177,7 @@ def _probe_phase(state: GameState, slot: int, step: int,
     return h, v, d6, clear, None
 
 
-# ROM: part game:0x4119A | Extracted player-contact branch predicate at 0x4129E, using live Python identity instead of the ROM palette nibble.
+# ROM: part game:0x4119A | Extracted player-contact branch predicate at 0x4129E: the ROM's palette-nibble test, then the live hero whose record the cell is.
 def _is_player_cell(state: GameState, cell: int) -> bool:
     """0x4129E -- the palette nibble the ROM reads a hero sprite by.
 

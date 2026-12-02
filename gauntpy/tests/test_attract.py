@@ -513,9 +513,7 @@ class TestDemoInit:
             furthest_stream_pos = max(
                 furthest_stream_pos, state.demo_stream_pos[1],
             )
-            reached_exit |= bool(elf.exit_pending) or elf.status == int(
-                PlayerStatus.ALIVE_NEXT
-            )
+            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVE_NEXT))
             if elf.mob_slot:
                 x = hpos_x(state.mobs.hpos[elf.mob_slot])
                 y = vpos_y(state.mobs.vpos[elf.mob_slot])
@@ -557,9 +555,7 @@ class TestDemoInit:
         for _ in range(7200):
             tick(state)
             elf_became_it |= state.player_it == 1
-            reached_exit |= bool(elf.exit_pending) or elf.status == int(
-                PlayerStatus.ALIVE_NEXT
-            )
+            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVE_NEXT))
             monsters = sum(
                 1 for slot in range(32, 1024)
                 if int(MazeObjIds.MONST_GHOST)
@@ -639,10 +635,7 @@ class TestDemoInit:
 
         for _ in range(7200):
             tick(state)
-            reached_exit |= (
-                bool(elf.exit_pending)
-                or elf.status == int(PlayerStatus.ALIVE_NEXT)
-            )
+            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVE_NEXT))
 
         assert reached_exit
         assert state.demo_stream_pos[1] >= 148

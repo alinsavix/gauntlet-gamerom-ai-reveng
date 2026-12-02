@@ -168,7 +168,7 @@ def _run_exit_animation(state: GameState, frames: int = 96) -> None:
     if state.game_mode < 0:
         state.game_mode = int(GameMode.NORMAL)
     for _ in range(frames):
-        if not any(p.exit_pending for p in state.players):
+        if not any(p.status == int(PlayerStatus.EXITING) for p in state.players):
             # The arrival sparkle has no shot pass here to play it out, and the
             # handoff later in the same frame waits for slots 13-16 (0x4808C).
             for slot in SLOT_SHOT_EXPLOSIONS:
@@ -241,7 +241,6 @@ class TestPlayerExitSequence:
 
         # 0x52C66: status 8 for the dissolve, not straight to 2.
         assert state.players[0].status == int(PlayerStatus.EXITING)
-        assert state.players[0].exit_pending == 1
         assert state.mobs.picture[slot0] == 0          # sprite lifted out
         assert (0x0E + 0) in state.sound_log         # per-player exit sound
         # Player 1 is still ALIVE_HERE, so no level advance happened.
@@ -267,7 +266,7 @@ class TestPlayerExitSequence:
         assert p.mob_slot == anim_slot
         for _ in range(8):                   # two spin steps at four frames each
             gp.main_move_players(state)
-        assert state.player_death_anim_frame[0] == 4
+        assert p.direction == 4
         assert p.status == int(PlayerStatus.EXITING)
 
         # 0x4A796: the dissolve table drives the picture while the counter runs.

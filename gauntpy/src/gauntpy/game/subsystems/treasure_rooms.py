@@ -124,13 +124,13 @@ def main_treasure_timer(state: GameState) -> None:
       * ``mazenum_current`` must be >= 104 -- a treasure or secret room.
 
     The timer then decrements once per frame and every 60th frame speaks the
-    remaining seconds (``_countdown_speech``).  When it reaches zero with at
-    least one player still counted by ``player_activecount``, the level ends via
+    remaining seconds (``_countdown_speech``).  When it reaches zero with any
+    hero still on the level (``level_players_active``, 0x904928), the level ends via
     ``show_level_end_bonus_screen`` (0x4D456-0x4D466).
 
     Reference: doc/04_game_subsystems.md §16.
     """
-    from .level_state import in_bonus_room, player_activecount
+    from .level_state import in_bonus_room
 
     # main_treasure_timer only tests this shared timer. main_start_game owns its
     # decrement and transition actions at 0x4817C-0x481E8.
@@ -156,7 +156,7 @@ def main_treasure_timer(state: GameState) -> None:
 
     # Timer just expired: end the level if anyone is still present.
     if state.treasure_timer == 0:              # 0x4D456
-        if player_activecount(state) > 0:   # 0x4D45E level_players_active
+        if state.level_players_active:     # 0x4D45E tst.w level_players_active
             show_level_end_bonus_screen(state)
 
 
@@ -225,7 +225,7 @@ def _bonus_recipients(state: GameState) -> list[int]:
     """
     return [
         i for i, p in enumerate(state.players)
-        if p.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.RESPAWN_WAIT))
+        if p.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.EXITING))
     ]
 
 
@@ -249,7 +249,6 @@ def _hero_leaves_for_the_tally(state: GameState, player_index: int) -> None:
         state.mobs.unlink_and_clear(player.mob_slot)
     else:
         state.mobs.depth_remove(player_index + 0x14)
-        player.exit_pending = 0
     player.status = int(PlayerStatus.ALIVE_NEXT)
 
 
@@ -347,7 +346,7 @@ def show_level_end_bonus_screen(state: GameState) -> None:
     )
     if not was_secret_room:
         for i, player in enumerate(state.players):   # 0x4D692-0x4D712
-            if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.RESPAWN_WAIT)):
+            if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.EXITING)):
                 _hero_leaves_for_the_tally(state, i)
     for player in state.players:                     # 0x4D8A4-0x4D8AE
         player.mob_slot = 0

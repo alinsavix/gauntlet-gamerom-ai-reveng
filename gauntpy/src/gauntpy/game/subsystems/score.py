@@ -564,6 +564,13 @@ def attract_highscores(state: GameState) -> None:
             )
 
 
+# ROM: helper | One initial of the entry panel, as 0x49F14, 0x49FF2, 0x4A05C and the loop at 0x4A418-0x4A42E hand it to name_entry_draw_large_char (0x4A44A).
+def draw_initial(state: GameState, player_index: int, offset: int, attribute: int) -> None:
+    code = state.players[player_index].initials[offset]
+    character = "\b" if code == 0x08 else chr(code or 0x20)
+    write_alpha_name_entry_large_char(state, 36 + offset * 2, player_index * 5 + 9, character, attribute)
+
+
 # ROM: direct game:0x4A2CA | Per-player score/rank/initials display boundary; large-character drawing is delegated, not a body of the separate small-character routine.
 def draw_player_initials_entry(state: GameState, player_index: int) -> None:
     """Port draw_player_initials_entry 0x4A2CA into alpha RAM."""
@@ -578,15 +585,10 @@ def draw_player_initials_entry(state: GameState, player_index: int) -> None:
     rank = player.highscore_rank
     rank_text = "#10" if rank == 9 else f" #{rank + 1}"      # 0x4A398-0x4A3C6
     write_alpha_text(state, 32, row + 3, rank_text, attribute - 0x1000)
-    for offset, code in enumerate(player.initials[:3]):
-        character = "\b" if code == 0x08 else chr(code or 0x20)
-        char_attribute = (
-            attribute - 0x1000
-            if offset == player.initials_cursor
-            else attribute
-        )
-        write_alpha_name_entry_large_char(                   # 0x4A418-0x4A42E
-            state, 36 + offset * 2, row + 2, character, char_attribute,
+    for offset in range(3):                                  # 0x4A418-0x4A42E
+        draw_initial(
+            state, player_index, offset,
+            attribute - 0x1000 if offset == player.initials_cursor else attribute,
         )
 
 

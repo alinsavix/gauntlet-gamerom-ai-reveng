@@ -735,6 +735,15 @@ reexports and assignment aliases do not create additional implementations.
 facade dependencies; `test_game_package_architecture.py` fixes the public
 compatibility allowlist rather than exporting every future extracted helper.
 
+`tools/rom_callgraph.py` compares the calls each routine makes with the calls its
+Python functions make, through the `# ROM:` metadata: the ROM's graph is kept in
+`ROM_CALL_GRAPH.csv` (`--write-rom` rebuilds it with radare2), and every call one
+side makes and the other does not has its reason in `CALL_GRAPH_REVIEW.csv`.
+`test_rom_callgraph.py` fails on a new difference, and on a reason whose
+difference has gone. A new difference is a change in shape: bring the code back
+to the ROM's, or record why it differs; `--why ROUTINE CALLEE` shows the Python
+path behind one.
+
 `maze_rom.py` owns ROM acquisition and the gex decoder/stamp adapters;
 `game/maze.py` owns setup sequencing, random selection, and native memory writes.
 Decoded maze data satisfies the pure `MazeData` contract. Acquiring a maze

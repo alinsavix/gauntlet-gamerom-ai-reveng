@@ -507,8 +507,8 @@ Processes all 4 player slots each frame. Four main sections:
 
 3. **Per-player loop:** For each player, dispatches on `player_status`:
    - Status `0x20` (secret winner name entry): run `secret_name_entry_update`
-   - Status `0x04` (dying): run death sequence
-   - Status `0x08` (dead/respawn wait): cycle idle animation; when counter reaches 0x20, transition to removed and call `show_continue_prompt` if no players remain
+   - Status `0x04` (a ranked hero's initials dwell): run `player_death_sequence` (0x49DE6), which ends by clearing the status (0x4A0D8)
+   - Status `0x08` (exiting, written only by `player_exit_sequence` at 0x52C66): spin the facing word down to 4 on the idle pictures, one step per four frames (0x4A646-0x4A696), then step the exit dissolve (0x5870A); when the counter reaches 0x20, set status 2, release the exit-animation record, drop the IT label and count the hero off the level, running the end-of-level countdowns and the tally when it was the last (0x4A6AA-0x4A78C)
    - Active gameplay: update the 60-frame damage sample, power-up timers,
      input, movement, tile interactions, shooting, and the per-player ROM
      picture selection in §2.2. This happens for every active slot, not in a
@@ -3037,7 +3037,7 @@ Handles the treasure room countdown. When the player enters a treasure room:
 - At 10 seconds on levels above 30, a 1-in-16 gate may choose one of four fake spoken countdowns. The pointer table at 0x5ABE0 selects a five-number sequence at 0x5AB90–0x5ABDF for displayed seconds 10–6; at 6 it follows with JUST KIDDING or FOOLED YOU from 0x5ABF0
 - Without a fake countdown, displayed second 6 has a 1-in-4 chance to play one of four warning lines from 0x5AC08, with a parallel 1/2-second suppression count from 0x5AC18
 - At 0, selects a timeout line from 0x5ABF8 (settings bit 11 forces ZERO; otherwise random among ZERO, BETTER LUCK NEXT TIME, ZERO, and LOOKS LIKE YOU LOSE)
-- When the timer reaches zero and at least one player remains, calls `show_level_end_bonus_screen` (0x4D476)
+- When the timer reaches zero and `level_players_active` (0x904928) is nonzero, calls `show_level_end_bonus_screen` (0x4D476) (0x4D456-0x4D466); once every hero has left by an exit, the last exit has already ended the level, and the timer's end does nothing
 
 Sub-function 0x4D900 (`count_active_players`): counts players with status 1/2/8/0x10.
 

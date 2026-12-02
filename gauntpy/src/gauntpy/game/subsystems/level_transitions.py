@@ -239,7 +239,6 @@ def player_exit_sequence(state: GameState, player_index: int,
 
     player = state.players[player_index]
     player.status = int(PlayerStatus.EXITING)      # 0x52C66
-    player.exit_pending = 1
 
     # 0x52C6C-0x52D26: the animation MOB stands in the exit, one reserved slot
     # per player, wearing whatever picture the hero was wearing.  The ROM's
@@ -273,8 +272,6 @@ def player_exit_sequence(state: GameState, player_index: int,
     player.powers &= 0xF3FF
     player.mob_slot = anim_slot                    # 0x52DA0
     player.anim_counter = 0                        # 0x52DAE
-    # The dissolve starts by spinning the hero's facing down to 4 (0x4A672).
-    state.player_death_anim_frame[player_index] = player.direction & 0x07
 
     compute_next_level(state, exit_type)           # 0x52DB2 tail
 

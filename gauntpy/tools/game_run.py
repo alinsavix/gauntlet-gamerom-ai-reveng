@@ -1157,8 +1157,7 @@ class Pilot:
             # A secret room's winner walks out once it has had a while at the task.
             winner = state.players[state.secret_player]
             if (frame - self.arrived > self.room_time and winner.mob_slot >= 0x20
-                    and winner.status == PlayerStatus.ALIVE_HERE and state.player_tport_phase[winner.index] < 0
-                    and not winner.exit_pending):
+                    and winner.status == PlayerStatus.ALIVE_HERE and state.player_tport_phase[winner.index] < 0):
                 lockstep.force_exit(winner.index)
                 self.room_time = 10_000 if self.rooms else self.rng.randint(300, 1500)
         if state.mazenum_current >= 0x68:
@@ -1212,7 +1211,7 @@ class Pilot:
             lockstep.force_secret(here[0])
             self.secret_level = self.level
         # Each hero's exit computes the next level again, so this holds to the last one.
-        if any(player.exit_pending for player in state.players):
+        if any(player.status == PlayerStatus.EXITING for player in state.players):
             lockstep.aim(*self.target)
             if self.tricks or (self.thief and self.target[1] in _TRICK_TPORT_MAZES):
                 lockstep.ready_trick()

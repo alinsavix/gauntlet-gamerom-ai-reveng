@@ -498,7 +498,7 @@ class _StateRandom:
     def __init__(self, state: GameState) -> None:
         self.state = state
 
-    # ROM: adapter game:0x5FC4E | gex intn protocol delegation to the shared game RNG, not another RNG body.
+    # ROM: helper | gex's intn protocol, delegating to the shared game RNG (GameRandom.getrandom, 0x5FC4E); not another RNG body.
     def intn(self, bound: int) -> int:
         return self.state.getrandom(bound)
 

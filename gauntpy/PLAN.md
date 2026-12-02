@@ -439,8 +439,9 @@ the lifecycle half of `main_move_players`.
   cadence does *not* change with health).
 - `player_damage_sample_update` (0x50E34): the signed 60-frame damage window,
   saturating at 0x7D00.
-- Per-player status machine (`PlayerStatus`): selecting → alive → dying →
-  respawn wait → removed, plus secret-room name entry.
+- Per-player status machine (`PlayerStatus`): selecting → alive → exiting →
+  alive next, or alive → removed (with the initials dwell first when the score
+  ranks), plus secret-room name entry.
 - `player_join` (0x48BB6) → `player_start_inner` → `player_join_finalize`.
 - `player_tile_interact` (0x511AC): the big dispatch — food (+100 health), keys,
   treasure, doors, transporters, exits, stun tiles, acid, slow-motion.

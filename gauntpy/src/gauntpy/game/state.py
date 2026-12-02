@@ -62,9 +62,6 @@ class Player:
     initials: list[int] = field(default_factory=lambda: [0x41, 0x41, 0x41])
     name_entry_velocity: int = 0                # 0x904A2E, signed word +-0xA0
     name_entry_repeat_delay: int = 0            # 0x904A36, byte
-    #: Set by ``player_exit_sequence`` so the shared 0x08 status can tell the
-    #: exit animation apart from this port's death animation (see PlayerStatus).
-    exit_pending: int = 0
 
     # ROM: helper | Python ALIVE_HERE bit predicate; not the ROM's four-status active-party count.
     @property
@@ -247,13 +244,6 @@ class GameState:
     # current start-game loop, incremented by main_start_game (0x48020).
     # speech_welcome (0x48754) uses 600 as both its gate and its reload.
     welcome_elapsed_frames: int = 0
-    # 0x9049A4 ``player_facing_dir``, as reused by the status-0x08 branch of
-    # main_move_players (0x4A672) for the death/exit animation frame, which
-    # counts 7 -> 4 one step per four frames. Kept beside ``Player.direction``, the
-    # same word's facing, because the spin sets both.
-    player_death_anim_frame: list[int] = field(
-        default_factory=lambda: [7] * NUM_PLAYERS
-    )
     # 0x905F48 ``dizzy_timer``, 2 B x 4: the "you are dizzy" countdown a
     # poisoned food or potion arms with 0x4B0 frames (0x51C68/0x5166E).
     # Wholesome food and potions clear it (0x51BF8/0x51CDA) and
@@ -918,7 +908,7 @@ class GameState:
     def players_active_count(self) -> int:
         return len(self.active_players)
 
-    # ROM: adapter game:0x5FC4E | Delegates to the state's GameRandom instance; not a second RNG implementation. Legacy state.py tport_restore_player_picture ownership is absent.
+    # ROM: helper | Delegates to the state's GameRandom instance (GameRandom.getrandom, 0x5FC4E); not a second RNG implementation.
     def getrandom(self, bound: int) -> int:
         """Shorthand for the game's ``getrandom(bound)``."""
         return self.rng.getrandom(bound)

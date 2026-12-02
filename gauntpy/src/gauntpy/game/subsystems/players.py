@@ -126,14 +126,14 @@ _FORCEFIELD_DAMAGE_TABLE = [
     1, 1, 5, 3,   # armor_power_bit=1 (extra armor, powers & 0x02)
 ]
 
-# RESPAWN_WAIT counter limit; transition when reached (main_move_players
+# The exit animation ends when its counter reaches 0x20 (main_move_players
 # 0x4A6A0: ``cmpi.w #$20, player_anim_counter``).
-_RESPAWN_WAIT_LIMIT = 0x20
+_EXIT_ANIM_LIMIT = 0x20
 
-# Death/exit animation: the frame counter counts down to 4 (0x4A666), one step
-# per four frames (0x4A652 ``andi.w #$3``).
-_DEATH_ANIM_LAST_FRAME = 4
-_DEATH_ANIM_STEP_MASK = 0x03
+# Its spin turns the facing word down to 4 (0x4A666), one step per four frames
+# (0x4A652 ``andi.w #$3``).
+_EXIT_SPIN_LAST_FACING = 4
+_EXIT_SPIN_STEP_MASK = 0x03
 
 # escape_timer value that fires maze_convert_walls_to_exits (0x5208, §4.1).
 _ESCAPE_TIMER_LIMIT = 0x5208
@@ -447,7 +447,7 @@ def _player_movement_direction_bits(
     return (~_DIZZY_DIRECTION_REMAP[index]) & _JOY_DIRECTIONS
 
 
-# ROM: part game:0x4A53A | Status-8 exit-animation cleanup and end-of-level countdown arm at 0x4A6AA onward; Python's alternative death-animation tail is additional.
+# ROM: part game:0x4A53A | Status-8 exit-animation cleanup and end-of-level countdown arm at 0x4A6AA onward.
 # ROM: part game:0x4800C | Also pulls secret-check and current-level/current-maze commit sequencing from main_start_game at 0x480EC-0x4810A.
 def _status8_complete(state: GameState, player_index: int) -> None:
     """0x4A6AA-0x4A6E6 -- the status-0x08 animation has finished.
@@ -459,49 +459,30 @@ def _status8_complete(state: GameState, player_index: int) -> None:
     ``level_players_active`` decremented (0x4A6E6).  When that count reaches
     zero the level is over: the countdowns at 0x4A748-0x4A788 tick and the tally
     screen runs (0x4A78C).
-
-    This port also parks a *dying* hero in status 8 for its own death
-    animation, which the ROM has no equivalent for -- ``Player.exit_pending``
-    tells them apart.  That arm keeps the port's own tail: REMOVED, and the
-    continue prompt once nobody is left.
     """
     player = state.players[player_index]
-
-    if player.exit_pending:
-        player.status = int(PlayerStatus.ALIVE_NEXT)         # 0x4A6B2
-        player.exit_pending = 0
-        if player.mob_slot:                                  # 0x4A6C0/0x4A6D2
-            state.mobs.depth_remove(player.mob_slot - 1)
-        player.mob_slot = 0
-        if state.player_it == player_index:                  # 0x4A6D6
-            state.player_it = 0xFFFF
-            from .score import write_it_labels
-            write_it_labels(state)
-        state.level_players_active = max(0, state.level_players_active - 1)
-        if state.level_players_active == 0:                  # 0x4A6E6
-            from .level_transitions import advance_level_countdowns
-            from .thief import carry_thief_loot_over
-            from .treasure_rooms import show_level_end_bonus_screen
-
-            carry_thief_loot_over(state)                     # 0x4A6F0-0x4A742
-            # main_start_game takes the level from here, once the effects are gone.
-            if advance_level_countdowns(state):              # 0x4A748-0x4A788
-                show_level_end_bonus_screen(state)           # 0x4A78C
-        setup_infopanel(state, player_index)                 # 0x4ACC0, after any tally
-        return
-
-    # The port's death animation: the hero leaves the level for good.
-    player.status = int(PlayerStatus.REMOVED)
-    setup_infopanel(state, player_index)
+    player.status = int(PlayerStatus.ALIVE_NEXT)             # 0x4A6B2
+    if player.mob_slot:                                      # 0x4A6C0/0x4A6D2
+        state.mobs.depth_remove(player.mob_slot - 1)
+    player.mob_slot = 0
     if state.player_it == player_index:                      # 0x4A6D6
         state.player_it = 0xFFFF
         from .score import write_it_labels
         write_it_labels(state)
-    if not any(p.active for p in state.players):
-        show_continue_prompt(state)
+    state.level_players_active = max(0, state.level_players_active - 1)
+    if state.level_players_active == 0:                      # 0x4A6E6
+        from .level_transitions import advance_level_countdowns
+        from .thief import carry_thief_loot_over
+        from .treasure_rooms import show_level_end_bonus_screen
+
+        carry_thief_loot_over(state)                         # 0x4A6F0-0x4A742
+        # main_start_game takes the level from here, once the effects are gone.
+        if advance_level_countdowns(state):                  # 0x4A748-0x4A788
+            show_level_end_bonus_screen(state)               # 0x4A78C
+    setup_infopanel(state, player_index)                     # 0x4ACC0, after any tally
 
 
-# ROM: direct game:0x4A53A | Player frame-service/status-dispatch boundary; retains Python synthetic-record cleanup, demo accommodations and extracted helper calls.
+# ROM: direct game:0x4A53A | Player frame-service/status-dispatch boundary, with its per-status arms and tails extracted into helpers.
 # ROM: part game:0x41C30 | Contains the movement core's occupied-destination tile-interaction/rollback/migration tail at 0x424EC-0x42588, rescheduled after player_try_move.
 def main_move_players(state: GameState) -> None:
     """0x4A53A -- per-frame processing for all four player slots (§4.1).
@@ -510,7 +491,7 @@ def main_move_players(state: GameState) -> None:
     1. Game-mode gate: skip demo in normal play; skip entirely for
        TITLE/SCORES/LEGEND; use demo stream for DEMO mode.
     2. Demo playback: reads [timer, joystick] pairs from per-player streams.
-    3. Per-player status dispatch: SECRET_NAME_ENTRY, DYING, RESPAWN_WAIT,
+    3. Per-player status dispatch: SECRET_NAME_ENTRY, DYING, EXITING,
        active gameplay (damage sample, power-ups, forcefield contact, movement,
        tile interaction, shooting, animation).
     4. Post-loop (gated at ROM 0x4ACD4 on the 0x4A8B4 counter, which only
@@ -557,8 +538,7 @@ def main_move_players(state: GameState) -> None:
             player_death_sequence(state, player_index)
             continue
 
-        # Status 0x08: the exit animation (0x4A646-0x4A6E6), which this port
-        # also runs for a dying hero.  ROM cadence: player_anim_counter
+        # Status 0x08: the exit animation (0x4A646-0x4A6E6).  ROM cadence: player_anim_counter
         # (0x9049BC) advances every frame but the branch only acts when its low
         # two bits are clear (0x4A652).  Phase 1 -- while player_facing_dir has
         # not reached 4 -- resets the counter and steps the facing down one
@@ -566,22 +546,21 @@ def main_move_players(state: GameState) -> None:
         # spins on the spot.  Phase 2 lets the counter accumulate and steps
         # player_exit_picture_tbl (0x5870A) with ``counter >> 2`` (0x4A796), the
         # 32-frame dissolve.  Only at 0x20 does the player leave the level.
-        if player.status == int(PlayerStatus.RESPAWN_WAIT):
+        if player.status == int(PlayerStatus.EXITING):
             player.anim_counter = (player.anim_counter + 1) & 0xFFFF
-            if player.anim_counter & _DEATH_ANIM_STEP_MASK:
+            if player.anim_counter & _EXIT_SPIN_STEP_MASK:
                 continue
-            frame = state.player_death_anim_frame[player_index]
-            if frame != _DEATH_ANIM_LAST_FRAME:
+            frame = player.direction                              # 0x4A666
+            if frame != _EXIT_SPIN_LAST_FACING:
                 player.anim_counter = 0
                 frame = (frame - 1) & 0x07
-                state.player_death_anim_frame[player_index] = frame
                 player.direction = frame                          # 0x4A67C
                 if player.mob_slot:
                     state.mobs.picture[player.mob_slot] = _ANIM_TABLE_IDLE[
                         (player.character & 0x03) * 8 + frame
                     ]
                 continue
-            if player.anim_counter < _RESPAWN_WAIT_LIMIT:       # 0x4A6A0/0x4A796
+            if player.anim_counter < _EXIT_ANIM_LIMIT:          # 0x4A6A0/0x4A796
                 if player.mob_slot:
                     state.mobs.picture[player.mob_slot] = _PLAYER_EXIT_PICTURE[
                         (player.character & 0x03) * 8
