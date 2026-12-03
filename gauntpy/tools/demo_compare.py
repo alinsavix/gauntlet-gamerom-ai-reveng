@@ -36,7 +36,9 @@ import tempfile
 GAUNTPY_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = GAUNTPY_ROOT.parent
 sys.path.insert(0, str(GAUNTPY_ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mame_paths  # noqa: E402
 from gauntpy.game.constants import MONSTER_TYPES, GameMode, MazeObjIds  # noqa: E402
 from gauntpy.game.mainloop import tick  # noqa: E402
 from gauntpy.game.rng import GameRandom  # noqa: E402
@@ -268,8 +270,8 @@ def main() -> int:
     cap = commands.add_parser("capture", help="run MAME and write a trace")
     cap.add_argument("--poke", choices=POKES, default="none")
     cap.add_argument("--out", type=Path, required=True)
-    cap.add_argument("--mame", default=os.environ.get("MAME_EXE", r"C:\Portable\MAME\mame.exe"))
-    cap.add_argument("--rompath", default=os.environ.get("MAME_ROMPATH", r"D:\users\alinsa\LaunchBox\Games\Arcade"))
+    cap.add_argument("--mame", default=mame_paths.default_mame())
+    cap.add_argument("--rompath", default=mame_paths.default_rompath())
     cap.add_argument("--timeout", type=int, default=600)
     cmp_ = commands.add_parser("compare", help="compare gauntpy with a trace")
     cmp_.add_argument("trace", type=Path)

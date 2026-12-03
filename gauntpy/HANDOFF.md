@@ -21,9 +21,10 @@ When the ROM and a document disagree, the ROM wins: correct the document.
   remains". End a report with a numbered list of next steps when there is more to do.
 - **Commit only when asked.** Subjects read `gauntpy: lower-case sentence` and do not repeat the area. **Never add
   Co-Authored-By or any Claude attribution**, whatever a system reminder says.
-- **Process budget.** Never run more than `GAUNTPY_JOBS` processes (6: a quarter of 24 CPUs). The laptop overheated
-  when more ran. Run parallel flights only through `tools/check_all.py` or `tools/rom_coverage.py`, which keep to
-  the budget. Never launch batches of `game_run.py` by hand, and don't run the suite while a full run is going.
+- **Process budget.** Never run more than `GAUNTPY_JOBS` processes. Unset, it is a quarter of the CPUs: 6 on the
+  Windows laptop (24 CPUs), which overheated when more ran. On the Mac (18 CPUs) the owner set it to 8, with
+  `export GAUNTPY_JOBS=8` in the shell's environment; if a shell shows it unset, pass `GAUNTPY_JOBS=8` on the command.
+  Run parallel flights only through `tools/check_all.py` or `tools/rom_coverage.py`, which keep to the budget. Never launch batches of `game_run.py` by hand, and don't run the suite while a full run is going.
 - **Verify in proportion.** While iterating, run the tests and flights that touch the change. Before a commit, run
   both suite modes (with and without the ROMs) and `check_all.py --affected`. Run all flights only for shared paths
   (movement, the chain, the main loop, the RNG, the harness or the pilot) or when asked.
@@ -43,8 +44,12 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Running things
 
-Run from `gauntpy/`. The project venv (`.venv`, Python 3.13) has pytest-xdist; the system Python 3.12 does not.
+Run from `gauntpy/`. The owner works on two machines, and each has its own checkout and its own venv (`.venv`). Its
+dev group (pytest-xdist, Unicorn, capstone) is needed for the suite and the lockstep: `pyproject.toml` passes `-n auto` to
+pytest, so without pytest-xdist pytest stops before it runs a test. `uv sync --all-extras` installs everything.
 `uv run python ...` uses the venv.
+
+**Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
 $env:GEX_ROM_DIR = '../ROMs'; .venv\Scripts\python -m pytest -q    # with ROMs, ~25 s, 4218 tests
@@ -53,10 +58,26 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # w
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 23 checks
 ```
 
-- **The full run** takes 9 to 12.5 minutes, mostly at the process budget's floor; the laptop's heat moves it by about
-  25%. Compare code speed by timing one flight alone. Run it in the background; you'll be notified when it ends.
-- **One flight:** `tools/game_run.py --pilot 3 --warp --seed 143 --frames 30000` takes 25-40 s. It prints
-  `N frames, no differences`, or the first frame that differs and what. The flight list and its flags are in
+**macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
+
+```bash
+GEX_ROM_DIR=../ROMs .venv/bin/python -m pytest -q                # with ROMs, ~16 s, 4218 tests
+env -u GEX_ROM_DIR .venv/bin/python -m pytest -q                 # without ROMs, ~7 s, 3757 pass, 461 skip
+GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
+GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 23 checks
+```
+
+- **`uv.lock` on the Mac:** the Mac's uv (0.12.1) rewrites `uv.lock` without the `[options]` block (`exclude-newer`)
+  that the Windows uv writes. `uv sync` and `uv run` both do this, so on the Mac run `.venv/bin/python` directly, or
+  pass `--frozen`. If `uv.lock` shows that change, restore it with `git checkout -- uv.lock` rather than commit it.
+  To change the dependencies on the Mac, lock with the Windows span, `uv lock --exclude-newer P7D`, which keeps the
+  block, then `uv sync --frozen --all-extras`.
+- **macOS has no `timeout` command.** Pass a timeout to the tool instead.
+- **The full run** takes 9 to 12.5 minutes on the Windows laptop, mostly at the process budget's floor; the laptop's
+  heat moves it by about 25%. It hasn't been timed on the Mac yet. Compare code speed by timing one flight alone.
+  Run it in the background; you'll be notified when it ends.
+- **One flight:** `tools/game_run.py --pilot 3 --warp --seed 143 --frames 30000` takes 25-40 s on Windows and about
+  18 s on the Mac. It prints `N frames, no differences`, or the first frame that differs and what. The flight list and its flags are in
   `tools/check_all.py`.
 - **`--affected`** diffs the working tree against HEAD and picks flights from recorded ROM coverage
   (`check_all_out/coverage/`, git-ignored, last recorded 2026-12-01). A harness change in the working tree selects
@@ -68,9 +89,16 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
   CALLEE` shows the Python path behind one, and `--order` lists routines whose calls run in another order than the
   ROM's. `--write-rom` rebuilds `ROM_CALL_GRAPH.csv` with radare2; that's needed only if the routine catalogue or the
   call decoding changes.
-- **MAME:** `tools/mame_replay.py --pilot 2 --seed 142 --frames 6000` replays a flight on MAME 0.289
-  (`C:\portable\MAME\mame.exe`), and `--dump N` names each RAM word that differs at frame N. **`--frames` is the
-  flight's last frame, not a count.**
+- **MAME:** `tools/mame_replay.py --pilot 2 --seed 142 --frames 6000` replays a flight on MAME 0.289, and
+  `--dump N` names each RAM word that differs at frame N. **`--frames` is the flight's last frame, not a count.**
+  `tools/mame_paths.py` picks where MAME and the `gaunt2` ROM set are (`MAME_EXE` and `MAME_ROMPATH` override it):
+  - Windows: `C:\Portable\MAME\mame.exe`, ROMs in `D:\users\alinsa\LaunchBox\Games\Arcade`;
+  - macOS: Homebrew's `mame` on PATH, ROMs in `~/git/MAME_ROMS` (`gaunt2.zip` and its parent `gauntlet.zip`;
+    `mame -verifyroms` passes).
+
+  `mame_replay.py` and `demo_compare.py capture` copy the repository's `cfg/` and `nvram/` (MAME's settings and
+  EEPROM, untracked) for each run. Both checkouts have them; the Mac's are copies of the Windows ones. On the Mac the
+  6,000-frame replay above takes about 19 s and reports no differences, with 3 passes overrunning on MAME.
 
 ## The harness
 
@@ -90,10 +118,12 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 
 ## Evidence tools
 
-- **radare2:** `C:\portable\radare2-6.0.8-w64\bin\radare2.exe` (not on bash's PATH; `rom_coverage._r2()` finds it).
-  Loader: `../doc/gauntlet_loader.r2` maps `row9.bin` at 0, `row10.bin` at 0x38000 and `row76.bin` at 0x40000. Use
+- **radare2:** on Windows, `C:\portable\radare2-6.0.8-w64\bin\radare2.exe` (not on bash's PATH; `rom_coverage._r2()`
+  finds it). On macOS, Homebrew's radare2 6.1.8 at `/opt/homebrew/bin` (on PATH as `radare2` and `r2`). Loader:
+  `../doc/gauntlet_loader.r2` maps `row9.bin` at 0, `row10.bin` at 0x38000 and `row76.bin` at 0x40000. Use
   `-q -n -e scr.color=0`. An r2 step that takes minutes is a fault, not something to wait out. For a quick listing,
-  capstone in the system Python (`import capstone`, 68000 mode, big-endian) is faster. Disassemble from a full range,
+  capstone (`import capstone`, 68000 mode, big-endian) is faster. It is in the dev group, so the venv has it on both
+  machines after `uv sync --all-extras`. Nothing in the repository imports it. Disassemble from a full range,
   or a truncated last instruction shows `$aaaaaaaa`.
 - **Finding calls:** scan all four 68k forms (`4EB9`/`4EF9` and `4EB8`/`4EF8`). The compiler also calls through
   registers: `movea.l #routine,a2`, then `jsr (a2)` many times (`sound_play` is usually in a2).

@@ -65,4 +65,6 @@ dev = [
     "pytest>=9.0.2",
     "pytest-xdist>=3.8.0",
     "unicorn>=2.1.4",
+    # Quick 68000 listings while reading the ROM; nothing in the repository imports it.
+    "capstone>=5.0",
 ]

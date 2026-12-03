@@ -50,6 +50,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import game_run  # noqa: E402
+import mame_paths  # noqa: E402
 import ram_map  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -443,8 +444,8 @@ def main() -> int:
     parser.add_argument("--timing", action="store_true",
                         help="compare records and seed only, and list where frame_overflow differs")
     parser.add_argument("--trace", type=Path, help="keep MAME's trace here (and reuse it if present)")
-    parser.add_argument("--mame", default=os.environ.get("MAME_EXE", r"C:\Portable\MAME\mame.exe"))
-    parser.add_argument("--rompath", default=os.environ.get("MAME_ROMPATH", r"D:\users\alinsa\LaunchBox\Games\Arcade"))
+    parser.add_argument("--mame", default=mame_paths.default_mame())
+    parser.add_argument("--rompath", default=mame_paths.default_rompath())
     parser.add_argument("--timeout", type=int, default=3600)
     parser.add_argument("--snaps", type=lambda text: [int(x) for x in text.split(",")], default=[],
                         help="flight frames after which to save MAME's screen")
