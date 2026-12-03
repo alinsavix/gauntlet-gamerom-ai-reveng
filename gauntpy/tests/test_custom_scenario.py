@@ -132,12 +132,12 @@ def test_pathological_ten_dragons_preserves_the_singleton_contention():
 
     assert len(dragon_slots) == 40
     assert len(linked_anchors) == 10
-    assert state.dragon_mob_slot == linked_anchors[-1]
+    assert state.dragon_seg_mob_ids[0] == linked_anchors[-1]
     assert state.dragon_seg_mob_ids == [
-        state.dragon_mob_slot,
-        state.dragon_mob_slot - 0x20,
-        state.dragon_mob_slot + 1,
-        state.dragon_mob_slot - 0x1F,
+        state.dragon_seg_mob_ids[0],
+        state.dragon_seg_mob_ids[0] - 0x20,
+        state.dragon_seg_mob_ids[0] + 1,
+        state.dragon_seg_mob_ids[0] - 0x1F,
     ]
 
 
@@ -235,8 +235,6 @@ def test_pathological_setup_shapes_match_their_claimed_edge_cases():
     assert sum(overlap.mobs.is_linked(slot) for slot in dragon_slots) == 2
 
     walls = _prepared_workload("pathological-wall-intersection")
-    assert walls.cyclic_wall_setup_ready
-    assert walls.random_wall_setup_ready
     assert walls.forcefield_segment_table
 
     wrapped = _prepared_workload("pathological-wrap-seams")
@@ -406,7 +404,6 @@ def test_synthetic_build_uses_modeled_maze_mob_and_playfield_memory():
     assert any(state.playfield_ram)
     assert state.levelnum_current == 16
     assert state.mazenum_current == 15
-    assert state.random_wall_setup_ready
     assert synthetic_runtime_for(state) is not None
 
 

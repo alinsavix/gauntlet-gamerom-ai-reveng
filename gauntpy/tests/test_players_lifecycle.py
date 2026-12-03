@@ -606,6 +606,9 @@ class TestForcefieldDamageTable:
                 hub, tile=1, hpos=0, vpos=0,
                 obj_type=MazeObjIds.FORCEFIELDHUB, state=0,
             )
+        from gauntpy.game.subsystems.maze_objects import forcefield_segments_setup
+
+        forcefield_segments_setup(state)          # as level set-up does
 
     def test_all_combinations(self):
         """All 8 character × armor combinations yield the documented value."""
@@ -698,6 +701,9 @@ class TestForcefieldDamageTable:
             pack_slot(5, 4), tile=0x8000, hpos=0, vpos=0,
             obj_type=MazeObjIds.WALL_REGULAR,
         )
+        from gauntpy.game.subsystems.maze_objects import forcefield_segments_setup
+
+        forcefield_segments_setup(state)          # set-up finds the wall between the hubs
 
         gp.main_move_players(state)
 
@@ -1749,6 +1755,9 @@ class TestRedrawBitsOnEveryValueChange:
         for hub in (pack_slot(5, 3), pack_slot(5, 7)):
             state.mobs.create(hub, tile=1, hpos=0, vpos=0,
                               obj_type=int(MazeObjIds.FORCEFIELDHUB))
+        from gauntpy.game.subsystems.maze_objects import forcefield_segments_setup
+
+        forcefield_segments_setup(state)          # as level set-up does
         state.health_dirty = [0, 0, 0, 0]
         state.frame_counter = 1
 
@@ -2425,6 +2434,9 @@ class TestDeathAnimationSeed:
                 slot, tile=0, hpos=0, vpos=0,
                 obj_type=int(MazeObjIds.PLAYERSTART),
             )
+        from gauntpy.game.subsystems.camera import scroll_to_slot
+
+        scroll_to_slot(state, slots[0])           # maze_new_level_setup frames PLAYERSTART (0x43974)
 
         for player_index in range(4):
             assert player_lifecycle.player_start_inner(state, player_index) == -1
@@ -2445,25 +2457,6 @@ class TestForcefieldUsesTheSegmentTable:
         assert not hasattr(gp, "_forcefield_cells")
         assert not hasattr(gp, "_FORCEFIELD_BLOCKERS")
 
-    def test_contact_builds_the_table_when_driven_standalone(self):
-        from gauntpy.game.coords import pack_slot
-
-        state = _active_state()
-        state.forcefield_color = 1
-        p = _make_player_active(state, 0, health=1000, mob_slot=pack_slot(5, 5))
-        state.mobs.hpos[p.mob_slot] = (5 * 16) << 7
-        state.mobs.vpos[p.mob_slot] = native_v(5 * 16) << 7
-        for hub in (pack_slot(5, 3), pack_slot(5, 7)):
-            state.mobs.create(hub, tile=1, hpos=0, vpos=0,
-                              obj_type=int(MazeObjIds.FORCEFIELDHUB))
-        assert not state.forcefield_segments_ready
-
-        gp.main_move_players(state)
-
-        assert state.forcefield_segments_ready
-        assert state.forcefield_segment_table, "the packed segment table must be built"
-        assert p.health < 1000
-
     def test_query_follows_the_table_not_the_mob_grid(self):
         """A hand-written segment hurts even with no hub MOBs on the level."""
         from gauntpy.game.coords import pack_slot
@@ -2475,7 +2468,6 @@ class TestForcefieldUsesTheSegmentTable:
         state.mobs.vpos[p.mob_slot] = native_v(5 * 16) << 7
         # horizontal, length 4, hub at (5,3) -- see doc/04 §7.3.
         state.forcefield_segment_table = [0x8000 | (3 << 10) | pack_slot(5, 3)]
-        state.forcefield_segments_ready = True
 
         gp.main_move_players(state)
 
@@ -2494,7 +2486,6 @@ class TestForcefieldUsesTheSegmentTable:
         state.forcefield_segment_table = [
             0x8000 | 0x4000 | (3 << 10) | pack_slot(5, 30)
         ]
-        state.forcefield_segments_ready = True
 
         gp.main_move_players(state)
 
@@ -3210,6 +3201,9 @@ class TestPickupDialogs:
         for hub in (pack_slot(5, 3), pack_slot(5, 7)):
             state.mobs.create(hub, tile=1, hpos=0, vpos=0,
                               obj_type=int(MazeObjIds.FORCEFIELDHUB))
+        from gauntpy.game.subsystems.maze_objects import forcefield_segments_setup
+
+        forcefield_segments_setup(state)          # as level set-up does
         gp.main_move_players(state)
         # 0x4AAEE pushes 0x80000000; the flag is what is observable here.
         assert state.dialog_first_encounter_flags & gp._DIALOG_FORCEFIELD
@@ -4449,7 +4443,6 @@ class TestStunDelayGate:
         state.mobs.hpos[p.mob_slot] = (5 * 16) << 7
         state.mobs.vpos[p.mob_slot] = native_v(5 * 16) << 7
         state.forcefield_segment_table = [0x8000 | (3 << 10) | pack_slot(5, 3)]
-        state.forcefield_segments_ready = True
 
         gp.main_move_players(state)
 
@@ -4478,7 +4471,6 @@ class TestForcefieldIsChargedAfterTheMove:
         state.mobs.vpos[p.mob_slot] = native_v(5 * 16) << 7
         state.forcefield_color = 1
         state.forcefield_segment_table = [0x8000 | (3 << 10) | pack_slot(5, 3)]
-        state.forcefield_segments_ready = True
         state.player_input_raw[0] = JOY_IDLE & ~JOY_RIGHT
 
         def _step(st, index, delta, flags, *, track_thief=True):

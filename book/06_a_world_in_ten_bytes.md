@@ -382,9 +382,9 @@ requires looking past the picture itself.
 - [Hardware reference](../doc/01_hardware.md), §§7–8, covers hardware
   fields and SLIPs. Use subsystem §24's shared-chain account rather than
   reading hardware §8.4's “each band's list” as independent lists.
-  No first-forward-element claim is made for the software variable named
-  `mob_depth_list_head`; the ROM's endpoint bookkeeping is more specific
-  than that name suggests.
+  The software variable named `mob_depth_list_head` (0x9049DE) is the
+  chain's *last* record, the end an insert appends to; the first record
+  is band entry 0.
 - [Data reference](../doc/05_data_reference.md), §§1.7, 3.8, 3.12,
   and 3.14: current player slots, reservations, invisible-wall flags,
   and object types. Hidden route-grid contents are developed with their

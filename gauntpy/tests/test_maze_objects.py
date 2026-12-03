@@ -272,19 +272,6 @@ class TestForcefieldSetup:
 
         assert state.forcefield_segment_table == []
 
-    def test_first_palette_cycle_lazily_builds_level_forcefield_state(self):
-        state = GameState()
-        left = pack_slot(5, 5)
-        right = pack_slot(5, 8)
-        _place(state, left, MazeObjIds.FORCEFIELDHUB, picture=0x0C3F)
-        _place(state, right, MazeObjIds.FORCEFIELDHUB, picture=0x0C3F)
-
-        main_cycle_tport_and_ffield(state)
-
-        assert state.forcefield_segments_ready
-        assert check_forcefield_collision(state, pack_slot(5, 6))
-
-
 class TestDoorOpening:
     def test_blank_floor_predicate_keeps_the_rom_row_zero_shortcut(self):
         state = GameState()
@@ -383,7 +370,6 @@ class TestCyclicWalls:
         state = GameState()
         state.level_flags_3 = 0x08
         state.players[0].mob_slot = 1
-        state.cyclic_wall_setup_ready = True
         return state
 
     def test_noncyclic_trap_walls_are_not_consumed_during_setup(self):

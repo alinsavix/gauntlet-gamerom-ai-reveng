@@ -970,12 +970,12 @@ def demo_message_show(state: GameState, player_index: int,
         main_msgbox_countdown(state)
 
     lines = DEMO_MESSAGES[message_index]
-    dialog_clear_message(state)
-    state.dialog_message = list(lines)
     state.dialog_box_height = DIALOG_BOX_BASE_ROWS + (len(lines) - 1)
     state.dialog_box_width = len(lines[0])
     state.dialog_player = player_index if 0 <= player_index < NUM_PLAYERS else -1
-    dialog_position_box(state, state.dialog_player)
+    dialog_position_box(state, state.dialog_player)    # 0x4CA30
+    dialog_clear_message(state)                        # 0x4CA6C
+    state.dialog_message = list(lines)
     _write_dialog_alpha(state)
     state.dialog_timer = (
         DIALOG_TIMER_FRAMES_SHORT
@@ -1036,7 +1036,12 @@ def dialog_first_encounter(
             sound_play(state, 0xA6)
         return 0
 
-    state.dialog_first_encounter_flags |= mask
+    # 0x4C49A-0x4C4AA: a box still up is retired first, whether or not this record
+    # turns out to have a message.
+    if state.dialog_timer:
+        state.dialog_timer = 1
+        main_msgbox_countdown(state)
+    state.dialog_first_encounter_flags |= mask             # 0x4C4B2
 
     index = 0
     while index < 32 and not (mask & (1 << index)):
@@ -1058,16 +1063,12 @@ def dialog_first_encounter(
         sound_speech_play(state, speech_id)
         spoken = 1
 
-    if state.dialog_timer:
-        state.dialog_timer = 1              # force the previous box to expire
-        main_msgbox_countdown(state)
-
-    dialog_clear_message(state)
-    state.dialog_message = [_dialog_line(line, numeric_value) for line in lines]
     state.dialog_box_height = DIALOG_BOX_BASE_ROWS + (len(lines) - 1)
     state.dialog_box_width = max(len(line) for line in lines)
     state.dialog_player = player_index if 0 <= player_index < NUM_PLAYERS else -1
-    dialog_position_box(state, state.dialog_player)
+    dialog_position_box(state, state.dialog_player)    # 0x4C584
+    dialog_clear_message(state)                        # 0x4C5C2
+    state.dialog_message = [_dialog_line(line, numeric_value) for line in lines]
     top = _write_dialog_alpha(state)
     if 0 <= state.dialog_player < NUM_PLAYERS:
         for offset, line in enumerate(lines, 1):

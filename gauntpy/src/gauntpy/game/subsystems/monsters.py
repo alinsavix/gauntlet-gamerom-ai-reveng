@@ -307,20 +307,17 @@ _WALK_START = -8
 _WALK_STOP = 0x118
 
 
-# ROM: part game:0x49034 | Extracts the band-entry reads at 0x49076-0x490C6; gauntpy's band list starts two ROM entries in (mob.py).
+# ROM: part game:0x49034 | Extracts the band-entry reads at 0x49076-0x490C6.
 def _walk_band_head(state: GameState, offset: int) -> int:
     """The chain entry for the band ``offset`` pixels from the vertical scroll word.
 
     0x49076 and 0x490AC mask ``scroll + offset`` with 0x1F0, which wraps the window
     at the maze's vertical seam, and read the word that many bytes, shifted right
-    by two, past 0x905F82. That is the ROM's entry ``k + 1``, with ``k`` the masked
-    value shifted right by three; gauntpy's ``slip_heads[k]`` holds the ROM's entry
-    ``k + 2``. Every band a record has is even (mob.py), so an odd entry always
-    names the same record as the even one after it. An empty entry means the
-    chain's first record, which the ROM keeps at 0x905F80.
+    by two, past 0x905F82: entry ``k + 1``, with ``k`` the masked value shifted
+    right by three. An empty entry means the chain's first record, entry 0.
     """
-    band = ((state.scroll_y + offset) & 0x1F0) >> 3
-    return state.mobs.slip_heads[band] or state.mobs.depth_list_head
+    entry = (((state.scroll_y + offset) & 0x1F0) >> 3) + 1
+    return state.mobs.slip_heads[entry] or state.mobs.depth_list_head
 
 
 # ROM: direct game:0x4119A | Represents monster_special_handler, the shared moving, attack and idle branch entry.

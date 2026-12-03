@@ -24,8 +24,7 @@ def test_forcefield_trace_is_deterministic_and_repeats():
     colors = [row["forcefield"]["color"] for row in first]
     assert 0 in colors
     assert any(colors)
-    assert first[0]["forcefield"]["segments"] == []
-    assert first[1]["forcefield"]["segments"]
+    assert first[0]["forcefield"]["segments"], "level set-up builds the segment table"
 
 
 def test_close_combat_trace_resolves_the_point_blank_target():

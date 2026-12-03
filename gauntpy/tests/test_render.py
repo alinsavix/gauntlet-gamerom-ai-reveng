@@ -534,7 +534,7 @@ class TestVisibleMobsCoverEverythingOnScreen:
         state.mobs.move_slot(spawn, walked)
         player.mob_slot = walked
         assert state.mobs.picture[spawn] == 0, "the spawn cell is vacated"
-        assert state.mobs.band_of(walked) == 40, "the band came with it"
+        assert state.mobs.band_of(walked) == 42, "the band came with it"
 
         for scroll_y in (0, 100, 200, 272):
             assert self._visible(state, 0, scroll_y) == self._reference(state, 0, scroll_y), scroll_y
@@ -550,8 +550,8 @@ class TestVisibleMobsCoverEverythingOnScreen:
 
         state = GameState()
         first, last = _chain_band_window(state, 160, 240)
-        assert first == (160 - MAX_MOB_PIXELS - BAND_SLACK_PIXELS) // 8 > 0
-        assert last == (160 + 240 - 1 + BAND_SLACK_PIXELS) // 8 < 63
+        assert first == (160 - MAX_MOB_PIXELS - BAND_SLACK_PIXELS) // 8 + 2 > 0
+        assert last == (160 + 240 - 1 + BAND_SLACK_PIXELS) // 8 + 2 < 63
 
         # ... and a MOB far above the window is still skipped by the entry
         # point rather than merely filtered out afterwards.

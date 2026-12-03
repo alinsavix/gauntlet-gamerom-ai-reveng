@@ -105,6 +105,9 @@ def _forcefield_state() -> GameState:
         state=0,
     )
     state.player_tile_or_tport_dest[0] = player.mob_slot
+    from .game.subsystems.maze_objects import forcefield_segments_setup
+
+    forcefield_segments_setup(state)     # as level set-up does (0x53398)
     return state
 
 
@@ -310,7 +313,7 @@ def digest_state(state: GameState) -> dict:
             "segments": list(state.forcefield_segment_table),
         },
         "dragon": {
-            "slot": state.dragon_mob_slot,
+            "slot": state.dragon_seg_mob_ids[0],
             "state": state.dragon_state,
             "target": state.dragon_move_state,
             "facing": state.dragon_facing,

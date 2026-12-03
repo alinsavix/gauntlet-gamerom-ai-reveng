@@ -518,14 +518,6 @@ def player_start_inner(state: GameState, player_index: int) -> int:
         # for it twice by show_level_end_bonus_screen (0x4D57E).
         state.player_treascount[player_index] = 0
         state.level_players_active += 1
-        if state.level_players_active == 1:
-            # The hardware level-start path has already framed the PLAYERSTART
-            # before input is accepted. In the port the hero is the first point
-            # at which that target exists, so initialize the camera here rather
-            # than letting the offscreen gate pin the player for a long pan.
-            from .camera import snap_camera
-
-            snap_camera(state)
         # ROM byte table at 0x40E66, indexed by the first active player's
         # character. 0x48EF6 writes it to monster_spawn_probability_bonus;
         # subsequent joins clear that byte at 0x48F00. It is not bonusmult.
@@ -584,8 +576,8 @@ def player_join_finalize(state: GameState, player_index: int) -> None:
         state.player_eatcount = [0] * len(state.player_eatcount)
     else:
         state.player_eatcount[player_index] = 0
-    speech_welcome(state, player_index)
-    setup_infopanel(state, player_index)
+    setup_infopanel(state, player_index)                   # 0x48B3A
+    speech_welcome(state, player_index)                    # 0x48B46
 
 
 # ROM: direct game:0x48BB6 | ROM's own successful-placement wrapper: call player_start_inner and finalize only on success.

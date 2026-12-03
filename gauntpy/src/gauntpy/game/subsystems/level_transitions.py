@@ -235,8 +235,6 @@ def player_exit_sequence(state: GameState, player_index: int,
 
         thief_exit(state)
 
-    sound_play(state, 0x0E + (player_index & 3))    # §12.1
-
     player = state.players[player_index]
     player.status = int(PlayerStatus.EXITING)      # 0x52C66
 
@@ -252,9 +250,7 @@ def player_exit_sequence(state: GameState, player_index: int,
         picture = state.player_tport_saved_picture[player_index]
     else:
         picture = state.mobs.picture[hero_slot] if hero_slot else 0
-    if state.mobs.picture[anim_slot]:
-        state.mobs.unlink_and_clear(anim_slot)
-    state.mobs.picture[anim_slot] = picture
+    state.mobs.picture[anim_slot] = picture                # 0x52D26, then placed at 0x52D38
     state.mobs.hpos[anim_slot] = (
         position_field(state.mobs.hpos[exit_mob_slot] - 0x200)
         + 0x0C + player_index
@@ -279,6 +275,7 @@ def player_exit_sequence(state: GameState, player_index: int,
     if in_bonus_room(state) and not _players_still_here(state):
         state.treasure_timer = 0
 
+    sound_play(state, 0x0E + (player_index & 3))    # 0x52EAE, from the table at 0x5B788
     state.level_flags_3 &= ~_LFLAG3_EXIT_MOVES     # 0x52EB4 clears LFLAG bit 14
 
 

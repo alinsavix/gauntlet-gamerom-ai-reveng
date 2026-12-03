@@ -42,6 +42,15 @@ from gauntpy.game.subsystems.score import (
 from gauntpy.game.subsystems import score as score_mod
 
 
+def _link(mobs, slot: int) -> None:
+    """Link a hand-built record as ``mob_create`` (0x5DC58) does: into the chain, which writes
+    the link and state words whole (0x5DD30), then its type and state back over their top bits."""
+    kind, bits = mobs.obj_type(slot), mobs.state(slot)
+    mobs.insert(slot)
+    mobs.set_obj_type(slot, kind)
+    mobs.set_state(slot, bits)
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -151,8 +160,8 @@ def test_score_update_timer_zero_removes_the_popups_own_depth_entry() -> None:
     for i in range(4):
         state = _normal_state()
         popup = 0x11 + i
-        state.mobs.insert(popup)
-        state.mobs.insert(0x10 + i)          # the neighbour must be left alone
+        _link(state.mobs, popup)
+        _link(state.mobs, 0x10 + i)          # the neighbour must be left alone
         state.mobs.picture[popup] = 0xABCD
         state.score_display_timer[i] = 1
 
@@ -191,7 +200,7 @@ def test_transporter_effect_advances_and_releases_slot() -> None:
     state = _normal_state()
     slot = 0x0D
     state.mobs.picture[slot] = 0x0924
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
     state.mob_effect_anim_counter[0] = 0xFF
 
     main_score_update(state)
@@ -208,7 +217,7 @@ def test_player_impact_uses_four_frame_cycle() -> None:
     state = _normal_state()
     slot = 0x0D
     state.mobs.picture[slot] = 0x0EFC
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
 
     for _ in range(6):
         main_score_update(state)
@@ -803,8 +812,8 @@ def test_player_transition_cleans_up_past_the_last_milestone() -> None:
     state.players[0].mob_slot = 0x120
     state.mobs.picture[0x120] = 0x7A5
     state.mobs.picture[_ANIM_SLOT] = 0x1DCF
-    state.mobs.insert(_ANIM_SLOT)                # the animation MOB's own entry
-    state.mobs.insert(_ANIM_SLOT - 1)            # its neighbour must survive
+    _link(state.mobs, _ANIM_SLOT)                # the animation MOB's own entry
+    _link(state.mobs, _ANIM_SLOT - 1)            # its neighbour must survive
     state.player_tport_phase[0] = 0
 
     _run_frames(state, 46)                       # counter 46 -> step 0x17
@@ -894,8 +903,8 @@ def test_thief_transition_cleanup_reprograms_the_route() -> None:
     state.thief_mode = THIEF_ESCAPE
     state.thief_tport_dest = 0x180
     state.mobs.picture[_THIEF_ANIM] = 0x1DCF
-    state.mobs.insert(_THIEF_ANIM)
-    state.mobs.insert(_THIEF_ANIM - 1)           # neighbour must survive
+    _link(state.mobs, _THIEF_ANIM)
+    _link(state.mobs, _THIEF_ANIM - 1)           # neighbour must survive
     state.thief_tport_timer = 0
 
     _run_frames(state, 46)
@@ -925,7 +934,7 @@ def test_transition_loops_do_not_disturb_effect_aging() -> None:
     state = _normal_state()
     slot = 0x0D
     state.mobs.picture[slot] = 0x0EFC
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
     state.mobs.picture[_ANIM_SLOT] = 0x1DCF
     state.player_tport_phase[0] = -1
 
@@ -1017,7 +1026,7 @@ def test_monster_impact_effect_runs_its_own_four_frame_cycle() -> None:
     state = _normal_state()
     slot = 0x0E
     state.mobs.picture[slot] = 0x1C5C
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
 
     for _ in range(4):
         main_score_update(state)

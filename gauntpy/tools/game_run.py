@@ -623,11 +623,14 @@ class Lockstep:
             self.ram_compared = True
         # The depth chain's band entry points (priority_bucket_heads, 0x905F80), which pick the stretch
         # of the chain the monster walk covers (0x49076); gauntpy's are one ROM entry in from 2.
-        slips = struct.unpack_from(">62H", ram, 0x1F84)
-        if self.ram_compared and list(slips) != [head & 0xFFFF for head in state.mobs.slip_heads[:62]]:
-            band = next(b for b in range(62) if slips[b] != state.mobs.slip_heads[b] & 0xFFFF)
-            out.append(f"slip head [{band + 2}] {0x905F84 + 2 * band:#x}: ROM {slips[band]:#x} "
+        slips = struct.unpack_from(">64H", ram, 0x1F80)
+        if self.ram_compared and list(slips) != [head & 0xFFFF for head in state.mobs.slip_heads]:
+            band = next(b for b in range(64) if slips[b] != state.mobs.slip_heads[b] & 0xFFFF)
+            out.append(f"slip head [{band}] {0x905F80 + 2 * band:#x}: ROM {slips[band]:#x} "
                        f"PY {state.mobs.slip_heads[band] & 0xFFFF:#x}")
+        # mob_depth_list_head (0x9049DE), the chain's tail.
+        if self.ram_compared and r16(0x9049DE) != state.mobs.depth_list_tail & 0xFFFF:
+            out.append(f"chain tail 0x9049de: ROM {r16(0x9049DE):#x} PY {state.mobs.depth_list_tail:#x}")
         if self.ram_compared:
             out += _ram_differences(ram, state)
             # Three ROM pointers gauntpy keeps as an index or derives from its maze.

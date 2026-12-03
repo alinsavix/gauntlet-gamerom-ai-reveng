@@ -537,9 +537,9 @@ def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, lis
     if state.level_flags_3 & 0x08:
         for i in range(8, 256):
             scalar(f"cycle_codes[{i}]", machine.r8(0x910600 + i), state.cyclic_wall_assignments[i] & 0xFF)
-    # The ROM's bookmark for a row is entry (row + 1) * 2 (0x5DE90-0x5DE98); gauntpy's is row * 2.
-    for band in range(2, 64):
-        scalar(f"slip_heads[{band}]", r16(0x905F80 + 2 * band), state.mobs.slip_heads[band - 2] & 0xFFFF)
+    for band in range(64):
+        scalar(f"slip_heads[{band}]", r16(0x905F80 + 2 * band), state.mobs.slip_heads[band] & 0xFFFF)
+    scalar("chain tail", r16(0x9049DE), state.mobs.depth_list_tail & 0xFFFF)
     mobs = state.mobs
     pictures, hpos, vpos, links, states = (
         machine.read_words(table, 1024)

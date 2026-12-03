@@ -301,12 +301,12 @@ def show_level_end_bonus_screen(state: GameState) -> None:
     was_secret_room = in_secret_room(state)          # 0x4D496, before the commit
     secret_player = state.secret_player if was_secret_room else -1
     ordinary_rows: dict[int, tuple[int, int, int, int]] = {}
-    challenge_completed = secret_check_winner(state) if was_secret_room else False  # 0x4D4B0
-
     sound_play(state, 0x39)                          # 0x4D48A slow-motion silencer
     if not was_secret_room:
         sound_play(state, 0x41)                      # 0x4D4A2 treasure-music fade
+        challenge_completed = False
     else:
+        challenge_completed = secret_check_winner(state)   # 0x4D4B0
         sound_play(state, 0x3C)                      # 0x4D4BA theme fade
 
     state.treasure_timer = 0

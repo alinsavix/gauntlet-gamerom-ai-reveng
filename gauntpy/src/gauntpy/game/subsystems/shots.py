@@ -25,8 +25,8 @@ velocity vectors included -- is used here exactly as the ROM writes it.
 ``dragon.dragon_fire_setup`` seed direction, animation/lifetime counter and
 owner; the monster creator also reloads its cadence timer and seeds lobber
 accumulators. ``main_handle_shots`` retains its owner/counter/accumulator
-fallback for channels armed by hand. Player creation seeds direction too;
-``shot_state._live_direction`` recovers it from ``shot_dx/dy`` only when unset.
+fallback for channels armed by hand. Player creation seeds direction too, and every
+reader takes the direction word as it stands, as the ROM does.
 
 ``shot_effects.wall_crumble`` keeps crumble progress in playfield VRAM, as the
 descriptor or the palette, and reads it back from there.
@@ -64,7 +64,6 @@ from .shot_state import (
     _SHOT_COUNTER_RELOAD,
     _channel_clear,
     _is_maxtier,
-    _live_direction,
     _maze_position,
     _s16,
     _shot_cell,
@@ -139,7 +138,6 @@ def _remove_shot(state: GameState, shooter_id: int) -> None:
     _channel_clear(state, shooter_id)
     state.mobs.hpos[slot] = 0
     state.mobs.vpos[slot] = 0
-    state.shot_lifetime[slot] = 0
 
 
 # ROM: part game:0x474F6 | Extracts projectile animation/lifetime decrement and reload at 0x475D0-0x47620.
@@ -188,9 +186,6 @@ def _advance_lobber(state: GameState, shooter_id: int) -> None:
     and replaces only the position field. ``coords.replace_position`` performs
     that split, and the creators store the ROM's own vector.
 
-    ``shot_dx/dy`` are deliberately left alone: the vector never changes
-    during a rock's flight, so ``monster_create_shot``'s rounded seed still
-    describes the motion and ``thief.py``'s dodge scan keeps reading it.
     """
     slot = _shot_slot(shooter_id)
     lobber = shooter_id - 8
@@ -227,8 +222,6 @@ def _advance_position(state: GameState, shooter_id: int, direction: int) -> None
     dx, dv = shot_velocity(state, shooter_id, direction)
     state.mobs.hpos[slot] = _u16(state.mobs.hpos[slot] + dx)
     state.mobs.vpos[slot] = _u16(state.mobs.vpos[slot] + dv)
-    state.shot_dx[slot] = dx >> POS_SHIFT
-    state.shot_dy[slot] = dv >> POS_SHIFT
 
 
 # ROM: part game:0x474F6 | Extracts cell-change depth rekeying and last-reflection-wall tracking at 0x47A7E-0x47B12.
@@ -248,8 +241,8 @@ def _reposition_in_chain(state: GameState, shooter_id: int, cell: int) -> None:
         ) == 0x21:
             state.player_shot_last_wall_pos[shooter_id] = previous
 
-    state.mobs.unlink(slot)
-    state.mobs.insert(slot, depth_key=cell)
+    state.mobs.depth_remove(shooter_id)                   # 0x47AFA: mob_depth_remove
+    state.mobs.insert(slot, depth_key=cell)               # 0x47B0C: mob_place_explosion
 
 
 # ROM: direct game:0x474F6 | Twelve-channel projectile frame service; picture, motion, disposal and player input phases are split into helpers.
@@ -300,7 +293,7 @@ def main_handle_shots(state: GameState) -> None:
             counter = _advance_counter(state, shooter_id)
             _advance_picture(state, shooter_id, counter)
 
-        direction = _live_direction(state, shooter_id) & 7
+        direction = state.shot_direction[shooter_id] & 7
 
         # ---- off-screen disposal (0x47716) ----
         if _offscreen(state, shooter_id, direction):
@@ -318,5 +311,4 @@ def main_handle_shots(state: GameState) -> None:
 
         # ---- motion (0x47830) ----
         _advance_position(state, shooter_id, direction)
-        state.shot_lifetime[slot] += 1
         _reposition_in_chain(state, shooter_id, _shot_cell(state, slot))

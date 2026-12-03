@@ -36,6 +36,15 @@ from gauntpy.game.subsystems.player_movement import (
     player_try_move,
 )
 
+
+def _link(mobs, slot: int) -> None:
+    """Link a hand-built record as ``mob_create`` (0x5DC58) does: into the chain, which writes
+    the link and state words whole (0x5DD30), then its type and state back over their top bits."""
+    kind, bits = mobs.obj_type(slot), mobs.state(slot)
+    mobs.insert(slot)
+    mobs.set_obj_type(slot, kind)
+    mobs.set_state(slot, bits)
+
 _HERO_PICTURE = 0x1E0D
 # The move milestone writes the transport placeholder (0x509BE); the restore puts the hero back.
 _TPORT_PLACEHOLDER = 0x1709
@@ -120,7 +129,7 @@ class TestCrossingACellMovesTheRecord:
         player = _spawn(state, 0, start)
         state.level_players_active = 1
         state.mobs.picture[blocker] = _HERO_PICTURE
-        state.mobs.insert(blocker)
+        _link(state.mobs, blocker)
         state.player_input_raw[0] = JOY_IDLE & ~JOY_RIGHT
 
         before_x = hpos_x(state.mobs.hpos[start])
@@ -223,7 +232,7 @@ class TestTheDepthChainStaysValid:
         _walk(state, 0, JOY_DOWN)
 
         band = state.mobs.band_of(player.mob_slot)
-        assert band == (player.mob_slot >> 5) * 2
+        assert band == ((player.mob_slot >> 5) + 1) * 2
         assert state.mobs.slip_heads[band] == player.mob_slot
 
 
@@ -640,7 +649,6 @@ class TestForcefieldContactUsesTheRecordCell:
         state.forcefield_color = 1
         # horizontal, length 4, hub at (5,3) -- doc/04 §7.3.
         state.forcefield_segment_table = [0x8000 | (3 << 10) | pack_slot(5, 3)]
-        state.forcefield_segments_ready = True
 
         assert gp._check_forcefield_collision(state, 0)
 

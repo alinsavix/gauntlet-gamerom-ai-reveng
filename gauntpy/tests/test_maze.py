@@ -949,7 +949,6 @@ class TestLoadLevel:
             slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
             if state.mobs.obj_type(slot) == int(MazeObjIds.WALL_RANDOM)
         ]
-        assert state.random_wall_setup_ready
         assert state.random_wall_low_mark == slots[0]
         assert state.random_wall_target == slots[-1]
         assert state.random_wall_current == slots[0] - 1

@@ -3477,10 +3477,27 @@ membership, leaving its existing floor playfield descriptors unchanged.
 
 **Confidence: Verified.** MOBs form one doubly linked depth/priority chain:
 `mob_link` bits 9–0 hold the next slot and `mob_state_link` bits 9–0 hold the
-previous slot. `mob_depth_list_head` at 0x9049DE is the global head. The
-64-word table at 0x905F80 stores cumulative starting heads used to enter that
-same chain at a vertical/priority band; 0x905F82 is its 63-word tail view, not
-a second independent 64-word array.
+previous slot. The 64-word table at 0x905F80 stores the entry points used to
+enter that same chain at a vertical/priority band; 0x905F82 is its 63-word tail
+view, not a second independent 64-word array. A record is filed under entry
+`(row + 1) * 2` of its ordering key (the slot, or a managed slot's depth key at
+0x904940), entry 63 for rows 31 and on, so entries 0 and 1 name the chain's first
+record: there is no other head. `mob_depth_list_head` at 0x9049DE is, despite its
+name, the chain's *tail*.
+
+The chain routines keep both in step:
+- `moblist_insert` (0x5DCBC) and `insert_mob_depth_sorted` (0x5DFA6) start at
+  the key's band entry and walk on while each record's raw slot is not above the
+  key, stopping at a managed slot whose depth key is at or above it (0x5DD1A;
+  `moblist_insert` counts slot 0x20 as managed, 0x5DFFC does not). Running off the
+  end takes the tail word as the new record's predecessor and makes it the tail
+  (0x5DD06, 0x5DFEE). Every entry from the key's band down that was empty or named
+  the record now following the new one names it instead (0x5DD5E–0x5DD6E).
+- `moblist_remove` (0x5DED4) and `moblist_remove_and_clear` (0x5DE44) take the
+  band from the *raw slot*, `mob_depth_remove` (0x5E064) from the depth key; each
+  hands a removed tail's place to its predecessor, and turns every entry from that
+  band down that was empty or named the record to its successor. A managed slot is
+  row 0 to the first two, so a further entry it headed keeps naming it.
 
 Every MOB ID indexes five parallel word arrays. The low ten bits of the two
 link/state words make the shared chain doubly linked; the global head and all
@@ -3494,10 +3511,11 @@ flowchart TB
     id --> fwd["0x903800 + 2n<br/>object type 15–10 · next ID 9–0"]
     id --> back["0x904066 + 2n<br/>object state 15–10 · previous ID 9–0"]
 
-    global["mob_depth_list_head<br/>0x9049DE"] --> nprev["Previous MOB"]
+    global["band entry 0<br/>0x905F80"] --> nprev["Previous MOB"]
     nprev -- "next" --> ncur["MOB n"]
     ncur -- "next" --> nnext["Next MOB"]
     nnext -- "next" --> terminal["ID 0 / end"]
+    tail["mob_depth_list_head (the tail)<br/>0x9049DE"] -.-> nnext
     ncur -- "previous" --> nprev
     nnext -- "previous" --> ncur
 

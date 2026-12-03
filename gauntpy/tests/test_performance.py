@@ -121,9 +121,9 @@ def test_runtime_invariants_report_first_duplicate_chain_slot():
 def test_runtime_invariants_reject_a_slip_outside_the_chain():
     state = GameState()
     state.mobs.create(65, 1, 0, 0, 18)
-    state.mobs.slip_heads[0] = 98
+    state.mobs.slip_heads[1] = 98
 
-    with pytest.raises(HarnessInvariantError, match="SLIP 0 points outside"):
+    with pytest.raises(HarnessInvariantError, match="SLIP 1 points outside"):
         validate_runtime_invariants(state, workload="unit", frame=7)
 
 

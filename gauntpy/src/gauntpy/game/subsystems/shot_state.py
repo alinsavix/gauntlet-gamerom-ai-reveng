@@ -155,42 +155,6 @@ def _shot_cell(state: GameState, slot: int) -> int:
     return shot_cell(state, slot)
 
 
-# ROM: helper | Recovers a ROM-compass direction from Python compatibility velocity fields.
-def _direction_of(dx: int, dv: int) -> int:
-    """Shot direction code from a per-frame pixel delta.
-
-    ``dv`` is a native V delta -- positive walks up the screen -- matching the
-    hardware axes ``state.shot_dy`` is stored in.  Matches ``thief.py``'s
-    identical derivation: 0 is up, then clockwise.
-    """
-    if dx == 0:
-        return 0 if dv > 0 else 4 if dv < 0 else 8
-    if dv == 0:
-        return 2 if dx > 0 else 6
-    if dx > 0:
-        return 1 if dv > 0 else 3
-    return 7 if dv > 0 else 5
-
-
-# ROM: helper | Repairs unset direction fields for hand-armed Python channels; normal ROM creators already initialize them.
-def _live_direction(state: GameState, shooter_id: int) -> int:
-    """``shot_direction[shooter]`` (0x9049C4), recovered when unset.
-
-    The player, monster and dragon creators seed direction directly. A channel
-    armed by hand can retain sentinel 8; only an unset/invalid direction falls
-    back to ``shot_dx/dy`` here.
-    """
-    direction = state.shot_direction[shooter_id]
-    if 0 <= direction <= 7:
-        return direction
-    slot = _shot_slot(shooter_id)
-    direction = _direction_of(state.shot_dx[slot], state.shot_dy[slot])
-    if direction > 7:
-        direction = 0
-    state.shot_direction[shooter_id] = direction
-    return direction
-
-
 # ROM: helper | Python unsigned-longword arithmetic primitive.
 def _u32(value: int) -> int:
     return value & 0xFFFF_FFFF
@@ -212,7 +176,7 @@ def shot_picture(state: GameState, shooter_id: int, counter: int) -> int:
     * lobber channels 8-11 ignore direction entirely -- the rock's spin is the
       counter alone, in ``monster_projectile_picture_table``.
     """
-    direction = _live_direction(state, shooter_id) & 7
+    direction = state.shot_direction[shooter_id] & 7
 
     if shooter_id < 4:
         index = (direction * 2 + counter) & 0x0F
@@ -255,9 +219,8 @@ def shot_velocity(state: GameState, shooter_id: int,
                   direction: int) -> tuple[int, int]:
     """This frame's signed H/V word delta for a straight channel (0-7).
 
-    Public so a shot creator can seed ``shot_dx/dy`` with the very step its
-    channel will take, instead of guessing one.  Both components are in the
-    hardware's own axes, so the V delta is positive up the screen.
+    Both components are in the hardware's own axes, so the V delta is positive
+    up the screen.
     """
     row = _velocity_row(state, shooter_id, direction)
     return _SHOT_VELOCITY_X[row], _SHOT_VELOCITY_Y[row]
@@ -284,7 +247,7 @@ def lobber_accumulator_seed(state: GameState, shooter_id: int) -> None:
 # Channel retirement shared by hit resolution and off-screen disposal
 # =============================================================================
 
-# ROM: part game:0x474F6,game:0x4AF50 | Factors common projectile retirement and picture clearing; additional Python ownership/velocity fields are reset here.
+# ROM: part game:0x474F6,game:0x4AF50 | Factors common projectile retirement and picture clearing.
 def _channel_clear(state: GameState, shooter_id: int) -> None:
     """``mob_depth_remove(shooter)`` + ``mob_picture[shooter+1] = 0``.
 
@@ -293,7 +256,5 @@ def _channel_clear(state: GameState, shooter_id: int) -> None:
     slot = _shot_slot(shooter_id)
     state.mobs.depth_remove(shooter_id)
     state.mobs.picture[slot] = 0
-    state.shot_dx[slot] = 0
-    state.shot_dy[slot] = 0
     # The direction and owner words keep their last values, as the ROM leaves 0x9049C4
     # and active_mob_ids alone.

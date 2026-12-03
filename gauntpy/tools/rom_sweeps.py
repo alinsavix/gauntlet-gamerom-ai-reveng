@@ -1013,7 +1013,6 @@ def _forcefield_floor(seed: int) -> list[str] | None:
     player.character = rng.randrange(4)
     player.health = rng.randint(1, 12)
     state.forcefield_color = rng.choice((0x0F00, 0x1234))
-    state.forcefield_segments_ready = True
     machine = rom_exec.RomMachine.from_state(state, reuse=True)
     machine.call(0x53398, count=5_000_000)              # the segment table at 0x910780
     machine.w16(0x904046, state.forcefield_color)
@@ -1110,7 +1109,7 @@ def _dragon_aim_case(seed: int) -> list[str]:
     head_h = (((head & 0x1F) << 11) + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
     state.mobs.create(head, tile=0xA2E0, hpos=head_h, vpos=head_v & 0xFFFF,
                       obj_type=int(MazeObjIds.MONST_DRAGON), state=0)
-    state.dragon_seg_mob_ids[0] = state.dragon_mob_slot = head
+    state.dragon_seg_mob_ids[0] = head
     state.dragon_facing = rng.choice((0, 2, 4, 6))
     state.dragon_move_state = rng.randrange(0x10000)
     state.dragon_state = 0

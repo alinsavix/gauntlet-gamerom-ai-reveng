@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from ..constants import SLOT_DEMON_SHOTS, SLOT_LOBBER_SHOTS, MazeObjIds, PlayerPower
-from ..coords import POS_SHIFT, position_field
+from ..coords import position_field
 from ..state import GameState
-from .shot_state import lobber_accumulator_seed, shot_create_cell, shot_picture, shot_velocity
+from .shot_state import lobber_accumulator_seed, shot_create_cell, shot_picture
 from .sound import sound_play as _sound_play
 from .monster_data import (
     _DIR_DELTAS,
@@ -308,7 +308,7 @@ _LEAD_DELTA_SCALE = 4                        # 0x419BC/0x419C6
 _LEAD_SPAWN_SCALE = 4                        # 0x419F4/0x41A0C
 
 
-# ROM: direct game:0x490DC | Monster projectile creator; lead vectors and pixel-delta compatibility fields use Python representations.
+# ROM: direct game:0x490DC | Monster projectile creator; the lobber's lead vector is passed in as a Python pair.
 def monster_create_shot(state: GameState, slot: int, direction: int,
                         shot_slot: int, lead: tuple[int, int] | None = None) -> None:
     """0x490DC -- arm a projectile in one of the fixed monster channels.
@@ -335,11 +335,10 @@ def monster_create_shot(state: GameState, slot: int, direction: int,
     # << 10): the shooter faces its shot and its wind-up starts at frame 0.
     state.mobs.set_state(slot, direction & 0x07)
     state.shot_anim_lifetime_counter[channel] = _SHOT_COUNTER_RELOAD[channel]
-    state.shot_lifetime[shot_slot] = _SHOT_COUNTER_RELOAD[channel]
     # 0x4915C stores the direction the projectile mover reads from ``shot_direction``,
     # and everything the shot helpers index with it -- ``shot_velocity_x/y``
-    # (0x576E2/0x57792), the projectile picture tables and ``_direction_of``'s
-    # own recovery -- is on the same compass as the state word.
+    # (0x576E2/0x57792) and the projectile picture tables -- is on the same
+    # compass as the state word.
     state.shot_direction[channel] = rom_dir
     state.shot_owner_mob[channel] = slot                # active_mob_ids[shot-1]
 
@@ -361,20 +360,12 @@ def monster_create_shot(state: GameState, slot: int, direction: int,
     state.mobs.picture[shot_slot] = _spawn_shot_picture(state, channel)
     _depth_place_shot(state, shot_slot)
 
-    if lead is None:
-        vec_h, vec_v = shot_velocity(state, channel, rom_dir)
-        state.shot_dx[shot_slot] = vec_h >> POS_SHIFT
-        state.shot_dy[shot_slot] = vec_v >> POS_SHIFT
-    else:
+    if lead is not None:
         vec_h, vec_v = lead
         state.lobber_shot_vec_h[shot_slot - 9] = vec_h
         state.lobber_shot_vec_v[shot_slot - 9] = vec_v
         # 0x49216/0x4922A -- shot_state owns the accumulator/MOB-word relationship.
         lobber_accumulator_seed(state, channel)
-        # The pixel deltas round rather than truncate, so a
-        # lob that leads by 1.5 px/frame otherwise degenerates to 1.
-        state.shot_dx[shot_slot] = _round_div(vec_h, 128)
-        state.shot_dy[shot_slot] = _round_div(vec_v, 128)
 
 
 # ROM: part game:0x490DC | Extracted projectile cell/depth placement tail at 0x49274-0x492B6, not the list-sort callee.
@@ -388,8 +379,7 @@ def _depth_place_shot(state: GameState, shot_slot: int) -> None:
     from cell 0 -- the top-left corner of the maze -- and destroys the shot on
     the frame after it was fired.
     """
-    state.mobs.unlink(shot_slot)
-    state.mobs.insert(shot_slot, depth_key=shot_create_cell(state, shot_slot))
+    state.mobs.insert(shot_slot, depth_key=shot_create_cell(state, shot_slot))   # mob_place_shot (0x492B0)
 
 
 # ROM: part game:0x490DC | Extracts demon/lobber initial-picture counter selection at 0x491D2 and 0x49238.
@@ -414,11 +404,6 @@ def _spawn_shot_picture(state: GameState, channel: int) -> int:
     counter = (_SHOT_COUNTER_RELOAD[channel]
                if channel + 1 in SLOT_LOBBER_SHOTS else 0)
     return shot_picture(state, channel, counter)
-
-
-# ROM: helper | Rounded division for Python compatibility pixel deltas; no identified ROM callable.
-def _round_div(value: int, divisor: int) -> int:
-    return -((-value + divisor // 2) // divisor) if value < 0 else (value + divisor // 2) // divisor
 
 
 # ROM: part game:0x41750 | Extracts target-velocity lead and muzzle-offset compensation at 0x41978-0x41A10.

@@ -85,23 +85,6 @@ class TestSetupAndWake:
         assert state.dragon_facing == 4
         assert state.dragon_move_state == 0x1044
 
-    def test_runtime_discovers_a_primary_dragon_left_by_level_decode(self):
-        state = GameState()
-        primary = pack_slot(10, 10)
-        state.mobs.create(
-            primary,
-            tile=0xA2E0,
-            hpos=encode_hpos(160),
-            vpos=encode_vpos_at_y(160),
-            obj_type=MazeObjIds.MONST_DRAGON,
-        )
-
-        main_handle_dragon(state)
-
-        assert state.dragon_mob_slot == primary
-        assert state.dragon_seg_mob_ids[0] == primary
-        assert state.dragon_state & _ST_WAKING
-
     def test_sleeping_dragon_waits_for_a_proximity_entry_event(self):
         state = GameState()
         _place_dragon(state)
@@ -513,7 +496,6 @@ class TestDamage:
             state.dragon_anim_ctr = 8
             dragon_shot_hit(state, 0x400 + primary, 0)
 
-        assert state.dragon_mob_slot == 0
         # 0x5440A clears only the first id; the records themselves are all gone.
         assert state.dragon_seg_mob_ids == [0, primary - 0x20, primary + 1, primary - 0x1F]
         assert not any(

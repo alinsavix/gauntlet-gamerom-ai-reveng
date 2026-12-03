@@ -14,7 +14,6 @@ from .shot_effects import (
 )
 from .shot_state import (
     _is_maxtier,
-    _live_direction,
     _s16,
     _shot_slot,
     _u16,
@@ -234,7 +233,7 @@ def shot_mob_collision(state: GameState, cell: int, shooter_id: int) -> int:
                                     self_index, maxtier)
 
     row_base = index & 0x7C0
-    for h_delta, v_delta in _PROBE_OFFSETS[_live_direction(state, shooter_id) & 7]:
+    for h_delta, v_delta in _PROBE_OFFSETS[state.shot_direction[shooter_id] & 7]:
         index = _u16(_u16(index + h_delta) & 0x3E)
         index = _u16(index + v_delta + row_base)
         hit = shot_collision_candidate_core(
@@ -332,14 +331,9 @@ def shot_reflect_calc(state: GameState, target: int, shooter_id: int) -> int:
     """
     mobs = state.mobs
     direction = state.shot_direction[shooter_id] & 0xFFFF
-    if 0 <= direction <= 7 and not direction & 1:
+    if not direction & 1:                                     # 0x53842: btst #0
         return _reflect_finish(state, target, shooter_id, direction ^ 4,
-                               _REFLECT_KEEP)
-    if not 0 <= direction <= 7:
-        direction = _live_direction(state, shooter_id)
-        if not direction & 1:
-            return _reflect_finish(state, target, shooter_id, direction ^ 4,
-                                   _REFLECT_KEEP)
+                               _REFLECT_KEEP)                 # 0x53848: eori #4
 
     if target >= 0x400:
         # 0x53850: with no MOB to inspect, the shot's own vertical position

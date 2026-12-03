@@ -298,14 +298,6 @@ class GameState:
     # =========================================================================
     death_hits: int = 0             # 0x904A5C, global Death hit counter
 
-    # Port-side whole-pixel projection of the ROM velocity tables/accumulators;
-    # indices 1-12 correspond to the fixed projectile MOB slots.  Both are in
-    # the hardware's own axes, so ``shot_dy`` is a *native* V delta: positive
-    # walks the projectile up the screen (``coords``).
-    shot_dx: list[int] = field(default_factory=lambda: [0] * 13)
-    shot_dy: list[int] = field(default_factory=lambda: [0] * 13)
-    # Port-side elapsed frames, parallel to the exact ROM countdown below.
-    shot_lifetime: list[int] = field(default_factory=lambda: [0] * 13)
     # Movable wall hit accumulators: slot → cumulative hit value in units of
     # 0x400 per player-shot hit.  At 0x6400 (25 hits) the wall dissolves.
     # Stored here rather than in mob_state_link because state_link lower bits
@@ -406,8 +398,7 @@ class GameState:
     # ``_advance_lobber`` (0x479C2) then adds the vector to the accumulator
     # every frame and copies only its top bits into the MOB word, so the low
     # bits carry the sub-pixel remainder.  That remainder is what makes a
-    # lobbed rock arc instead of stepping in whole pixels; ``shot_dx/dy`` stay
-    # as the rounded description ``thief.py``'s dodge scan reads.
+    # lobbed rock arc instead of stepping in whole pixels.
     lobber_shot_vec_h: list[int] = field(default_factory=lambda: [0] * 4)
     lobber_shot_vec_v: list[int] = field(default_factory=lambda: [0] * 4)
     lobber_shot_h_accum: list[int] = field(default_factory=lambda: [0] * 4)
@@ -445,8 +436,6 @@ class GameState:
     dragon_fire_cooldown: int = 0
     # 0x904894–0x90489A, head plus three body segment MOB slots.
     dragon_seg_mob_ids: list[int] = field(default_factory=lambda: [0] * 4)
-    # Compatibility alias for the primary entry above. Set by level setup/tests.
-    dragon_mob_slot: int = 0
 
     # =========================================================================
     # WP-10 · thief and mugger
@@ -523,9 +512,6 @@ class GameState:
     )
     # 0x910780, zero-terminated packed forcefield segment words.
     forcefield_segment_table: list[int] = field(default_factory=list)
-    # Host-side setup latches: ROM level setup builds these before the main
-    # loop; gauntpy's lazy bridge performs that same work on its first frame.
-    forcefield_segments_ready: bool = False
     # 0x90401A, cyclic-wall timer. Setup clears it; an expired predecrement
     # reloads 0x78 (120 frames).
     cyclic_wall_timer: int = 0
@@ -535,7 +521,6 @@ class GameState:
     # phase_bits = (cyclic_wall_assignments[slot >> 2] >> ((slot & 3) << 1)) & 3.
     # Zero = not a cyclic wall; 1-3 = phase assignment. Populated by level setup (WP-3).
     cyclic_wall_assignments: list[int] = field(default_factory=lambda: [0] * 256)
-    cyclic_wall_setup_ready: bool = False
     # 0x9048A6, random wall timer (negative = disabled, 0 = process, positive = countdown; §19)
     random_wall_timer: int = -1
     # 0x9048A0, random wall low water mark (first WALL_RANDOM slot; set by level setup WP-3)
@@ -544,7 +529,6 @@ class GameState:
     random_wall_target: int = 0
     # 0x9048A4, random wall current index
     random_wall_current: int = 0
-    random_wall_setup_ready: bool = False
     # Host-side ownership latch for maze_addrandompickups, which the ROM invokes
     # once after the level's party has been placed.
     random_pickups_setup_done: bool = False

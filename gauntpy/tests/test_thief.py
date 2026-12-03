@@ -1039,8 +1039,6 @@ class TestShotDodge:
         """0x4FD44 reads the direction word as it is; nothing is reconstructed from velocity."""
         state = self._aligned_state()
         state.shot_direction[0] = 8
-        state.shot_dx[1] = 6
-        state.shot_dy[1] = 0
 
         assert thief_find_aligned_shooter(state) == -1
 

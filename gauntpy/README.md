@@ -78,6 +78,18 @@ python tools\rom_crosswalk.py --write
 python tools\rom_crosswalk.py --check
 ```
 
+The same metadata compares the ROM's call graph with gauntpy's.
+`tools/rom_callgraph.py` names each call one side makes and the other does not;
+`CALL_GRAPH_REVIEW.csv` holds the reason for every one, and
+`tests/test_rom_callgraph.py` fails on a new difference. `--why ROUTINE CALLEE`
+shows the Python path behind one, `--order` the routines whose calls run in
+another order, and `--write-rom` rebuilds `ROM_CALL_GRAPH.csv` with radare2.
+
+```powershell
+python tools\rom_callgraph.py --check
+python tools\rom_callgraph.py --order
+```
+
 ## Play it
 
 With [uv](https://docs.astral.sh/uv/) (recommended — it resolves the local
@@ -425,7 +437,7 @@ cd gauntpy && GEX_ROM_DIR=../ROMs PYTHONPATH=src python -m gauntpy.play
 | Module | What it is |
 |--------|-----------|
 | [`game/coords.py`](src/gauntpy/game/coords.py) | Maze cells, packed slots, world pixels, playfield tiles, and native MOB H/V encoding |
-| [`game/mob.py`](src/gauntpy/game/mob.py) | Five parallel word arrays, the doubly linked depth chain, and 64 SLIP band heads |
+| [`game/mob.py`](src/gauntpy/game/mob.py) | Five parallel word arrays, the doubly linked depth chain, its 64 band entries (0x905F80) and tail word (0x9049DE), kept by ports of the ROM's chain routines |
 | [`game/rng.py`](src/gauntpy/game/rng.py) | The game's LCG, ported from `random_core` (0x5FC2C) |
 | [`game/state.py`](src/gauntpy/game/state.py) | Modeled working RAM, preserving the original's variable names |
 | [`game/mainloop.py`](src/gauntpy/game/mainloop.py) | The 28-call frame sequence as straight-line code |

@@ -226,7 +226,7 @@ def _init_title_logo_mobs(state: GameState) -> None:
 _TITLE_ROW_ENDS = range(0x6F, 0x6F + 5 * 18, 18)
 #: Where a row of the title's records starts: rows 0-4 hold 16 records, rows 5-8 hold 18.
 _TITLE_ROW_STARTS = (0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x82, 0x94, 0xA6)
-#: priority_bucket_heads has 64 entries; gauntpy's slip_heads[i] is the ROM's entry i + 2.
+#: priority_bucket_heads has 64 entries.
 _ROM_BUCKETS = 64
 
 
@@ -257,8 +257,8 @@ def _scroll_title_mobs(
     heads = ([_TITLE_MOB_FIRST] if body_delta else []) + list(_TITLE_ROW_STARTS)
     heads += [0x75] * max(0, _ROM_BUCKETS - first - len(heads))
     for offset, head in enumerate(heads):
-        entry = first + offset - 2
-        if 0 <= entry < len(mobs.slip_heads) and first + offset < _ROM_BUCKETS:
+        entry = first + offset
+        if 0 <= entry < _ROM_BUCKETS:
             mobs.slip_heads[entry] = head
     return True
 
@@ -639,12 +639,13 @@ def start_attract_screen(state: GameState, mode: int) -> None:
     state.levelnum_current = _ATTRACT_LEVEL        # 0x4445A
     state.mazenum_current = _ATTRACT_MAZE          # 0x44462
 
-    from .display import clear_attract_display_memory, restore_alpha_color_ram
+    from .display import display_state_clear, pf_palette_clear, restore_alpha_color_ram
     from .player_lifecycle import player_resetall
 
-    clear_attract_display_memory(state)              # 0x44468 / 0x44474
+    pf_palette_clear(state)                          # 0x44468
+    player_resetall(state)                           # 0x4446E
+    display_state_clear(state)                       # 0x44474
     restore_alpha_color_ram(state)                   # init_display common prefix
-    player_resetall(state)                         # 0x4446E
     _sound_play(state, _SOUND_THEME_FADE)          # 0x4447A
     state.attract_timer = _LOADED_TIMER.get(mode, 0x258)
 
@@ -730,7 +731,6 @@ def attract_demo_init(state: GameState) -> None:
 
     from .. import maze
     from .player_lifecycle import player_join, setup_infopanel
-    from .session import player_coindrop
 
     maze_hide(state)                               # 0x449D8
     setup_infopanel(state, -1)                     # 0x449DE-0x449E4
@@ -739,8 +739,7 @@ def attract_demo_init(state: GameState) -> None:
 
     # Player 1 is the Elf hero driving the standard demo (§6.3).
     elf = state.players[_DEMO_ACTIVE_PLAYER]
-    elf.character = _DEMO_ELF_CLASS
-    player_coindrop(state, _DEMO_ACTIVE_PLAYER)
+    elf.character = _DEMO_ELF_CLASS                # 0x44A26; player_join credits it (0x48A6A)
 
     # Load the demo maze and place the Elf, so the recorded inputs have a world
     # to move through. Guarded so a ROM-less environment still sets up the demo

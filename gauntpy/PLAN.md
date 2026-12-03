@@ -918,7 +918,7 @@ it needs an r2 shim and `PYTHONUTF8` set on Windows.
 | Risk | Assessment |
 |------|-----------|
 | **The renderer (WP-2)** | The only component with no reference implementation. Everything else is translation. Budget accordingly and build it first among the large packages. |
-| **Performance** | Pure-Python at 60 Hz with 100+ MOBs is plausible but not free. Keep the hot loops flat, avoid per-object allocation, and profile before optimizing. `MobTable.rebuild_slips()` is the known O(chain) shortcut and the first thing to make incremental if it shows up in a profile. |
+| **Performance** | Pure-Python at 60 Hz with 100+ MOBs is plausible but not free. Keep the hot loops flat, avoid per-object allocation, and profile before optimizing. `MobTable` keeps the band entries incrementally, as the ROM's chain routines do (S-269). |
 | **Exact thresholds** | The docs cover behaviour thoroughly, but a handful of `≤` vs `<` questions will need the disassembly. Expect this and budget MAME/r2 time per package. |
 | **Sprite number → gex asset mapping** | gex is organized by name; the simulation stores picture numbers. WP-1 must build this bridge from the animation tables, and it is more work than it sounds. |
 | **Thief-mode enum names** | Explicitly unverified in `doc/08_known_issues.md` — no thief appeared in the bounded attract corpus. Implement from disassembly, flag guesses. |

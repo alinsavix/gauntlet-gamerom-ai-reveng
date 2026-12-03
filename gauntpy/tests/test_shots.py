@@ -46,6 +46,15 @@ from gauntpy.game.subsystems.shot_collision import shot_mob_collision, shot_refl
 # Helpers
 # =============================================================================
 
+def _link(mobs, slot: int) -> None:
+    """Link a hand-built record as ``mob_create`` (0x5DC58) does: into the chain, which writes
+    the link and state words whole (0x5DD30), then its type and state back over their top bits."""
+    kind, bits = mobs.obj_type(slot), mobs.state(slot)
+    mobs.insert(slot)
+    mobs.set_obj_type(slot, kind)
+    mobs.set_state(slot, bits)
+
+
 def _make_state() -> GameState:
     """Fresh GameState in normal gameplay mode with player 0 alive."""
     from gauntpy.game.constants import GameMode
@@ -76,7 +85,7 @@ def _place_monster(state: GameState, slot: int,
     state.mobs.vpos[slot] = native_v(4 & 0x1FF) << 7
     state.mobs.picture[slot] = 1   # non-zero = active
     # Insert into the depth chain so unlink_and_clear works cleanly.
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
 
 
 def _place_wall(state: GameState, slot: int) -> None:
@@ -85,7 +94,7 @@ def _place_wall(state: GameState, slot: int) -> None:
     state.mobs.hpos[slot] = (100 << 7)
     state.mobs.vpos[slot] = (native_v(100) << 7)
     state.mobs.picture[slot] = 1
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
 
 
 # =============================================================================
@@ -598,7 +607,7 @@ class TestGenerators:
         state.mobs.hpos[SLOT] = (100 << 7)
         state.mobs.vpos[SLOT] = (native_v(100) << 7)
         state.mobs.picture[SLOT] = 1
-        state.mobs.insert(SLOT)
+        _link(state.mobs, SLOT)
 
         result = resolve_shot_hit(state, SLOT, 0)
         assert result == -1
@@ -613,7 +622,7 @@ class TestGenerators:
         state.mobs.hpos[SLOT] = (100 << 7)
         state.mobs.vpos[SLOT] = (native_v(100) << 7)
         state.mobs.picture[SLOT] = 1
-        state.mobs.insert(SLOT)
+        _link(state.mobs, SLOT)
 
         # Player 0 is Warrior (damage=2), use Elf (damage=1) so tier 3 degrades.
         state.players[0].character = Character.ELF
@@ -634,7 +643,7 @@ class TestGenerators:
         state.mobs.hpos[SLOT] = (100 << 7)
         state.mobs.vpos[SLOT] = (native_v(100) << 7)
         state.mobs.picture[SLOT] = 1
-        state.mobs.insert(SLOT)
+        _link(state.mobs, SLOT)
         state.players[0].character = Character.ELF   # damage 1
 
         resolve_shot_hit(state, SLOT, 0)
@@ -647,7 +656,7 @@ class TestGenerators:
         state.mobs.hpos[SLOT] = (100 << 7)
         state.mobs.vpos[SLOT] = (native_v(100) << 7)
         state.mobs.picture[SLOT] = 1
-        state.mobs.insert(SLOT)
+        _link(state.mobs, SLOT)
         state.escape_timer = 5000
 
         resolve_shot_hit(state, SLOT, 0)
@@ -723,7 +732,7 @@ def _place_player_mob(state: GameState, slot: int, player_index: int,
     state.mobs.vpos[slot] = native_v(y & 0x1FF) << 7
     state.mobs.picture[slot] = 1
     state.mobs.set_state(slot, player_index)
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
     state.players[player_index].mob_slot = slot
 
 
@@ -976,7 +985,7 @@ def _place_typed(state: GameState, slot: int, obj_type, *,
     state.mobs.hpos[slot] = ((x & 0x1FF) << 7) | (palette & 0x0F)
     state.mobs.vpos[slot] = native_v(y & 0x1FF) << 7
     state.mobs.picture[slot] = picture
-    state.mobs.insert(slot)
+    _link(state.mobs, slot)
 
 
 class TestDispatchLeaves:
@@ -1613,20 +1622,6 @@ class TestMainHandleShots:
         assert state.mobs.picture[slot] == 0
         assert state.mobs.picture[0x0D] != 0     # the impact effect
 
-    def test_a_hand_armed_monster_channel_recovers_its_direction(self):
-        state = _make_state()
-        slot = 5
-        state.mobs.picture[slot] = 1
-        state.mobs.hpos[slot] = 160 << 7
-        state.mobs.vpos[slot] = native_v(160) << 7
-        state.shot_dx[slot] = 6
-        state.shot_dy[slot] = 0
-        state.shot_direction[4] = 8              # armed by hand, so its direction is unset
-        state.frame_counter = 1                  # (1 ^ 4) & 1 == 1: not eligible
-        _centre_camera(state)
-        main_handle_shots(state)
-        assert state.shot_direction[4] == 2
-
     def test_special_channel_does_not_collide_while_its_counter_is_high(self):
         state = _make_state()
         cell = (10 << 5) | 10
@@ -1842,19 +1837,6 @@ class TestLobberArc:
 
         assert hpos_x(state.mobs.hpos[slot]) == 163      # still 1.5 px
         assert state.mobs.hpos[slot] & 0x7F == 0x35
-
-    def test_shot_dx_is_left_to_the_creator(self):
-        """The vector never changes in flight, so nothing needs refreshing."""
-        state = _make_state()
-        slot = _arm_lobber(state, vec_h=0xC0, vec_v=0x60)
-        state.shot_dx[slot] = 2               # monster_create_shot's rounding
-        state.shot_dy[slot] = -1
-
-        self._run(state, slot, 3)
-
-        assert state.shot_dx[slot] == 2
-        assert state.shot_dy[slot] == -1
-
 
 def _rom_arc(pixel: int, low: int, vector: int, frames: int) -> list[int]:
     """0x479DE-0x47A0C transcribed literally, in the ROM's own words.
@@ -2196,7 +2178,7 @@ class TestHudLatches:
         state.mobs.hpos[SLOT] = 100 << 7
         state.mobs.vpos[SLOT] = native_v(100) << 7
         state.mobs.picture[SLOT] = 1
-        state.mobs.insert(SLOT)
+        _link(state.mobs, SLOT)
         resolve_shot_hit(state, SLOT, 0)
         assert state.score_dirty[0] == 1
 
@@ -3242,6 +3224,7 @@ from gauntpy.game.subsystems.secret_rooms import (
     TRICK_WATCHSHOOT1,
     TRICK_WATCHSHOOT2,
 )
+
 
 _TASK_SHOOT_SECRET_A = 0x52
 _TASK_SHOOT_SECRET_B = 0x5B

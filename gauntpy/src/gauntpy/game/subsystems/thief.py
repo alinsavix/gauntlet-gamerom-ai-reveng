@@ -504,20 +504,10 @@ def _thief_deploy(state: GameState) -> None:
     _sound_play(state, 0x2D if state.thief_mode & THIEF_IS_MUGGER else 0x29)
 
 
-# ROM: direct game:0x4DEB8 | Thief arrival timer and deployment entry; includes a development-load setup fallback.
+# ROM: direct game:0x4DEB8 | Thief arrival timer and deployment entry.
 def main_start_thief(state: GameState) -> None:
     """0x4DEB8 -- schedule/deploy bookkeeping and the arrival pause."""
     if state.thief_enter_time < 0:
-        # Direct dev/test level loads do not run main_start_game's 0x4835E tail.
-        # Let them perform that setup once without repeating its RNG draw. A level
-        # behind its splash, or a new game with nobody placed, is only waiting for
-        # that tail to run. The attract demo never runs it either, and keeps what
-        # the last game left in the thief's words (seed 1201 of the --edges flights).
-        if (
-            not state.thief_level_setup_done and not state.level_start_pending
-            and state.level_players_active and state.game_mode >= 0
-        ):
-            thief_setup(state)
         return
     if state.thief_enter_time > 0:
         state.thief_enter_time -= 1

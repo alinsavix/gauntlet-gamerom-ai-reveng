@@ -241,9 +241,9 @@ def clear_mob_color_ram(state: GameState) -> None:
     state.mob_color_ram[:] = [0] * 256
 
 
-# ROM: merged game:0x5FCCE,game:0x5FD14 | Combines palette-bank clearing with display-state/VRAM clearing.
-def clear_attract_display_memory(state: GameState) -> None:
-    """Port pf_palette_clear/display_state_clear at 0x5FCCE/0x5FD14."""
+# ROM: direct game:0x5FCCE | The playfield colour latch and base, and the four colour-RAM banks.
+def pf_palette_clear(state: GameState) -> None:
+    """0x5FCCE -- zero the colour latch and base (0x90401E/0x904020) and the colour banks."""
     state.playfield_color_latch = 0
     state.playfield_color_base = 0
     state.alpha_color_ram[:] = [0] * 256
@@ -251,17 +251,23 @@ def clear_attract_display_memory(state: GameState) -> None:
     state.playfield_color_ram[:] = [0] * 128
     state.playfield_shadow_color_ram[:] = [0] * 128
     state.playfield_color_generation += 1
-    fill_alpha_rect(state, 0, 0, ALPHA_COLUMNS, ALPHA_ROWS, 0)
-    state.playfield_ram[:] = [0] * len(state.playfield_ram)
-    state.playfield_generation += 1
-    # 0x5FD14 clears the bookmarks and record zero. The other records stay, with
-    # no chain leading to them, until something loads over them.
+
+
+# ROM: direct game:0x5FD14 | The band entries, the scroll words, record zero, the alpha layer and the playfield.
+def display_state_clear(state: GameState) -> None:
+    """0x5FD14 -- clear the band entries, the scroll, record zero, the alpha layer and the playfield.
+
+    The other records stay, with no chain leading to them, until something loads over them,
+    and so does the tail word.
+    """
     mobs = state.mobs
-    mobs.depth_list_head = NULL_SLOT
-    mobs.slip_heads[:] = [NULL_SLOT] * len(mobs.slip_heads)
-    mobs.picture[0] = mobs.hpos[0] = mobs.vpos[0] = 0
-    state.scroll_x = 0
-    state.scroll_y = 0
+    mobs.slip_heads[:] = [NULL_SLOT] * len(mobs.slip_heads)    # 0x5FD14-0x5FD1E: all 64 entries
+    state.scroll_y = 0                                         # 0x5FD22
+    state.scroll_x = 0                                         # 0x5FD28
+    mobs.vpos[0] = mobs.hpos[0] = mobs.picture[0] = 0          # 0x5FD2E-0x5FD3A
+    fill_alpha_rect(state, 0, 0, ALPHA_COLUMNS, ALPHA_ROWS, 0)  # 0x5FD40-0x5FD4A
+    state.playfield_ram[:] = [0] * len(state.playfield_ram)    # 0x5FD4C-0x5FD56
+    state.playfield_generation += 1
 
 
 # ROM: part game:0x48BEC | Extracted player_start_inner palette installation and per-class hurt/power source offsets; not a separate player-start entry.

@@ -25,7 +25,7 @@ from ..constants import (
     PlayerPower,
     PlayerStatus,
 )
-from ..coords import POS_SHIFT, position_field
+from ..coords import position_field
 from ..state import NUM_PLAYERS, GameState
 from .input import fire_held
 from .score import player_add_score_with_mult as player_add_score_with_mult
@@ -333,19 +333,12 @@ def player_create_shot(state: GameState, player_index: int) -> None:
         + ((_SHOT_TILE_HEIGHT - 1) & 0x07)
     ) & 0xFFFF
     state.shot_direction[player_index] = rom_dir
-    from .shot_state import shot_velocity
-
-    vx, vv = shot_velocity(state, player_index, rom_dir)
-    state.shot_dx[shot_slot] = vx >> POS_SHIFT
-    state.shot_dy[shot_slot] = vv >> POS_SHIFT
-    state.shot_lifetime[shot_slot] = 0
     # 0x537B0-0x537D0: the shot starts with the hero's own cell as its last
     # wall contact and is depth-placed at once, keyed from its new words.
     from .shot_state import shot_cell
 
     state.player_shot_last_wall_pos[player_index] = player.mob_slot
-    state.mobs.unlink(shot_slot)
-    state.mobs.insert(shot_slot, depth_key=shot_cell(state, shot_slot))
+    state.mobs.insert(shot_slot, depth_key=shot_cell(state, shot_slot))   # mob_place_explosion (0x537D0)
     _sound_play(state, _SHOT_REFLECT_SOUND_TBL[character])
     if player.supershot > 0:
         player.supershot = (player.supershot - 1) & 0xFF
@@ -355,7 +348,7 @@ def player_create_shot(state: GameState, player_index: int) -> None:
 # Player frame helpers and main-loop routine
 # =============================================================================
 
-# ROM: adapter game:0x53346 | Player-index adapter to maze_objects.check_forcefield_collision with lazy segment setup; 0x4AA68 is the caller's JSR site, not an entry.
+# ROM: adapter game:0x53346 | Player-index adapter to maze_objects.check_forcefield_collision; 0x4AA68 is the caller's JSR site, not an entry.
 def _check_forcefield_collision(state: GameState, player_index: int) -> bool:
     """0x4AA68 -- True when the player overlaps a live forcefield beam.
 
@@ -368,14 +361,9 @@ def _check_forcefield_collision(state: GameState, player_index: int) -> bool:
     carry.  That scan approximated the segment table from the MOB grid every
     frame and could not see the wrap and length fields the packed words encode.
 
-    ``main_cycle_tport_and_ffield`` builds the table earlier in the same frame;
-    the guard here only matters when ``main_move_players`` is driven on its own,
-    and mirrors that routine's own lazy build.
+    Level set-up builds the table (``maze_setupnew``, 0x44C1E), as the ROM's does.
     """
-    from .maze_objects import check_forcefield_collision, forcefield_segments_setup
-
-    if not state.forcefield_segments_ready:
-        forcefield_segments_setup(state)
+    from .maze_objects import check_forcefield_collision
 
     # 0x4AA5E-0x4AA68 hands ``check_forcefield_collision`` the player's own MOB
     # id out of ``active_mob_ids`` -- which is the cell the hero stands in,

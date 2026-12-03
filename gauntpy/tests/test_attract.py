@@ -414,7 +414,6 @@ class TestDemoInit:
         assert 254 in state.demo_streams[1], "the 0xFE join record must be present"
         assert state.demo_active_player == 1
         assert state.players[1].character == 3   # Elf
-        assert state.players[1].health == 2000
 
     def test_join_records_are_the_documented_pair(self):
         """§6.2: the only two 0xFE records are FE 20 and FE 03, adjacent."""
@@ -437,6 +436,7 @@ class TestDemoInit:
         elf = state.players[1]
         assert elf.status == int(PlayerStatus.ALIVE_HERE)
         assert state.mobs.obj_type(elf.mob_slot) == 0           # a hero's record: type 0, as the ROM makes it
+        assert elf.health == 2000, "player_join credits it the free-play health (0x48A6A, 0x488EC)"
         assert state.level_players_active >= 1
 
     @requires_roms

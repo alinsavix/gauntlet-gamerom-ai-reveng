@@ -216,7 +216,6 @@ class TestMagicGate:
         dragon = pack_slot(9, 9)
         _place(state, dragon, MazeObjIds.MONST_DRAGON)
         state.dragon_seg_mob_ids = [dragon, dragon - 0x20, dragon + 1, dragon - 0x1F]
-        state.dragon_mob_slot = dragon
         state.dragon_state = 0
         state.scroll_x = 0
         state.scroll_y = 0
@@ -238,7 +237,6 @@ class TestMagicGate:
         dragon = pack_slot(9, 9)
         _place(state, dragon, MazeObjIds.MONST_DRAGON)
         state.dragon_seg_mob_ids = [dragon, dragon - 0x20, dragon + 1, dragon - 0x1F]
-        state.dragon_mob_slot = dragon
         state.dragon_state = _ST_STUNNED
         state.scroll_x = 0
         state.scroll_y = 0

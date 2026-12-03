@@ -71,23 +71,66 @@ None of these is a known difference in play the harness can see; each is a limit
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
-* **Python-only structure the call-graph review found** (S-268). None changes what the lockstep sees; each is
-  shape the ROM does not have, recorded in `CALL_GRAPH_REVIEW.csv` or the crosswalk notes:
-  - Lazy set-ups for a state built without a level load: the forcefield segments
-    (`forcefield_segments_ready`, from `main_cycle_tport_and_ffield` and `_check_forcefield_collision`),
-    the cyclic and random walls (`cyclic_wall_setup_ready`, `random_wall_setup_ready`), the dragon's
-    identity repair (`_dragon_slot`), and `main_start_thief`'s `thief_setup` fallback. The ROM runs each
-    once, in level set-up. Removing them means the tests that build such states call the set-up themselves.
-  - `player_start_inner` snaps the camera onto the first hero placed; `attract_demo_init` gives the demo's
-    Elf a coin through `player_coindrop` before joining it.
-  - `MobTable` keeps the chain's head where the ROM keeps its tail (`mob_depth_list_head`, 0x9049DE, not
-    compared), and the potion scan's `_chain_tail` walks the chain for it; `slip_heads[i]` is the ROM's
-    band entry i + 2 (0x905F84 on), and entries 0 and 1 are not kept.
-  - `shot_dx`/`shot_dy` are Python-only shot fields, read only by `_live_direction`'s fallback for a shot
-    with no direction; the shot creators unlink a slot before a depth placement that never finds it linked.
+* **Python-only structure still left** (S-268, S-269). None changes what the lockstep sees:
+  - `thief_level_setup_done` and `random_pickups_setup_done`, Python latches the host's level restart reads to know a
+    level's set-up has run; `movable_wall_hits` keeps a movable wall's hits in a dictionary rather than where the ROM
+    keeps them.
   - `_is_player_cell` asks for a live hero's record as well as the ROM's palette nibble (S-257 audited it).
+  - `tools/rom_callgraph.py --order` lists 12 routines whose arms are laid out in another order than the ROM's: the
+    type dispatches of `mob_collision_test` and `player_tile_interact`, the thief's probe arms, the hero loop's
+    per-status arms, the legend's pages, and arms whose text goes through another OS service. Only one arm runs at
+    a time, so the order is shape, not behaviour.
 
 ## Resolved issues
+
+### S-269 · the ROM's own chain routines, tail word and band table, and the rest of S-268's Python-only structure
+
+**The chain.** `MobTable` now runs the ROM's chain routines as the ROM writes them, and keeps the ROM's two words:
+- The band table is the ROM's 64 entries at 0x905F80, a record filed under entry `(row + 1) * 2` of its key (63 from
+  row 31 on); `slip_heads[i]` used to be the ROM's entry i + 2. Entries 0 and 1 are the chain's first record and
+  there is no other head: `depth_list_head` reads entry 0.
+- `depth_list_tail` is `mob_depth_list_head` (0x9049DE), which despite its name is the chain's *tail*. A frame-by-frame
+  probe over 6,000 frames found it naming the chain's last record, and entries 0 and 1 its first, on every frame.
+- `moblist_insert`, `insert_mob_depth_sorted`, `moblist_remove`, `moblist_remove_and_clear`, `mob_depth_remove` and
+  `move_mob_slot` are ported instruction by instruction: an insert walks from its band entry, appends after the tail
+  word, and updates the entries from its band down; a removal does the same from the raw slot, or from the depth key
+  in `mob_depth_remove`. The wholesale rebuild is gone, and with it the "immune to the ROM's raw-slot quirk"
+  caveat: the quirk is now gauntpy's too, and `test_mob.py` holds it.
+- The lockstep compares all 64 entries and the tail word every frame. Doing so found one difference straight
+  away: `handle_tport` removed an old arrival sparkle with `moblist_remove_and_clear`, which walks a managed slot's
+  band from row 0, where 0x47D2E uses `mob_depth_remove`; band entries past that row kept naming the removed
+  sparkle (flight 143, frame 10,064). It now removes it as the ROM does. `player_exit_sequence` no longer removes
+  the exit animation's slot before placing it, which the ROM does not do either (0x52D26-0x52D38).
+- `mob_create` links before it writes the record, as 0x5DC58 does, since `moblist_insert` writes the link and state
+  words whole. Tests that built a record and then linked it now link first.
+
+**S-268's other Python-only structure.**
+- The lazy set-ups are gone: the forcefield segments, the cyclic and random walls, the dragon's identity repair
+  (the ROM's `main_handle_dragon` tests only the first segment word, 0x54468; `dragon_mob_slot` was an alias of it)
+  and `main_start_thief`'s `thief_setup` fallback. Level set-up runs each, as in the ROM; tests that build a level by
+  hand now call the set-up themselves.
+- `player_start_inner` no longer snaps the camera: `maze_new_level_setup` frames PLAYERSTART (0x43974), as gauntpy
+  already did. `attract_demo_init` no longer drops a coin for the demo's Elf: `player_join_finalize` credits a
+  removed player in the demo (0x48A6A), which is what the ROM's own demo relies on.
+- `shot_dx`/`shot_dy` are gone; a shot's direction is its direction word, which the reflection reads as 0x53842
+  does (bit 0 only). The shot creators place without unlinking first (`mob_place_shot`, 0x492B0), and a moving shot
+  is re-keyed with `mob_depth_remove` and the placement wrapper (0x47AFA, 0x47B0C). `shot_lifetime`, a frame
+  count every shot kept and nothing read, is gone too.
+
+**The order of calls.** `rom_callgraph.py --order` compares the order of each routine's calls, by address in the
+compiled C, with the order its direct Python function makes them. Of 16 routines it named, four were straight-line
+code in another order and now follow the ROM: the join finalize draws the panel before the welcome (0x48B3A,
+0x48B46); the exit sound comes last (0x52EAE); both dialog routines position the box before clearing the buffer;
+the bonus screen checks the secret-room winner between its two sounds (0x4D4B0). One was a behaviour difference:
+`dialog_first_encounter` retires a box still on screen (0x4C49A-0x4C4AA) before it marks the encounter or looks
+its message up, so an encounter with no message still clears the old box, where gauntpy cleared it only when a
+message followed. `start_attract_screen` clears the palettes, resets the players and then clears the display
+(0x44468-0x44474), through `pf_palette_clear` and `display_state_clear`, which gauntpy had merged. The rest are arms
+laid out in another order, left in the open issues.
+
+doc/04, doc/05 and the book had called 0x9049DE the chain's head; they now give it as the tail and band entry 0 as
+the head. Both suites and all 50 flights and 23 checks pass (`check_all.py --flights 50`, 709 s), and four
+end-state digests match the previous commit's.
 
 ### S-268 · the notes on gauntpy's own forms, and the ROM's call graph against gauntpy's
 

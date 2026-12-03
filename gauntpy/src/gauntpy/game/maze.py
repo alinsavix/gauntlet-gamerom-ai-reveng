@@ -486,7 +486,7 @@ def _initial_object_type(
     if state.mobs.is_occupied(slot):
         return state.mobs.obj_type(slot)
     decoded = int(whatis(maze, col, row))
-    if state.cyclic_wall_setup_ready and decoded in _TRAP_WALL_TYPES:
+    if state.level_flags_3 & 0x08 and decoded in _TRAP_WALL_TYPES:   # maze_forcefield_setup took them (0x44C32)
         return int(MazeObjIds.TILE_FLOOR)
     return decoded
 
@@ -1624,7 +1624,6 @@ def _setup_decoded_level(
 ) -> None:
     """Run the game-owned setup writes after ROM acquisition succeeds."""
     state.dragon_seg_mob_ids[0] = 0                        # 0x44ADA: until this maze places one
-    state.dragon_mob_slot = 0
     state.levelnum_current = level_number
     state.monster_slowmo_timer = 0                         # 0x438C2
     state.thief_enter_time = -1                            # 0x438CA

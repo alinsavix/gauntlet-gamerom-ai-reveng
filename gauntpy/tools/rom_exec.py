@@ -288,12 +288,8 @@ class RomMachine:
         for slot in chain:
             self.w16(_LINK + 2 * slot, mobs.link[slot])
             self.w16(_STATE + 2 * slot, mobs.state_link[slot])
-        self.w16(0x9049DE, chain[-1] if chain else 0)
-        head = chain[0] if chain else 0
-        self.w16(0x905F80, head)
-        self.w16(0x905F82, head)
-        for band in range(2, 64):
-            self.w16(0x905F80 + 2 * band, mobs.slip_heads[band - 2] & 0xFFFF)
+        self.w16(0x9049DE, mobs.depth_list_tail & 0xFFFF)
+        self.write_words(0x905F80, mobs.slip_heads)
 
     def load_state(self, state) -> None:
         """Copy the fields movement, pickups and monsters read into RAM."""

@@ -188,8 +188,7 @@ def playfield_showscore(state: GameState, slot: int, popup: int) -> None:
             vpos = _u16(vpos + 8)
         mobs.hpos[popup_slot] = _u16(hpos)
         mobs.vpos[popup_slot] = vpos
-        mobs.unlink(popup_slot)
-        mobs.insert(popup_slot, depth_key=slot)
+        mobs.insert(popup_slot, depth_key=slot)            # mob_place_anim (0x49588)
         return
 
 

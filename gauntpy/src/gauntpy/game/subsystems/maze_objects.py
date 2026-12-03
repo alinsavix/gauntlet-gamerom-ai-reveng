@@ -101,12 +101,9 @@ def select_forcefield_delay_profile(state: GameState) -> None:
         _FORCEFIELD_CYCLE_DELAY_PROFILES[state.levelnum_current & 3]
     )
     state.forcefield_segment_table.clear()
-    state.forcefield_segments_ready = False
-    state.cyclic_wall_setup_ready = False
     state.cyclic_wall_assignments = [0] * len(state.cyclic_wall_assignments)
     # The cyclic phase and timer are reset by maze_forcefield_setup (0x52F96-
     # 0x52FA0), which runs only on a level with cyclic walls (0x44C32-0x44C40).
-    state.random_wall_setup_ready = False
 
 
 # ROM: part game:0x40528 | Extracted even/odd forcefield color selection at 0x40596-0x405B8: table 0x405C0 by frame_counter bits 2-3 (0x904006, the word the OS calls pf_vscroll_hi).
@@ -284,7 +281,7 @@ def maze_doors_setup(state: GameState) -> None:
             pf_door_draw_xy(state, slot)
 
 
-# ROM: direct game:0x40528 | Transporter bounce and forcefield timer boundary; adds lazy segment setup/event bridging, with color selection extracted and its documented source-field caveat retained.
+# ROM: direct game:0x40528 | Transporter bounce and forcefield timer boundary, with color selection extracted and its documented source-field caveat retained.
 def main_cycle_tport_and_ffield(state: GameState) -> None:
     """0x40528 -- advance the transporter and forcefield palette cycles.
 
@@ -292,9 +289,6 @@ def main_cycle_tport_and_ffield(state: GameState) -> None:
     an unsigned *byte* predecremented before its zero test, and its lit colour
     is refreshed every frame from frame-counter bits 2--3.
     """
-    if not state.forcefield_segments_ready:
-        forcefield_segments_setup(state)
-
     state.tport_cycle_divider = (state.tport_cycle_divider + 1) & 3
     if state.tport_cycle_divider == 0:
         state.tport_cycle_pos += state.tport_cycle_dir
@@ -470,7 +464,6 @@ def maze_forcefield_setup(state: GameState) -> None:
         has_cycle_marker |= packed != 0
 
     state.cyclic_wall_assignments = assignments
-    state.cyclic_wall_setup_ready = True
     state.cyclic_wall_phase = 0
     state.cyclic_wall_timer = 0
     if not has_cycle_marker:
@@ -482,11 +475,6 @@ def main_walls_cyclic_move(state: GameState) -> None:
     """0x5E62A -- remove the old cycle phase and place the next one."""
     if not (state.level_flags_3 & 0x08):
         return
-    if not state.cyclic_wall_setup_ready:
-        if any(state.cyclic_wall_assignments):
-            state.cyclic_wall_setup_ready = True
-        else:
-            maze_forcefield_setup(state)
     if not any(player.mob_slot for player in state.players):
         return
 
@@ -569,14 +557,12 @@ def setup_random_walls(state: GameState) -> None:
         state.random_wall_timer = -1
         state.random_wall_low_mark = 0
         state.random_wall_target = 0
-        state.random_wall_setup_ready = True
         return
 
     state.random_wall_low_mark = slots[0]
     state.random_wall_target = slots[-1]
     state.random_wall_current = slots[0] - 1
     state.random_wall_timer = 0
-    state.random_wall_setup_ready = True
 
 
 # ROM: part game:0x5E41A | Extracted ordinary/demo timer reload and low-water cursor reset.
@@ -587,15 +573,13 @@ def _restart_random_wall_cycle(state: GameState) -> None:
     state.random_wall_current = state.random_wall_low_mark - 1
 
 
-# ROM: direct game:0x5E41A | Timer-gated random-wall cursor walk and toggle; setup and cycle reset are extracted, with lazy initialization added for Python callers.
+# ROM: direct game:0x5E41A | Timer-gated random-wall cursor walk and toggle; setup and cycle reset are extracted.
 def main_walls_random_move(state: GameState) -> None:
     """0x5E41A -- process one random-wall marker per frame.
 
     The ROM uses the low-water/current/target cursor triplet rather than a
     whole-table sweep: the scan can span many frames while its cycle timer runs.
     """
-    if not state.random_wall_setup_ready:
-        setup_random_walls(state)
     if state.game_mode not in (GameMode.NORMAL, GameMode.DEMO):   # 0x5E41A-0x5E42A
         return
     if state.random_wall_timer < 0:                               # 0x5E432
@@ -725,7 +709,6 @@ def forcefield_segments_setup(state: GameState) -> None:
 
         mobs.state_link[hub] |= hub_bits                         # 0x53618
     state.forcefield_segment_table = segments
-    state.forcefield_segments_ready = True
     from ..playfield_vram import write_tile_descriptor
 
     for segment in segments:

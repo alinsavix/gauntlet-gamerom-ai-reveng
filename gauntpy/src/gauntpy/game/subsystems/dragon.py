@@ -13,7 +13,7 @@ damage row -- is ``shots.py``'s demon path acting on the H word written here.
 
 from __future__ import annotations
 
-from ..constants import NUM_MOB_SLOTS, MazeObjIds
+from ..constants import MazeObjIds
 from ..coords import (
     POS_SHIFT,
     hpos_x,
@@ -21,7 +21,6 @@ from ..coords import (
     position_field,
     vpos_v,
 )
-from ..mob import LINK_MASK, UPPER_MASK, UPPER_SHIFT
 from ..state import GameState
 from .sound import sound_play as _sound_play
 
@@ -148,63 +147,11 @@ def dragon_setup_segments(state: GameState, primary_slot: int) -> None:
         right,
         (right - 0x20) & 0x3FF,
     ]
-    state.dragon_mob_slot = primary_slot
     state.dragon_state = _ST_WAKING
     state.dragon_anim_ctr = 0
     state.dragon_facing = 4
     state.dragon_move_state = 0x1044
     state.dragon_hits = 0
-
-
-# ROM: helper | Synchronizes the Python primary-slot alias and reconstructs missing segments for legacy setup.
-def _segments(state: GameState) -> list[int]:
-    """Return the ROM segment array, deriving it for legacy level setup."""
-    segments = state.dragon_seg_mob_ids
-    if segments[0] == 0 and state.dragon_mob_slot:
-        primary = state.dragon_mob_slot
-        row = primary & 0x3E0
-        right = row | ((primary + 1) & 0x1F)
-        state.dragon_seg_mob_ids = [
-            primary,
-            (primary - 0x20) & 0x3FF,
-            right,
-            (right - 0x20) & 0x3FF,
-        ]
-        segments = state.dragon_seg_mob_ids
-    elif segments[0]:
-        state.dragon_mob_slot = segments[0]
-    return segments
-
-
-# ROM: helper | Finds and repairs Python dragon identity for legacy or hand-built level state.
-def _dragon_slot(state: GameState) -> int | None:
-    if (
-        state.dragon_seg_mob_ids[0] == 0
-        and state.dragon_mob_slot
-        and state.mobs.obj_type(state.dragon_mob_slot) == int(MazeObjIds.MONST_DRAGON)
-    ):
-        dragon_setup_segments(state, state.dragon_mob_slot)
-    segments = _segments(state)
-    slot = segments[0] if segments else 0
-    if slot and state.mobs.obj_type(slot) == int(MazeObjIds.MONST_DRAGON):
-        return slot
-    if state.dragon_mob_slot and state.mobs.obj_type(state.dragon_mob_slot) == int(MazeObjIds.MONST_DRAGON):
-        if not state.dragon_seg_mob_ids[0]:
-            dragon_setup_segments(state, state.dragon_mob_slot)
-        return state.dragon_mob_slot
-    # The chain is walked inline: on a level with no dragon this runs every frame, to the end.
-    link = state.mobs.link
-    dragon = int(MazeObjIds.MONST_DRAGON)
-    slot = state.mobs.depth_list_head
-    for _ in range(NUM_MOB_SLOTS + 1):
-        if not slot:
-            return None
-        word = link[slot]
-        if (word >> UPPER_SHIFT) & UPPER_MASK == dragon:
-            dragon_setup_segments(state, slot)
-            return slot
-        slot = word & LINK_MASK
-    raise RuntimeError("cycle detected in MOB depth chain")
 
 
 # ROM: part game:0x53D10,game:0x54112,game:0x54454,game:0x545FA,game:0x54748 | Shared extraction of path-program lookup by program number and counter phase; not a separate ROM callable.
@@ -522,10 +469,10 @@ def dragon_fire_setup(state: GameState, shot_slot: int) -> None:
     Position is taken from ``dragon_seg_mob_ids[0]`` (0x547DC/0x547EE), even
     though the *owner* recorded for the shot is the pose-selected segment.
     """
-    from .shot_state import shot_create_cell, shot_picture, shot_velocity
+    from .shot_state import shot_create_cell, shot_picture
 
     channel = shot_slot - 1
-    segments = _segments(state)
+    segments = state.dragon_seg_mob_ids
     pose = _pose_index(state)
     segment_index = _DRAGON_FIRE_SEGMENT_TBL[pose]
     source_slot = segments[segment_index] if segment_index < len(segments) else 0
@@ -571,13 +518,8 @@ def dragon_fire_setup(state: GameState, shot_slot: int) -> None:
     # 0x54952: the ROM depth-places the new channel from the words it has just
     # written.  Without it the channel keeps a zero depth key and the next
     # ``main_handle_shots`` probes for collisions from the maze's top-left.
-    state.mobs.unlink(shot_slot)
-    state.mobs.insert(shot_slot, depth_key=shot_create_cell(state, shot_slot))
+    state.mobs.insert(shot_slot, depth_key=shot_create_cell(state, shot_slot))   # mob_place_shot
 
-    dx, dy = shot_velocity(state, channel, rom_dir)
-    state.shot_dx[shot_slot] = dx >> POS_SHIFT
-    state.shot_dy[shot_slot] = dy >> POS_SHIFT
-    state.shot_lifetime[shot_slot] = 0      # port-side frame count, no ROM word
 
 
 # ROM: part game:0x54454 | Extracted active path-counter, head-pose, firing and movement-selection branch; 0x53D10 is a delegated callee.
@@ -611,9 +553,14 @@ def _run_active_path(state: GameState, head_slot: int) -> None:
 
 # ROM: direct game:0x54454 | Per-frame dragon state-machine entry with transition and active branches extracted.
 def main_handle_dragon(state: GameState) -> None:
-    """0x54454 -- advance the dragon's transition, path pose, and fire gates."""
-    head_slot = _dragon_slot(state)
-    if head_slot is None:
+    """0x54454 -- advance the dragon's transition, path pose, and fire gates.
+
+    A maze has a dragon while the first of its segment words is nonzero (0x54468):
+    level set-up writes them as it places the dragon (0x46256), and its death clears
+    the first (0x5440A).
+    """
+    head_slot = state.dragon_seg_mob_ids[0]
+    if not head_slot:                                         # 0x54468
         return
     if state.dragon_state & _ST_WAKING and state.dragon_anim_ctr == 0:
         return                                                # 0x54472-0x5447E: asleep
@@ -645,7 +592,7 @@ def _switch_path_matching_byte(state: GameState, old_byte: int) -> None:
 
 # ROM: part game:0x54112 | Extracted ninth-hit cleanup, two loot creations, bonus and secret-objective branch.
 def _dragon_die(state: GameState, shooter_id: int) -> None:
-    primary = _segments(state)[0]
+    primary = state.dragon_seg_mob_ids[0]
     # 0x54248-0x542E2: the head's words, less 0x400 each, plus a per-facing step from
     # dragon_spawn_offset_a/b (0x5D408-0x5D427), in native units: V grows up the screen.
     loot_h = (position_field(state.mobs.hpos[primary]) - 0x400) & 0xFFFF
@@ -669,13 +616,12 @@ def _dragon_die(state: GameState, shooter_id: int) -> None:
     tport_cycle_start(state, primary, shooter_id)
     state.mobs.hpos[primary] = original_hpos
     state.mobs.vpos[primary] = original_vpos
-    for slot in _segments(state):                     # 0x54280-0x542B0
+    for slot in state.dragon_seg_mob_ids:             # 0x54280-0x542B0
         if slot:
             state.mobs.unlink_and_clear(slot)
     # 0x5440A clears only the first id. The other three, the head words and the
     # state word keep their values; nothing reads them once the first is zero.
     state.dragon_seg_mob_ids[0] = 0
-    state.dragon_mob_slot = 0
 
     from ..maze import placement_base_picture, placement_geometry
 

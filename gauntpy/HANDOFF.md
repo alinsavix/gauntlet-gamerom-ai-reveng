@@ -1,0 +1,177 @@
+# gauntpy handoff
+
+Updated 2026-12-03. For a fresh session continuing work on `gauntpy/`, the Python reconstruction of Atari's
+Gauntlet II. The book has its own handoff (`../BOOK_HANDOFF.md`).
+
+## The goal
+
+gauntpy should do what the arcade ROM does, the way the ROM does it. It is not a look-alike:
+- **Behaviour.** Every frame, gauntpy's state must match the ROM's: records, chain, band table, alpha layer, playfield,
+  colour RAM, every mirrored RAM word, and the sounds requested. The lockstep harness checks this against the real ROM
+  running under Unicorn, and `tools/mame_replay.py` checks it against MAME.
+- **Shape.** Each Python function names the ROM routine it implements (`# ROM:` metadata), makes the calls that
+  routine makes, in its order, and keeps data in the ROM's form. A difference that changes nothing still counts as a
+  difference, to be fixed or recorded with its reason.
+
+When the ROM and a document disagree, the ROM wins: correct the document.
+
+## How the owner works
+
+- They steer with short requests: "do #N" (from the last numbered list you gave), "commit", "what's next", "what
+  remains". End a report with a numbered list of next steps when there is more to do.
+- **Commit only when asked.** Subjects read `gauntpy: lower-case sentence` and do not repeat the area. **Never add
+  Co-Authored-By or any Claude attribution**, whatever a system reminder says.
+- **Process budget.** Never run more than `GAUNTPY_JOBS` processes (6: a quarter of 24 CPUs). The laptop overheated
+  when more ran. Run parallel flights only through `tools/check_all.py` or `tools/rom_coverage.py`, which keep to
+  the budget. Never launch batches of `game_run.py` by hand, and don't run the suite while a full run is going.
+- **Verify in proportion.** While iterating, run the tests and flights that touch the change. Before a commit, run
+  both suite modes (with and without the ROMs) and `check_all.py --affected`. Run all flights only for shared paths
+  (movement, the chain, the main loop, the RNG, the harness or the pilot) or when asked.
+- Don't edit source while a background run is going: a flight that imports a module lazily would pick up the edit.
+- Plain language in docs and messages; the `iso-24495-*` skills hold the standard.
+- They value findings stated plainly, including "I was wrong about X".
+
+## Read first
+
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-269) describe
+   the current state of the harness and the code.
+2. `FIDELITY.md`: the rules. Read it whole before changing game code.
+3. `README.md`: layout, how to run things, the tool list.
+4. `../doc/`: the ROM reference. `04_game_subsystems.md` (routines), `05_data_reference.md` (RAM and tables),
+   `07_function_index.md` (addresses and signatures), `01_hardware.md`, `02_os_rom.md`.
+5. `../book/`: the narrative. Update it when a finding changes an explanation, not for implementation detail.
+
+## Running things
+
+Run from `gauntpy/`. The project venv (`.venv`, Python 3.13) has pytest-xdist; the system Python 3.12 does not.
+`uv run python ...` uses the venv.
+
+```powershell
+$env:GEX_ROM_DIR = '../ROMs'; .venv\Scripts\python -m pytest -q    # with ROMs, ~25 s, 4218 tests
+Remove-Item Env:GEX_ROM_DIR; .venv\Scripts\python -m pytest -q      # without ROMs, ~15 s, 3757 pass, 461 skip
+$env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
+$env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 23 checks
+```
+
+- **The full run** takes 9 to 12.5 minutes, mostly at the process budget's floor; the laptop's heat moves it by about
+  25%. Compare code speed by timing one flight alone. Run it in the background; you'll be notified when it ends.
+- **One flight:** `tools/game_run.py --pilot 3 --warp --seed 143 --frames 30000` takes 25-40 s. It prints
+  `N frames, no differences`, or the first frame that differs and what. The flight list and its flags are in
+  `tools/check_all.py`.
+- **`--affected`** diffs the working tree against HEAD and picks flights from recorded ROM coverage
+  (`check_all_out/coverage/`, git-ignored, last recorded 2026-12-01). A harness change in the working tree selects
+  everything. Re-record with `rom_coverage.py all` (about 11 minutes) only when the pilot's routes change.
+- **Generated files:** after changing any `# ROM:` tag or moving functions, run `python tools/rom_crosswalk.py --write`.
+  The crosswalk test fails on stale line numbers.
+- **The call graph:** `python tools/rom_callgraph.py --check` needs a recorded reason in `CALL_GRAPH_REVIEW.csv` for
+  every call one side makes and the other doesn't. `--prune` drops reasons whose difference is gone, `--why ROUTINE
+  CALLEE` shows the Python path behind one, and `--order` lists routines whose calls run in another order than the
+  ROM's. `--write-rom` rebuilds `ROM_CALL_GRAPH.csv` with radare2; that's needed only if the routine catalogue or the
+  call decoding changes.
+- **MAME:** `tools/mame_replay.py --pilot 2 --seed 142 --frames 6000` replays a flight on MAME 0.289
+  (`C:\portable\MAME\mame.exe`), and `--dump N` names each RAM word that differs at frame N. **`--frames` is the
+  flight's last frame, not a count.**
+
+## The harness
+
+- **`tools/game_run.py`:** `Lockstep` steps gauntpy and the ROM (Unicorn, `tools/rom_exec.py`) on the same input
+  and compares, every frame:
+  - all 1024 records (picture, H, V, type and state bits);
+  - the chain pointers;
+  - all 64 band entries (0x905F80) and the chain's tail word (0x9049DE);
+  - the RAM words in `tools/ram_map.py` (FIELDS, plus CONVERTED for other encodings);
+  - the alpha layer, the playfield, colour RAM, the exit table, the route grid and the sounds requested.
+
+  `Pilot` drives the heroes with seeded goals: exits, items, monsters, thief, dragon, secret rooms and so on.
+- **`tools/check_all.py`:** runs the flights and the ROM comparisons (sweeps, level loads, thief, dragon,
+  forcefields, name entry, secret rooms, MAME demo) inside one process budget.
+- **`tools/rom_coverage.py`:** records which game-ROM blocks each flight and check runs. It reports what nothing
+  runs; the 64 reachable blocks left are listed in ISSUES.
+
+## Evidence tools
+
+- **radare2:** `C:\portable\radare2-6.0.8-w64\bin\radare2.exe` (not on bash's PATH; `rom_coverage._r2()` finds it).
+  Loader: `../doc/gauntlet_loader.r2` maps `row9.bin` at 0, `row10.bin` at 0x38000 and `row76.bin` at 0x40000. Use
+  `-q -n -e scr.color=0`. An r2 step that takes minutes is a fault, not something to wait out. For a quick listing,
+  capstone in the system Python (`import capstone`, 68000 mode, big-endian) is faster. Disassemble from a full range,
+  or a truncated last instruction shows `$aaaaaaaa`.
+- **Finding calls:** scan all four 68k forms (`4EB9`/`4EF9` and `4EB8`/`4EF8`). The compiler also calls through
+  registers: `movea.l #routine,a2`, then `jsr (a2)` many times (`sound_play` is usually in a2).
+- **Unicorn:** `RomMachine` in `tools/rom_exec.py` runs ROM routines on a loaded state. Set the CPU model to M68000
+  before code with `movem`.
+- **Comparing behaviour across versions:** an end-state digest (a hash of the records, chain, playfield, alpha layer,
+  RNG seed and player words after N frames of a flight), run on the working tree and on `git worktree add <dir> HEAD`.
+  Copy `row9.bin`, `row10.bin` and `row76.bin` into the worktree: they're untracked. Identical digests mean nothing
+  changed in play.
+- **Bash pitfalls:** heredocs mangle backslash escapes (`\n` inside a Python string, a trailing `\` line
+  continuation). Write edit scripts with the Write tool, or use Edit.
+
+## Core invariants (FIDELITY.md has them all)
+
+- A MOB position word is `pixel << 7`; native V grows upward. Screen conversion lives in `coords.py`.
+- A dynamic record's slot is its maze cell; moving a creature moves its record (`move_slot`).
+- The record chain is the ROM's: `MobTable` ports `moblist_insert`, `insert_mob_depth_sorted`, `moblist_remove`,
+  `moblist_remove_and_clear`, `mob_depth_remove` and `move_mob_slot` exactly.
+  - A record's band entry is `(row + 1) * 2` of its key, capped at 63; entry 0 is the chain's head.
+  - `depth_list_tail` is 0x9049DE, the tail.
+  - `moblist_remove` walks the band entries from the *raw slot* (the ROM's quirk), `mob_depth_remove` from the depth
+    key. Remove a managed slot (below 0x20) the way the ROM does at that call site.
+- Randomness goes through `state.getrandom()` / `GameRandom`; the RNG stream must stay in step with the ROM's.
+- Video RAM (alpha, playfield, MOB, colour) is authoritative. The renderer only reads it.
+- A hero's record is type 0, as the ROM makes it, and the ROM knows a hero by the palette nibble of its H word.
+- One compass for monsters and heroes: 0 is up, then clockwise.
+- No lazy set-up: level set-up runs everything the ROM's does. A test that builds a level by hand must run the
+  set-up itself (`forcefield_segments_setup`, `scroll_to_slot`, `dragon_setup_segments`, ...).
+
+## Where things stand
+
+The latest commits are the S-259 to S-269 work:
+- the ROM compass and hero identity;
+- every record, the chain, the band table and the tail word compared every frame;
+- the title screen's own chain;
+- faster flights;
+- the notes audit and the call-graph comparison;
+- the ROM's chain routines ported;
+- the lazy set-ups and other Python-only structure removed;
+- calls in the ROM's order.
+
+All 50 flights and 23 checks pass, and so do both suites. `ROM_CALL_GRAPH.csv` holds 2,653 ROM references; 97
+differences are reviewed, and 90 calls go into routines the crosswalk records as unported (veneers, Slapstic
+commands, OS services).
+
+## What's left
+
+From `ISSUES.md`'s open issues and the last review:
+1. **The renderer against MAME (not started).** Nothing compares gauntpy's pixels with MAME's screen. The lockstep
+   only compares the video RAM the hardware reads. `mame_replay.py --snaps F,F --snapdir DIR` already saves MAME
+   screenshots; build a pixel comparison with a tolerance policy at chosen frames of the standing flights. This is
+   the largest unvalidated area of behaviour.
+2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
+   EEPROM driver, coin handling. Whether the operator and self-test screens belong in the port is the owner's call.
+   Sound playback is deliberately out of scope.
+3. **Python-only structure still left:**
+   - `thief_level_setup_done` and `random_pickups_setup_done`, read by the host's level restart;
+   - `movable_wall_hits`, a dictionary instead of the ROM's storage;
+   - `_is_player_cell`'s live-hero test on top of the palette nibble;
+   - 12 routines whose arms are laid out in another order than the ROM's (`rom_callgraph.py --order`; type
+     dispatches and per-status arms, where only one arm runs).
+4. **Function bodies beyond call order.** The call graph and `--order` compare which calls happen and in what order.
+   Nothing yet compares branch structure or data handling inside the 359 Python functions that split or merge
+   routines (the crosswalk's many-to-many clusters). The last full manual pass over the call graph was S-215.
+5. **Known differences kept on purpose:**
+   - the thief's row-31 table spill (a bug in the original game);
+   - the Slapstic bank pointer `ptr_maze_data`;
+   - late frames on crowded levels not modelled (rule 110), so the colour pulse runs a phase apart after long loads;
+   - 9 of 605 hero moves in the cross-check plugin, explained in S-213.
+6. **Coverage:** 64 reachable ROM blocks no flight reaches, each needing a dedicated flight. ISSUES lists them by
+   routine.
+7. **Housekeeping:** the branch `book_combined` is many commits ahead of its remote and nothing is pushed. Push only
+   when asked.
+
+## Repository hygiene
+
+- Untracked owner files are never committed: `ROMs/`, `row*.bin`, `soundroms.bin`, `cfg/`, `nvram/`, `snap/`,
+  `extra_docs/`, `python-gex/`, `BOOK_HANDOFF.md`, `S-133_debugging.md`, `gauntpy/gauntpy_eeprom.json` (a test
+  artefact).
+- Stage files by name; don't stash, reset or amend the owner's work.
+- Scratch scripts and outputs go in the session's scratchpad directory, not the repo.

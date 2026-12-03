@@ -84,11 +84,11 @@ def test_maze_show_clears_everything_except_the_status_panel():
 
 def test_full_alpha_initializers_clear_the_route_alias():
     from gauntpy.game.subsystems.display import (
-        clear_attract_display_memory,
+        display_state_clear,
         init_alpha_color_ram,
     )
 
-    for clear in (init_alpha_color_ram, clear_attract_display_memory):
+    for clear in (init_alpha_color_ram, display_state_clear):
         state = GameState()
         state.path_direction_grid[:] = b"\xA5" * len(state.path_direction_grid)
         clear(state)

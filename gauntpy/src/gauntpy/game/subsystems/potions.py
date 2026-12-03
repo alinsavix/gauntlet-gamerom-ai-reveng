@@ -311,11 +311,12 @@ def _potion_scan_order(state: GameState, start_slot: int) -> Iterator[int]:
             return
         nxt = mobs.next_slot(slot)
         prev = mobs.prev_slot(slot)
+        tail = mobs.depth_list_tail                  # 0x416DA reads it before 0x416EC removes
         yield slot
         if slot == end and not mobs.picture[slot] and not mobs.link[slot]:
             # 0x416CA: the marker was destroyed (0x416EC); its predecessor
             # becomes the marker, 0 meaning the tail (0x9049DE).
-            end = prev or _chain_tail(state, slot)
+            end = prev or tail
             finish = False
         slot = nxt or mobs.depth_list_head
         if slot != end:
@@ -326,15 +327,6 @@ def _potion_scan_order(state: GameState, start_slot: int) -> Iterator[int]:
         end = mobs.next_slot(slot) or mobs.depth_list_head
         finish = True
     raise RuntimeError("cycle detected in the potion scan")
-
-
-# ROM: helper | Python stand-in for the tail cache 0x9049DE, which gauntpy does not keep.
-def _chain_tail(state: GameState, removed: int) -> int:
-    """0x9049DE as it stood before ``removed`` (the head) was unlinked."""
-    tail = removed
-    for tail in state.mobs.iter_chain():
-        pass
-    return tail
 
 
 # ROM: part game:0x40E6A | Extracts per-target potion matrix, reveal, destruction and generator-demotion branches.

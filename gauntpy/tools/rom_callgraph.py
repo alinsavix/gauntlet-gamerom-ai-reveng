@@ -351,6 +351,85 @@ def compare() -> list[dict[str, str]]:
     return found
 
 
+def call_order() -> list[tuple[int, str, str, str, list[str], list[str]]]:
+    """Routines whose direct function makes the calls both sides share in another order.
+
+    The ROM is compiled C, laid out in its source's order, so a routine's call sites by address
+    are the order of its statements. A direct function's references are taken in the order they
+    run (a call after its arguments), with helpers expanded where they are called. Each callee
+    counts at its first call; an inversion is a pair the two sides call in opposite orders. A
+    switch or an if/else whose arms are laid out in another order shows up too: only one arm runs,
+    so that is shape, not order.
+    """
+    roms = rom_crosswalk.load_rom_inventory(_REPO)
+    graph, refs, entries = python_graph()
+    names = {ref: rom.name for ref, rom in roms.items()}
+    owners = sorted(rom.address for rom in roms.values() if rom.image == "game")
+    veneers = {rom.address: rom.target for rom in roms.values() if rom.image == "os" and rom.target}
+    os_entries = {rom.address for rom in roms.values() if rom.image == "os"}
+    rom_order: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    with _GRAPH.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            root, target, at = int(row["root"], 16), int(row["target"], 16), int(row["at"], 16)
+            if root < _GAME[0]:
+                continue
+            caller = f"game:0x{owners[bisect.bisect_right(owners, root) - 1]:X}"
+            if _GAME[0] <= target < _GAME[1]:
+                callee = f"game:0x{target:X}" if target in owners else None
+            else:
+                callee = veneers.get(target) or (f"os:0x{target:X}" if target in os_entries else None)
+            if callee and callee != caller:
+                rom_order[caller].append((at, callee))
+    functions = {f.symbol: f for f in rom_crosswalk.load_python_inventory(_REPO)}
+    trees: dict[Path, ast.Module] = {}
+
+    def node_of(symbol: str) -> ast.AST | None:
+        function = functions[symbol]
+        path = _SOURCE / function.path
+        tree = trees.setdefault(path, ast.parse(path.read_text(encoding="utf-8")))
+        return next((node for node in ast.walk(tree)
+                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.lineno == function.line),
+                    None)
+
+    def ordered(symbol: str, seen: frozenset[str]) -> list[str]:
+        node = node_of(symbol)
+        if node is None:
+            return []
+        by_name = {target.rsplit(".", 1)[-1]: target for target in graph.get(symbol, ())}
+        when = {id(call.func): (call.end_lineno, call.end_col_offset)
+                for call in ast.walk(node) if isinstance(call, ast.Call)}
+        found: list[str] = []
+        for child in sorted((n for n in ast.walk(node) if isinstance(n, (ast.Name, ast.Attribute))),
+                            key=lambda n: when.get(id(n), (n.lineno, n.col_offset))):
+            target = by_name.get(child.id if isinstance(child, ast.Name) else child.attr)
+            if not target or target in seen:
+                continue
+            if refs.get(target):
+                found.extend(entries.get(target) or refs[target])
+            else:
+                found.extend(ordered(target, seen | {target}))
+        return found
+
+    report = []
+    for symbol, function in functions.items():
+        for annotation in function.annotations:
+            if annotation.kind != "direct":
+                continue
+            for routine in annotation.refs:
+                if routine not in rom_order:
+                    continue
+                theirs = list(dict.fromkeys(callee for _, callee in sorted(rom_order[routine])))
+                ours = list(dict.fromkeys(c for c in ordered(symbol, frozenset({symbol})) if c != routine))
+                common = [callee for callee in theirs if callee in ours]
+                ours_common = [callee for callee in ours if callee in common]
+                inversions = sum(ours_common.index(a) > ours_common.index(b)
+                                 for i, a in enumerate(common) for b in common[i + 1:])
+                if inversions:
+                    report.append((inversions, routine, names[routine], symbol,
+                                   [names.get(c, c) for c in common], [names.get(c, c) for c in ours_common]))
+    return sorted(report, reverse=True)
+
+
 def _reviewed() -> dict[tuple[str, str, str], str]:
     if not _REVIEW.is_file():
         return {}
@@ -363,9 +442,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--write-rom", action="store_true", help="regenerate ROM_CALL_GRAPH.csv with radare2")
     parser.add_argument("--check", action="store_true", help="fail on a mismatch CALL_GRAPH_REVIEW.csv lacks")
     parser.add_argument("--all", action="store_true", help="list reviewed mismatches too")
+    parser.add_argument("--prune", action="store_true", help="drop the reviews whose difference has gone")
+    parser.add_argument("--order", action="store_true",
+                        help="list the routines whose direct function makes its calls in another order")
     parser.add_argument("--why", nargs=2, metavar=("ROUTINE", "CALLEE"),
                         help="print the Python paths behind one mismatch, e.g. game:0x4280E game:0x40FAE")
     args = parser.parse_args(argv)
+    if args.order:
+        rows = call_order()
+        for count, routine, name, symbol, theirs, ours in rows:
+            print(f"{count:3d} {routine} {name}  ({symbol.removeprefix('gauntpy.game.')})")
+            print(f"      ROM: {theirs}")
+            print(f"      PY : {ours}")
+        print(f"{len(rows)} routines with calls in another order")
+        return 0
     if args.why:
         for path in why(*args.why):
             print(" -> ".join(symbol.removeprefix("gauntpy.game.") for symbol in path))
@@ -387,6 +477,17 @@ def main(argv: list[str] | None = None) -> int:
               + (f"  | {reason}" if reason else ""))
     for key in sorted(stale):
         print(f"stale review: {' '.join(key)}")
+    if args.prune and stale:
+        with _REVIEW.open(encoding="utf-8", newline="") as handle:
+            reader = csv.DictReader(handle)
+            fields, rows = reader.fieldnames, [row for row in reader
+                                              if (row["routine"], row["kind"], row["callee"]) not in stale]
+        with _REVIEW.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fields, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"{len(stale)} stale reviews dropped")
+        stale = set()
     print(f"{len(found)} mismatches, {len(found) - len(new)} reviewed, {len(new)} new, {len(stale)} stale reviews; "
           f"{len(unported)} calls into routines the crosswalk says are not ported")
     return 1 if args.check and (new or stale) else 0

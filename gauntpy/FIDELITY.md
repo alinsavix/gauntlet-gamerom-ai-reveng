@@ -742,7 +742,9 @@ side makes and the other does not has its reason in `CALL_GRAPH_REVIEW.csv`.
 `test_rom_callgraph.py` fails on a new difference, and on a reason whose
 difference has gone. A new difference is a change in shape: bring the code back
 to the ROM's, or record why it differs; `--why ROUTINE CALLEE` shows the Python
-path behind one.
+path behind one. `--order` lists the routines whose direct function makes its
+calls in another order than the compiled ROM's, by address: straight-line code
+should keep the ROM's order, where arms laid out differently are only shape.
 
 `maze_rom.py` owns ROM acquisition and the gex decoder/stamp adapters;
 `game/maze.py` owns setup sequencing, random selection, and native memory writes.

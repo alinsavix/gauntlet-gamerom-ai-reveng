@@ -238,8 +238,9 @@ def _chain_band_window(state: GameState, scroll_y: int, viewport_h: int) -> tupl
     del state
     first_y = scroll_y - (MAX_MOB_PIXELS + BAND_SLACK_PIXELS)
     last_y = scroll_y + viewport_h - 1 + BAND_SLACK_PIXELS
-    first = max(0, first_y // SLIP_BAND_PIXELS)
-    last = min(NUM_SLIP_BANDS - 1, last_y // SLIP_BAND_PIXELS)
+    # A record's band entry is two on from its row's first band (mob.band_entry).
+    first = min(NUM_SLIP_BANDS - 1, max(0, first_y // SLIP_BAND_PIXELS + 2))
+    last = min(NUM_SLIP_BANDS - 1, last_y // SLIP_BAND_PIXELS + 2)
     return first, max(first, last)
 
 

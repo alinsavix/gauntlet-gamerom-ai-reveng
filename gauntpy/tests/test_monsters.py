@@ -1485,7 +1485,7 @@ class TestShotSpawnPicture:
         monster_find_and_shoot(state, slot, int(MazeObjIds.MONST_LOBBER))
         channel = next(s for s in range(9, 13) if state.mobs.picture[s])
         assert state.lobber_shot_vec_h[channel - 9] != 0
-        assert state.shot_dy[channel] < 0, "the rock is thrown ahead of the hero"
+        assert state.lobber_shot_vec_v[channel - 9] < 0, "the rock is thrown ahead of the hero"
 
     def test_lobber_lead_is_converted_from_rom_words(self):
         state = GameState()

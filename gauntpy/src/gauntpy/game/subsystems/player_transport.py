@@ -173,7 +173,7 @@ def handle_tport(state: GameState, source_slot: int, player_index: int) -> None:
     if effect_slot not in SLOT_TPORT_ANIMS:
         return
     if state.mobs.picture[effect_slot] != 0:              # 0x47D1E
-        state.mobs.unlink_and_clear(effect_slot)
+        state.mobs.depth_remove(effect_slot - 1)          # 0x47D2E: by its depth key
     state.mobs.picture[effect_slot] = _TPORT_ARRIVAL_PICTURE
     state.mobs.hpos[effect_slot] = (
         position_field(state.mobs.hpos[source_slot]) + 1

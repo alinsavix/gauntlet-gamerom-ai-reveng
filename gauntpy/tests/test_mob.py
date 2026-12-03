@@ -143,21 +143,21 @@ def test_slot_occupancy_is_arithmetic_not_search():
 
 
 def test_slips_enter_the_one_chain():
-    """SLIPs are cumulative bookmarks into a single list, not 64 lists."""
+    """Band entries are bookmarks into a single list, not 64 lists (0x905F80)."""
     mobs = MobTable()
-    near_top = place(mobs, 1, 5)     # y=16  -> band 2
-    lower = place(mobs, 10, 5)       # y=160 -> band 20
+    near_top = place(mobs, 1, 5)     # row 1  -> entry 4
+    lower = place(mobs, 10, 5)       # row 10 -> entry 22
 
-    assert mobs.band_of(near_top) == 2
-    assert mobs.band_of(lower) == 20
+    assert mobs.band_of(near_top) == 4
+    assert mobs.band_of(lower) == 22
 
-    # Every band at or before the first object enters at that object.
-    assert mobs.slip_heads[0] == near_top
-    assert mobs.slip_heads[2] == near_top
-    # Bands after it, up to the next object, still enter at the later one.
-    assert mobs.slip_heads[20] == lower
-    # Walking from a band yields that object and everything behind it.
-    assert list(mobs.iter_from_band(20)) == [lower]
+    # Every entry at or before the first object enters at that object; entry 0 is the head.
+    assert mobs.slip_heads[0] == mobs.depth_list_head == near_top
+    assert mobs.slip_heads[4] == near_top
+    # Entries after it, up to the next object, still enter at the later one.
+    assert mobs.slip_heads[22] == lower
+    # Walking from an entry yields that object and everything behind it.
+    assert list(mobs.iter_from_band(22)) == [lower]
     assert list(mobs.iter_from_band(0)) == [near_top, lower]
 
 
@@ -165,7 +165,7 @@ def test_slip_bands_follow_the_playfield_not_the_screen():
     """A sprite's band must not change when the camera scrolls."""
     mobs = MobTable()
     slot = place(mobs, 16, 16)
-    assert mobs.band_of(slot) == (16 * 16) // 8
+    assert mobs.band_of(slot) == (16 * 16) // 8 + 2
 
 
 # ---------------------------------------------------------------------------
@@ -193,13 +193,13 @@ def test_ordering_ignores_a_pixel_position_that_disagrees_with_the_slot():
     mobs.vpos[early] = coords.encode_vpos_at_y(500)     # dragged far down the screen
 
     assert list(mobs.iter_chain()) == [early, late]
-    assert mobs.band_of(early) == 8
+    assert mobs.band_of(early) == 10
 
 
 def test_sort_key_is_the_slot_for_dynamic_slots():
     mobs = MobTable()
     assert mobs.sort_key(500) == 500
-    assert mobs.band_of(500) == (500 >> 5) * 2
+    assert mobs.band_of(500) == ((500 >> 5) + 1) * 2
 
 
 def test_a_managed_low_slot_sorts_by_its_depth_key():
@@ -217,7 +217,7 @@ def test_a_managed_low_slot_sorts_by_its_depth_key():
     assert mobs.sort_key(shot) == coords.pack_slot(10, 2)
     assert mobs.depth_key[shot] == coords.pack_slot(10, 2)
     assert list(mobs.iter_chain()) == [near, shot, far]
-    assert mobs.band_of(shot) == 20
+    assert mobs.band_of(shot) == 22
 
 
 def test_a_low_slot_without_a_depth_key_sorts_to_the_front():
@@ -341,3 +341,38 @@ def test_a_marker_never_lengthens_the_chain():
         mobs.set_obj_type(slot, MazeObjIds.WALL_REGULAR)
     monster = place(mobs, 4, 4)
     assert list(mobs.iter_chain()) == [monster]
+
+
+def test_the_tail_word_names_the_last_record():
+    """0x9049DE: an insert off the end becomes it (0x5DD06), a removal of it hands it back (0x5DF12)."""
+    mobs = MobTable()
+    first = place(mobs, 2, 2)
+    last = place(mobs, 9, 4)
+    assert mobs.depth_list_tail == last
+    middle = place(mobs, 5, 1)
+    assert mobs.depth_list_tail == last, "an insert before the end leaves the tail alone"
+    mobs.unlink(last)
+    assert mobs.depth_list_tail == middle
+    mobs.unlink_and_clear(first)
+    assert mobs.depth_list_tail == middle
+    mobs.unlink(middle)
+    assert mobs.depth_list_tail == 0 and mobs.depth_list_head == 0
+
+
+def test_moblist_remove_walks_the_raw_slots_band_and_mob_depth_remove_the_keys():
+    """0x5DF0E-0x5DF22 take the band from the slot itself; 0x5E0CA from its depth key.
+
+    A managed slot filed at row 10 is row 0 to moblist_remove, so the row-10 entries it
+    headed keep naming it; mob_depth_remove hands them to its successor.
+    """
+    for remove, expected in (("unlink", 0x0D), ("depth_remove", 0)):
+        mobs = MobTable()
+        mobs.insert(0x0D, depth_key=coords.pack_slot(10, 4))
+        entry = mobs.band_of(0x0D)
+        assert mobs.slip_heads[entry] == 0x0D
+        if remove == "unlink":
+            mobs.unlink(0x0D)
+        else:
+            mobs.depth_remove(0x0D - 1)
+        assert mobs.slip_heads[entry] == expected, remove
+        assert mobs.depth_list_head == 0
