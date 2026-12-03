@@ -1723,13 +1723,13 @@ class TestRenderFrame:
         assert fb_a.image.tobytes() == fb_fresh.image.tobytes() == fb_b.image.tobytes()
 
     def test_full_playfield_frame_outlines_the_camera_without_mutating_state(self):
-        state = GameState(scroll_x=450, scroll_y=400)
-        before = (state.scroll_x, state.scroll_y)
+        state = GameState(vblank_hscroll_word=450, vblank_scroll_word=400 << 7)
+        before = (state.vblank_hscroll_word, state.vblank_scroll_word)
 
         fb, _cache = render_full_playfield_frame(state, _FakeAssets())
 
         assert (fb.width, fb.height) == (616, 512)
-        assert (state.scroll_x, state.scroll_y) == before
+        assert (state.vblank_hscroll_word, state.vblank_scroll_word) == before
         assert fb.get_pixel(450, 400) == VIEWPORT_BOX_COLOR
         assert fb.get_pixel((450 + 231) % 512, 400) == VIEWPORT_BOX_COLOR
         assert fb.get_pixel(450, (400 + 239) % 512) == VIEWPORT_BOX_COLOR

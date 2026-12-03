@@ -52,6 +52,14 @@ def _active_player(state: GameState, index: int, slot: int, px: int, py: int) ->
     state.player_tile_or_tport_dest[index] = slot
 
 
+def _vblank(state: GameState) -> GameState:
+    """The scroll copy the next VBLANK makes (game_vblank, 0x4018E-0x401A2), which the
+    hardware, and so the renderer, scrolls by."""
+    state.vblank_scroll_word = (state.scroll_y << 7) & 0xFFFF
+    state.vblank_hscroll_word = state.scroll_x & 0xFFFF
+    return state
+
+
 def _gameplay_state() -> GameState:
     """Return a GameState configured for a normal gameplay frame."""
     state = GameState()
@@ -383,14 +391,15 @@ class TestStepSize:
 # ---------------------------------------------------------------------------
 
 class TestViewportConversion:
-    """viewport_scroll converts the camera's hardware scroll registers into the
-    renderer's viewport top-left (I-23)."""
+    """viewport_scroll converts the hardware scroll registers into the
+    renderer's viewport top-left (I-23). The registers take the camera's
+    shadows at the next VBLANK, which ``_vblank`` makes."""
 
     def test_mid_maze_player_centres_exactly(self):
         state = _gameplay_state()
         _active_player(state, 0, slot=500, px=256, py=256)
         snap_camera(state)
-        vx, vy = viewport_scroll(state, 240, 240)
+        vx, vy = viewport_scroll(_vblank(state), 240, 240)
         assert (vx, vy) == (152, 140)
         assert (256 - vx, 256 - vy) == (104, 116)
 
@@ -399,7 +408,7 @@ class TestViewportConversion:
             state = _gameplay_state()
             _active_player(state, 0, slot=500, px=px, py=py)
             snap_camera(state)
-            vx, vy = viewport_scroll(state, 240, 240)
+            vx, vy = viewport_scroll(_vblank(state), 240, 240)
             assert 0 <= vx < 512, (px, py, vx)
             assert 0 <= vy < 512, (px, py, vy)
 
@@ -407,16 +416,16 @@ class TestViewportConversion:
         state = _gameplay_state()
         state.wrap_h = False
         state.scroll_x = 5
-        assert viewport_scroll(state, 232, 240)[0] == 5
+        assert viewport_scroll(_vblank(state), 232, 240)[0] == 5
 
         state.scroll_x = 0x124
-        assert viewport_scroll(state, 232, 240)[0] == 0x124
+        assert viewport_scroll(_vblank(state), 232, 240)[0] == 0x124
 
     def test_wrapping_horizontal_view_keeps_the_hardware_seam(self):
         state = _gameplay_state()
         state.wrap_h = True
         state.scroll_x = 5
-        assert viewport_scroll(state, 232, 240)[0] == 5
+        assert viewport_scroll(_vblank(state), 232, 240)[0] == 5
 
     def test_low_player_is_still_on_screen(self):
         """The upward V register used to push a low player off-screen (the
@@ -424,7 +433,7 @@ class TestViewportConversion:
         state = _gameplay_state()
         _active_player(state, 0, slot=500, px=256, py=448)
         snap_camera(state)
-        vx, vy = viewport_scroll(state, 240, 240)
+        vx, vy = viewport_scroll(_vblank(state), 240, 240)
         assert 0 <= 448 - vy < 240                     # hero row is within the viewport
 
     def test_low_player_uses_rom_maximum_scroll(self):
@@ -432,13 +441,30 @@ class TestViewportConversion:
         _active_player(state, 0, slot=500, px=256, py=448)
         snap_camera(state)
         assert state.scroll_y == 0x118
-        assert viewport_scroll(state, 240, 240)[1] == 0x118
+        assert viewport_scroll(_vblank(state), 240, 240)[1] == 0x118
 
     def test_top_player_uses_rom_minimum_scroll(self):
         state = _gameplay_state()
         _active_player(state, 0, slot=500, px=256, py=0)
         snap_camera(state)
         assert state.scroll_y == 1
+
+    def test_the_screen_scrolls_by_the_registers_not_the_shadows(self):
+        """A pass moves the shadows; the screen moves only once VBLANK has copied
+        them to 0x930000 and 0x905F6E. MAME's screen matches only this way."""
+        state = _vblank(_gameplay_state())
+        state.scroll_x, state.scroll_y = 0x40, 0x30
+        assert viewport_scroll(state, 232, 240) == (0, 0)
+        assert viewport_scroll(_vblank(state), 232, 240) == (0x40, 0x30)
+
+    def test_tick_copies_both_shadows_before_the_pass_moves_them(self):
+        from gauntpy.game.mainloop import tick
+
+        state = GameState()
+        state.scroll_x, state.scroll_y = 0x123, 0x45
+        tick(state)
+        assert state.vblank_hscroll_word == 0x123
+        assert state.vblank_scroll_word == 0x45 << 7
 
 
 class TestSnapCamera:

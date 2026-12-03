@@ -32,6 +32,7 @@ _SCHEMA_1_ADDED_FIELDS = {
     "playfield_color_base",
     "eeprom_persistence_enabled",
     "dialog_once_flags",
+    "vblank_hscroll_word",
 }
 
 
@@ -297,6 +298,9 @@ def game_state_from_payload(payload: object) -> GameState:
         serialized["eeprom_persistence_enabled"] = True
     if "dialog_once_flags" not in serialized:
         serialized["dialog_once_flags"] = 0
+    if "vblank_hscroll_word" not in serialized:
+        # 0x930000 as the last VBLANK left it: the shadow it copies, which the next VBLANK writes.
+        serialized["vblank_hscroll_word"] = int(serialized.get("scroll_x", 0)) & 0xFFFF
     players = serialized.get("players")
     if isinstance(players, list):
         for player in players:

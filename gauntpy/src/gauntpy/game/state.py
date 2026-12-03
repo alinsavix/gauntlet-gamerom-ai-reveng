@@ -145,6 +145,8 @@ class GameState:
     vblank_semaphore: int = 0        # 0x904002
     # 0x905F6E: the V scroll, shifted, as this frame's VBLANK found it (0x4018E-0x4019C).
     vblank_scroll_word: int = 0
+    # 0x930000: the H scroll as this frame's VBLANK found it (0x401A2).
+    vblank_hscroll_word: int = 0
     frame_counter: int = 0           # 0x904006
     frame_overflow: int = 0          # 0x904916, generator spawn throttle
     game_mode: int = GameMode.TITLE  # 0x904918

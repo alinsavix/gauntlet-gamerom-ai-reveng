@@ -500,6 +500,7 @@ class Lockstep:
             ("dialog", r16(0x904A9E), state.dialog_timer & 0xFFFF),
             ("active", r16(0x904928), state.level_players_active),
             ("scroll", (r16(0x904008), r16(0x90400A)), (state.scroll_x & 0xFFFF, state.scroll_y & 0xFFFF)),
+            ("hscroll register", machine.r16(0x930000), state.vblank_hscroll_word & 0xFFFF),
             ("secret hint", r16(0x90486E), state.secret_need_hint & 0xFFFF),
             ("popup timers", tuple(r16(0x90493A + 2 * i) for i in range(4)),
              tuple(t & 0xFFFF for t in state.score_display_timer)),

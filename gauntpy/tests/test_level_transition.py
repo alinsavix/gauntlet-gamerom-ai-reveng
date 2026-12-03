@@ -673,6 +673,9 @@ class TestPlayerStartInner:
         assert player.status == int(PlayerStatus.ALIVE_HERE)
         assert player.mob_slot == start
         assert state.mobs.picture[start] != 0
+        # The hardware takes the snapped shadows at the next VBLANK (0x4018E-0x401A2).
+        state.vblank_scroll_word = (state.scroll_y << 7) & 0xFFFF
+        state.vblank_hscroll_word = state.scroll_x & 0xFFFF
         scroll_x, scroll_y = viewport_scroll(state, 232, 240)
         player_x, player_y = slot_to_pixels(start)
         assert (player_x - scroll_x) % 512 < 232

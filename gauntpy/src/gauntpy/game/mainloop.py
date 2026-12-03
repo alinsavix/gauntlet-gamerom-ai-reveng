@@ -143,6 +143,7 @@ def tick(state: GameState, *, treasure_timer_paused: bool = False) -> None:
     # VBLANK comes first and reads the frame counter the last pass left; the loop
     # body counts this frame only once it starts (0x42A86).
     state.vblank_scroll_word = (state.scroll_y << 7) & 0xFFFF     # 0x4018E-0x4019C
+    state.vblank_hscroll_word = state.scroll_x & 0xFFFF           # 0x401A2
     potion_flash_vblank(state)
     player_hurt_palette_vblank(state)
     alpha_palette_vblank(state)

@@ -214,11 +214,17 @@ def set_scroll_pos(state: GameState) -> None:
 
 # ROM: infrastructure | Host-renderer interpretation of modeled scroll registers, with compatibility viewport arguments ignored.
 def viewport_scroll(state: GameState, viewport_w: int, viewport_h: int) -> tuple[int, int]:
-    """Return the world origin represented by the hardware scroll registers.
+    """Return the world origin the hardware scroll registers show.
 
-    MAME 0.289 pixel comparison pins the visible playfield directly to
-    ``pf_hscroll``. The older host-side ``-8`` conversion shifted the whole maze
-    five pixels too far right at the ROM's left clamp.
+    The hardware scrolls by its registers, not by the shadows a pass writes:
+    ``game_vblank`` copies ``pf_hscroll`` to 0x930000 and ``pf_vscroll_lo << 7``
+    to 0x905F6E (0x4018E-0x401A2), after the screen for that VBLANK is drawn.
+    So a frame shows the scroll one pass older than the rest of the state, and
+    reading ``scroll_x``/``scroll_y`` here drew the playfield and the MOBs a pass
+    ahead whenever the camera moved. MAME 0.289 matches pixel for pixel with the
+    registers: its screen at the end of pass F is this render after pass F-1.
+    The older host-side ``-8`` conversion shifted the whole maze five pixels too
+    far right at the ROM's left clamp.
     """
     del viewport_w, viewport_h
-    return state.scroll_x & 0x1FF, state.scroll_y & 0x1FF
+    return state.vblank_hscroll_word & 0x1FF, (state.vblank_scroll_word >> 7) & 0x1FF

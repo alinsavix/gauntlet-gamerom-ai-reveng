@@ -80,8 +80,57 @@ None of these is a known difference in play the harness can see; each is a limit
     type dispatches of `mob_collision_test` and `player_tile_interact`, the thief's probe arms, the hero loop's
     per-status arms, the legend's pages, and arms whose text goes through another OS service. Only one arm runs at
     a time, so the order is shape, not behaviour.
+* **The screen is compared with MAME's only by hand, on two flights** (S-270). Twelve frames of
+  `--pilot 2 --seed 142` match pixel for pixel. Of ten frames of `--pilot 3 --seed 143`, six match and three more
+  match once two things outside gauntpy are allowed for (S-270 has both). The tenth, frame 1,200, differs in 151
+  pixels inside one of three overlapping ghosts (slots 0x2EE-0x2F0). Its record, its colours and its neighbours'
+  records are MAME's own, and neither another picture nor another palette nibble in that slot reproduces MAME's
+  pixels, nor does drawing the MOBs band by band as MAME's `atarimo` does. Unexplained. No check runs the
+  comparison yet, and the title, attract, character select, name entry, the dragon, the thief, forcefields and
+  crowded levels are not compared.
 
 ## Resolved issues
+
+### S-270 · the renderer scrolls by the hardware's registers, not by the pass's shadows
+
+**What MAME showed.** MAME's screenshots (`mame_replay.py --snaps`) were compared with gauntpy's renders of
+`--pilot 2 --seed 142` every 250 frames to 3,000. The screen saved at the end of pass F is gauntpy's render after
+pass F-1, pixel for pixel, in all but one thing: whenever the camera moved (4 of the 12 frames), the playfield and
+every MOB sat a pass ahead, and 37,000 to 44,000 of the playfield's pixels differed. Drawn with the previous
+pass's scroll, all 12 match exactly, the panel too, with no tolerance.
+
+**Why.** A pass writes the scroll *shadows*, `pf_hscroll` (0x904008) and `pf_vscroll_lo` (0x90400A), which are
+gauntpy's `scroll_x` and `scroll_y`. The hardware scrolls by its registers, 0x930000 and 0x905F6E, which
+`game_vblank` copies from the shadows (0x4018E-0x401A2) after the screen for that VBLANK is drawn. So every frame
+shows the scroll one pass older than the rest of video memory. gauntpy modelled the vertical copy
+(`vblank_scroll_word`) but not the horizontal one, and the renderer read the shadows.
+
+**The change.**
+- `vblank_hscroll_word` is the register at 0x930000, which `tick` writes at 0x401A2, after the vertical copy, as
+  `game_vblank` does. The lockstep compares it with the ROM's every frame ("hscroll register"); it lies outside the
+  game RAM `ram_map.py` covers, so it is read from the machine directly.
+- `viewport_scroll` returns the two registers, so the playfield, its shadow source and the MOB layer all scroll by
+  what the hardware holds. The game's own state and logic are unchanged; only the render moves.
+- Saved states from before take the register from `scroll_x`, the value the next VBLANK writes.
+
+The tests that framed the camera and then read `viewport_scroll` now make the VBLANK copy first, and two new
+tests hold the order: a pass's shadows do not move the screen until VBLANK copies them. With the change, all 12
+frames match MAME with no adjustment.
+
+**What a MAME screenshot is, for any later comparison.** Three things found on a second flight
+(`--pilot 3 --seed 143`) are not gauntpy's:
+- *The snapshot's colours are a pass later than its pixels.* gaunt2's screen is an indexed bitmap, and MAME turns
+  it into colours with the palette as it stands when the snapshot is saved, at the end of pass F. A hero's palette
+  that changed during pass F (frame 2,800) shows in the new colours on pass F-1's pixels; rendered with gauntpy's
+  colour RAM after pass F, the frame matches exactly. A comparison has to take colours from pass F.
+- *The colour pulse runs a phase apart after an overrun*, as S-263 says: MAME ran late on pass 20 (level 1's load),
+  and from then on six playfield colour words (0x910520, 0x910532, 0x910536, 0x910540, 0x910552, 0x910556) differ
+  from the harness's. With MAME's values for them, frames 3,200 and 3,600 match exactly.
+- *The MOB layer is drawn band by band on the hardware.* MAME's `atarimo` (Gauntlet's configuration: linked, 8-line
+  SLIP bands, SLIP offset 1, no limit per band, not reversed) walks the links from each band's SLIP entry until it
+  meets a record already visited, and draws each record clipped to that band, later on top. gauntpy walks the
+  chain once and draws each sprite whole. Drawing it MAME's way changed nothing on the frames compared, so no
+  difference has been seen from it, but it is not the same procedure.
 
 ### S-269 · the ROM's own chain routines, tail word and band table, and the rest of S-268's Python-only structure
 
