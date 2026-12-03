@@ -14,7 +14,8 @@ A flight is deterministic: the same input on the same frame. When the changed co
 a flight, gauntpy does there exactly what it did before, so the flight cannot change. Anything the
 map cannot place selects every flight, with the reason: a change outside a function (a constant,
 an import), a function nothing tagged reaches, or the harness or the pilot. A flight with no
-recorded run is always flown. Tests, docs, host and render code select none.
+recorded run is always flown. Tests, docs, host and render code select none, but render code and
+the screen tools (``SCREEN``) select the screen comparison, ``check_all.py``'s "screens" check.
 
 ``--game-only`` sets the harness aside, for a change to it known to leave the existing flights as
 they were, such as a new pilot mode: only the game code chooses, and new flights still fly.
@@ -43,6 +44,9 @@ _HARNESS = {
     "gauntpy/src/gauntpy/host/startup.py", "gauntpy/src/gauntpy/host/eeprom.py",
     "gauntpy/src/gauntpy/maze_rom.py", "gauntpy/src/gauntpy/assets.py",
 }
+# What draws the screen, or compares it with MAME's: a change here can move the screen check alone.
+_RENDER = "gauntpy/src/gauntpy/render/"
+SCREEN = {"gauntpy/tools/screen_check.py", "gauntpy/tools/mame_replay.py", "gauntpy/tools/mame_replay.lua"}
 
 
 @dataclass
@@ -53,6 +57,7 @@ class Selection:
     set_aside: list[str] = field(default_factory=list)      # harness changes --game-only ignored
     routines: set[int] = field(default_factory=set)         # game-ROM addresses the change models
     functions: set[str] = field(default_factory=set)        # gauntpy functions changed
+    screen: list[str] = field(default_factory=list)         # changes only the screen check can see
 
 
 @dataclass(frozen=True)
@@ -156,6 +161,8 @@ def select(changes: dict[str, set[int] | None], repo: Path = _REPO, game_only: b
         by_path.setdefault(function.path, []).append(function)
     touched: list[_Function] = []
     for path, lines in sorted(changes.items()):
+        if path.startswith(_RENDER) or path in SCREEN:
+            selection.screen.append(path)
         if path in _HARNESS:
             (selection.set_aside if game_only else selection.everything).append(f"{path} is part of the harness")
             continue
@@ -256,11 +263,15 @@ def _reaches(ran: list[list[int]], starts: list[int]) -> bool:
 
 
 def affected_checks(names: list[str], selection: Selection, coverage: Path = _COVERAGE) -> tuple[list[str], list[str]]:
-    """The other checks the selection reaches, by the coverage their processes recorded under their names."""
+    """The other checks the selection reaches, by the coverage their processes recorded under their names.
+
+    The screen check also runs for a change to what draws the screen or compares it (``SCREEN``).
+    """
+    screens = [name for name in names if name == "screens" and selection.screen]
     if selection.everything:
         return list(names), []
     if not selection.routines:
-        return [], []
+        return screens, []
     block_map = coverage / "rom_blocks.json"
     if not block_map.is_file():
         return list(names), []
@@ -269,7 +280,8 @@ def affected_checks(names: list[str], selection: Selection, coverage: Path = _CO
     for run in coverage.glob("run_proc_*.json"):
         record = json.loads(run.read_text())
         ran.setdefault(record["name"], []).extend(record["ran"])
-    chosen = [name for name in names if name not in ran or _reaches(ran[name], starts)]
+    chosen = [name for name in names
+              if name not in ran or _reaches(ran[name], starts) or name in screens]
     unrecorded = [name for name in names if name not in ran]
     notes = [f"no recorded coverage for {', '.join(unrecorded)}: run whenever game code changes"] if unrecorded else []
     return chosen, notes

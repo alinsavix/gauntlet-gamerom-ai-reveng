@@ -8,7 +8,10 @@ start past an early overrun and reach a dragon, a secret room or whatever the st
 Pass numbers then count from N.
 
 ``--snaps F,F,...`` saves MAME's screen after those frames of the flight into ``--snapdir``, as
-``frame_F.png``, to see what a state looks like on the real machine.
+``frame_F.png``, to see what a state looks like on the real machine. The screen after pass F is the
+one MAME drew at the VBLANK before it: video memory as pass F-1 left it, scrolled by the registers
+pass F-2's shadows were copied to, in the colours colour RAM holds at the end of pass F (MAME turns
+the pens into colours when it saves the snapshot). The trace keeps that colour RAM as a C line.
 
 ``--dump N`` compares MAME's game RAM, alpha RAM and colour RAM with the harness's after pass N,
 word by word, naming each word from ``ram_map.py`` and the other words ``game_run.py`` compares,
@@ -97,8 +100,12 @@ def _rom_tables(machine) -> list[bytes]:
     return [bytes(machine.cpu.mem_read(base, 2048)) for base in _TABLES]
 
 
-def fly(args, stop: int | None = None):
+def fly(args, stop: int | None = None, observe=None):
     """The flight: its input per pass, and the harness ROM's digest after each pass.
+
+    ``observe(when, frame, lockstep)``, if given, is called with "before" just ahead of each
+    frame's pass, once the last pass's warps and pokes are made (the state MAME draws its screen
+    from), and with "after" once the pass has run, before this pass's own warps and pokes.
 
     Everything up to frame ``args.start`` is flown but not recorded: the image MAME starts from is
     the harness's RAM after that pass and its warps, and the passes, pokes and digests count from it.
@@ -133,10 +140,14 @@ def fly(args, stop: int | None = None):
                     if player.active:
                         lockstep.set_score(index, 3_000_000 + index * 1000)
                 pokes.setdefault(frame - 1 - start, []).extend(_pokes(before, _words(lockstep.machine)))
+            if observe is not None:
+                observe("before", frame, lockstep)
             raw, coins = pilot.inputs(frame, lockstep.state)
             for player in coins:
                 lockstep.coin(player)
             lockstep.step(raw)
+            if observe is not None:
+                observe("after", frame, lockstep)
             if recorded:
                 inputs.append((raw, coins))
                 overflow = lockstep.machine.r16(0x904916)
@@ -196,12 +207,15 @@ def capture(args, image: bytes, inputs, pokes, trace: Path) -> None:
                 timeout=args.timeout,
             )
         if args.snaps:
-            # MAME numbers its snapshots in the order taken, which is the order of the passes.
+            # MAME numbers its snapshots in the order taken; the trace's S lines say after which pass
+            # each was taken, so one MAME never reached does not shift the names of the rest.
             shots = sorted((work / "snap").rglob("*.png"), key=lambda path: path.stat().st_mtime)
+            with open(trace, encoding="utf-8", errors="replace") as lines:
+                taken = [int(line.split(",")[1]) for line in lines if line.startswith("S,")]
             args.snapdir.mkdir(parents=True, exist_ok=True)
-            for frame, shot in zip(sorted(args.snaps), shots):
-                shutil.copy(shot, args.snapdir / f"frame_{frame}.png")
-            print(f"{len(shots)} of {len(args.snaps)} screenshots saved in {args.snapdir}")
+            for number, shot in zip(taken, shots):
+                shutil.copy(shot, args.snapdir / f"frame_{args.start + number}.png")
+            print(f"{min(len(shots), len(taken))} of {len(args.snaps)} screenshots saved in {args.snapdir}")
 
 
 def passes(trace: Path):
@@ -410,7 +424,8 @@ def _report_timing(timing: list[tuple[int, int, int, int, int]]) -> None:
         print(f"  {number}: {ours}/{theirs} level {level} mode {mode:#06x}")
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """The flight's arguments, which ``screen_check.py`` shares."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--frames", type=int, default=3000)
     parser.add_argument("--pilot", type=int, default=2)
@@ -450,7 +465,11 @@ def main() -> int:
     parser.add_argument("--snaps", type=lambda text: [int(x) for x in text.split(",")], default=[],
                         help="flight frames after which to save MAME's screen")
     parser.add_argument("--snapdir", type=Path, default=Path("snaps"), help="where --snaps go")
-    args = parser.parse_args()
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
 
     image, inputs, digests, lockstep, overflows, pokes = fly(args)
     lockstep.close()

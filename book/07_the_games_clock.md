@@ -342,6 +342,37 @@ only part of the story of the next monster. A generator needs room,
 its scheduled opportunity, its successful chance test, and a game that
 is no longer suppressing births after late frames.
 
+## A glow that counts updates, not fields
+
+Trap floors and stun floors glow. Two of the floor palettes brighten and
+dim without stopping, so every tile drawn with them pulses together.
+The stepping is done by the VBLANK interrupt, once per field, but only
+when the game frame counter is even. That counter is the one the main
+loop increments when it sees the field flag, so in ordinary play the
+glow steps every other field. The stun color climbs from dim to bright
+in twelve steps and falls back in twelve; the trap color takes six each
+way. That makes about four fifths of a second for one stun cycle and
+two fifths for a trap cycle.
+
+Now take a long update. Setting up a level is one: in a MAME recording,
+level 1's setup spanned twenty-eight fields. The interrupt kept arriving
+the whole time, but the main loop was busy and the counter stood still.
+If its value was even, every one of those fields stepped the glow, which
+ran through more than a whole cycle while the maze was being built. If
+it was odd, the glow stood still until the update ended. Either way it
+then went on at its usual pace from wherever it had reached.
+
+So where the glow is in its cycle on a real machine depends on how long
+the last long update took. Nobody playing would notice. A comparison
+does. The Python reconstruction gives every update exactly one field,
+so it never takes those extra steps. As an illustration, a setup that
+stepped the glow twenty-seven extra times would leave the twenty-four-step
+stun cycle three steps ahead for the rest of the level. Compared with
+MAME, the trap and stun colors disagreed in just that way on every frame
+after level 1 loaded, by a constant number of steps, until the next long
+update moved them again. Neither program is wrong. The glow measures
+fields, but a counter that measures updates decides when.
+
 Another coin follows a different route. Its accounting call sits before
 the dialog gate, and its physical reports arrive through the sound-board
 exchange. The next chapter follows that transaction from the coin slot
@@ -371,6 +402,14 @@ the length of one hero's life.
   [Data reference](../doc/05_data_reference.md), `0x904002` and
   `0x904916`. The demo timings come from MAME 0.289 write taps on both
   words during one attract demo: one captured run, not a survey of play.
+- The glow is the VBLANK palette work at `0x403C4-0x40446`: it tests
+  bit 0 of the frame counter `0x904006`, which the main loop increments
+  at `0x42A86`, and steps playfield palette 1 (traps) by `0x1011` between
+  `0x4044` and `0xA0AA`, and palette 2 (stun) by `0x1110` between `0x2220`
+  and `0xEEE0`. See [game subsystems](../doc/04_game_subsystems.md), the
+  transporter and forcefield palettes. The 28-field setup and the
+  constant disagreement are MAME 0.289 observations (gauntpy `ISSUES.md`,
+  S-263 and S-271); the twenty-seven-step case is an illustration.
 - [Python main loop](../gauntpy/src/gauntpy/game/mainloop.py) presents the
   reconstructed order as readable calls. Its host timing is not evidence
   for the original processor's instruction budget.

@@ -83,6 +83,12 @@ class TestSelect:
         selection = affected.select({"gauntpy/tests/test_x.py": {1}, "gauntpy/ISSUES.md": {1}}, _repo(tmp_path))
         assert not selection.routines and not selection.everything
 
+    def test_render_code_and_the_screen_tools_choose_the_screen_check_alone(self, tmp_path):
+        changes = {"gauntpy/src/gauntpy/render/mobs.py": {1}, "gauntpy/tools/screen_check.py": {1}}
+        selection = affected.select(changes, _repo(tmp_path))
+        assert not selection.routines and not selection.everything
+        assert selection.screen == ["gauntpy/src/gauntpy/render/mobs.py", "gauntpy/tools/screen_check.py"]
+
 
 class TestAffectedFlights:
     _FLIGHTS = (("--seed", "1"), ("--seed", "2"), ("--seed", "3"))
@@ -155,3 +161,11 @@ class TestAffectedChecks:
         coverage = self._coverage(tmp_path)
         assert affected.affected_checks(self._NAMES, affected.Selection(), coverage) == ([], [])
         assert affected.affected_checks(self._NAMES, affected.Selection(everything=["x"]), coverage)[0] == self._NAMES
+
+    def test_a_render_change_runs_the_screen_check_and_a_game_change_runs_it_too(self, tmp_path):
+        coverage = self._coverage(tmp_path)
+        names = [*self._NAMES, "screens"]
+        render = affected.Selection(screen=["gauntpy/src/gauntpy/render/mobs.py"])
+        assert affected.affected_checks(names, render, coverage) == (["screens"], [])
+        chosen, _ = affected.affected_checks(names, affected.Selection(routines={0x44000}), coverage)
+        assert "screens" in chosen          # it records no coverage, so game code always runs it

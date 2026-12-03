@@ -345,6 +345,25 @@ the comparison can say anything about them. Recording which instructions
 the original executes during the runs shows where that steering is still
 missing: the comparison is silent about code that never ran.
 
+Matching memory does not prove the picture matches. A renderer can
+read correct memory and draw it wrongly, so the reconstruction's frames
+were also compared with MAME's screenshots, pixel for pixel. The first
+difference was not in the drawing at all but in time: the reconstruction
+scrolled the view by the camera's variables, while the board scrolls by
+registers the interrupt fills from them a field later (Chapter 5). After
+that change most frames matched exactly, and every remaining difference
+had to be explained before it could be allowed. Three were properties of
+the emulator and the board rather than of the drawing. A MAME screenshot
+takes its colors from the moment it is saved, an update after its pixels.
+The floor glow of Chapter 7 runs a few steps apart after a long load. And
+on a busy update the beam reaches some sprites before the program moves
+them. The check now allows each of these only in its exact form, says
+which it used on each frame, and fails on anything else. One difference
+of two pixels remains unexplained, recorded so that the check notices if
+it changes. As with memory, the comparison only covers the frames chosen:
+the attract demo, for one, resets the counter the replay steps by, and
+is not compared this way.
+
 Generated catalogs help at another boundary. They can check that a
 table has the bytes, length, pointers, and branch destinations claimed
 for it. For example, from the repository root:

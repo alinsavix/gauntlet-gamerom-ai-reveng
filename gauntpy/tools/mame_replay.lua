@@ -6,6 +6,7 @@
 --   REPLAY_PASSES  how many passes to run
 --   REPLAY_DUMP    optionally, a pass after which to print game RAM (D lines), to find a difference
 --   REPLAY_SNAPS   optionally, comma-separated passes after which to save a screenshot (into snap/)
+--                  and print colour RAM (a C line), which the snapshot's colours come from
 local machine = manager.machine
 local cpu = machine.devices[":maincpu"]
 local program = cpu.spaces["program"]
@@ -102,6 +103,11 @@ local function sample(overflow)
         snaps[pass] = nil
         manager.machine.video:snapshot()
         print("S," .. pass)
+        -- The snapshot turns the screen's pens into colours with the palette as it stands now,
+        -- at the end of this pass, so the colour RAM goes with it (C lines, 0x910000 up).
+        local words = {}
+        for address = 0x910000, 0x9107FE, 2 do words[#words + 1] = string.format("%04x", r16(address)) end
+        print("C," .. pass .. "," .. table.concat(words, ""))
     end
     if dump_at == pass then
         for _, range in ipairs({{0x904000, 0x904C02}, {0x905000, 0x906000}, {0x910000, 0x910800}}) do

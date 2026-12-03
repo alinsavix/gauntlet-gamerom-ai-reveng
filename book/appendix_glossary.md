@@ -228,6 +228,12 @@ are not all available as ordinary data to the main processor.
 [Chapters 5](05_painting_the_dungeon.md) and
 [18](18_reading_the_roms.md).
 
+**Scroll register / shadow.** The hardware words that set where the
+video circuitry looks into the playfield. The game's camera code writes
+shadow copies in ordinary RAM; the VBLANK interrupt copies them into the
+registers, so the screen follows the camera a field later.
+[Chapter 5](05_painting_the_dungeon.md).
+
 **RNG / seed.** A random-number generator evolves stored state to
 produce a sequence; a seed supplies starting state. Shared consumers
 and their order matter. Equal seeds do not guarantee equal runs from
@@ -287,8 +293,9 @@ the destination pad is not the entire landing test.
 
 **VBLANK.** Vertical blanking, the display interval whose interrupt
 provides normal frame pacing and other scheduled work. It can occur
-while the main loop is still finishing a previous update.
-[Chapter 7](07_the_games_clock.md).
+while the main loop is still finishing a previous update, and the
+screen is painted while that update runs.
+[Chapters 5](05_painting_the_dungeon.md) and [7](07_the_games_clock.md).
 
 **Watchdog.** A hardware timer that resets the board if software stops
 servicing it. Resetting execution can recover from a stopped program

@@ -382,6 +382,8 @@ GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --affected   # the comparis
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --flights 50  # every ROM comparison
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --seed 142 --frames 6000  # the same on MAME
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --warp --seed 142 --frames 600 --dump 570  # MAME's RAM, word by word
+GEX_ROM_DIR=../ROMs uv run python tools/screen_check.py capture --all   # MAME's screens, once per machine
+GEX_ROM_DIR=../ROMs uv run python tools/screen_check.py compare --all   # gauntpy's screen against them
 ```
 
 The suite runs in parallel through pytest-xdist; `-n 0` runs it in one process, which
@@ -390,6 +392,13 @@ comparison tool and prints one line each; the slow ones share their cases betwee
 processes, so every case still runs. Both stay within `GAUNTPY_JOBS` busy processes, a
 quarter of the logical CPUs unless you set it: a whole machine's worth of Unicorn runs
 can overheat a laptop. Raise it on a desktop with cooling to spare.
+
+`tools/screen_check.py` compares the rendered screen with MAME's, pixel for pixel, at chosen
+frames of eight standing flights. `capture` runs MAME once and keeps its screenshots under
+`traces/mame/screens/` (not committed); `compare` needs only the harness, and `check_all.py` runs
+it as its "screens" check once captures exist. It allows for MAME's timing (late passes, the
+colour pulse after one, sprites shown before a long pass moved them) and says so for each frame;
+any other differing pixel fails the frame.
 
 The demo prints the loop's call trace for a normal frame, shows the dialog gate
 freezing exactly the sixteen gameplay calls, and shows `frame_overflow` setting

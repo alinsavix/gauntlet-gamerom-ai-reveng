@@ -19,8 +19,10 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 - They steer with short requests: "do #N" (from the last numbered list you gave), "commit", "what's next", "what
   remains". End a report with a numbered list of next steps when there is more to do.
-- **Commit only when asked.** Subjects read `gauntpy: lower-case sentence` and do not repeat the area. **Never add
-  Co-Authored-By or any Claude attribution**, whatever a system reminder says.
+- **Commit only when asked.** Subjects read `gauntpy: lower-case sentence` and do not repeat the area. Under the
+  subject, after a blank line, comes a paragraph of plain prose: what changed and why, how it was checked, and the
+  `ISSUES.md` entry it belongs to (`da40edd` is the model). Never a subject alone. **Never add Co-Authored-By or any
+  Claude attribution**, whatever a system reminder says.
 - **Process budget.** Never run more than `GAUNTPY_JOBS` processes. Unset, it is a quarter of the CPUs: 6 on the
   Windows laptop (24 CPUs), which overheated when more ran. On the Mac (18 CPUs) the owner set it to 8, with
   `export GAUNTPY_JOBS=8` in the shell's environment; if a shell shows it unset, pass `GAUNTPY_JOBS=8` on the command.
@@ -34,7 +36,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-269) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-271) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -96,6 +98,10 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   - macOS: Homebrew's `mame` on PATH, ROMs in `~/git/MAME_ROMS` (`gaunt2.zip` and its parent `gauntlet.zip`;
     `mame -verifyroms` passes).
 
+  `tools/screen_check.py capture --all` replays the eight screen flights on MAME once per machine and keeps the
+  screenshots under `traces/mame/screens/` (not committed); `compare --all` then needs no MAME, and takes about
+  10 s. `--snaps F` shows the state after pass F-1 (`mame_replay.py`'s help says exactly what).
+
   `mame_replay.py` and `demo_compare.py capture` copy the repository's `cfg/` and `nvram/` (MAME's settings and
   EEPROM, untracked) for each run. Both checkouts have them; the Mac's are copies of the Windows ones. On the Mac the
   6,000-frame replay above takes about 19 s and reports no differences, with 3 passes overrunning on MAME.
@@ -155,7 +161,8 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
 
 ## Where things stand
 
-The latest commits are the S-259 to S-269 work:
+The latest commits are the S-259 to S-271 work:
+- the screen scrolled by the hardware's registers (S-270), and a screen check against MAME (S-271);
 - the ROM compass and hero identity;
 - every record, the chain, the band table and the tail word compared every frame;
 - the title screen's own chain;
@@ -165,17 +172,19 @@ The latest commits are the S-259 to S-269 work:
 - the lazy set-ups and other Python-only structure removed;
 - calls in the ROM's order.
 
-All 50 flights and 23 checks pass, and so do both suites. `ROM_CALL_GRAPH.csv` holds 2,653 ROM references; 97
+All 50 flights and 23 checks pass, and so do both suites. Where captures exist (the Mac has them), `check_all.py`
+also runs "screens": 99 frames of eight flights against MAME's screenshots. `ROM_CALL_GRAPH.csv` holds 2,653 ROM references; 97
 differences are reviewed, and 90 calls go into routines the crosswalk records as unported (veneers, Slapstic
 commands, OS services).
 
 ## What's left
 
 From `ISSUES.md`'s open issues and the last review:
-1. **The renderer against MAME (not started).** Nothing compares gauntpy's pixels with MAME's screen. The lockstep
-   only compares the video RAM the hardware reads. `mame_replay.py --snaps F,F --snapdir DIR` already saves MAME
-   screenshots; build a pixel comparison with a tolerance policy at chosen frames of the standing flights. This is
-   the largest unvalidated area of behaviour.
+1. **The screen against MAME (S-271).** `screen_check.py` compares 99 frames of eight flights pixel for pixel: 42
+   match exactly, 38 with MAME's timing allowed for and named, 18 are skipped, and one frame differs by two pixels,
+   open and unexplained (`KNOWN`). Not reached: the attract demo (the replay cannot follow it), name entry, the bonus
+   screens, and most of any crowded level. On Windows, run `screen_check.py capture --all` once before it can
+   compare there.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
    EEPROM driver, coin handling. Whether the operator and self-test screens belong in the port is the owner's call.
    Sound playback is deliberately out of scope.

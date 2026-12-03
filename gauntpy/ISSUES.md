@@ -80,16 +80,46 @@ None of these is a known difference in play the harness can see; each is a limit
     type dispatches of `mob_collision_test` and `player_tile_interact`, the thief's probe arms, the hero loop's
     per-status arms, the legend's pages, and arms whose text goes through another OS service. Only one arm runs at
     a time, so the order is shape, not behaviour.
-* **The screen is compared with MAME's only by hand, on two flights** (S-270). Twelve frames of
-  `--pilot 2 --seed 142` match pixel for pixel. Of ten frames of `--pilot 3 --seed 143`, six match and three more
-  match once two things outside gauntpy are allowed for (S-270 has both). The tenth, frame 1,200, differs in 151
-  pixels inside one of three overlapping ghosts (slots 0x2EE-0x2F0). Its record, its colours and its neighbours'
-  records are MAME's own, and neither another picture nor another palette nibble in that slot reproduces MAME's
-  pixels, nor does drawing the MOBs band by band as MAME's `atarimo` does. Unexplained. No check runs the
-  comparison yet, and the title, attract, character select, name entry, the dragon, the thief, forcefields and
-  crowded levels are not compared.
+* **One screen difference with MAME is unexplained** (S-271). At frame 12,840 of `--pilot 3 --tricks --seed 803`,
+  two pixels on the top row of a sparkle ring are orange on MAME and floor in gauntpy. The pass after it runs late
+  on MAME and MAME's game parts from the harness's three frames later. Neither a beam split of any sprite near it
+  nor a snapshot taken part-way through the next frame reproduces them. `screen_check.py` records it in `KNOWN`
+  and fails if its count changes.
+* **What the screen comparison does not reach** (S-271): the attract demo, whose frame counter the replay counts
+  passes by and the demo clears (0x44524), so MAME parts at once (`demo_compare.py` compares its state instead);
+  name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
+  game. Each screen flight starts MAME just before what it is there to show.
 
 ## Resolved issues
+
+### S-271 · a screen check against MAME, and what a MAME screenshot shows
+
+`tools/screen_check.py` compares gauntpy's screen with MAME's pixel for pixel. `capture` replays a flight on MAME once
+per machine and keeps its screenshots and trace under `traces/mame/screens/` (not committed); `compare` flies the
+same flight in the harness alone and renders the state MAME drew. `check_all.py` runs it as "screens" when captures
+exist, and `affected.py` now chooses it for a change to render code or to the screen tools, which used to choose
+nothing. Eight flights cover character select, levels 1 and 2, the dragon, forcefields, the thief, IT and Death on
+a trick level, crowded deep mazes, and the high scores, legend and title after a game. Each starts MAME from the
+harness's RAM just before what it is there to show (`mame_replay.py --from`), because on a crowded level a late pass
+soon throttles the generators and MAME plays another game; a frame is compared only while MAME's records and seed are
+still the harness's. Of 99 frames, 42 match exactly, 38 match with MAME's timing allowed for, 1 is the open
+difference above, and 18 are skipped (a late pass, or MAME's game already parted).
+
+What a screenshot after pass F is, found on the way:
+- Video memory as pass F-1 left it, scrolled by the registers VBLANK loaded from pass F-2's shadows (S-270).
+- In the colours colour RAM holds at the end of pass F: MAME turns the pens into colours when it saves.
+- *Except where the beam got there first.* The hardware reads MOB and alpha RAM as it scans, so on a long pass a
+  sprite or a panel digit shows as it was before the pass changed it, or split where the beam was when the pass
+  wrote it: the ghost at frame 1,200 that S-270 could not explain is one, drawn from the V word pass 1,199 had not yet
+  changed; a health digit one point behind, a sparkle the pass had already taken off, and a sprite split at row 64
+  are others. gauntpy does not model where the beam is during a pass (rule 110), so the check allows each such item,
+  one row split per item, and names it, and accepts the frame only if no pixel then differs.
+- After a late pass the colour pulse runs a phase apart (S-263), so differing colour words are taken from MAME's
+  and counted. Colour RAM itself is the lockstep's to compare; this check is about the drawing.
+
+`mame_replay.py` now names screenshots by the pass its trace says each was taken after (a missed one used to shift
+the names of the rest), prints the colour RAM with each, gives `fly` an `observe` hook and its parser to other tools,
+and says in its help what a screenshot shows.
 
 ### S-270 · the renderer scrolls by the hardware's registers, not by the pass's shadows
 

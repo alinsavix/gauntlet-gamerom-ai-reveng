@@ -6,7 +6,22 @@ This is the authoritative prioritized backlog. Confidence labels describe the ev
 |---|---|---|---|
 | — | — | No active prioritized issue remains in this backlog. Unresolved findings raised by the 2026-08-11 full semantic audit are recorded in the repository-root `SOL_ISSUES.md`; promote one back into this table if it becomes testable from the supplied artifacts. | — |
 
-## Found in the 2026-11-10 to 2026-11-13 lockstep passes
+## Found in the 2026-12-03 screen comparison with MAME
+
+- **The screen is scrolled one pass behind:** a pass moves only the scroll shadows, and
+  `game_vblank` copies them to the registers at the next VBLANK (0x4018E-0x401A2), so the
+  field scanned during a pass uses the camera of the pass before (`01_hardware.md` §4.3,
+  §10). gauntpy's renderer had read the shadows and drew the picture a pass ahead
+  whenever the camera moved.
+- **A long pass shows its late writes a field later:** the hardware reads video memory as
+  the beam scans, so a sprite moved, removed or re-pictured after the beam has passed its
+  rows, or a panel digit rewritten then, shows as it was, and one the beam crosses mid-write
+  shows split (`01_hardware.md` §4.3). Under MAME this appeared on crowded levels and on
+  the pass before a late one.
+- **The special-floor pulse's phase depends on how long a load ran:** it steps on VBLANKs
+  whose frame counter is even, and the counter counts passes, so a long pass makes it race
+  or stand still (`04_game_subsystems.md`, the forcefield and transporter palettes).
+
 
 - **A secret-room payout leaves the panel stale:** 0x4D86E-0x4D8A0 add the stashed
   keys, potions and supershots back without calling `player_inv_update`, so the panel

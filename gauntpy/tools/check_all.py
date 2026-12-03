@@ -1,6 +1,6 @@
 """Run every ROM comparison at once and report one line each.
 
-    python tools/check_all.py               # every tool, the four demo captures if present
+    python tools/check_all.py               # every tool, the demo and screen captures if present
     python tools/check_all.py --flights 6   # and the first six lockstep flights of 30,000 frames
     python tools/check_all.py --affected    # and the flights the working tree's changes can reach
     python tools/check_all.py --affected --game-only   # the same, a harness change set aside
@@ -38,6 +38,7 @@ from jobs import default_jobs  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
 _TRACES = _ROOT / "traces" / "mame"
+_SCREENS = _TRACES / "screens"     # screen_check.py's MAME captures
 _COVERAGE = _ROOT / "check_all_out" / "coverage"      # where rom_coverage.py records runs
 # Flights that between them reach deaths, initials, second games, doors and deep levels, and
 # from the twelfth on other operator settings and free play.
@@ -97,7 +98,7 @@ _FLIGHTS = (
 
 # These share their cases between workers; the rest run in one process each.
 _HEAVY = {"level loads", "secret rooms", "name entry", "thief", "sweep reflect", "sweep shots", "sweep exits",
-          "sweep routes"}
+          "sweep routes", "screens"}
 
 
 class _Budget:
@@ -146,6 +147,8 @@ def _checks(flights: list[int], coverage: Path | None = None) -> list[tuple[str,
              *((poke, _TRACES / "poked" / f"{poke}.txt") for poke in ("families", "lobbers", "death")))
     checks += [(f"demo {poke}", ["demo_compare.py", "compare", str(trace), "--poke", poke])
                for poke, trace in demos if trace.is_file()]
+    if any(_SCREENS.glob("*/trace.txt")):
+        checks.append(("screens", ["screen_check.py", "compare", "--all"]))
     for index in flights:
         name = f"flight {' '.join(_FLIGHTS[index])}"
         if coverage is None:

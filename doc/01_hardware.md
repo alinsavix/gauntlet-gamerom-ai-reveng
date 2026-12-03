@@ -230,6 +230,42 @@ flowchart LR
 3. MOBs (non-transparent pixels, color index ≠ 0)
 4. Playfield
 
+### 4.3 When a change reaches the screen
+
+**Confidence: Verified** under MAME 0.289, by comparing gauntpy's rendered
+frames with MAME's pixel for pixel at 99 frames of eight scripted games
+(gauntpy `ISSUES.md` S-270, S-271). That the board reads video memory line by
+line as MAME models it is a **Strong inference**: no board capture here shows
+it directly.
+
+The video circuitry takes no copy of video memory at VBLANK. It reads the
+playfield, MOB and alpha RAM, and colour RAM, as the beam reaches each line,
+while the game's next pass is already running. For the field scanned while
+the game runs one pass:
+
+- **The scroll is the previous pass's.** The scroll registers are loaded once
+  per field, by `game_vblank` at the VBLANK that starts the pass, from the
+  shadows the previous pass left (§10). A pass that moves the camera moves the
+  shadows only; the screen follows a field later. Playfield and MOBs use the
+  same registers, so objects stay in step with the floor: the whole picture is
+  one pass late, not the objects against the maze.
+- **Everything else is as the beam found it.** A word the pass writes before
+  the beam reaches the rows it affects shows in this field; one written after
+  shows in the next. Most passes finish well before the beam reaches the rows
+  they change, so a field normally shows the pass's finished work. A long pass
+  does not. A sprite the pass moves after the beam has gone by shows in its old
+  place; one it takes off still shows; a panel digit it rewrites shows its old
+  value; and a sprite the beam crosses while the pass changes it shows split,
+  its upper rows as they were and its lower rows as they became. MAME showed
+  each of these, on crowded levels and on the pass before a late one.
+- **Colour RAM is read live as well,** so a palette change takes effect from the
+  line being scanned when it is written.
+
+A renderer that draws a whole frame from one pass's finished state, as
+gauntpy's does, matches the field when the pass was short, and differs where
+a long one ran past the beam. Modelling that would need the pass's timing
+against the beam, which nothing in the game reads.
+
 ---
 
 ## 5. Tiles
@@ -272,6 +308,13 @@ The 2 KB hardware window contains **1,024 color entries**. Entries 0–767 have 
 > **Note:** The "Playfield Shadow" palette (512–639) mirrors the Playfield palette at reduced intensity. Used when a MOB pixel has color index 1 (shadow behavior). **Exact derivation (Confidence: Verified** by disassembly, capstone `row76.bin`): the game builds all 128 shadow entries from the playfield entries in the copy routine at `0x5FD80` (called from `0x436B8` with `src=0x910500`, `dst=0x910400`, `count=0x80`, `bias=0x7000`). For each 16-bit IRGB entry: `shadow = color − 0x7000` — i.e. subtract 7 from the intensity nibble (bits 15–12), leaving R/G/B untouched; if the subtraction borrows (source intensity ≤ 6), the RGB nibbles are kept and intensity is forced to 1 (`& 0x0FFF | 0x1000`). So a full-intensity color (I=15) drops to I=8 (~half, hence the "half intensity" shorthand), but the operation is a fixed −7 on the intensity nibble with a floor of 1, not an RGB halving or a "subtract 128."
 
 **To get RAM byte offset:** multiply color index by 2.
+
+> **Note:** a MAME screenshot keeps the screen as palette indices and turns them
+> into colours when it is saved, with colour RAM as it stands then. A snapshot
+> taken at the end of pass F therefore shows the field the pass scanned in the
+> colours pass F left, which differ from the ones the beam used wherever the
+> pass changed a palette (a hero's hurt flash, for one). Comparisons with MAME's
+> screenshots must take the colours from the later pass (S-271).
 
 ### 6.1 Color Index Formulas
 
@@ -378,7 +421,14 @@ One screen pixel is therefore 0x80 field units, which is what makes
   Bands index the **playfield**, not the screen, so a MOB's band is independent
   of the current scroll position.
 - Used by **software** for collision detection and by the motion-object
-  hardware for display traversal. **Confidence: Verified** by MAME's
+  hardware for display traversal. MAME draws the layer band by band: for each
+  8-line band of the screen it starts at that band's SLIP entry, one line offset,
+  and follows the links until it meets a record it has already visited in that
+  band, with no limit on how many. Each record is drawn clipped to the band,
+  later records over earlier ones (`atarimo` with `gauntlet.cpp`'s configuration:
+  linked, split, 8-pixel SLIPs, offset 1, not reversed). Drawing gauntpy's frames
+  that way gave the same pixels as drawing the chain once from its head, on every
+  frame compared (S-270). **Confidence: Verified** by MAME's
   [schematic-backed Gauntlet motion-object configuration](https://github.com/mamedev/mame/blob/master/src/mame/atari/gauntlet.cpp#L2668-L2707),
   which marks entries linked, selects the fourth word's 10-bit link field, and
   uses one 8-pixel SLIP head per band.
@@ -488,10 +538,20 @@ vertical wrap flags.
 | `0x905F6E` | Playfield vertical scroll (word) |
 | `0x930000` | Playfield horizontal scroll (word) |
 
-Shadow copies maintained in RAM by the OS VBLANK handler:
-- `0x904006` = `pf_vscroll_hi`
+The registers are loaded from shadow copies in RAM once per field. While the OS
+owns the interrupt, its VBLANK handler (0xE5E) does it from:
+- `0x904006` = `pf_vscroll_hi` (during play the same word is the frame counter)
 - `0x90400A` = `pf_vscroll_lo`
 - `0x904008` = `pf_hscroll`
+
+During play `game_vblank` does it instead (0x4018E–0x401A2): it writes
+`(0x90400A << 7) | 0x90400C` to `0x905F6E`, where `0x90400C` stays zero after
+boot, and `0x904008` to `0x930000`. The game's own code moves only the shadows
+(`main_scroll_playfield`, `scroll_to_slot`); the registers, and so the screen,
+follow at the next VBLANK. A field is therefore scrolled by the camera of the
+pass before the one running during it (§4.3). MAME takes the scroll the same
+way: its playfield and MOB scroll are set from these two registers when they
+are written.
 
 ---
 

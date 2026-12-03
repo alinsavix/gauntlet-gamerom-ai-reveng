@@ -335,6 +335,43 @@ copying a new screenful of floor. Choosing the camera position still
 takes game work. Moving and ordering the monsters still takes work.
 The machine has saved pixel painting, not made a crowded room free.
 
+## The picture is painted while the game works
+
+The video circuitry does not wait for the game to finish an update and
+then photograph memory. It paints the screen a line at a time, top to
+bottom, sixty times a second, reading the floor descriptors, the motion
+object records, the text and the color entries as the beam reaches each
+line. Meanwhile the processor is already working on the next update and
+writing into the same memory.
+
+The camera shows this most plainly. The code that follows the heroes
+does not touch the scroll registers. It changes a pair of ordinary
+variables, shadows of the registers. Once per field, the interrupt that
+marks the start of the next update copies the shadows into the
+registers. So a field is scrolled by the camera of the previous update,
+one sixtieth of a second behind the objects it shows. The floor and the
+motion objects use the same registers, so nothing slides against the
+maze: the whole view arrives an update late, together.
+
+Everything else is read as the beam finds it. An ordinary update
+finishes its writes early in the field, before the beam reaches most of
+the rows they change, so the field shows the finished update. A crowded
+one can still be moving ghosts when the beam has already painted the
+top of the screen. A ghost up there keeps its old place for this field,
+because the beam has been and gone. A ghost lower down moves in time.
+The health number at the side, rewritten late in the update, can show
+one point too many. And when the beam is crossing a sprite at the moment
+its record changes, the upper rows show the old picture and the lower
+rows the new one. Each oddity lasts one field; the next is whole again.
+
+These are captured observations, and the camera behavior can be read
+from the program directly. The race with the beam was seen in MAME,
+which models the board's line-by-line reading of memory, by comparing
+the Python reconstruction's frames with MAME's pixel by pixel; no
+photograph of a real board was used. The comparison found the camera
+first. The reconstruction had drawn the view from the shadows, and so
+drew the picture an update ahead whenever the camera moved.
+
 And the numbers that describe the ghost do more than feed the display.
 They also help the game decide whether your next arrow reaches it.
 Following that shared representation explains how the picture and the
@@ -360,6 +397,12 @@ fight remain connected without being the same thing.
   The borrow branch distinguishes intensity seven from intensities
   below seven. Hardware-reference §6 supplies the palette regions;
   “subtract 128” in §8.6 concerns the palette index, not RGB brightness.
+- The scroll copy is in the game's VBLANK handler `game_vblank`
+  (`0x4018E-0x401A2`): `0x90400A` shifted left seven to the vertical
+  register `0x905F6E`, and `0x904008` to the horizontal register
+  `0x930000`. The line-by-line reading and the comparison with MAME 0.289
+  are in [hardware reference](../doc/01_hardware.md) §4.3 and gauntpy's
+  `ISSUES.md`, S-270 and S-271.
 - All three retained images are explanatory renders of ROM-derived
   artwork, not gameplay captures. Their provenance is visible in
   [`generate_images.py`](img/generate_images.py), functions

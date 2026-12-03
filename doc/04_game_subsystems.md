@@ -1829,6 +1829,23 @@ a colour at 0, the stun pulse's first step down wraps it to 0xEEF0 rather than
 stopping at the floor. The selected floor-pattern color indices come from the
 byte tables at 0x405C8 and 0x405D8.
 
+"Alternating fields" is the frame counter's parity, not the fields' own: the
+steps run only when `frame_counter` (0x904006) is even (0x403C4-0x403CE), and the
+main loop, not the interrupt, adds one to that counter once per pass (0x42A86).
+A pass that spans several fields leaves the counter standing, so every field
+inside it sees the same parity. On an even count the pulse steps at each of
+them and races ahead; on an odd one it stands still. Level setup is such a pass
+(level 1's load spans 28 fields on MAME), so on the board the pulse's phase
+after a load depends on how long the load ran and on the counter's parity when
+it began. The stun ramp is 24 steps long, there and back, and the trap ramp 12,
+so the phase is the extra steps modulo those. A model that gives every pass one
+field steps the pulse once every two passes and keeps a constant number of steps
+from the board's for the rest of the level. Under MAME 0.289 the six pulsing
+words (entries 0, 9 and 11 of playfield palettes 1 and 2 in those games) differed from the
+harness's on every frame after level 1's load, until the next long pass moved
+the phase again. **Confidence: Verified** by disassembly and MAME 0.289 dumps
+(gauntpy `ISSUES.md` S-263, S-271).
+
 Part 2 (forcefield): Step counter at `0x904049` cycles 0→7. Each step's duration = ROM table value + random(8). On even steps: reads one of 4 color words from ROM table at 0x405C0, writes to `forcefield_color` at `0x904046`. On odd steps: writes 0 (blink off). Game VBLANK copies that live word into the three selected playfield palettes at offset 0x40 (0x403B2–0x403C0), so a host renderer must re-palette the segment cells each frame rather than leaving the level-load raster cached.
 
 Segment setup recognizes a partner hub before treating its 0x8000 marker

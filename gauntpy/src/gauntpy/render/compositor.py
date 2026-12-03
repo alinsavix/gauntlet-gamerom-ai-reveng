@@ -116,9 +116,9 @@ def render_frame(
     if framebuffer is not None:
         fb.clear()
 
-    # The camera stores the ROM's hardware scroll registers; the renderer wants
-    # a plain viewport top-left. Convert once, here (I-23), so every layer sees
-    # the same world-pixel corner.
+    # The screen scrolls by the hardware registers VBLANK loaded from the camera's
+    # shadows (S-270), not by the shadows; the renderer wants a plain viewport
+    # top-left. Convert once, here (I-23), so every layer sees the same corner.
     scroll_x, scroll_y = viewport_scroll(
         state, PLAYFIELD_VIEWPORT[2], PLAYFIELD_VIEWPORT[3],
     )
