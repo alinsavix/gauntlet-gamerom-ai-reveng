@@ -80,17 +80,29 @@ None of these is a known difference in play the harness can see; each is a limit
     type dispatches of `mob_collision_test` and `player_tile_interact`, the thief's probe arms, the hero loop's
     per-status arms, the legend's pages, and arms whose text goes through another OS service. Only one arm runs at
     a time, so the order is shape, not behaviour.
-* **One screen difference with MAME is unexplained** (S-271). At frame 12,840 of `--pilot 3 --tricks --seed 803`,
-  two pixels on the top row of a sparkle ring are orange on MAME and floor in gauntpy. The pass after it runs late
-  on MAME and MAME's game parts from the harness's three frames later. Neither a beam split of any sprite near it
-  nor a snapshot taken part-way through the next frame reproduces them. `screen_check.py` records it in `KNOWN`
-  and fails if its count changes.
 * **What the screen comparison does not reach** (S-271): the attract demo, whose frame counter the replay counts
   passes by and the demo clears (0x44524), so MAME parts at once (`demo_compare.py` compares its state instead);
   name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
   game. Each screen flight starts MAME just before what it is there to show.
 
 ## Resolved issues
+
+### S-272 · the last screen difference: one creature drawn from two records on one line
+
+The two pixels S-271 left open at frame 12,840 of `--pilot 3 --tricks --seed 803` are IT, not a sparkle ring. During
+pass 12,839 IT moved from slot 0x23F to 0x21F and one pixel up. MAME shows its old record's top row at screen row 127
+(the orange of palette 8) and its new record from row 128 down: the beam crossed the move. `screen_check.py` had not
+tried slot 0x23F, because once IT left, that slot held another record (picture 0x1ACF) whose sprite lies lower down,
+and a changed slot was a candidate only if its *new* sprite was near the difference. A changed slot is now a
+candidate when its old sprite or its new one is near, and with both of IT's slots split at row 128 one pixel is left:
+at (54,127) MAME shows the new record's shadow pixel over the old record's orange. So on that line MAME drew IT from
+both records, the new one written first and the old one cleared a moment later, with the beam between them. The check
+splits by pasting rows of whole renders and cannot layer two records of one creature in chain order, so the frame
+stays in `KNOWN`, at 1 pixel, with that explanation. Nothing in gauntpy is wrong there.
+
+`KNOWN` was also tightened: a recorded frame now fails if its count changes either way, including to no difference,
+so a stale entry shows. Of the 99 frames, 42 match exactly, 39 with timing allowed for (the explained frame among them)
+and 18 are skipped. All eight flights pass.
 
 ### S-271 · a screen check against MAME, and what a MAME screenshot shows
 
@@ -102,8 +114,8 @@ nothing. Eight flights cover character select, levels 1 and 2, the dragon, force
 a trick level, crowded deep mazes, and the high scores, legend and title after a game. Each starts MAME from the
 harness's RAM just before what it is there to show (`mame_replay.py --from`), because on a crowded level a late pass
 soon throttles the generators and MAME plays another game; a frame is compared only while MAME's records and seed are
-still the harness's. Of 99 frames, 42 match exactly, 38 match with MAME's timing allowed for, 1 is the open
-difference above, and 18 are skipped (a late pass, or MAME's game already parted).
+still the harness's. Of 99 frames, 42 match exactly, 38 match with MAME's timing allowed for, 1 kept a difference this check could not
+yet explain (S-272 explains it), and 18 are skipped (a late pass, or MAME's game already parted).
 
 What a screenshot after pass F is, found on the way:
 - Video memory as pass F-1 left it, scrolled by the registers VBLANK loaded from pass F-2's shadows (S-270).

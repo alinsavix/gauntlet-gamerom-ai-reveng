@@ -93,8 +93,9 @@ SCREENS: dict[str, tuple[tuple[str, ...], int, tuple[int, ...]]] = {
 
 # (name, frame): (pixels that differ, why it is not yet explained). Each is open in ISSUES.md.
 KNOWN: dict[tuple[str, int], tuple[int, str]] = {
-    ("tricks-803", 12840): (2, "two pixels of a sparkle ring's top row, the pass before MAME runs late "
-                               "(S-271)"),
+    ("tricks-803", 12840): (1, "IT moved from slot 0x23F to 0x21F as the beam crossed row 127, and MAME "
+                               "shows both records on that row, the new one's shadow pixel over the old "
+                               "one's top row; whole-render splits cannot layer two records (S-272)"),
 }
 
 
@@ -178,7 +179,9 @@ def _beam(state, before, assets, cache, mame, ours, count, box):
 
     ``before`` holds the MOB words, the alpha RAM and the whole state from before pass F-1. Each
     MOB or alpha cell that pass changed is rendered as it was; a MOB the pass took off the screen
-    is taken from the earlier state's render, in its old place. Then for each row of what that
+    is taken from the earlier state's render, in its old place. A changed MOB is a candidate when
+    its old sprite or its new one is near ``box``: a creature that moved to another slot leaves
+    its old one holding something else, and its old sprite is the one the beam may have shown. Then for each row of what that
     changes, the rows above are taken from that render and the rest left as they are, and the best
     split is kept if it leaves fewer pixels differing. Returns the pixels still differing, the
     image, and what was kept.
@@ -194,19 +197,22 @@ def _beam(state, before, assets, cache, mame, ours, count, box):
         x, y = info.x - scroll_x, info.y - scroll_y
         return x < box[2] + 8 and x + info.width_px > box[0] - 8 and y < box[3] + 8 and y + info.height_px > box[1] - 8
 
-    items = []
-    shown = set()
-    for info in iter_visible_mobs(state, scroll_x, scroll_y, 232, 240):
-        shown.add(info.slot)
-        if near(info) and (mobs.picture[info.slot], mobs.hpos[info.slot], mobs.vpos[info.slot]) != old_words[info.slot]:
-            items.append(("MOB", info.slot))
     # The earlier state as this frame shows it: the same scroll registers and colours.
     old_state.vblank_hscroll_word, old_state.vblank_scroll_word = state.vblank_hscroll_word, state.vblank_scroll_word
     for field, _, _ in _COLOUR_BANKS:
         setattr(old_state, field, list(getattr(state, field)))
     old_state.playfield_color_generation += 1
-    gone = [info for info in iter_visible_mobs(old_state, scroll_x, scroll_y, 232, 240)
-            if info.slot not in shown and near(info)]
+    old_shown = {info.slot: info for info in iter_visible_mobs(old_state, scroll_x, scroll_y, 232, 240)}
+
+    items = []
+    shown = set()
+    for info in iter_visible_mobs(state, scroll_x, scroll_y, 232, 240):
+        shown.add(info.slot)
+        was = old_shown.get(info.slot)
+        if (near(info) or (was is not None and near(was))) and \
+                (mobs.picture[info.slot], mobs.hpos[info.slot], mobs.vpos[info.slot]) != old_words[info.slot]:
+            items.append(("MOB", info.slot))
+    gone = [info for slot, info in old_shown.items() if slot not in shown and near(info)]
     if gone:
         earlier_all, _ = _render(old_state, assets)
         for info in gone:
@@ -337,9 +343,14 @@ def compare(name: str, out: Path) -> tuple[bool, list[str]]:
             if kept:
                 notes.append(f"as the beam found them: {', '.join(kept)}")
         known = KNOWN.get((name, frame))
-        if count and known is not None and count == known[0]:
+        if known is not None and count == known[0]:
             allowed += 1
             lines.append(f"  frame {frame}: the known difference of {count} pixels: {known[1]}")
+            continue
+        if known is not None:
+            failed = True
+            lines.append(f"  frame {frame}: {count} pixels differ where KNOWN records {known[0]}; "
+                         "update or remove its entry")
             continue
         if count:
             failed = True

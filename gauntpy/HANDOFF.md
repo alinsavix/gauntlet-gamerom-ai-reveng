@@ -181,8 +181,8 @@ commands, OS services).
 
 From `ISSUES.md`'s open issues and the last review:
 1. **The screen against MAME (S-271).** `screen_check.py` compares 99 frames of eight flights pixel for pixel: 42
-   match exactly, 38 with MAME's timing allowed for and named, 18 are skipped, and one frame differs by two pixels,
-   open and unexplained (`KNOWN`). Not reached: the attract demo (the replay cannot follow it), name entry, the bonus
+   match exactly, 39 with MAME's timing allowed for and named, and 18 are skipped. One of the 39 keeps a single
+   pixel the check cannot model, explained in S-272 and held in `KNOWN`. Not reached: the attract demo (the replay cannot follow it), name entry, the bonus
    screens, and most of any crowded level. On Windows, run `screen_check.py capture --all` once before it can
    compare there.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the

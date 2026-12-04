@@ -256,8 +256,11 @@ the game runs one pass:
   does not. A sprite the pass moves after the beam has gone by shows in its old
   place; one it takes off still shows; a panel digit it rewrites shows its old
   value; and a sprite the beam crosses while the pass changes it shows split,
-  its upper rows as they were and its lower rows as they became. MAME showed
-  each of these, on crowded levels and on the pass before a late one.
+  its upper rows as they were and its lower rows as they became. A creature
+  moved from one record to another can even show from both on one line, when
+  the pass writes the new record and clears the old one either side of the
+  beam. MAME showed each of these, on crowded levels and on the pass before a
+  late one.
 - **Colour RAM is read live as well,** so a palette change takes effect from the
   line being scanned when it is written.
 
