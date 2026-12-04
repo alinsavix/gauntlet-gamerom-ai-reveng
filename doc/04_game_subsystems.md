@@ -127,7 +127,13 @@ by character first:
 
 ### 2.3 Monster Animation
 
-Monsters use direct tile lookup tables (64 entries per monster type). Monster animation advances by incrementing the animation counter in `mob_anim` bits 15-13. Direction bits (12-10) select the facing direction, which is combined with the animation counter to select the tile from the type's animation table.
+A monster's animation counter is bits 15–13 of its state word (§2.1). It steps
+by 0x2000 and, with the direction in bits 12–10, indexes the family's 64-entry
+picture bank (`05_data_reference.md` §7). The monster pass steps it only on its
+own cadence, every fourth frame in normal play (§2.5). When the counter wraps,
+the family's bytes in `monster_oddangle_table` (0x40E1E) preload it, which sets
+how many steps the next action lasts. §3.3 gives the states, the bank each
+picture write selects, and the per-family special cases.
 
 ### 2.4 Player Palette Handler Stubs
 
@@ -139,6 +145,60 @@ in D0 and source/destination palette pointers in A1/A2. The eight ROM leaves at
 0x404A0–0x40527 are therefore live callable code even though no static direct
 call targets them; each preserves registers and copies the character-specific
 palette words for its power or hurt effect.
+
+### 2.5 How Animation Is Timed
+
+**Confidence: Verified** by disassembly of every instruction in the game ROM
+that reads `frame_counter` (0x904006, or its low byte 0x904007), and by
+gauntpy's frame-by-frame lockstep against the ROM.
+
+Two clocks drive what moves on screen.
+
+**Counters of their own.** A hero's picture steps with that player's animation
+counter, which advances on each frame the hero walks, fights or throws (§2.2).
+Sparkle effects keep a byte counter each (§7.1), and the thief keeps its own
+in `thief_stolen_item` (§9.1). Such an animation starts when its action starts,
+so two heroes who set off on different frames walk out of step. A monster mixes
+the two: its picture comes from the counter in its state word (§2.3), but the
+frame counter decides on which frames that counter moves.
+
+**The frame counter.** Everything else reads `frame_counter`. Only the main loop
+advances it, once per pass (0x42A86), and the attract demo's start clears it
+(0x44524). A mask on it chooses the frames an effect acts on, so every instance
+of the effect shares one phase, and a pass that runs late holds them all back
+together. Under the OS the same word is a scroll shadow (`01_hardware.md` §10);
+the game never reads it as one.
+
+The monster pass reads the counter once (0x40EAA) and works from a word derived
+from it. In normal play the word is twice the counter (0x40EEC), so a mask of 6
+passes every fourth frame and 0x1E every sixteenth. While
+`monster_slowmo_timer` (0x9048B2) runs, the pass is skipped on even frames and
+the word is the undoubled, odd counter, so the same masks pass every eighth and
+every thirty-second frame. Slow motion halves every monster cadence in real time
+and leaves it unchanged per monster pass.
+
+| Site | Routine | Test | What it times |
+|------|---------|------|---------------|
+| 0x40304 | `game_vblank` | `frame & 0xFC`, mirrored at 0x80 | The panel logo's colour (alpha colour 23, 0x91002E) brightens and dims through the 32 words at 0x405E8: a step every 4 frames, a cycle every 256 frames (about 4.3 s) |
+| 0x40328 | `game_vblank` | `frame & 0xF`, then bit 4 | The IT label: alpha palettes 12–15 go dark or lit every 16 frames (§4.5) |
+| 0x403C4 | `game_vblank` | `frame & 1` | The trap and stun floor pulse steps on VBLANKs that find the counter even (§7.4) |
+| 0x4059C | `main_cycle_tport_and_ffield` | `(frame & 0xC) >> 1` | The forcefield's lit colour, one of four, a new one every 4 frames (§7.4) |
+| 0x40EAA | `monsters_everything` | derived word `& 6` | Treasure glints through its three pictures, and moving and winding-up monsters step their animation: every 4th frame |
+| | | `((slot·2 \| 2) ^ word) & 0x1E` | Each monster re-aims, and each generator gets its turn, once every 16 frames: when `frame & 0xF` equals `(slot \| 1) & 0xF`, so neighbouring slots act on different frames |
+| | | `word & 0x1E`; `word & 2` | Acid's wind-up steps every 16th frame; IT's every other frame (its byte at 0x40E1E + 1) |
+| 0x457DE, 0x4580C | `main_score_display` | `frame & 3`; bit 2 | One player's panel each frame, in turn; score digits in alternate 4-frame halves |
+| 0x4670C | `main_health_countdown` | `frame & 0x3F` | The flat health drain, every 64 frames (§4.3) |
+| 0x475BC | `main_handle_shots` | `(frame ^ channel) & 1` | Each projectile channel's counter runs on alternate frames; when it runs out the shot's picture advances, at a rate set by `shot_counter_reload` (0x578C2), or a rock lands |
+| 0x478CE | `main_handle_shots` | `frame & 1` | Max-tier monster shots, the dragon's breath among them, move only on even frames |
+| 0x4A838 | `main_move_players` | `frame & 7`; bit 3 | Invulnerability costs 2 and 1 health on alternate eighth frames |
+| 0x4A8CC | `main_move_players` | `frame & 0x30` | A dizzy hero's stick remap (`dizzy_direction_remap`, 0x4A4FA) moves to its next row every 16 frames |
+| 0x4A950 | `main_move_players` | `player_anim_rate & frame` | A hero's speed gains 0x80 on frames where `mask & frame` is nonzero: a fractional average speed, not a picture |
+| 0x4AC5E | `main_move_players` | `invisibility_flash_masks[timer >> 7] & frame` | An invisible hero's picture is blanked (0x1709) where the result is 0: on alternate frames with plenty of time left, then 2 and 4 frames at a time as it runs out, so the blink slows |
+| 0x4DE80 | `score_screen_color_cycle` | `frame & 0xF` | The high-score screen's colour rain moves one step every 16 frames |
+
+The table at 0x405E8 is named `vscroll_alpha_gradient` for continuity, but the
+word it is indexed by is the frame counter, not a scroll value: `game_vblank`
+runs only during play.
 
 ---
 
@@ -276,8 +336,10 @@ Verified** at 0x411D2–0x4121E and 0x413E6–0x41428:
   `05_data_reference.md`), so they reuse idle pictures while doing it, which is
   the origin of the "sorcerers don't visually move" reading.
 - **Acid** (offset 0x1C, type 25): loads the literal 0x1E and ANDs it with the
-  frame byte at 0x413FA, so the puddle acts only when `frame & 0x1E` is zero,
-  i.e. once every 32 frames. The former "fixed direction advance value"
+  frame byte at 0x413FA, so the puddle acts only when that byte `& 0x1E` is zero.
+  The byte is the monster pass's doubled word (§2.5), so that is once every 16
+  frames, or every 32 under slow motion; "every 32 frames" was the slow-motion
+  rate. The former "fixed direction advance value"
   description was **Contradicted**: 0x1E is a rate mask, not a direction. The
   acid path also substitutes this literal for its own
   `monster_oddangle_table` +1 byte (which is 0x02).

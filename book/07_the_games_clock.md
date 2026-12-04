@@ -342,6 +342,48 @@ only part of the story of the next monster. A generator needs room,
 its scheduled opportunity, its successful chance test, and a game that
 is no longer suppressing births after late frames.
 
+## Two clocks for moving pictures
+
+Watch a busy room for a few seconds. Some things move in rhythm with each
+other: every treasure chest near the party glints on the same frames, every
+forcefield wall shows the same color, and the logo at the top of the score
+panel slowly brightens and dims. Other things keep their own time. Two
+heroes who set off a moment apart stride out of step for as long as they
+walk.
+
+The game times its pictures in two ways. Some carry a counter of their
+own. A hero's walking pictures come from that player's animation counter,
+which advances only on updates where the hero actually walks and selects a
+new picture every fourth count. A sparkle that appears over a transporter
+counts from the moment it appears. Such an animation is in step with the
+action that started it, not with anything else on screen.
+
+The rest read the frame counter from the start of this chapter, the number
+the main loop increments once per update. A test such as "act when the
+counter's low two bits are zero" picks every fourth update, and "the low
+four bits" every sixteenth. Because every chest asks the same question of
+the same counter, they all glint together. The forcefield's color is chosen
+from two bits of the counter, so it changes every four updates everywhere
+at once. The panel logo folds the counter into a slow ramp that takes 256
+updates, about four seconds, to brighten and dim again.
+
+Monsters use both clocks. Each keeps its own animation counter, but the
+frame counter decides when that counter may move: every fourth update in
+ordinary play. A monster's decision to re-aim at a hero is spread out on
+purpose. Once every sixteen updates, on a frame chosen from its record's
+slot number, each monster takes its turn, so a crowd does not turn on the
+same frame and the work is shared among frames. Generators take their
+turns the same way.
+
+That shared counter explains two things a player can see. When an update
+runs late, every effect timed by the counter waits for it together; the
+screen is still drawn, but nothing that counts updates moves on. And when
+a hero shoots the food or the potion that slows the monsters, the game
+does not slow each monster's rules. It simply skips the monster pass on
+every other update. Every monster cadence, the animation, the turns and
+the acid puddles' wandering, halves at once, while the heroes keep their
+pace.
+
 ## A glow that counts updates, not fields
 
 Trap floors and stun floors glow. Two of the floor palettes brighten and
@@ -402,6 +444,14 @@ the length of one hero's life.
   [Data reference](../doc/05_data_reference.md), `0x904002` and
   `0x904916`. The demo timings come from MAME 0.289 write taps on both
   words during one attract demo: one captured run, not a survey of play.
+- The two clocks are listed reader by reader in
+  [game subsystems](../doc/04_game_subsystems.md) §2.5: every instruction
+  that reads the frame counter `0x904006`, what it masks, and what it times.
+  Heroes animate from their own counters (§2.2); the monster pass doubles
+  the counter (`0x40EEC`), which is why a mask of 6 selects every fourth
+  update there, and the slow-down food and potion set
+  `monster_slowmo_timer` (`0x9048B2`), under which the pass is skipped on
+  even updates (`0x40EE0`).
 - The glow is the VBLANK palette work at `0x403C4-0x40446`: it tests
   bit 0 of the frame counter `0x904006`, which the main loop increments
   at `0x42A86`, and steps playfield palette 1 (traps) by `0x1011` between

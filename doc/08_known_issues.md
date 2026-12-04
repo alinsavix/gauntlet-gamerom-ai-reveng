@@ -18,6 +18,11 @@ This is the authoritative prioritized backlog. Confidence labels describe the ev
   rows, or a panel digit rewritten then, shows as it was, and one the beam crosses mid-write
   shows split (`01_hardware.md` §4.3). Under MAME this appeared on crowded levels and on
   the pass before a late one.
+- **Corrected: acid acts every 16 frames, not 32.** Its gate at 0x413FA tests the monster
+  pass's frame word, which is twice the counter in normal play (0x40EEC), so `& 0x1E`
+  passes every 16 frames; 32 is the slow-motion rate. `04_game_subsystems.md` §2.5 now
+  lists every frame-counter reader, and the panel logo's colour (0x405E8), described as
+  scroll-driven, is driven by the frame counter.
 - **The special-floor pulse's phase depends on how long a load ran:** it steps on VBLANKs
   whose frame counter is even, and the counter counts passes, so a long pass makes it race
   or stand still (`04_game_subsystems.md`, the forcefield and transporter palettes).

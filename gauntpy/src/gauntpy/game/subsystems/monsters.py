@@ -25,7 +25,9 @@ Traversal and dispatch invariants:
   *doubles* it (0x40EEC) when slow-motion is off; under slow-motion it keeps
   the undoubled value and only runs on odd frames (0x40EE0).  Every ``& 6`` /
   ``& 0x1E`` stagger below is therefore against that derived word, which keeps
-  a creature's real-time cadence identical with and without slow-motion.
+  a creature's cadence the same per monster pass, so slow-motion halves it in
+  real time: ``& 6`` passes every 4th frame (8th under slow-motion) and
+  ``& 0x1E`` every 16th (32nd).
 - A monster or generator outside the **culling rectangle** (0x40FF6-0x4101A) is
   skipped entirely for the frame, and shooters additionally need to be inside
   the smaller ``monster_shooter_in_view`` box (0x41B52).  Both are anchored on
@@ -117,7 +119,8 @@ from .monster_state import (
 _SOUND_SLOWMO_SILENCER = 0x38   # fires as the timer passes 0x1E
 _SOUND_SLOWMO_END = 0x39        # fires as the timer reaches 0
 
-# Acid acts once every 32 frames: (frame_word & 0x1E) == 0 (0x413E6).
+# Acid acts once every 16 frames, 32 under slow-motion: (frame_word & 0x1E) == 0
+# with the doubled frame word (0x413E6).
 _ACID_RATE_MASK = 0x1E
 
 # Treasure shimmer (0x40FCC-0x40FDA): picture + 9, wrapping 0x999 -> 0x987.
