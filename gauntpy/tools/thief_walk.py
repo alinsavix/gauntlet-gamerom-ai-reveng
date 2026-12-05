@@ -258,7 +258,6 @@ def setup(maze: int, start: int, length: int, mugger: bool, scenario: str = "pla
     state.thief_mode = thief.THIEF_PURSUE | (thief.THIEF_IS_MUGGER if mugger else 0)
     state.thief_speed = thief._SPEED_MUGGER if mugger else thief._SPEED_THIEF
     state.thief_enter_time = 1
-    state.thief_level_setup_done = True      # as main_start_game's 0x4835E tail leaves it
     state.rng.seed = 0x1234
     return state, onward
 

@@ -271,11 +271,12 @@ class TestMovableWall:
         SLOT = 81
         _place_wall(state, SLOT)
 
+        start = state.mobs.state_link[SLOT]
         resolve_shot_hit(state, SLOT, 0)
-        assert state.movable_wall_hits.get(SLOT, 0) == 0x400
+        assert state.mobs.state_link[SLOT] == start + 0x400     # one step of the state field
 
         resolve_shot_hit(state, SLOT, 0)
-        assert state.movable_wall_hits.get(SLOT, 0) == 0x800
+        assert state.mobs.state_link[SLOT] == start + 0x800
 
     def test_monster_shot_does_not_move_wall(self):
         """Monster shots (shooter_id ≥ 4) do not accumulate on movable walls."""
@@ -283,8 +284,9 @@ class TestMovableWall:
         SLOT = 82
         _place_wall(state, SLOT)
 
+        start = state.mobs.state_link[SLOT]
         resolve_shot_hit(state, SLOT, 5)    # shooter_id=5 = monster shot
-        assert state.movable_wall_hits.get(SLOT, 0) == 0
+        assert state.mobs.state_link[SLOT] == start
         assert state.mobs.picture[SLOT] != 0
 
 

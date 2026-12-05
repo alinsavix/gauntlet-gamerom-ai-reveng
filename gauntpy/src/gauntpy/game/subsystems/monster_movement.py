@@ -177,14 +177,15 @@ def _probe_phase(state: GameState, slot: int, step: int,
     return h, v, d6, clear, None
 
 
-# ROM: part game:0x4119A | Extracted player-contact branch predicate at 0x4129E: the ROM's palette-nibble test, then the live hero whose record the cell is.
+# ROM: part game:0x4119A | Extracted player-contact branch predicate at 0x4129E and 0x413A2: the palette-nibble test.
 def _is_player_cell(state: GameState, cell: int) -> bool:
-    """0x4129E -- the palette nibble the ROM reads a hero sprite by.
+    """0x4129E / 0x413A2 -- a blocking record is a hero's when its palette nibble is one.
 
     The nibble decides, not the record's identity: while a hero transports, its record
-    can hold the placeholder (picture 0x1709, palette 0), which only blocks a creature.
+    can hold the placeholder (picture 0x1709, palette 0), which only blocks a creature,
+    and a hero whose H word the thief has cleared reads 0 as well.
     """
-    return (state.mobs.hpos[cell] & 0x0F) >= 0x0C and _cell_player_index(state, cell) is not None
+    return (state.mobs.hpos[cell] & 0x0F) >= 0x0C
 
 
 # ROM: part game:0x4119A | Extracted movement phase beginning at 0x4126A; that interior address is not a separate inventoried callable.
@@ -219,14 +220,13 @@ def _march_hit_player(state: GameState, slot: int, blocker: int, h: int, v: int)
     """
     from .monster_contact import monster_playerhit
 
-    if _cell_player_index(state, blocker) is None:
-        return
     # 0x495CA charges the player the record's state word names. That is the hero standing
     # there, except after two heroes have shared a lost hero's record: then a hero can drive
     # a record that still names the other, and the other takes the blow.
-    victim = state.mobs.state(blocker) & 0x3F
+    victim = state.mobs.state(blocker)
     if victim >= len(state.players):
-        victim = _cell_player_index(state, blocker)
+        # The ROM indexes the player arrays with it unchecked; no flight has reached this.
+        raise RuntimeError(f"cell {blocker:#x} has a hero's palette but its state names player {victim}")
     monster_playerhit(state, victim, slot)
     if state.mobs.picture[slot] == 0:
         _iter_ptr_forget(state, slot)          # 0x413C4: it removed itself
@@ -239,26 +239,7 @@ def _march_hit_player(state: GameState, slot: int, blocker: int, h: int, v: int)
         monster_update_anim_tile(state, slot, obj_type)
 
 
-# ROM: helper | Resolves a live Python player identity from its migrating MOB slot rather than interpreting a palette nibble.
-def _cell_player_index(state: GameState, cell: int) -> int | None:
-    """Which player, if any, the given cell counts as.
-
-    The ROM tests the cell's palette nibble (>= 0xC, the four hero palettes)
-    and then charges the hit to that player.  This port asks the authoritative
-    question instead -- which live record *is* this cell -- because
-    ``active_mob_ids`` is the identity and a nibble is only its colour
-    (``FIDELITY.md`` rule 6).  Both answers are the same cell now that a hero's
-    record migrates with it, except for a hero whose H word the thief has cleared
-    (its nibble reads 0), so the contact tests ask ``_is_player_cell``, which wants
-    both.
-    """
-    for p in state.players:
-        if p.active and p.mob_slot == cell:
-            return p.index
-    return None
-
-
-# ROM: direct game:0x41B7E | Represents the register-entry direction update from the D4/D5 position and target MOB positions.
+# ROM: direct game:0x41B7E | Turn toward the blocked cell's own position words, in the creature's kept registers.
 def apply_direction_from_delta(state: GameState, slot: int, victim_cell: int,
                                h: int, v: int) -> None:
     """``apply_direction_from_delta`` (0x41B7E) -- turn towards what was hit.
@@ -270,12 +251,8 @@ def apply_direction_from_delta(state: GameState, slot: int, victim_cell: int,
     the up/up-right/right choice into the other quadrants (``0x20 - d3`` for
     left, ``0x30 - d3`` for below).
     """
-    victim = _cell_player_index(state, victim_cell)
-    target_slot = (
-        state.players[victim].mob_slot if victim is not None else victim_cell
-    )
-    dh = (state.mobs.hpos[target_slot] - h) & 0xFFFF
-    dv = (state.mobs.vpos[target_slot] - v) & 0xFFFF
+    dh = (state.mobs.hpos[victim_cell] - h) & 0xFFFF       # 0x41B7E: (a3,d3), the cell's H
+    dv = (state.mobs.vpos[victim_cell] - v) & 0xFFFF       # 0x41B8A: (a4,d3), its V
     rom_dir = 1                                             # 0x41B96
     if min(dh, 0x10000 - dh) < 0x400:
         rom_dir = 0

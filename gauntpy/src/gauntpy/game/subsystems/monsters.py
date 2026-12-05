@@ -363,21 +363,20 @@ def _dispatch_monster(state: GameState, slot: int, obj_type: int,
             monster_show_attack(state, slot, obj_type)         # 0x41208
             return
         state.mobs.hpos[slot] &= ~_HPOS_FLAG_ATTACK                # 0x411FE
-        monster_find_and_shoot(state, slot, obj_type)              # 0x41252
-        _post_action(state, slot, obj_type, index, frame_word)
-        return
-
-    # 0x41222 -- idle: on its turn the creature re-aims (or, for acid, rolls a
-    # new direction), otherwise it just keeps walking.
-    if (((slot * 2) | 2) ^ frame_word) & 0x1E:
-        _monster_move_engine(state, slot, obj_type, index, frame_word)
-        return
-    if obj_type == int(MazeObjIds.MONST_ACID):                     # 0x4123A
-        # 0x41242-0x4124C store the roll as the direction.
-        _set_direction(state, slot, state.getrandom(8))
+        shoot = True                       # then the shared call at 0x41252
     else:
-        monster_find_and_shoot(state, slot, obj_type)
-    _post_action(state, slot, obj_type, index, frame_word)
+        # 0x41222 -- idle: on its turn the creature re-aims (or, for acid, rolls a
+        # new direction), otherwise it just keeps walking.
+        if (((slot * 2) | 2) ^ frame_word) & 0x1E:
+            _monster_move_engine(state, slot, obj_type, index, frame_word)
+            return
+        shoot = obj_type != int(MazeObjIds.MONST_ACID)             # 0x4123A
+        if not shoot:
+            # 0x41242-0x4124C store the roll as the direction, then skip to 0x41256.
+            _set_direction(state, slot, state.getrandom(8))
+    if shoot:
+        monster_find_and_shoot(state, slot, obj_type)              # 0x41252
+    _post_action(state, slot, obj_type, index, frame_word)         # 0x41256
 
 
 # ROM: part game:0x4119A | Extracts gated acid/IT attack-completion tails at 0x413E6-0x4141C.

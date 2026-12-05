@@ -683,12 +683,7 @@ def start_attract_screen(state: GameState, mode: int) -> None:
             state.title_intro_state = 2
         else:
             state.title_intro_state = (state.title_intro_state - 1) & 0xFFFF
-    elif mode == int(GameMode.DEMO):
-        attract_demo_init(state)
-    elif mode == int(GameMode.LEGEND):
-        state.attract_legend = 2
-        load_legend_page(state)                    # 0x44536-0x44552
-    elif mode == int(GameMode.SCORES):
+    elif mode == int(GameMode.SCORES):                # 0x44502
         from .. import maze
         from .score import attract_highscores
 
@@ -698,6 +693,11 @@ def start_attract_screen(state: GameState, mode: int) -> None:
         state.scroll_x = 9
         state.scroll_y = 5
         attract_highscores(state)              # attract_highscores 0x4450C
+    elif mode == int(GameMode.DEMO):                  # 0x44514
+        attract_demo_init(state)
+    elif mode == int(GameMode.LEGEND):                # 0x4452C
+        state.attract_legend = 2
+        load_legend_page(state)                    # 0x44536-0x44552
 
 
 # ROM: direct game:0x449D4 | Recorded demo initialization boundary; maze acquisition has an explicit ROM-less fallback and gameplay callees remain delegated.
@@ -748,7 +748,6 @@ def attract_demo_init(state: GameState) -> None:
         # 0x449FC selects the demo's maze by bank alone: 0x904000 stays at attract's (0x44462).
         state.mazenum_current = _ATTRACT_MAZE
         player_join(state, _DEMO_ACTIVE_PLAYER)          # 0x44A32, and nothing after it
-        state.random_pickups_setup_done = True
 
 
 # =============================================================================

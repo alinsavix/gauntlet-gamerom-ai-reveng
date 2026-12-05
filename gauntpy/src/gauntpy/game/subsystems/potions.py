@@ -169,27 +169,27 @@ def main_handle_potions(state: GameState) -> None:
         if state.mazenum_current >= 0x73:
             _sound_play(state, _SOUND_POTION_UNAVAILABLE)
             continue
-        if p.potionsnum <= 0:
-            _dialog_first_encounter(
-                state, p.index, _DIALOG_POTION_BEFORE_MAGIC
-            )
-            _sound_play(state, _SOUND_POTION_UNAVAILABLE)
+        if p.potionsnum > 0:                       # 0x47076: none branches to 0x4712A
+            # 0x4707E stores the bare player index before inventory, dialog, and
+            # effect handling; potion_blast will retain that provenance while it
+            # adds its per-target Magic-power selector.
+            state.potion_player = p.index
+            # 0x47084-0x47098 selects color 3 of the triggering player's alpha
+            # palette. VBLANK copies this latch into playfield color 0/8.
+            state.playfield_color_latch = ALPHA_PALETTE_INIT[p.index * 4 + 7]
+            p.potionsnum -= 1
+            _sound_play(state, _SOUND_POTION)
+            from .player_lifecycle import player_inv_update
+
+            player_inv_update(state, p.index)                 # 0x470BA
+            _dialog_first_encounter(state, p.index, _DIALOG_POTION_USED)
+            _apply_dragon_potion(state)
             continue
 
-        # 0x4707E stores the bare player index before inventory, dialog, and
-        # effect handling; potion_blast will retain that provenance while it
-        # adds its per-target Magic-power selector.
-        state.potion_player = p.index
-        # 0x47084-0x47098 selects color 3 of the triggering player's alpha
-        # palette. VBLANK copies this latch into playfield color 0/8.
-        state.playfield_color_latch = ALPHA_PALETTE_INIT[p.index * 4 + 7]
-        p.potionsnum -= 1
-        _sound_play(state, _SOUND_POTION)
-        from .player_lifecycle import player_inv_update
-
-        player_inv_update(state, p.index)                 # 0x470BA
-        _dialog_first_encounter(state, p.index, _DIALOG_POTION_USED)
-        _apply_dragon_potion(state)
+        _dialog_first_encounter(                   # 0x4712A
+            state, p.index, _DIALOG_POTION_BEFORE_MAGIC
+        )
+        _sound_play(state, _SOUND_POTION_UNAVAILABLE)
 
 
 # ROM: adapter game:0x4C440 | Lazy-import delegation to the dialog implementation, not another copy of its ROM body.

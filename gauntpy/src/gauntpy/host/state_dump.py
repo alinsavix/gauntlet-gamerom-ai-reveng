@@ -23,11 +23,14 @@ from .eeprom import (
 )
 
 STATE_DUMP_SCHEMA = 1
-_SCHEMA_1_RETIRED_FIELDS = {"suppress_first_encounter_messages"}
+_SCHEMA_1_RETIRED_FIELDS = {
+    "suppress_first_encounter_messages",
+    # Python-only latches and a mirror of the walls' state words, gone in S-273.
+    "random_pickups_setup_done", "thief_level_setup_done", "movable_wall_hits",
+}
 DEFAULT_STATE_DUMP_DIR = Path(__file__).resolve().parents[3] / "traces" / "state-dumps"
 _SCHEMA_1_ADDED_FIELDS = {
     "hurt_speech_timer",
-    "random_pickups_setup_done",
     "playfield_color_latch",
     "playfield_color_base",
     "eeprom_persistence_enabled",
@@ -283,11 +286,6 @@ def game_state_from_payload(payload: object) -> GameState:
 
     if "hurt_speech_timer" not in serialized:
         serialized["hurt_speech_timer"] = [0] * len(state.players)
-    if "random_pickups_setup_done" not in serialized:
-        serialized["random_pickups_setup_done"] = bool(
-            serialized.get("maze") is not None
-            and serialized.get("level_players_active", 0)
-        )
     if "playfield_color_base" not in serialized:
         colors = serialized.get("playfield_color_ram")
         base = colors[8] if isinstance(colors, list) and len(colors) > 8 else 0

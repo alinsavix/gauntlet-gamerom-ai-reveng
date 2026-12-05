@@ -398,16 +398,32 @@ def call_order() -> list[tuple[int, str, str, str, list[str], list[str]]]:
         by_name = {target.rsplit(".", 1)[-1]: target for target in graph.get(symbol, ())}
         when = {id(call.func): (call.end_lineno, call.end_col_offset)
                 for call in ast.walk(node) if isinstance(call, ast.Call)}
+        # A helper defined inside the function runs where it is called, not where it is
+        # written, so its body is walked at each call (once, at its first).
+        nested = {n.name: n for n in ast.walk(node)
+                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n is not node}
+        inside = {id(n) for helper in nested.values() for n in ast.walk(helper) if n is not helper}
         found: list[str] = []
-        for child in sorted((n for n in ast.walk(node) if isinstance(n, (ast.Name, ast.Attribute))),
-                            key=lambda n: when.get(id(n), (n.lineno, n.col_offset))):
-            target = by_name.get(child.id if isinstance(child, ast.Name) else child.attr)
-            if not target or target in seen:
-                continue
-            if refs.get(target):
-                found.extend(entries.get(target) or refs[target])
-            else:
-                found.extend(ordered(target, seen | {target}))
+
+        def walk(names, expanded: frozenset[str]) -> None:
+            for child in sorted(names, key=lambda n: when.get(id(n), (n.lineno, n.col_offset))):
+                name = child.id if isinstance(child, ast.Name) else child.attr
+                if isinstance(child, ast.Name) and name in nested and name not in expanded:
+                    helper = nested[name]
+                    walk([n for n in ast.walk(helper) if isinstance(n, (ast.Name, ast.Attribute))
+                          and n is not helper and id(n) in inside], expanded | {name})
+                    expanded = expanded | {name}
+                    continue
+                target = by_name.get(name)
+                if not target or target in seen:
+                    continue
+                if refs.get(target):
+                    found.extend(entries.get(target) or refs[target])
+                else:
+                    found.extend(ordered(target, seen | {target}))
+
+        walk([n for n in ast.walk(node) if isinstance(n, (ast.Name, ast.Attribute)) and id(n) not in inside],
+             frozenset())
         return found
 
     report = []

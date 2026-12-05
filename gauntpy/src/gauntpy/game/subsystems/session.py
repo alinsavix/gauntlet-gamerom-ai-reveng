@@ -401,8 +401,6 @@ def _reload_the_level(state: GameState) -> None:
         state, state.levelnum_current, maze_number=state.mazenum_current,
     ):
         secret_new_level_setup(state)                  # 0x43916-0x4395C
-    # These arms have no thief_setup (0x4835E), so main_start_thief must not run one.
-    state.thief_level_setup_done = True
 
 
 # ROM: part game:0x4800C | The first hero of a level with the reload: a continue (0x48512-0x4859C) or free play (0x48612-0x48692).
@@ -455,8 +453,6 @@ def _handle_start_press(state: GameState, player_index: int) -> None:
         _mark_level_entry_overrun(state)
         state.welcome_elapsed_frames = 0               # 0x48692
         # Nothing on this path adds pickups or schedules a thief.
-        state.random_pickups_setup_done = True
-        state.thief_level_setup_done = True
 
 
 # ROM: direct game:0x4800C | Game start/join/transition boundary; extracted helpers and ROM-less join fallback do not create additional ROM entries.

@@ -71,15 +71,23 @@ None of these is a known difference in play the harness can see; each is a limit
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
-* **Python-only structure still left** (S-268, S-269). None changes what the lockstep sees:
-  - `thief_level_setup_done` and `random_pickups_setup_done`, Python latches the host's level restart reads to know a
-    level's set-up has run; `movable_wall_hits` keeps a movable wall's hits in a dictionary rather than where the ROM
-    keeps them.
-  - `_is_player_cell` asks for a live hero's record as well as the ROM's palette nibble (S-257 audited it).
-  - `tools/rom_callgraph.py --order` lists 12 routines whose arms are laid out in another order than the ROM's: the
-    type dispatches of `mob_collision_test` and `player_tile_interact`, the thief's probe arms, the hero loop's
-    per-status arms, the legend's pages, and arms whose text goes through another OS service. Only one arm runs at
-    a time, so the order is shape, not behaviour.
+* **Calls still in another order than the ROM's** (S-273). `tools/rom_callgraph.py --order` lists seven routines.
+  None is an arm order the code could simply follow, and none changes what runs:
+  - `mob_collision_test` (4) and `player_tile_interact` (5): their arms follow the ROM's case layout now. What is left
+    is inside arms: the fight arm's kill path branches back into the ghost arm's code (0x5232C), so by address the
+    ROM scores before it draws the damage it in fact draws first, and gauntpy's floor-clearing helper does the
+    record removal the ROM's trap arm leaves to `pf_replace`.
+  - `main_move_players` (4): the exit sequence's panel redraw (0x4ACC0) sits at the routine's end in the ROM,
+    reached by a branch; gauntpy keeps it in the exit arm's helper.
+  - `load_legend_page` (2): gauntpy splits each page's record adjustments from its text and merges the three pages'
+    text into one function, where the ROM has one routine per page.
+  - `level_splash` and `show_level_start_screen` (2 each): text written through another OS service (`draw_string`
+    or `display_large_text` where the ROM uses `display_text`, or the reverse).
+  - `show_level_end_bonus_screen` (1): the tally's alpha text is drawn in one deferred call, and name entry opens last
+    so that text cannot overwrite it.
+  The last four are function-body work of the kind the handoff lists separately.
+* **`level_start_pending` is a Python-only latch** (S-273): the port's phase between the level-start splash and hero
+  placement, which the ROM spends inside one pass. The host's level restart reads it.
 * **What the screen comparison does not reach** (S-271): the attract demo, whose frame counter the replay counts
   passes by and the demo clears (0x44524), so MAME parts at once (`demo_compare.py` compares its state instead);
   name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
@@ -87,7 +95,37 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
-### S-272 · the last screen difference: one creature drawn from two records on one line
+### S-273 · the rest of S-268's Python-only structure, and arms in the ROM's order
+
+**Gone.**
+- `thief_level_setup_done` and `random_pickups_setup_done`: the host's level restart read them to know a level's
+  set-up had run. A level's pickups and thief are set up in the same call that places its heroes (the splash's end,
+  0x48358-0x4835E, or a continue), so an active, placed hero on a new MOB table with no splash pending is already a
+  finished set-up, and the restart asks only that. Saved states that carry the flags drop them on load.
+- `movable_wall_hits`: a dictionary that mirrored the hit count `_handle_wall` already keeps in the wall's state word,
+  as the ROM does (0x4B448). Nothing in the game read it.
+- `_is_player_cell`'s live-hero test. The ROM takes a blocking record for a hero's by its palette nibble alone
+  (0x4129E, 0x413A2), charges the player its state word names (0x495CA), and turns toward the blocked cell's own H and
+  V words (0x41B7E). gauntpy now does the same, and drops the slot lookup that stood in for all three. A hero-coloured
+  record whose state names no hero would make the ROM index past its player arrays; gauntpy stops there with an
+  error, and no flight reaches it.
+
+**Arms in the ROM's order.** Of the 12 routines `rom_callgraph.py --order` listed, five now follow the ROM:
+- `main_handle_potions`: the use path, then the no-potion arm (0x47076 branches to 0x4712A);
+- the monster handler: the attack arm and the idle arm share the `monster_find_and_shoot` call at 0x41252, after the
+  idle arm's acid roll (0x41242), as the ROM lays them out;
+- `tport_player_move`: the landing path, then the no-landing arm (0x50A82);
+- `start_attract_screen`: title, scores, demo, legend (0x44502-0x4452C);
+- `thief_move_engine` was the tool's mistake: it read helper closures where they are defined, not where they are
+  called. It now walks a nested helper at its call.
+
+The two type dispatches follow the ROM's case layout now: `player_tile_interact` from traps (0x5124C) to the doors
+(0x51DE8), and `mob_collision_test` from the player start (0x5227A) to the dragon (0x52864), with the fight code its
+own arm for the five types that reach it (0x523CE). Each move was checked first: every arm returns, and no two arms
+share a type. Their inversions fell from 27 to 5 and 33 to 4; the rest are explained in the open issues.
+
+Both suites, the call-graph check and all 50 flights and 23 checks pass, before the reorders and after them.
+ · the last screen difference: one creature drawn from two records on one line
 
 The two pixels S-271 left open at frame 12,840 of `--pilot 3 --tricks --seed 803` are IT, not a sparkle ring. During
 pass 12,839 IT moved from slot 0x23F to 0x21F and one pixel up. MAME shows its old record's top row at screen row 127

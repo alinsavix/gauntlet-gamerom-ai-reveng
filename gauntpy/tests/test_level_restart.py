@@ -40,8 +40,6 @@ def _ready_state():
     state.players[0].status = int(PlayerStatus.ALIVE_HERE)
     state.players[0].mob_slot = 100
     state.level_players_active = 1
-    state.random_pickups_setup_done = True
-    state.thief_level_setup_done = True
     return state
 
 
@@ -91,7 +89,6 @@ def test_checkpoint_is_read_only_and_repeated_restores_are_independent():
     [
         ("maze", None), ("game_mode", int(GameMode.DEMO)),
         ("level_start_pending", True), ("level_players_active", 0),
-        ("random_pickups_setup_done", False), ("thief_level_setup_done", False),
     ],
 )
 def test_partial_setup_never_becomes_a_baseline(name, value):
@@ -189,7 +186,6 @@ def test_direct_start_is_complete_and_replays_exact_ticks(monkeypatch):
     from gauntpy.game.subsystems import boot, thief
 
     state = startup.build_state(16, Character.ELF, maze_number=15, rng_seed=1234)
-    assert state.random_pickups_setup_done and state.thief_level_setup_done
     session = HostSession(state)
     assert session.capture_level_start()
     baseline = _contents(state)
@@ -244,7 +240,6 @@ def test_natural_and_shortcut_transitions_capture_after_all_setup_tails(transiti
     _advance_to_capture(session)
     assert state.mobs is not old_mobs
     assert not state.level_start_pending
-    assert state.random_pickups_setup_done and state.thief_level_setup_done
     assert state.players[0].active and state.players[0].mob_slot
     if transition == "secret":
         assert state.mazenum_current in (115, 116)

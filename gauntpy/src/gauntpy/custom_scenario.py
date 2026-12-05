@@ -397,8 +397,6 @@ def build_synthetic_state(scenario: SyntheticScenario) -> GameState:
     ) = maze_module._split_flags(scenario.flags)
     state.wrap_h = bool(state.level_flags_4 & 0x20)
     state.wrap_v = bool(state.level_flags_4 & 0x10)
-    state.thief_level_setup_done = True
-    state.random_pickups_setup_done = True
     select_forcefield_delay_profile(state)
 
     legend = dict(scenario.legend)
@@ -475,7 +473,6 @@ def _prepare_thief(
         state.thief_speed = thief._SPEED_THIEF
     _seed_synthetic_thief_route(state, slot, player.mob_slot)
     state.thief_enter_time = (target_frame - state.frame_counter) & 0xFFFF
-    state.thief_level_setup_done = True
 
 
 # ROM: infrastructure | Synthetic fixture parsing, setup or replay infrastructure; not original-game evidence.

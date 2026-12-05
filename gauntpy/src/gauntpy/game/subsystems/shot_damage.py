@@ -584,12 +584,9 @@ def _handle_wall(state: GameState, raw_target: int, slot: int,
         # The ROM accumulates 0x400 -- one step of the object-state field --
         # directly in mob_state_link and dissolves at 0x6400 (25 hits).
         mobs.state_link[slot] = _u16(mobs.state_link[slot] + _WALL_MOVE_HIT_UNIT)
-        count = mobs.state_link[slot]
-        state.movable_wall_hits[slot] = count & ~0x3FF
-        if count >= _WALL_MOVE_DISSOLVE:
+        if mobs.state_link[slot] >= _WALL_MOVE_DISSOLVE:
             from ..maze import set_cell_type
 
-            state.movable_wall_hits.pop(slot, None)
             tport_cycle_start(state, slot, shooter_id)
             mobs.unlink_and_clear(slot)                  # 0x4B490: the floor stays as drawn
             set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))

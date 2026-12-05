@@ -78,7 +78,6 @@ def test_load_reconstructs_runtime_types_and_non_string_mapping_keys(tmp_path):
     state.players[2].health = 1234
     state.mobs.picture[42] = 0x1E0D
     state.path_direction_grid[19] = 0xA5
-    state.movable_wall_hits[42] = 0x800
     state.playfield_floor_catalog[(3, 4)] = (1, 2, 3, 4)
     state.playfield_wall_catalog[7] = (5, 6, 7, 8)
     state.playfield_forcefield_cells.add(99)
@@ -91,7 +90,6 @@ def test_load_reconstructs_runtime_types_and_non_string_mapping_keys(tmp_path):
     assert restored.players[2].health == 1234
     assert restored.mobs.picture[42] == 0x1E0D
     assert restored.path_direction_grid == state.path_direction_grid
-    assert restored.movable_wall_hits == {42: 0x800}
     assert restored.playfield_floor_catalog == {(3, 4): (1, 2, 3, 4)}
     assert restored.playfield_wall_catalog == {7: (5, 6, 7, 8)}
     assert restored.playfield_forcefield_cells == {99}
@@ -117,7 +115,6 @@ def test_load_migrates_original_schema_one_shape(tmp_path):
     del payload["eeprom"]
     for name in (
         "hurt_speech_timer",
-        "random_pickups_setup_done",
         "playfield_color_latch",
         "playfield_color_base",
         "eeprom_persistence_enabled",

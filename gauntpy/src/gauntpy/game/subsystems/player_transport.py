@@ -636,44 +636,44 @@ def tport_player_move(state: GameState, player_index: int) -> None:
             landing = candidate
         break
 
-    if landing is None:                                           # 0x50A82
-        here = player.mob_slot
-        state.player_tile_or_tport_dest[player_index] = here
+    if landing is not None:                                       # 0x50A82 is the arm after it
         if destination_pad:
-            _dialog(state, player_index, _DIALOG_TRANSPORTER)     # 0x50AAA
-        handle_tport(state, here, player_index)                   # 0x50ABE
-        if player_index == state.thief_victim:
-            state.thief_victim_pos = here                         # 0x50ACE
+            state.player_tile_or_tport_dest[player_index] = landing   # 0x5083C
+            _dialog(state, player_index, _DIALOG_TRANSPORTER)  # 0x50840-0x5084C
+        # The thief hears of the jump before the hero's record moves.
+        if player_index == state.thief_victim:                # 0x50852 / 0x5088C
+            from .thief import thief_track_victim_move, tport_route_connect
+
+            if destination_pad:
+                tport_route_connect(
+                    state, state.player_tport_route_state[player_index] & 0x3FF,
+                    destination_pad, landing,
+                )                                             # 0x5085C-0x5087A
+            else:
+                state.thief_victim_pos = player.mob_slot      # 0x50898
+                thief_track_victim_move(state, landing, player_index)  # 0x508AC
+            state.thief_victim_pos = landing                  # 0x50880 / 0x508B2
+        arrival = _move_player_to_slot(state, player_index, landing)
+        if arrival == 1:
+            # 0x509DE creates the arrival sparkle from the newly installed player
+            # record. The earlier 0x5050A effect remains at the source for dissolve.
+            handle_tport(state, landing, player_index)
+            # 0x509E4: the "visit every transporter" objective records the pad
+            # just arrived at (the source was ORed in at 0x5027E), gated on a
+            # destination pad (``tst.w d6``).
+            if destination_pad:
+                _tport_visit_pad(state, player_index, destination_pad)
+            # 0x50A0C-0x50A66: the landed hero resolves whatever overlaps it.
+            scan_move_path_interactions(state, landing, player_index)
         return
 
+    here = player.mob_slot                                        # 0x50A82: nowhere to land
+    state.player_tile_or_tport_dest[player_index] = here
     if destination_pad:
-        state.player_tile_or_tport_dest[player_index] = landing   # 0x5083C
-        _dialog(state, player_index, _DIALOG_TRANSPORTER)  # 0x50840-0x5084C
-    # The thief hears of the jump before the hero's record moves.
-    if player_index == state.thief_victim:                # 0x50852 / 0x5088C
-        from .thief import thief_track_victim_move, tport_route_connect
-
-        if destination_pad:
-            tport_route_connect(
-                state, state.player_tport_route_state[player_index] & 0x3FF,
-                destination_pad, landing,
-            )                                             # 0x5085C-0x5087A
-        else:
-            state.thief_victim_pos = player.mob_slot      # 0x50898
-            thief_track_victim_move(state, landing, player_index)  # 0x508AC
-        state.thief_victim_pos = landing                  # 0x50880 / 0x508B2
-    arrival = _move_player_to_slot(state, player_index, landing)
-    if arrival == 1:
-        # 0x509DE creates the arrival sparkle from the newly installed player
-        # record. The earlier 0x5050A effect remains at the source for dissolve.
-        handle_tport(state, landing, player_index)
-        # 0x509E4: the "visit every transporter" objective records the pad
-        # just arrived at (the source was ORed in at 0x5027E), gated on a
-        # destination pad (``tst.w d6``).
-        if destination_pad:
-            _tport_visit_pad(state, player_index, destination_pad)
-        # 0x50A0C-0x50A66: the landed hero resolves whatever overlaps it.
-        scan_move_path_interactions(state, landing, player_index)
+        _dialog(state, player_index, _DIALOG_TRANSPORTER)         # 0x50AAA
+    handle_tport(state, here, player_index)                       # 0x50ABE
+    if player_index == state.thief_victim:
+        state.thief_victim_pos = here                             # 0x50ACE
 
 
 # ROM: direct game:0x42744 | Transport-power, recursive-pass and candidate-type gate before corner_squeeze_geometry.

@@ -407,8 +407,23 @@ def _player_fight_collision(
     powered = 4 if player.powers & int(PlayerPower.FIGHT) else 0
     power_index = (player.character & 3) + powered
 
-    if obj_type in _FIGHT_PASS_TYPES:
-        return -1
+    # The arms follow the ROM's layout of mob_collision_test's cases (0x5227A-0x52864).
+
+    # 0x5227A dispatches on the type alone, and only the thief's records carry 0x0F: its own,
+    # and the transport placeholder it leaves, even over a hero's cell.
+    if obj_type == int(MazeObjIds.PLAYERSTART):
+        if state.player_fighting_dir[player_index]:
+            from .thief import thief_remove_and_drop_loot
+
+            thief_remove_and_drop_loot(state, player_index, slot)
+            dragon_player_proximity(state, slot)               # 0x5229E
+            _fight_counts_as_activity(state)
+            return -1
+        if state.movement_type == 1:
+            state.player_fighting_dir[player_index] = player.direction + 1
+            player.anim_counter = 0
+        _fight_counts_as_activity(state)
+        return 1
 
     if obj_type in (int(MazeObjIds.DOOR_HORIZ), int(MazeObjIds.DOOR_VERT)):
         # 0x522D8: a door reacts only inside the 0x5C0 x 0x4C0 box on its open
@@ -422,8 +437,105 @@ def _player_fight_collision(
             return -1
         return -1 if player_tile_interact(state, slot, player_index) else 0
 
+    if obj_type in (
+        int(MazeObjIds.MONST_GHOST),
+        int(MazeObjIds.MONST_ACID),
+        int(MazeObjIds.MONST_IT),
+    ):
+        from .monster_contact import monster_playerhit
+
+        monster_playerhit(state, player_index, slot)
+        return -1
+
+    if (obj_type == int(MazeObjIds.MONST_SORC)
+            and state.mobs.hpos[slot] & 0x10):
+        from .monster_state import monster_update_anim_tile
+
+        state.mobs.hpos[slot] &= ~0x10
+        monster_update_anim_tile(state, slot, obj_type)
+        _fight_counts_as_activity(state)
+        return 1
+
+
+    # 0x523CE: grunt, demon, lobber and auxiliary grunt fight here, and so does a sorcerer
+    # that is not in its attack state (0x52378 falls in).
+    if obj_type in (int(MazeObjIds.MONST_GRUNT), int(MazeObjIds.MONST_DEMON), int(MazeObjIds.MONST_LOBBER),
+                    int(MazeObjIds.MONST_SORC), int(MazeObjIds.MONST_AUX_GRUNT)):
+        if not state.player_fighting_dir[player_index]:
+            if state.movement_type == 1:
+                state.player_fighting_dir[player_index] = player.direction + 1
+                player.anim_counter = 0
+            _fight_counts_as_activity(state)
+            return 1
+
+        dragon_player_proximity(state, slot)                       # 0x523E2
+
+        # fight.c indexes rhandpower by cabinet player slot, not character.
+        random_bound = _HAND_RANDOM[player_index & 3]
+        damage = _HAND_POWER[power_index] + state.getrandom(random_bound)
+        # The whole word takes the hit, so a killing blow borrows from the position, and
+        # the effect placed below reads what is left.
+        state.mobs.hpos[slot] = (state.mobs.hpos[slot] - damage) & 0xFFFF
+        low = state.mobs.hpos[slot] & 0x0F
+        base = {
+            int(MazeObjIds.MONST_GRUNT): 4,
+            int(MazeObjIds.MONST_AUX_GRUNT): 4,
+            int(MazeObjIds.MONST_DEMON): 8,
+            int(MazeObjIds.MONST_LOBBER): 11,
+            int(MazeObjIds.MONST_SORC): 11,
+        }.get(obj_type, 0)
+        _fight_effect(state, slot, player_index)
+        player_add_score_with_mult(state, player_index, 25)
+        _fight_counts_as_activity(state)
+        if not 0 <= low - base + 2 < 3:
+            state.mobs.unlink_and_clear(slot)
+            state.player_fighting_dir[player_index] = 0
+            return -1
+        return 1
+
+    if obj_type in GENERATOR_TYPES:
+        fight_power = _GENERATOR_FIGHT_POWER[power_index]
+        if not state.player_fighting_dir[player_index]:
+            if fight_power > 0 and state.movement_type == 1:
+                state.player_fighting_dir[player_index] = (
+                    player.direction + 1
+                )
+                player.anim_counter = 0
+                _fight_counts_as_activity(state)               # 0x5257E
+                return 1
+            return 0
+
+        if fight_power > state.getrandom(4):
+            from ..maze import placement_picture, set_cell_type
+
+            # The floor under a generator is already drawn, so neither outcome
+            # restamps the playfield or draws a floor variant.
+            tier = ((obj_type - int(MazeObjIds.GEN_GHOST1)) % 3) + 1
+            if tier == 1:
+                player_add_score_with_mult(state, player_index, 10)  # 0x524E4
+                dragon_player_proximity(state, slot)           # 0x524F2
+                _fight_effect(state, slot, player_index)       # 0x52348
+                state.mobs.unlink_and_clear(slot)              # 0x52354
+                set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
+                state.player_fighting_dir[player_index] = 0
+                _fight_counts_as_activity(state)
+                return -1
+            dragon_player_proximity(state, slot)               # 0x5252E
+            _fight_effect(state, slot, player_index)           # 0x5253C
+            new_type = obj_type - 1
+            state.mobs.set_obj_type(slot, new_type)
+            state.mobs.picture[slot] = placement_picture(state, new_type)
+            set_cell_type(state, slot, new_type)
+            player_add_score_with_mult(state, player_index, 10)  # 0x52578
+            _fight_counts_as_activity(state)
+            return 1
+        return 0
+
     if obj_type == int(MazeObjIds.TREASURE_BAG):
         return -1 if player_tile_interact(state, slot, player_index) else 0
+
+    if obj_type in _FIGHT_PASS_TYPES:
+        return -1
 
     if obj_type == int(MazeObjIds.TREASURE_LOCKED):
         if player.keysnum == 0:
@@ -465,80 +577,6 @@ def _player_fight_collision(
         _fight_counts_as_activity(state)
         return 0
 
-    # 0x5227A dispatches on the type alone, and only the thief's records carry 0x0F: its own,
-    # and the transport placeholder it leaves, even over a hero's cell.
-    if obj_type == int(MazeObjIds.PLAYERSTART):
-        if state.player_fighting_dir[player_index]:
-            from .thief import thief_remove_and_drop_loot
-
-            thief_remove_and_drop_loot(state, player_index, slot)
-            dragon_player_proximity(state, slot)               # 0x5229E
-            _fight_counts_as_activity(state)
-            return -1
-        if state.movement_type == 1:
-            state.player_fighting_dir[player_index] = player.direction + 1
-            player.anim_counter = 0
-        _fight_counts_as_activity(state)
-        return 1
-
-    if obj_type in GENERATOR_TYPES:
-        fight_power = _GENERATOR_FIGHT_POWER[power_index]
-        if not state.player_fighting_dir[player_index]:
-            if fight_power > 0 and state.movement_type == 1:
-                state.player_fighting_dir[player_index] = (
-                    player.direction + 1
-                )
-                player.anim_counter = 0
-                _fight_counts_as_activity(state)               # 0x5257E
-                return 1
-            return 0
-
-        if fight_power > state.getrandom(4):
-            from ..maze import placement_picture, set_cell_type
-
-            # The floor under a generator is already drawn, so neither outcome
-            # restamps the playfield or draws a floor variant.
-            tier = ((obj_type - int(MazeObjIds.GEN_GHOST1)) % 3) + 1
-            if tier == 1:
-                player_add_score_with_mult(state, player_index, 10)  # 0x524E4
-                dragon_player_proximity(state, slot)           # 0x524F2
-                _fight_effect(state, slot, player_index)       # 0x52348
-                state.mobs.unlink_and_clear(slot)              # 0x52354
-                set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
-                state.player_fighting_dir[player_index] = 0
-                _fight_counts_as_activity(state)
-                return -1
-            dragon_player_proximity(state, slot)               # 0x5252E
-            _fight_effect(state, slot, player_index)           # 0x5253C
-            new_type = obj_type - 1
-            state.mobs.set_obj_type(slot, new_type)
-            state.mobs.picture[slot] = placement_picture(state, new_type)
-            set_cell_type(state, slot, new_type)
-            player_add_score_with_mult(state, player_index, 10)  # 0x52578
-            _fight_counts_as_activity(state)
-            return 1
-        return 0
-
-    if obj_type == int(MazeObjIds.MONST_DRAGON):               # 0x52864
-        dragon_player_proximity(state, slot)
-        return 0
-
-    if obj_type not in MONSTER_TYPES:
-        return None
-
-    if obj_type in (
-        int(MazeObjIds.MONST_GHOST),
-        int(MazeObjIds.MONST_ACID),
-        int(MazeObjIds.MONST_IT),
-    ):
-        from .monster_contact import monster_playerhit
-
-        monster_playerhit(state, player_index, slot)
-        return -1
-
-    if obj_type == int(MazeObjIds.MONST_DEATH):
-        return 0
-
     if obj_type == int(MazeObjIds.MONST_SUPERSORC):
         dragon_player_proximity(state, slot)                   # 0x5275A
         if state.mobs.hpos[slot] & 0x30 == 0x20:
@@ -568,46 +606,15 @@ def _player_fight_collision(
         )
         return 0
 
-    if (obj_type == int(MazeObjIds.MONST_SORC)
-            and state.mobs.hpos[slot] & 0x10):
-        from .monster_state import monster_update_anim_tile
+    if obj_type == int(MazeObjIds.MONST_DRAGON):               # 0x52864
+        dragon_player_proximity(state, slot)
+        return 0
 
-        state.mobs.hpos[slot] &= ~0x10
-        monster_update_anim_tile(state, slot, obj_type)
-        _fight_counts_as_activity(state)
-        return 1
+    if obj_type == int(MazeObjIds.MONST_DEATH):
+        return 0
 
-    if not state.player_fighting_dir[player_index]:
-        if state.movement_type == 1:
-            state.player_fighting_dir[player_index] = player.direction + 1
-            player.anim_counter = 0
-        _fight_counts_as_activity(state)
-        return 1
-
-    dragon_player_proximity(state, slot)                       # 0x523E2
-
-    # fight.c indexes rhandpower by cabinet player slot, not character.
-    random_bound = _HAND_RANDOM[player_index & 3]
-    damage = _HAND_POWER[power_index] + state.getrandom(random_bound)
-    # The whole word takes the hit, so a killing blow borrows from the position, and
-    # the effect placed below reads what is left.
-    state.mobs.hpos[slot] = (state.mobs.hpos[slot] - damage) & 0xFFFF
-    low = state.mobs.hpos[slot] & 0x0F
-    base = {
-        int(MazeObjIds.MONST_GRUNT): 4,
-        int(MazeObjIds.MONST_AUX_GRUNT): 4,
-        int(MazeObjIds.MONST_DEMON): 8,
-        int(MazeObjIds.MONST_LOBBER): 11,
-        int(MazeObjIds.MONST_SORC): 11,
-    }.get(obj_type, 0)
-    _fight_effect(state, slot, player_index)
-    player_add_score_with_mult(state, player_index, 25)
-    _fight_counts_as_activity(state)
-    if not 0 <= low - base + 2 < 3:
-        state.mobs.unlink_and_clear(slot)
-        state.player_fighting_dir[player_index] = 0
-        return -1
-    return 1
+    # 0x5286E: anything else is outside this dispatch.
+    return None
 
 
 # ROM: merged game:0x4280E,game:0x428A4,game:0x4293A,game:0x429D0,game:0x427B4 | Unifies the four one-pixel movable-wall pushes and their shared 0x427B4 cell-migration tail; ray-march entries remain callees.

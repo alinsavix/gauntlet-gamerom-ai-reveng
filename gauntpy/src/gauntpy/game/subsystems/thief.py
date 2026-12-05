@@ -391,10 +391,9 @@ def thief_target_calc(state: GameState) -> None:
             best_wealth = wealth
 
 
-# ROM: direct game:0x4E432 | Level thief-state reset and appearance/victim setup, with additional Python setup bookkeeping.
+# ROM: direct game:0x4E432 | Level thief-state reset and appearance/victim setup.
 def thief_setup(state: GameState) -> None:
     """0x4E432 -- reset this level's thief state and roll its appearance."""
-    state.thief_level_setup_done = True
     state.thief_current_pos = 0
     state.thief_mob_slot = 0
     state.thief_enter_time = -1

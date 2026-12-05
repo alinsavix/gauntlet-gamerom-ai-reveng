@@ -194,7 +194,6 @@ def test_clearing_a_cell_redraws_only_a_marker(kind):
 def test_a_dissolving_movable_wall_leaves_the_floor_and_the_seed_alone():
     """0x4B484-0x4B490: an impact effect and the record's removal, and no floor draw."""
     state = GameState()
-    state.movable_wall_hits = {}
     slot = (9 << 5) | 9
     state.mobs.create(slot, 0x20F6, 9 * 16 << 7, 0, int(MazeObjIds.WALL_MOVABLE), 0)
     state.mobs.state_link[slot] = 0x6000

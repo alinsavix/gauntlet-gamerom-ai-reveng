@@ -357,15 +357,18 @@ class TestShotsFindTheMigratedRecord:
 
 class TestMonsterContactFindsTheMigratedRecord:
     def test_a_creature_cannot_step_into_the_cell_the_hero_owns(self):
-        from gauntpy.game.subsystems.monster_movement import _cell_player_index
+        from gauntpy.game.subsystems.monster_movement import _is_player_cell
 
         state = GameState(game_mode=GameMode.NORMAL)
         start = pack_slot(10, 10)
         player = _spawn(state, 0, start)
         _walk(state, 0, JOY_DOWN)
 
-        assert _cell_player_index(state, player.mob_slot) == 0
-        assert _cell_player_index(state, start) is None
+        # The ROM's question (0x4129E, 0x413A2): the record's palette nibble, and the
+        # state word names whom a contact hurts (0x495CA).
+        assert _is_player_cell(state, player.mob_slot)
+        assert state.mobs.state(player.mob_slot) == 0
+        assert not _is_player_cell(state, start)
         assert state.mobs.is_occupied(player.mob_slot)
 
     def test_the_fixed_record_fallback_is_gone(self):

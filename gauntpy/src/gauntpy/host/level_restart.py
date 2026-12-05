@@ -50,12 +50,13 @@ class LevelRestart:
     # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
     @staticmethod
     def _ready(state: GameState) -> bool:
+        # A level's pickups and thief are set up in the same call that places its heroes
+        # (the splash's end, 0x48358-0x4835E, or a continue), so a placed, active hero on a
+        # new MobTable with no splash pending is a finished setup.
         return (
             state.game_mode == int(GameMode.NORMAL)
             and state.maze is not None
             and not state.level_start_pending
-            and state.random_pickups_setup_done
-            and state.thief_level_setup_done
             and state.level_players_active > 0
             and any(player.active and player.mob_slot for player in state.players)
         )

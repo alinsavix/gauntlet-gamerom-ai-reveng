@@ -188,12 +188,12 @@ From `ISSUES.md`'s open issues and the last review:
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
    EEPROM driver, coin handling. Whether the operator and self-test screens belong in the port is the owner's call.
    Sound playback is deliberately out of scope.
-3. **Python-only structure still left:**
-   - `thief_level_setup_done` and `random_pickups_setup_done`, read by the host's level restart;
-   - `movable_wall_hits`, a dictionary instead of the ROM's storage;
-   - `_is_player_cell`'s live-hero test on top of the palette nibble;
-   - 12 routines whose arms are laid out in another order than the ROM's (`rom_callgraph.py --order`; type
-     dispatches and per-status arms, where only one arm runs).
+3. **Python-only structure still left** (S-273):
+   - `level_start_pending`, the port's phase between the level-start splash and hero placement, which the host's
+     level restart reads;
+   - 7 routines whose calls `rom_callgraph.py --order` still finds in another order. None is an arm order to follow:
+     shared code reached by a branch, helpers that hold another routine's step, a deferred draw, text through
+     another OS service, and the legend's split pages (ISSUES lists each).
 4. **Function bodies beyond call order.** The call graph and `--order` compare which calls happen and in what order.
    Nothing yet compares branch structure or data handling inside the 359 Python functions that split or merge
    routines (the crosswalk's many-to-many clusters). The last full manual pass over the call graph was S-215.

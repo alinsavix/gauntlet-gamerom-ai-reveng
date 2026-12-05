@@ -415,68 +415,71 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
     player = state.players[player_index]
     obj_type = rom_object_type(state, tile_mob_slot)    # a lost hero's record is type 0
 
-    # ── Food ──────────────────────────────────────────────────────────────────
-    # 0x51ADC-0x51CFE. The picture distinguishes ordinary, adaptive and poison
-    # food. The prior two-way test treated level-1 FOOD000 as poison.
-    if obj_type in (int(MazeObjIds.FOOD_DESTRUCTABLE),
-                    int(MazeObjIds.FOOD_INVULN)):
-        # 0x51ADC-0x51B76: count the foods one hero eats in a row, whatever the food. A hero
-        # who was not on a run starts one, ending everyone else's; the tenth in a row, with a
-        # party to hear it, is announced by name and then line 0x9F.
-        streak = state.player_eatcount
-        if streak[player_index]:
-            streak[player_index] = (streak[player_index] + 1) & 0xFF        # 0x51B00
-            if streak[player_index] == 10 and state.level_players_active > 1:
-                _sound_speech_play(
-                    state, _SPEECH_CHARNAME_TBL[(player.character & 0x03) + player_index * 4],
-                )                                                          # 0x51B1E-0x51B42
-                _sound_speech_play(state, 0x9F)                             # 0x51B48
-        else:
-            for index in range(len(streak)):                                # 0x51B58-0x51B6C
-                streak[index] = 0
-            streak[player_index] = 1                                       # 0x51B76
-        picture = state.mobs.picture[tile_mob_slot] & 0x7FFF
-        if picture == _POISONED_FOOD_PICTURE:
-            _poisoned(state, player_index)              # 0x51C40-0x51CB4
-        else:
-            health_gain = 100
-            if picture == _RANDOM_FOOD_PICTURE:
-                adaptive_index = (player.health & 0xFFFF) % 20
-                health_gain = _RANDOM_FOOD_HEALTH[adaptive_index]
-                from .shot_effects import playfield_showscore
+    # The arms follow the ROM's layout of its cases (0x5124C up to 0x51DE8).
 
-                playfield_showscore(
-                    state, tile_mob_slot, _PICKUP_SCORE_POPUP_TYPES[adaptive_index],
-                )
-            player.health += health_gain
-            state.player_dizzy_timer[player_index] = 0  # 0x51CDA
-            _dialog(state, player_index, _DIALOG_FOOD)  # 0x51CDE, record 0
-            # The diet trick counts random food (0x51C0C) and wholesome food (0x51CEE),
-            # each right after its dialog. Poisoned food does not count: its path
-            # (0x51C3E-0x51CBE) goes to the shared tail without the bump.
-            _secret_trick_progress(state, player_index, _TRICK_FOOD)
-        # 0x51D06 is the shared tail; poison joins it at 0x51CBE.
-        # 0x51D06-0x51D32: once the player is back at 200 or more the
-        # low-health machinery is stood down -- the cadence timer takes its
-        # disabled sentinel and the spoken-warning latch is re-armed. This is
-        # where §4.3's "reset to 0xFFFF" lives; main_health_countdown itself
-        # never writes it.
-        if player.health >= _LOW_HEALTH_THRESHOLD:
-            player.state_timer = _STATE_TIMER_DISABLED
-            state.player_lowhealth_spoken[player_index] = 0
-        state.health_dirty[player_index] = 1             # 0x51D3E
-        # 0x51D44-0x51D92: a roll above 29 speaks one of the character's food
-        # lines instead of the eating sound.
-        if state.getrandom(0x20) > 0x1D:
-            lines = _FOOD_SPEECH_IDS[player.character & 0x03]
-            _sound_play(state, lines[state.getrandom(len(lines))])
-        else:
-            _sound_play(state, 0x0D)
-        state.escape_timer = 0                           # 0x51D96: clr.w (a3)
-        # "Non-destructible" means shots cannot destroy it; collect() deletes
-        # both food types after a successful pickup.
-        _take_tile(state, tile_mob_slot, player_index)
+    if obj_type in (int(MazeObjIds.TILE_TRAP1),
+                    int(MazeObjIds.TILE_TRAP2),
+                    int(MazeObjIds.TILE_TRAP3)):
+        # 0x5124C: the trigger becomes floor, then every matching trigger and
+        # its type-7/8/9 wall group is dropped by maze_place_object_types.
+        _clear_floor_marker(state, tile_mob_slot)
+        if _drop_trap_walls(state, obj_type):
+            _sound_play(state, 0x27)
+        _dialog(state, player_index, _DIALOG_TRAP)
+        _tile_contact_progress(state, player_index)
         return -1
+
+    # ── Stun / trap tiles ─────────────────────────────────────────────────────
+    if obj_type == int(MazeObjIds.TILE_STUN):
+        _clear_floor_marker(state, tile_mob_slot)
+        if player.invuln_timer == 0:
+            if state.mazenum_current < 0x73:
+                stun_add = (120, 45, 120, 60)[player.character & 3]
+                sound_id = (0x32, 0x34, 0x32, 0x33)[player.character & 3]
+            else:
+                stun_add = 120
+                sound_id = 0x32
+            _sound_play(state, sound_id)
+            player.stundelay += stun_add
+            state.death_touch_timer[player_index] = -player.stundelay
+            state.player_fighting_dir[player_index] = 0
+            player.hurt_cooldown = 0x12
+        _dialog(state, player_index, _DIALOG_STUN_FLOOR)
+        _tile_contact_progress(state, player_index)
+        return -1
+
+    # ── Transporter ───────────────────────────────────────────────────────────
+    if obj_type == int(MazeObjIds.TRANSPORTER):
+        if state.player_tport_phase[player_index] >= 0:  # 0x513B8: a shove while mid-transport
+            return 0
+        # 0x513CE returns player_tport's D0 unchanged: -2 means the teleport
+        # happened, 0 means it was aborted for too few clear landing cells, in
+        # which case the tile has not been handled. The movement tail at
+        # 0x42570 keys on the -2.
+        if player_tport(state, player_index, tile_mob_slot):
+            return TILE_TELEPORTED
+        return 0
+
+    # ── Exit ──────────────────────────────────────────────────────────────────
+    if obj_type in (int(MazeObjIds.EXIT), int(MazeObjIds.EXITTO6)):
+        # 0x513DA, reached for both 0x10 and 0x11 through the dispatch table at
+        # 0x511EC.  Before an exit works, the ROM checks hpos bit 4
+        # (0x513E4 ``btst #4,$1(a0,d0.w)``): a set bit means this exit is a
+        # *fake*.  Stepping on one shows record 30, removes only its MOB collision
+        # record, and satisfies the "don't be fooled" objective -- but does not
+        # exit.  The playfield descriptor remains an exit-shaped illusion.
+        if state.mobs.hpos[tile_mob_slot] & _FAKE_EXIT_FLAG:
+            _dialog(state, player_index, _DIALOG_FAKE_EXIT)   # 0x513F8
+            state.mobs.unlink_and_clear(tile_mob_slot)        # 0x51404
+            _secret_trick_set(state, player_index, _TRICK_NOFOOLED, 1)
+            return -1
+        # The tile's obj_type *is* the ROM exit_type (EXIT=0x10, EXITTO6=0x11).
+        # The record stays, so the tile counts as unhandled (0x51E60).
+        state.escape_timer = 0                          # 0x5142A: clr.w (a3)
+        player_exit_sequence(state, player_index, tile_mob_slot, obj_type)
+        if state.idle_timer > 0:                        # 0x51442
+            state.idle_timer = 0
+        return 0
 
     # ── Key ───────────────────────────────────────────────────────────────────
     if obj_type == int(MazeObjIds.KEY):
@@ -564,117 +567,6 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         _take_tile(state, tile_mob_slot, player_index)
         return -1
 
-    # ── Treasure ──────────────────────────────────────────────────────────────
-    # Each treasure collected is credited to its collector through WP-15's
-    # ``treasure_collected`` (the ROM's write site at 0x519F0-0x519F8), which
-    # bumps ``player_treascount``.
-    #
-    # Type 0x2E enters at 0x519C2 and shows no popup. Treasure rooms (mazes
-    # 0x68-0x72) branch from 0x51A12 straight to the shared tail at 0x51E36:
-    # no multiplier, sound, score, redraw bit or escape-timer clear, because
-    # the bonus screen pays for the collected count instead.
-    if obj_type == int(MazeObjIds.TREASURE):
-        _treasure_collected(state, player_index)
-        if state.mazenum_current not in _TREASURE_ROOM_MAZES:
-            _treasure_award(state, player_index, 100)
-        _take_tile(state, tile_mob_slot, player_index)      # 0x51E6A
-        return -1
-
-    # Type 0x30 enters at 0x51998: popup, then the award at 0x51A16. It is not
-    # counted as treasure and has no treasure-room branch.
-    if obj_type == int(MazeObjIds.TREASURE_BAG):
-        from .shot_effects import playfield_showscore
-
-        bonus_score = state.special_bonus_score & 0xFFFF
-        playfield_showscore(
-            state, tile_mob_slot, bonus_score // 1000 + 1,
-        )                                               # 0x519B8
-        _treasure_award(state, player_index, bonus_score)
-        _take_tile(state, tile_mob_slot, player_index)      # 0x51E6A
-        return -1
-
-    # ── Locked treasure (type 0x2F) ───────────────────────────────────────────
-    # Not handled here, deliberately: the second dispatch table (0x511CE + type
-    # * 2) sends 0x2F to the unhandled tail at 0x51E60, exactly like an
-    # out-of-range type.  A chest is opened by *shooting* it -- shots.py's
-    # supershot treasure arm (0x4B80E) owns its destruction -- so walking into
-    # one with a key in hand must neither spend the key nor pay out.  Falling
-    # through to the tail leaves the player blocked by it, which is the
-    # behaviour the ROM has.
-
-    # ── Doors ─────────────────────────────────────────────────────────────────
-    if obj_type in (int(MazeObjIds.DOOR_HORIZ), int(MazeObjIds.DOOR_VERT)):
-        # §4.6: doors (check key count).  0x51DA8: no key means the tile is
-        # left unhandled, so the player simply stays blocked.
-        if player.keysnum > 0:
-            _door_unlock(state, tile_mob_slot, player_index)
-            return -1
-        return 0
-
-    # ── Transporter ───────────────────────────────────────────────────────────
-    if obj_type == int(MazeObjIds.TRANSPORTER):
-        if state.player_tport_phase[player_index] >= 0:  # 0x513B8: a shove while mid-transport
-            return 0
-        # 0x513CE returns player_tport's D0 unchanged: -2 means the teleport
-        # happened, 0 means it was aborted for too few clear landing cells, in
-        # which case the tile has not been handled. The movement tail at
-        # 0x42570 keys on the -2.
-        if player_tport(state, player_index, tile_mob_slot):
-            return TILE_TELEPORTED
-        return 0
-
-    # ── Exit ──────────────────────────────────────────────────────────────────
-    if obj_type in (int(MazeObjIds.EXIT), int(MazeObjIds.EXITTO6)):
-        # 0x513DA, reached for both 0x10 and 0x11 through the dispatch table at
-        # 0x511EC.  Before an exit works, the ROM checks hpos bit 4
-        # (0x513E4 ``btst #4,$1(a0,d0.w)``): a set bit means this exit is a
-        # *fake*.  Stepping on one shows record 30, removes only its MOB collision
-        # record, and satisfies the "don't be fooled" objective -- but does not
-        # exit.  The playfield descriptor remains an exit-shaped illusion.
-        if state.mobs.hpos[tile_mob_slot] & _FAKE_EXIT_FLAG:
-            _dialog(state, player_index, _DIALOG_FAKE_EXIT)   # 0x513F8
-            state.mobs.unlink_and_clear(tile_mob_slot)        # 0x51404
-            _secret_trick_set(state, player_index, _TRICK_NOFOOLED, 1)
-            return -1
-        # The tile's obj_type *is* the ROM exit_type (EXIT=0x10, EXITTO6=0x11).
-        # The record stays, so the tile counts as unhandled (0x51E60).
-        state.escape_timer = 0                          # 0x5142A: clr.w (a3)
-        player_exit_sequence(state, player_index, tile_mob_slot, obj_type)
-        if state.idle_timer > 0:                        # 0x51442
-            state.idle_timer = 0
-        return 0
-
-    # ── Stun / trap tiles ─────────────────────────────────────────────────────
-    if obj_type == int(MazeObjIds.TILE_STUN):
-        _clear_floor_marker(state, tile_mob_slot)
-        if player.invuln_timer == 0:
-            if state.mazenum_current < 0x73:
-                stun_add = (120, 45, 120, 60)[player.character & 3]
-                sound_id = (0x32, 0x34, 0x32, 0x33)[player.character & 3]
-            else:
-                stun_add = 120
-                sound_id = 0x32
-            _sound_play(state, sound_id)
-            player.stundelay += stun_add
-            state.death_touch_timer[player_index] = -player.stundelay
-            state.player_fighting_dir[player_index] = 0
-            player.hurt_cooldown = 0x12
-        _dialog(state, player_index, _DIALOG_STUN_FLOOR)
-        _tile_contact_progress(state, player_index)
-        return -1
-
-    if obj_type in (int(MazeObjIds.TILE_TRAP1),
-                    int(MazeObjIds.TILE_TRAP2),
-                    int(MazeObjIds.TILE_TRAP3)):
-        # 0x5124C: the trigger becomes floor, then every matching trigger and
-        # its type-7/8/9 wall group is dropped by maze_place_object_types.
-        _clear_floor_marker(state, tile_mob_slot)
-        if _drop_trap_walls(state, obj_type):
-            _sound_play(state, 0x27)
-        _dialog(state, player_index, _DIALOG_TRAP)
-        _tile_contact_progress(state, player_index)
-        return -1
-
     # ── Power-up tiles ────────────────────────────────────────────────────────
     # 0x517BA-0x518B0, one arm per type, reached through the tile jump table at
     # 0x5122A.  Every arm pushes its power-up ID, calls
@@ -737,6 +629,116 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         _take_tile(state, tile_mob_slot, player_index)
         player_inv_update(state, player_index)
         return -1
+
+    # Type 0x30 enters at 0x51998: popup, then the award at 0x51A16. It is not
+    # counted as treasure and has no treasure-room branch.
+    if obj_type == int(MazeObjIds.TREASURE_BAG):
+        from .shot_effects import playfield_showscore
+
+        bonus_score = state.special_bonus_score & 0xFFFF
+        playfield_showscore(
+            state, tile_mob_slot, bonus_score // 1000 + 1,
+        )                                               # 0x519B8
+        _treasure_award(state, player_index, bonus_score)
+        _take_tile(state, tile_mob_slot, player_index)      # 0x51E6A
+        return -1
+
+    # ── Treasure ──────────────────────────────────────────────────────────────
+    # Each treasure collected is credited to its collector through WP-15's
+    # ``treasure_collected`` (the ROM's write site at 0x519F0-0x519F8), which
+    # bumps ``player_treascount``.
+    #
+    # Type 0x2E enters at 0x519C2 and shows no popup. Treasure rooms (mazes
+    # 0x68-0x72) branch from 0x51A12 straight to the shared tail at 0x51E36:
+    # no multiplier, sound, score, redraw bit or escape-timer clear, because
+    # the bonus screen pays for the collected count instead.
+    if obj_type == int(MazeObjIds.TREASURE):
+        _treasure_collected(state, player_index)
+        if state.mazenum_current not in _TREASURE_ROOM_MAZES:
+            _treasure_award(state, player_index, 100)
+        _take_tile(state, tile_mob_slot, player_index)      # 0x51E6A
+        return -1
+
+    # ── Food ──────────────────────────────────────────────────────────────────
+    # 0x51ADC-0x51CFE. The picture distinguishes ordinary, adaptive and poison
+    # food. The prior two-way test treated level-1 FOOD000 as poison.
+    if obj_type in (int(MazeObjIds.FOOD_DESTRUCTABLE),
+                    int(MazeObjIds.FOOD_INVULN)):
+        # 0x51ADC-0x51B76: count the foods one hero eats in a row, whatever the food. A hero
+        # who was not on a run starts one, ending everyone else's; the tenth in a row, with a
+        # party to hear it, is announced by name and then line 0x9F.
+        streak = state.player_eatcount
+        if streak[player_index]:
+            streak[player_index] = (streak[player_index] + 1) & 0xFF        # 0x51B00
+            if streak[player_index] == 10 and state.level_players_active > 1:
+                _sound_speech_play(
+                    state, _SPEECH_CHARNAME_TBL[(player.character & 0x03) + player_index * 4],
+                )                                                          # 0x51B1E-0x51B42
+                _sound_speech_play(state, 0x9F)                             # 0x51B48
+        else:
+            for index in range(len(streak)):                                # 0x51B58-0x51B6C
+                streak[index] = 0
+            streak[player_index] = 1                                       # 0x51B76
+        picture = state.mobs.picture[tile_mob_slot] & 0x7FFF
+        if picture == _POISONED_FOOD_PICTURE:
+            _poisoned(state, player_index)              # 0x51C40-0x51CB4
+        else:
+            health_gain = 100
+            if picture == _RANDOM_FOOD_PICTURE:
+                adaptive_index = (player.health & 0xFFFF) % 20
+                health_gain = _RANDOM_FOOD_HEALTH[adaptive_index]
+                from .shot_effects import playfield_showscore
+
+                playfield_showscore(
+                    state, tile_mob_slot, _PICKUP_SCORE_POPUP_TYPES[adaptive_index],
+                )
+            player.health += health_gain
+            state.player_dizzy_timer[player_index] = 0  # 0x51CDA
+            _dialog(state, player_index, _DIALOG_FOOD)  # 0x51CDE, record 0
+            # The diet trick counts random food (0x51C0C) and wholesome food (0x51CEE),
+            # each right after its dialog. Poisoned food does not count: its path
+            # (0x51C3E-0x51CBE) goes to the shared tail without the bump.
+            _secret_trick_progress(state, player_index, _TRICK_FOOD)
+        # 0x51D06 is the shared tail; poison joins it at 0x51CBE.
+        # 0x51D06-0x51D32: once the player is back at 200 or more the
+        # low-health machinery is stood down -- the cadence timer takes its
+        # disabled sentinel and the spoken-warning latch is re-armed. This is
+        # where §4.3's "reset to 0xFFFF" lives; main_health_countdown itself
+        # never writes it.
+        if player.health >= _LOW_HEALTH_THRESHOLD:
+            player.state_timer = _STATE_TIMER_DISABLED
+            state.player_lowhealth_spoken[player_index] = 0
+        state.health_dirty[player_index] = 1             # 0x51D3E
+        # 0x51D44-0x51D92: a roll above 29 speaks one of the character's food
+        # lines instead of the eating sound.
+        if state.getrandom(0x20) > 0x1D:
+            lines = _FOOD_SPEECH_IDS[player.character & 0x03]
+            _sound_play(state, lines[state.getrandom(len(lines))])
+        else:
+            _sound_play(state, 0x0D)
+        state.escape_timer = 0                           # 0x51D96: clr.w (a3)
+        # "Non-destructible" means shots cannot destroy it; collect() deletes
+        # both food types after a successful pickup.
+        _take_tile(state, tile_mob_slot, player_index)
+        return -1
+
+    # ── Locked treasure (type 0x2F) ───────────────────────────────────────────
+    # Not handled here, deliberately: the second dispatch table (0x511CE + type
+    # * 2) sends 0x2F to the unhandled tail at 0x51E60, exactly like an
+    # out-of-range type.  A chest is opened by *shooting* it -- shots.py's
+    # supershot treasure arm (0x4B80E) owns its destruction -- so walking into
+    # one with a key in hand must neither spend the key nor pay out.  Falling
+    # through to the tail leaves the player blocked by it, which is the
+    # behaviour the ROM has.
+
+    # ── Doors ─────────────────────────────────────────────────────────────────
+    if obj_type in (int(MazeObjIds.DOOR_HORIZ), int(MazeObjIds.DOOR_VERT)):
+        # §4.6: doors (check key count).  0x51DA8: no key means the tile is
+        # left unhandled, so the player simply stays blocked.
+        if player.keysnum > 0:
+            _door_unlock(state, tile_mob_slot, player_index)
+            return -1
+        return 0
 
     return 0  # unhandled tile type
 

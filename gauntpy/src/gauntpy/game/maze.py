@@ -989,13 +989,12 @@ def _remove_random_food(state: GameState, count: int) -> list[int]:
     return removed
 
 
-# ROM: direct game:0x43F68 | Random pickup orchestration, difficulty and spawn-bonus adjustments; deferred loot is an extracted arm and the returned list/setup latch are Python additions.
+# ROM: direct game:0x43F68 | Random pickup orchestration, difficulty and spawn-bonus adjustments; deferred loot is an extracted arm and the returned list is a Python addition.
 def maze_addrandompickups(
     state: GameState, enable_random_pickups: bool,
 ) -> list[int]:
     """0x43F68 -- add/remove the level's complete random pickup set."""
     if state.mazenum_current >= 0x73:
-        state.random_pickups_setup_done = True
         return []
 
     placed: list[int] = []
@@ -1076,7 +1075,6 @@ def maze_addrandompickups(
             state.mobs.picture[slot] = 0x25ED
         placed.append(slot)
 
-    state.random_pickups_setup_done = True
     return placed
 
 
@@ -1631,10 +1629,8 @@ def _setup_decoded_level(
     state.thief_current_pos = 0                            # 0x438D6
     state.thief_mob_slot = 0       # Python alias of the deployed visitor identity
     state.dialog_once_flags &= ~1                       # 0x438DC
-    state.thief_level_setup_done = False
     from .subsystems.maze_objects import select_forcefield_delay_profile
     select_forcefield_delay_profile(state)
-    state.random_pickups_setup_done = False
 
     state.mazenum_current = mazenum
 

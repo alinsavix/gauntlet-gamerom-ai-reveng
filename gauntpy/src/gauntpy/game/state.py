@@ -300,11 +300,6 @@ class GameState:
     # =========================================================================
     death_hits: int = 0             # 0x904A5C, global Death hit counter
 
-    # Movable wall hit accumulators: slot → cumulative hit value in units of
-    # 0x400 per player-shot hit.  At 0x6400 (25 hits) the wall dissolves.
-    # Stored here rather than in mob_state_link because state_link lower bits
-    # are the depth-chain prev pointer and must not be corrupted.  §26.
-    movable_wall_hits: dict = field(default_factory=dict)  # slot(int) → int
     # 0x904B02, ``shot_anim_lifetime_counter``: one word per projectile
     # channel 0-11.  main_handle_shots predecrements it on its eligible frames
     # and reloads from ``shot_counter_reload`` (0x578C2) when it goes negative;
@@ -531,9 +526,6 @@ class GameState:
     random_wall_target: int = 0
     # 0x9048A4, random wall current index
     random_wall_current: int = 0
-    # Host-side ownership latch for maze_addrandompickups, which the ROM invokes
-    # once after the level's party has been placed.
-    random_pickups_setup_done: bool = False
     # 0x904A76/0x904A86, eight independently advancing door-opening fronts.
     door_endpoint_pos: list[int] = field(default_factory=lambda: [0] * 8)
     door_endpoint_dir: list[int] = field(default_factory=lambda: [0] * 8)
@@ -619,7 +611,6 @@ class GameState:
     thief_tport_timer: int = 0
     thief_tport_saved_picture: int = 0
     thief_tport_dest: int = 0
-    thief_level_setup_done: bool = False
     # 0x905C54/0x905D54: one-based transporter route records. Bits 15-8 name
     # the linked transporter ID; low nibble is direction+1.
     tport_route_forward: list[int] = field(default_factory=lambda: [0] * 33)
