@@ -668,10 +668,8 @@ class GameState:
     # and the tenth in a row with a party names the glutton (0x51B0C-0x51B4E).
     player_eatcount: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)
     # 0x904A4E global_delay_timer: holds the bonus tally and then the level
-    # splash before player placement. bonus_amount is the computed award shown
-    # on the treasure/secret-room exit screen.
+    # splash before player placement.
     global_delay_timer: int = 0
-    bonus_amount: int = 0
     # 0x904B80: levels left before the next treasure room. Seeded with
     # getrandom(3)+3 the first time levelnum_current reaches 6
     # (maze_new_level_setup 0x438E4-0x438FC), decremented once per level on the

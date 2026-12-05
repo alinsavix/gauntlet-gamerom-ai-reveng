@@ -476,8 +476,7 @@ class TestLevelEndBonus:
         state.players[0].coin_count = 1
         ex.compute_next_level(state, int(MazeObjIds.EXIT))
         ex.show_level_end_bonus_screen(state)
-        assert state.bonus_amount == 100 * 1 * 1 * 5      # players*coins*treasures
-        assert state.players[0].score == 500              # awarded to the exiter
+        assert state.players[0].score == 100 * 1 * 1 * 5  # players*coins*treasures, to the exiter
         assert state.game_mode == int(GameMode.TREAS_EXIT)
         assert state.global_delay_timer == 0x12C                 # 0x4D50E
 
@@ -486,7 +485,7 @@ class TestLevelEndBonus:
         state.game_mode = GameMode.NORMAL
         state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
         ex.show_level_end_bonus_screen(state)
-        assert state.bonus_amount == 0
+        assert state.players[0].score == 0
 
 
 # ---------------------------------------------------------------------------
@@ -935,7 +934,6 @@ class TestSecretRoomRoundTrip:
             state, 0, self._secret_exit(state), int(MazeObjIds.EXIT),
         )
         _run_exit_animation(state)
-        assert state.bonus_amount == secret_rooms._SECRET_ROOM_BONUS
         assert p.score == secret_rooms._SECRET_ROOM_BONUS
         assert (p.keysnum, p.potionsnum, p.supershot) == (3, 3, 5)
         assert state.secret_player == -1
@@ -956,7 +954,7 @@ class TestSecretRoomRoundTrip:
         while state.treasure_timer > 0:
             ex.main_treasure_timer(state)
         assert state.game_mode == int(GameMode.TREAS_EXIT)
-        assert state.bonus_amount == 0, "never reached the exit"
+        assert p.score == 0, "never reached the exit"
 
         self._hold(state)
         assert (state.levelnum_current, state.mazenum_current) == (13, rotation_maze)

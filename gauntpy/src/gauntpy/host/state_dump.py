@@ -29,6 +29,8 @@ _SCHEMA_1_RETIRED_FIELDS = {
     "random_pickups_setup_done", "thief_level_setup_done", "movable_wall_hits",
     # The splash latch, gone in S-274: the countdown and the game mode say the same.
     "level_start_pending",
+    # The tally's total, gone in S-275: the ROM draws each sum and keeps none.
+    "bonus_amount",
 }
 DEFAULT_STATE_DUMP_DIR = Path(__file__).resolve().parents[3] / "traces" / "state-dumps"
 _SCHEMA_1_ADDED_FIELDS = {

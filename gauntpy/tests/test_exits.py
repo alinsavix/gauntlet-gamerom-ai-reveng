@@ -1245,7 +1245,6 @@ class TestBonusTally:
         # player_activecount == 2, one coin each.
         assert state.players[0].score == 100 * 2 * 1 * 5
         assert state.players[1].score == 100 * 2 * 1 * 1
-        assert state.bonus_amount == 1000 + 200
         assert state.score_dirty[0] == 1 and state.score_dirty[1] == 1
 
     def test_coin_count_scales_a_players_own_bonus(self):
@@ -1271,7 +1270,6 @@ class TestBonusTally:
         state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
         state.players[0].coin_count = 1
         show_level_end_bonus_screen(state)
-        assert state.bonus_amount == 0
         assert state.players[0].score == 0
 
     def test_a_hero_with_no_coins_is_paid_nothing(self):
@@ -1685,8 +1683,11 @@ class TestSecretRoomPayout:
         state.players[0].coin_count = 2
         state.score_dirty[0] = 0
         show_level_end_bonus_screen(state)
-        assert state.bonus_amount == _SECRET_ROOM_BONUS * 2
         assert state.players[0].score == _SECRET_ROOM_BONUS * 2
+        # 0x4D7A6 draws the award on the winner's line, row 9, in seven digits.
+        drawn = "".join(chr(word & 0x3FF) if word & 0x3FF else " "
+                        for word in state.alpha_ram[9 * 64 + 19:9 * 64 + 26])
+        assert drawn == f"{_SECRET_ROOM_BONUS * 2:>7}"
         # 0x4D788 adds directly and prints the award via OS 0x260; it does
         # not set player_redraw.
         assert state.score_dirty[0] == 0
@@ -1694,7 +1695,6 @@ class TestSecretRoomPayout:
     def test_a_missed_task_pays_nothing(self):
         state = self._in_room(task=0x50)          # needs 6 treasures
         show_level_end_bonus_screen(state)
-        assert state.bonus_amount == 0
         assert state.players[0].score == 0
 
     def test_timing_out_inside_the_room_pays_nothing(self):
@@ -1702,7 +1702,7 @@ class TestSecretRoomPayout:
         state = self._in_room()
         state.players[0].status = int(PlayerStatus.ALIVE_HERE)
         show_level_end_bonus_screen(state)
-        assert state.bonus_amount == 0
+        assert state.players[0].score == 0
         assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT), (
             "0x4D85C still puts them back on the road out"
         )

@@ -567,7 +567,6 @@ class TestStartAttractToGame:
         state = GameState()
         state.game_mode = GameMode.DEMO
         state.global_delay_timer = 90
-        state.bonus_amount = 1234
         state.treasure_timer = 600
         state.welcome_elapsed_frames = 900
         state.thief_item_carried = int(MazeObjIds.KEY)
@@ -575,7 +574,7 @@ class TestStartAttractToGame:
         state.mugger_item_carried = int(MazeObjIds.FOOD_INVULN)
         state.mugger_item_nextlevel = int(MazeObjIds.FOOD_INVULN)
         start_attract_to_game(state)
-        assert (state.global_delay_timer, state.bonus_amount, state.treasure_timer) == (0, 0, 600)
+        assert (state.global_delay_timer, state.treasure_timer) == (0, 600)
         assert state.welcome_elapsed_frames == 0
         assert (
             state.thief_item_carried,

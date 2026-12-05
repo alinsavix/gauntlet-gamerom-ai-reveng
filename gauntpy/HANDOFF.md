@@ -172,9 +172,10 @@ The latest commits are the S-259 to S-271 work:
 - the lazy set-ups and other Python-only structure removed;
 - calls in the ROM's order.
 
-All 50 flights and 23 checks pass, and so do both suites. Where captures exist (the Mac has them), `check_all.py`
-also runs "screens": 99 frames of eight flights against MAME's screenshots. `ROM_CALL_GRAPH.csv` holds 2,653 ROM references; 97
-differences are reviewed, and 90 calls go into routines the crosswalk records as unported (veneers, Slapstic
+All 50 flights and 23 checks pass, and so do both suites. Both machines have screen captures, so `check_all.py` also
+runs "screens" on each: 99 frames of eight flights against MAME's screenshots, the same result on both.
+`ROM_CALL_GRAPH.csv` holds 2,653 ROM references; 89 differences are reviewed, and 77 calls go into routines the
+crosswalk records as unported (veneers, Slapstic
 commands, OS services).
 
 ## What's left
@@ -182,14 +183,13 @@ commands, OS services).
 From `ISSUES.md`'s open issues and the last review:
 1. **The screen against MAME (S-271).** `screen_check.py` compares 99 frames of eight flights pixel for pixel: 42
    match exactly, 39 with MAME's timing allowed for and named, and 18 are skipped. One of the 39 keeps a single
-   pixel the check cannot model, explained in S-272 and held in `KNOWN`. Not reached: the attract demo (the replay cannot follow it), name entry, the bonus
-   screens, and most of any crowded level. On Windows, run `screen_check.py capture --all` once before it can
-   compare there.
+   pixel the check cannot model, explained in S-272 and held in `KNOWN`. Not reached: the attract demo (the replay
+   cannot follow it), name entry, the bonus screens, and most of any crowded level. Both machines have captures and
+   compare alike; recapture a flight (`screen_check.py capture NAME`) only when its route changes.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
    EEPROM driver, coin handling. Whether the operator and self-test screens belong in the port is the owner's call.
    Sound playback is deliberately out of scope.
-3. **Python-only structure still left** (S-274):
-   - `bonus_amount`, the tally's total kept for the diagnostics panel; the ROM keeps no total;
+3. **Python-only structure still left** (S-275):
    - 2 routines whose calls `rom_callgraph.py --order` finds in another order, both from the compiler's layout
      inside an arm (ISSUES says how).
 4. **Function bodies beyond call order.** The call graph and `--order` compare which calls happen and in what order.

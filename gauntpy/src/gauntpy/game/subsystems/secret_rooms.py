@@ -420,7 +420,6 @@ def _secret_room_payout(state: GameState, completed: bool) -> None:
         write_alpha_text(state, 4, row, romtext.BONUS_SECRET_5000, attribute)   # 0x4D766
         bonus = _SECRET_ROOM_BONUS * (player.coin_count & 0xFFFF)  # 0x4D778
         player.score += bonus                                    # 0x4D788
-        state.bonus_amount = bonus
         write_alpha_decimal(state, 19, row, bonus, 7, attribute)  # 0x4D7A6
         if player.status == int(PlayerStatus.EXITING):           # 0x4D7AE-0x4D7D8
             _hero_leaves_for_the_tally(state, winner)

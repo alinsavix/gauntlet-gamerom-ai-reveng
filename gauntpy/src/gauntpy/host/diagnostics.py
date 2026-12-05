@@ -242,7 +242,7 @@ def _level_page_rows(state: GameState) -> tuple[tuple[str, str], ...]:
         ("IDLE/ESCAPE", f"{state.idle_timer} / {state.escape_timer}"),
         ("TREASURE", f"timer={state.treasure_timer} next={state.level_next_treasure}"),
         ("POTION NEXT", str(state.level_next_potion)),
-        ("BONUS", f"timer={state.global_delay_timer} amount={state.bonus_amount}"),
+        ("DELAY", f"timer={state.global_delay_timer}"),
         ("EXITS", f"{len(state.exit_slots)} open={state.exit_open_id:03X}"),
         ("EXIT MOVE", f"timer={state.exit_move_timer} frame={state.exit_anim_frame}"),
         ("TRANSPORTERS", str(transporters)),

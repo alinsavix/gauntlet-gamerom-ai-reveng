@@ -1546,13 +1546,13 @@ class TestBonusScreenUsesThePerPlayerTally:
         )
         assert _alpha_text(state, 23, 9, 4) == "   3"
 
-    def test_the_total_award_is_the_settled_bonus_amount(self):
+    def test_the_award_is_drawn_as_it_is_paid(self):
         from gauntpy.game.subsystems.treasure_rooms import show_level_end_bonus_screen
 
         state = self._bonus_state()
         state.player_treascount = [2, 0, 0, 0]
         show_level_end_bonus_screen(state)
-        assert state.bonus_amount == 200
+        assert state.players[0].score == 200
         assert _alpha_text(state, 13, 10, len(romtext.BONUS_EQUALS)) == romtext.BONUS_EQUALS
         assert _alpha_text(state, 21, 10, 6) == "   200"
 
@@ -1563,7 +1563,7 @@ class TestBonusScreenUsesThePerPlayerTally:
         state = self._bonus_state()
         state.player_treascount = [0, 0, 0, 0]
         show_level_end_bonus_screen(state)
-        assert state.bonus_amount == 0
+        assert state.players[0].score == 0
         assert _alpha_text(state, 21, 10, 6) == "     0"
 
 

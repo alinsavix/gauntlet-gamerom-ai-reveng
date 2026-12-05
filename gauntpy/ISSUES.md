@@ -76,14 +76,22 @@ None of these is a known difference in play the harness can see; each is a limit
   inside arms and is the compiler's layout, not the source's: the fight arm's kill path branches back into the ghost
   arm's code (0x5232C), so by address the ROM scores before it draws the damage it in fact draws first, and gauntpy's
   floor-clearing helper does the record removal the ROM's trap arm leaves to `pf_replace`.
-* **`bonus_amount` is gauntpy's own word** (S-274): the tally's total, kept for the diagnostics panel and tests. The
-  ROM draws each sum as it computes it and keeps no total; nothing in the game reads it.
 * **What the screen comparison does not reach** (S-271): the attract demo, whose frame counter the replay counts
   passes by and the demo clears (0x44524), so MAME parts at once (`demo_compare.py` compares its state instead);
   name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
   game. Each screen flight starts MAME just before what it is there to show.
 
 ## Resolved issues
+
+### S-275 · the tally's total gone
+
+**`bonus_amount` is gone.** It was gauntpy's own word, with no ROM word behind it: the tally's total, set by the
+treasure-room and secret-room arms and cleared at session start and level end, and read only by the diagnostics
+panel and tests. The ROM draws each sum as it computes it and adds it to the hero's score, and keeps no total
+(0x4D5AA, 0x4D788); since S-274 gauntpy's tally does the same, so nothing needed it. The diagnostics panel's line
+now shows only the delay timer, old state dumps that carry the field still load, and the tests check the scores and,
+for a secret-room win, the seven digits drawn on the winner's row. Both suites, the call-graph check and the affected
+flights pass.
 
 ### S-274 · the level-start latch gone, and four routines' bodies laid out as the ROM's
 

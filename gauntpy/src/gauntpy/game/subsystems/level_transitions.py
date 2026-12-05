@@ -433,7 +433,6 @@ def _finish_level_end(state: GameState, *, after_tally: bool = False) -> bool:
     )
     if not loaded:
         state.global_delay_timer = 0
-    state.bonus_amount = 0
     return loaded
 
 

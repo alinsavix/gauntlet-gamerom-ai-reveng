@@ -183,7 +183,6 @@ def _ordinary_tally(state: GameState, index: int, player_factor: int, attribute:
         bonus = (coin_factor & 0xFFFF) * treasures                            # 0x4D58E mulu.w
         player.score += bonus                                                 # 0x4D59E
         state.score_dirty[index] = 1                                          # 0x4D5AA ori.b #1
-        state.bonus_amount += bonus
         write_alpha_text(state, 7, row, romtext.BONUS_100_X_COINS, attribute)       # 0x4D5C6
         write_alpha_decimal(state, 7, row, player_factor, 3, attribute)             # 0x4D5E6
         write_alpha_decimal(state, 22, row, coin_factor, 5, attribute)              # 0x4D60A
@@ -241,8 +240,8 @@ def show_level_end_bonus_screen(state: GameState) -> None:
     0x4D58E takes only its low 16 bits, so with four heroes the bonus wraps from
     164 coins each. The treasure count is the byte at 0x904A50, which
     ``player_start_inner`` clears, so a hero who rejoins forfeits what they held.
-    ``bonus_amount`` is the total shown on the screen; 0 treasures yields 0 (a
-    "NO BONUS" screen).
+    Each sum is drawn as it is computed, and no total is kept: a hero through the
+    exit with no treasures is paid 0, and the rows show it.
 
     Robust to a ROM-less environment -- the deferred load leaves the old maze
     intact if the next one cannot be decoded.
@@ -289,7 +288,6 @@ def show_level_end_bonus_screen(state: GameState) -> None:
     state.global_delay_timer = _BONUS_DISPLAY_FRAMES  # 0x4D50E
     player_factor = (100 * player_activecount(state)) & 0xFFFF  # 0x4D516-0x4D526
 
-    state.bonus_amount = 0
     for index, player in enumerate(state.players):    # 0x4D528-0x4D8B8, a player at a time
         attribute = 0x8400 + (index << 10)            # 0x4D52A-0x4D534
         row = 8 + index * 5                           # 0x4D538-0x4D542
