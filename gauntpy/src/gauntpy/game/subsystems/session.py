@@ -554,21 +554,22 @@ def _level_handoff(state: GameState) -> None:
         # 0x48198-0x481D8: the room's clock stays up through the tally, counting its hold.
         if (state.game_mode == int(GameMode.TREAS_EXIT)
                 and state.global_delay_timer % 60 == 0):
-            from .display import write_alpha_large_text
+            from .display import display_large_decimal_value
 
-            write_alpha_large_text(
-                state, 34, 2, f"{state.global_delay_timer // 60:>2}", 0x8000,
+            display_large_decimal_value(                       # 0x481D8
+                state, 34, 2, state.global_delay_timer // 60, 2, 0x8000,
             )
+        # 0x481E2: at zero a tally's hold gives way to the next level's start screen, and a
+        # start screen's to its heroes. The countdown and the mode are the whole state.
         if state.global_delay_timer == 0:
             from .treasure_rooms import _exiting_or_here
             from .level_transitions import _finish_level_end, _spawn_level_players
 
-            if state.level_start_pending:
+            if state.game_mode == int(GameMode.TREAS_EXIT):    # 0x481E8
+                _finish_level_end(state, after_tally=True)
+            else:                                              # 0x48232
                 from .display import maze_show
 
-                state.level_start_pending = False
                 maze_show(state)                       # 0x4526A
                 _spawn_level_players(state, _exiting_or_here(state))
                 _mark_level_entry_overrun(state)
-            elif state.game_mode == int(GameMode.TREAS_EXIT):
-                _finish_level_end(state, after_tally=True)

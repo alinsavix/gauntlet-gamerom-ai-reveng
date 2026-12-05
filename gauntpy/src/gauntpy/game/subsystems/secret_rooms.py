@@ -335,13 +335,17 @@ def _write_secret_room_start(state: GameState) -> None:
     if not 0 <= winner < NUM_PLAYERS:
         return
 
-    write_alpha_large_text(state, 4, 3, romtext.SECRET_ROOM_TITLE, 0x8000)
+    from .display import (
+        TextDescriptor, display_large_decimal_value, display_large_text_at, display_text,
+    )
+
+    display_large_text_at(state, 4, 3, romtext.SECRET_ROOM_TITLE, 0x8000)       # 0x44F92
     attribute = 0x8400 + (winner << 10)
-    write_alpha_large_text(
+    display_large_text_at(                                                       # 0x44FC8
         state, 0, 7, romtext.PLAYER_COLOR_NAMES[winner], attribute,
     )
     character = state.players[winner].character & 3
-    write_alpha_large_text(
+    display_large_text_at(                                                       # 0x44FF6
         state, 13, 7, romtext.SECRET_CHARACTER_NAMES[character], attribute,
     )
     for text, column, row, text_attribute in romtext.SECRET_ROOM_LINES:
@@ -353,11 +357,11 @@ def _write_secret_room_start(state: GameState) -> None:
         state.secret_trick_id - CHALLENGE_FIRST
     ]
     if qualifier is not None:
-        text, column, row = qualifier
-        write_alpha_text(state, column, row, text, 0x8400)
+        text, column, row = qualifier                       # descriptors at 0x573D4
+        display_text(state, TextDescriptor(column, row, text), 0x8400)            # 0x450A2
         if state.secret_trick_id == _CHALLENGE_WHILE_IT:
-            write_alpha_text(state, 20, row, "IT", 0x8000)
-    write_alpha_large_text(state, 34, 2, f"{seconds:>2}", 0x8000)
+            display_text(state, TextDescriptor(20, row, "IT"), 0x8000)            # 0x450BC: 0x574AC
+    display_large_decimal_value(state, 34, 2, seconds, 2, 0x8000)                 # 0x450EE
 
 
 # ROM: part game:0x4800C | Winner-only spawn and inventory stash arm at 0x482BC-0x4834E, with Python inventory-shadow synchronization.
@@ -391,45 +395,50 @@ def secret_room_spawn(state: GameState) -> None:
     setup_infopanel(state, winner)
 
 
-# ROM: part game:0x4D476 | Secret winner bonus and inventory return at 0x4D720-0x4D8A0; Python boolean requests later name entry and the coin floor accommodates synthetic players.
-def _secret_room_payout(state: GameState, completed: bool) -> bool:
+# ROM: part game:0x4D476 | The tally's secret-room arm, 0x4D720-0x4D8A0, for the winner: its line, the bonus or none, the hero off the level, name entry, and the stash handed back.
+def _secret_room_payout(state: GameState, completed: bool) -> None:
     """0x4D720-0x4D8A0 -- pay the winner, hand their inventory back, stand down.
 
-    Only ``secret_player`` is considered; a completed task pays
-    ``5000 x player_coincount``. Either way the stash is returned, the player is
-    put back in the exiting state, and ``secret_player`` is cleared so the next
-    level does not walk straight back into another secret room.
+    Only ``secret_player`` has a line, one row below its player's tally rows. A completed
+    task with the hero through the exit pays ``5000 x player_coincount`` and opens name
+    entry; otherwise the line says NO BONUS and ``secret_player`` is cleared, so the next
+    level does not walk straight back into another secret room. Either way the stash is
+    returned.
     """
-    winner = state.secret_player
-    state.bonus_amount = 0
-    open_name_entry = False
-    if 0 <= winner < NUM_PLAYERS:
-        player = state.players[winner]
-        if (completed                                            # 0x4D748
-                and player.status in (int(PlayerStatus.ALIVE_NEXT),
-                                      int(PlayerStatus.EXITING))):
-            open_name_entry = True
-            bonus = _SECRET_ROOM_BONUS * (player.coin_count & 0xFFFF)  # 0x4D778
-            player.score += bonus                                # 0x4D788
-            state.bonus_amount = bonus
-        if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.EXITING)):
-            from .treasure_rooms import _hero_leaves_for_the_tally
+    from .display import write_alpha_decimal, write_alpha_text
+    from .treasure_rooms import _hero_leaves_for_the_tally
 
-            _hero_leaves_for_the_tally(state, winner)            # 0x4D7C0-0x4D85C
-        player.keysnum = (
-            player.keysnum + state.monster_spawn_probability_bonus
-        ) & 0xFF
-        player.potionsnum = (
-            player.potionsnum + state.players[0].keysnum
-        ) & 0xFF
-        player.supershot = (player.supershot + state.secret_saved_supershot) & 0xFF
-        # 0x4D86E-0x4D8A0 hands the stash back without redrawing the inventory: the
-        # panel keeps showing the room's keys and potions until something redraws it.
+    winner = state.secret_player
+    if not 0 <= winner < NUM_PLAYERS:
+        state.secret_player = -1
+        return
+    player = state.players[winner]
+    attribute = 0x8400 + (winner << 10)                          # 0x4D52A-0x4D534
+    row = 8 + winner * 5 + 1                                     # 0x4D538-0x4D542, 0x4D72E
+    if (completed                                                # 0x4D732-0x4D74C
+            and player.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.EXITING))):
+        write_alpha_text(state, 4, row, romtext.BONUS_SECRET_5000, attribute)   # 0x4D766
+        bonus = _SECRET_ROOM_BONUS * (player.coin_count & 0xFFFF)  # 0x4D778
+        player.score += bonus                                    # 0x4D788
+        state.bonus_amount = bonus
+        write_alpha_decimal(state, 19, row, bonus, 7, attribute)  # 0x4D7A6
+        if player.status == int(PlayerStatus.EXITING):           # 0x4D7AE-0x4D7D8
+            _hero_leaves_for_the_tally(state, winner)
+        from .player_names import secret_getname
+
+        secret_getname(state)                                    # 0x4D7E0
+    else:
+        write_alpha_text(state, 4, row, romtext.BONUS_NONE, attribute)          # 0x4D800
+        if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.EXITING)):
+            _hero_leaves_for_the_tally(state, winner)            # 0x4D804-0x4D85C
+        state.secret_player = -1                                 # 0x4D866
+    player.keysnum = (player.keysnum + state.monster_spawn_probability_bonus) & 0xFF  # 0x4D86E
+    player.potionsnum = (player.potionsnum + state.players[0].keysnum) & 0xFF
+    player.supershot = (player.supershot + state.secret_saved_supershot) & 0xFF
+    # 0x4D86E-0x4D8A0 hands the stash back without redrawing the inventory: the
+    # panel keeps showing the room's keys and potions until something redraws it.
     state.secret_saved_keys = state.monster_spawn_probability_bonus
     state.secret_saved_potions = state.players[0].keysnum
-    if not open_name_entry:
-        state.secret_player = -1                                 # 0x4D866
-    return open_name_entry
 
 
 # ROM: part game:0x511AC | Treasure-interaction progress and per-player count arm at 0x519C2-0x519F8, plus the Python level-total shadow.

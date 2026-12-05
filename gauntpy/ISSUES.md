@@ -71,29 +71,57 @@ None of these is a known difference in play the harness can see; each is a limit
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
-* **Calls still in another order than the ROM's** (S-273). `tools/rom_callgraph.py --order` lists seven routines.
-  None is an arm order the code could simply follow, and none changes what runs:
-  - `mob_collision_test` (4) and `player_tile_interact` (5): their arms follow the ROM's case layout now. What is left
-    is inside arms: the fight arm's kill path branches back into the ghost arm's code (0x5232C), so by address the
-    ROM scores before it draws the damage it in fact draws first, and gauntpy's floor-clearing helper does the
-    record removal the ROM's trap arm leaves to `pf_replace`.
-  - `main_move_players` (4): the exit sequence's panel redraw (0x4ACC0) sits at the routine's end in the ROM,
-    reached by a branch; gauntpy keeps it in the exit arm's helper.
-  - `load_legend_page` (2): gauntpy splits each page's record adjustments from its text and merges the three pages'
-    text into one function, where the ROM has one routine per page.
-  - `level_splash` and `show_level_start_screen` (2 each): text written through another OS service (`draw_string`
-    or `display_large_text` where the ROM uses `display_text`, or the reverse).
-  - `show_level_end_bonus_screen` (1): the tally's alpha text is drawn in one deferred call, and name entry opens last
-    so that text cannot overwrite it.
-  The last four are function-body work of the kind the handoff lists separately.
-* **`level_start_pending` is a Python-only latch** (S-273): the port's phase between the level-start splash and hero
-  placement, which the ROM spends inside one pass. The host's level restart reads it.
+* **Calls still in another order than the ROM's** (S-273, S-274). `tools/rom_callgraph.py --order` lists two routines,
+  `mob_collision_test` (4) and `player_tile_interact` (5). Their arms follow the ROM's case layout; what is left is
+  inside arms and is the compiler's layout, not the source's: the fight arm's kill path branches back into the ghost
+  arm's code (0x5232C), so by address the ROM scores before it draws the damage it in fact draws first, and gauntpy's
+  floor-clearing helper does the record removal the ROM's trap arm leaves to `pf_replace`.
+* **`bonus_amount` is gauntpy's own word** (S-274): the tally's total, kept for the diagnostics panel and tests. The
+  ROM draws each sum as it computes it and keeps no total; nothing in the game reads it.
 * **What the screen comparison does not reach** (S-271): the attract demo, whose frame counter the replay counts
   passes by and the demo clears (0x44524), so MAME parts at once (`demo_compare.py` compares its state instead);
   name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
   game. Each screen flight starts MAME just before what it is there to show.
 
 ## Resolved issues
+
+### S-274 · the level-start latch gone, and four routines' bodies laid out as the ROM's
+
+**`level_start_pending` is gone.** The ROM keeps no word for a level waiting behind its start screen.
+`main_start_game` runs the hand-off every frame while no hero is on the level and one is waiting for the next; with
+`global_delay_timer` at zero on entry it commits the next level and loads it behind the start screen, and when the
+countdown reaches zero it places the heroes, or, during a treasure tally, shows the next level's start screen
+(0x481E8, 0x48232). The countdown and the game mode are the whole state, and gauntpy now decides from them.
+`_finish_level_end` returns whether the maze loaded; the host's level restart and the debug level skip ask
+`level_players_active`, which is zero behind a start screen. (S-273 said the ROM spends this phase inside one pass;
+it counts it down over many.)
+
+**The OS text services, named as the ROM names them.** `display_text` (0x2E36), `display_large_text_at` (0x332A) and
+`display_large_decimal_value` (0x32DA) are ported as adapters, with a `TextDescriptor` chain for the first: the
+game's descriptors are column, row, string pointer and repeat byte, the string straight after, and a repeat count
+above one (plus the OS bias at 0x904F00, zero in play) chains to the next. `level_splash`, `show_level_start_screen`,
+the secret-room start screen, `setup_infopanel`'s header and price lines, `secret_getname`'s prompt,
+`main_treasure_timer` and the tally's countdown now draw through the service the ROM calls at each site, with its
+descriptors transcribed; the dungeon header is one five-descriptor chain (0x57628-0x575FC). The alpha words are the
+same, and the lockstep compares them every frame. `eeprom_load_config`'s large countdown has no gauntpy counterpart
+and is a reviewed call-graph difference.
+
+**The legend** is laid out as the ROM's: the attract arm hides the maze and redraws the panel, `load_legend_page`
+draws its curtain inline, loads the legend maze and calls one routine per page, and each page
+(`draw_legend_overview_page`, `draw_legend_rules_page`, `draw_legend_monsters_page`) sets its own scroll, writes its
+own records and text in the ROM's order, the rules and credits as their five descriptor chains. Paging on from one
+legend screen to the next no longer hides the maze and redraws the panel, which the ROM does not do there.
+
+**The tally** (`show_level_end_bonus_screen`) is one loop over the players, as the ROM's: each player's arm computes
+its sums, draws them and sends its hero off the level as it goes, the secret room's winner opens name entry in its
+own turn (0x4D7E0), and `secret_check` follows the loop (0x4D8DC). The deferred drawing call is gone.
+
+**`main_move_players`** services a player with a record first and runs the no-record timer arm after the body, as the
+ROM lays it out (0x4A7D0 branches to 0x4ACA2). The exit sequence's panel redraw stays in its arm: the ROM shares that
+call by a branch, the compiler merging identical tails.
+
+`rom_callgraph.py --order` now lists two routines, down from seven, and the call graph holds 89 reviewed differences,
+down from 97. Both suites and all 50 flights and 23 checks with the screens check pass.
 
 ### S-273 · the rest of S-268's Python-only structure, and arms in the ROM's order
 

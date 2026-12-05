@@ -150,9 +150,9 @@ def debug_skip_level(state: GameState) -> bool:
     advance_level_countdowns(state)
     if was_bonus_room:
         if was_secret_room:
-            if state.level_start_pending:
-                # The challenge has not spawned yet, so its inventory has not
-                # been stashed. Cancel the winner without running the payout.
+            if state.level_players_active == 0:
+                # The room's start screen is up and its challenger not yet placed, so
+                # no inventory has been stashed. Cancel the winner without a payout.
                 state.secret_player = -1
             else:
                 # A skipped active challenge is a timeout: forfeit its award,
@@ -175,8 +175,7 @@ def debug_skip_level(state: GameState) -> bool:
         state.levelnum_current = state.level_next or old_level + 1
         state.mazenum_current = state.maze_next
 
-    _finish_level_end(state)
-    if not state.level_start_pending:
+    if not _finish_level_end(state):
         raise RuntimeError(
             "debug level skip could not load "
             f"level {state.levelnum_current} / maze {state.mazenum_current}"

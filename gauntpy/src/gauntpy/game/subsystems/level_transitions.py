@@ -27,10 +27,12 @@ _TREASURE_MAZE_LAST = 0x72    # 114
 _TREASURE_ROOM_DURATION = [0x04B0, 0x05A0, 0x05DC, 0x0618]  # 1200/1440/1500/1560
 
 
-# ROM: helper | Python keyed notice-table lookup and text-write plumbing; gameplay notice decisions remain in the level_splash correspondence.
+# ROM: helper | Python keyed notice-table lookup; each notice is a display_text descriptor (0x598B8-0x59980), drawn in its attribute.
 def _write_level_flag_hint(state: GameState, key: str) -> None:
+    from .display import TextDescriptor, display_text
+
     text, column, row, attribute = romtext.LEVEL_FLAG_HINTS[key]
-    write_alpha_text(state, column, row, text, attribute)
+    display_text(state, TextDescriptor(column, row, text), attribute)
 
 
 # ROM: direct game:0x4BE24 | level_splash notice, speech and gameplay-tip boundary, with secret-hint arm extracted; not a merged alias merely because show_level_start_screen calls it.
@@ -373,21 +375,23 @@ def show_level_start_screen(state: GameState) -> None:
     if in_secret_room(state):
         _write_secret_room_start(state)
     elif _TREASURE_MAZE_FIRST <= state.mazenum_current <= _TREASURE_MAZE_LAST:
-        write_alpha_large_text(
-            state, 1, 5, romtext.TREASURE_ROOM_TITLE, 0x8000,
-        )
-        for text, column, row, attribute in romtext.TREASURE_ROOM_LINES:
-            write_alpha_text(state, column, row, text, attribute)
+        from .display import display_large_decimal_value, display_large_text_at
+
+        display_large_text_at(state, 1, 5, romtext.TREASURE_ROOM_TITLE, 0x8000)   # 0x45116
         seconds = state.treasure_timer // 60
-        write_alpha_decimal(state, 14, 11, seconds, 2, 0x8000)
-        write_alpha_large_text(state, 34, 2, f"{seconds:>2}", 0x8000)
+        first, *rest = romtext.TREASURE_ROOM_LINES
+        write_alpha_text(state, first[1], first[2], first[0], first[3])           # 0x45130
+        write_alpha_decimal(state, 14, 11, seconds, 2, 0x8000)                    # 0x4515C
+        for text, column, row, attribute in rest:                                 # 0x45176-0x451A2
+            write_alpha_text(state, column, row, text, attribute)
+        display_large_decimal_value(state, 34, 2, seconds, 2, 0x8000)             # 0x451CE
     elif not in_bonus_room(state):
-        write_alpha_large_text(
+        from .display import display_large_decimal_value
+
+        write_alpha_large_text(                       # 0x451E6: descriptor 0x57634
             state, 4, 9, romtext.TEXT_LEVEL_SPLASH, 0x8000,
         )
-        write_alpha_large_text(
-            state, 16, 9, f"{state.levelnum_current:>3}", 0x8000,
-        )
+        display_large_decimal_value(state, 16, 9, state.levelnum_current, 3, 0x8000)  # 0x4520C
     from ..maze import load_start_screen_pickup_config
 
     load_start_screen_pickup_config(state)           # 0x45216-0x4521C
@@ -401,13 +405,14 @@ def show_level_start_screen(state: GameState) -> None:
 
 
 # ROM: part game:0x4800C | main_start_game handoff at 0x480F2-0x48156, split for deferred loading and splash timing; neither cited interior address is its own function.
-def _finish_level_end(state: GameState, *, after_tally: bool = False) -> None:
+def _finish_level_end(state: GameState, *, after_tally: bool = False) -> bool:
     """Prepare the next maze and level splash when the prior display ends.
 
     This is the ``main_start_game`` transition tail (0x480F2-0x48156): the
     position is already committed, so run ``show_level_start_screen`` -- which
     may replace the maze with a treasure room -- and load it without placing
-    players until the splash's shared UI timer expires.
+    players until the splash's shared UI timer expires. Returns whether the
+    maze loaded; without the ROMs it cannot, and the countdown is not started.
     """
     from .treasure_rooms import (
         _exiting_or_here as _exiting_or_here,
@@ -422,13 +427,14 @@ def _finish_level_end(state: GameState, *, after_tally: bool = False) -> None:
     show_level_start_screen(state)                   # 0x4813A
     if state.mazenum_current < _TREASURE_MAZE_FIRST and not after_tally:
         sound_play(state, 0x42)                      # 0x48140-0x4814E
-    state.level_start_pending = _load_next_level(
+    loaded = _load_next_level(
         state, state.levelnum_current, _exiting_or_here(state),
         spawn_players=False,
     )
-    if not state.level_start_pending:
+    if not loaded:
         state.global_delay_timer = 0
     state.bonus_amount = 0
+    return loaded
 
 
 # ROM: direct game:0x48B58 | Party score/coin aggregation and byte spawn-bonus update; coinless parties safely return rather than taking the ROM divide trap, and secret inventory aliases are synchronized.

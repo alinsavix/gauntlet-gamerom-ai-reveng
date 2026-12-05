@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from ..alpha_memory import fill_alpha_words, write_alpha_word
 from ..constants import NULL_SLOT
 from ..state import GameState
@@ -648,6 +650,58 @@ def write_alpha_text(
     state: GameState, column: int, row: int, text: str, attribute: int,
 ) -> None:
     write_alpha_glyphs(state, column, row, (ord(ch) for ch in text), attribute)
+
+
+class TextDescriptor(NamedTuple):
+    """An OS text descriptor (doc/02 §8.2): where a string goes, and what follows it.
+
+    The game's descriptors are column, row, string pointer and repeat byte, the string
+    after them; a repeat count above one chains to ``next``.
+    """
+
+    column: int
+    row: int
+    text: str
+    repeat: int = 0
+    next: "TextDescriptor | None" = None
+
+
+# ROM: adapter os:0x2E36 | display_text in standard orientation, with the full-screen scroll offset (0x904F06) and repeat bias (0x904F00) at the zero they hold in play; walks a Python descriptor chain and draws each string through draw_string's glyph writer.
+def display_text(state: GameState, descriptor: TextDescriptor | None, attribute: int) -> None:
+    """OS display_text 0x2E36 -- draw a descriptor's string, then any it chains to."""
+    while descriptor is not None:
+        if 0 <= descriptor.row < ALPHA_ROWS:                       # 0x2E74-0x2E84
+            write_alpha_glyphs(
+                state, descriptor.column, descriptor.row,
+                (ord(ch) for ch in descriptor.text), attribute,
+            )
+        if descriptor.repeat - 1 <= 0:                             # 0x2E9A-0x2EA6
+            return
+        descriptor = descriptor.next
+
+
+# ROM: helper | Builds a descriptor chain from transcribed lines as the ROM's are linked: repeat 2 on each but the last, 0 on the last.
+def text_chain(lines) -> TextDescriptor | None:
+    """``(text, column, row)`` lines as one display_text chain, in order."""
+    chain = None
+    for text, column, row in reversed(tuple(lines)):
+        chain = TextDescriptor(column, row, text, 0 if chain is None else 2, chain)
+    return chain
+
+
+# ROM: adapter os:0x332A | display_large_text_at: builds a one-string descriptor at (column, row) and hands it to display_large_text, here the extracted single-descriptor writer.
+def display_large_text_at(
+    state: GameState, column: int, row: int, text: str, attribute: int,
+) -> int:
+    return write_alpha_large_text(state, column, row, text, attribute)
+
+
+# ROM: adapter os:0x32DA | display_large_decimal_value: formats a space-padded decimal field (format_decimal, 0x2ABE) and draws it with display_large_text.
+def display_large_decimal_value(
+    state: GameState, column: int, row: int, value: int, width: int,
+    attribute: int,
+) -> int:
+    return write_alpha_large_text(state, column, row, f"{int(value):>{width}}", attribute)
 
 
 # ROM: adapter os:0x2EB4 | Space-padded decimal-display service adapted to Python values and direct alpha writes instead of the OS temporary descriptor ABI.

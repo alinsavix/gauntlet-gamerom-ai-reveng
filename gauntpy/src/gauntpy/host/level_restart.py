@@ -52,11 +52,10 @@ class LevelRestart:
     def _ready(state: GameState) -> bool:
         # A level's pickups and thief are set up in the same call that places its heroes
         # (the splash's end, 0x48358-0x4835E, or a continue), so a placed, active hero on a
-        # new MobTable with no splash pending is a finished setup.
+        # new MobTable is a finished setup; during a splash no hero is on the level.
         return (
             state.game_mode == int(GameMode.NORMAL)
             and state.maze is not None
-            and not state.level_start_pending
             and state.level_players_active > 0
             and any(player.active and player.mob_slot for player in state.players)
         )
@@ -68,7 +67,7 @@ class LevelRestart:
             self._snapshot is None
             or state.mobs is not self._mobs
             or state.game_mode != int(GameMode.NORMAL)
-            or state.level_start_pending
+            or state.level_players_active == 0
         ):
             return None
         restored = _isolated_copy(self._snapshot)

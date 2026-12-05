@@ -5,7 +5,7 @@ from __future__ import annotations
 from .. import romtext
 from ..constants import GameMode, PlayerStatus
 from ..state import GameState
-from .display import alpha_word, fill_alpha_rect, write_alpha_decimal, write_alpha_large_text, write_alpha_text
+from .display import write_alpha_decimal, write_alpha_text
 from .sound import sound_play, sound_speech_play
 from .level_data import (
     _SECRET_MAZE_FIRST as _SECRET_MAZE_FIRST,
@@ -149,9 +149,9 @@ def main_treasure_timer(state: GameState) -> None:
     # Every full second (60 frames), including the final zero.
     if state.treasure_timer % 60 == 0:         # 0x4D2EA divu #0x3C, remainder
         seconds_remaining = state.treasure_timer // 60
-        write_alpha_large_text(
-            state, 34, 2, f"{seconds_remaining:>2}", 0x8000,
-        )                                       # 0x4D2FC-0x4D32A
+        from .display import display_large_decimal_value
+
+        display_large_decimal_value(state, 34, 2, seconds_remaining, 2, 0x8000)   # 0x4D2FC-0x4D32A
         _countdown_speech(state, seconds_remaining)
 
     # Timer just expired: end the level if anyone is still present.
@@ -165,47 +165,6 @@ def main_treasure_timer(state: GameState) -> None:
 _BONUS_DISPLAY_FRAMES = 0x12C
 
 
-# ROM: part game:0x4D476 | Extracted small-alpha ordinary/secret bonus tally writes using precomputed Python rows; does not own OS text-rendering bodies.
-def _write_bonus_alpha(
-    state: GameState, *,
-    ordinary_rows: dict[int, tuple[int, int, int, int]],
-    secret_room: bool,
-    secret_player: int,
-) -> None:
-    """Write show_level_end_bonus_screen's exact small-alpha tally."""
-    fill_alpha_rect(state, 0, 0, 29, 30, alpha_word(0x8000))
-    if secret_room:                                  # 0x4D720: only the winner has a line
-        if secret_player < 0:
-            return
-        attribute = 0x8400 + (secret_player << 10)
-        row = 9 + secret_player * 5
-        if state.bonus_amount:
-            write_alpha_text(state, 4, row, romtext.BONUS_SECRET_5000, attribute)
-            write_alpha_decimal(
-                state, 19, row, state.bonus_amount, 7, attribute,
-            )
-        else:
-            write_alpha_text(state, 4, row, romtext.BONUS_NONE, attribute)
-        return
-
-    for player_index, player in enumerate(state.players):
-        attribute = 0x8400 + (player_index << 10)
-        row = 8 + player_index * 5
-        values = ordinary_rows.get(player_index)
-        if values is None:
-            if player.status == int(PlayerStatus.ALIVE_HERE):
-                write_alpha_text(state, 4, row + 1, romtext.BONUS_NONE, attribute)
-            continue
-        player_factor, coin_factor, treasures, bonus = values
-        write_alpha_text(state, 7, row, romtext.BONUS_100_X_COINS, attribute)
-        write_alpha_decimal(state, 7, row, player_factor, 3, attribute)
-        write_alpha_decimal(state, 22, row, coin_factor, 5, attribute)
-        write_alpha_text(state, 9, row + 1, romtext.BONUS_TREASURES_X, attribute)
-        write_alpha_decimal(state, 23, row + 1, treasures, 4, attribute)
-        write_alpha_text(state, 13, row + 2, romtext.BONUS_EQUALS, attribute)
-        write_alpha_decimal(state, 21, row + 2, bonus, 6, attribute)
-
-
 # ROM: helper | Python survivor-index list for deferred level loading; not the narrower ROM bonus-recipient predicate.
 def _exiting_or_here(state: GameState) -> list[int]:
     """Players who go on to the next level: still on it, or in the exit."""
@@ -215,18 +174,28 @@ def _exiting_or_here(state: GameState) -> list[int]:
     ]
 
 
-# ROM: part game:0x4D476 | Status-2/status-8 recipient filter extracted from comparisons at 0x4D552/0x4D55E.
-def _bonus_recipients(state: GameState) -> list[int]:
-    """Players the tally pays -- status 2 or 8 exactly (0x4D552/0x4D55E).
-
-    Narrower than ``_exiting_or_here``: somebody still standing in a bonus room
-    when its clock runs out never reached the exit, and the ROM pays them
-    nothing.
-    """
-    return [
-        i for i, p in enumerate(state.players)
-        if p.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.EXITING))
-    ]
+# ROM: part game:0x4D476 | The tally's ordinary arm for one player, 0x4D550-0x4D71C: a hero through the exit is paid and shown its sums; one still on the level is shown none; either leaves.
+def _ordinary_tally(state: GameState, index: int, player_factor: int, attribute: int, row: int) -> None:
+    player = state.players[index]
+    if player.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.EXITING)):  # 0x4D552/0x4D55E
+        coin_factor = (player.coin_count & 0xFFFF) * player_factor          # 0x4D574-0x4D57A
+        treasures = state.player_treascount[index] & 0xFF                     # 0x4D586
+        bonus = (coin_factor & 0xFFFF) * treasures                            # 0x4D58E mulu.w
+        player.score += bonus                                                 # 0x4D59E
+        state.score_dirty[index] = 1                                          # 0x4D5AA ori.b #1
+        state.bonus_amount += bonus
+        write_alpha_text(state, 7, row, romtext.BONUS_100_X_COINS, attribute)       # 0x4D5C6
+        write_alpha_decimal(state, 7, row, player_factor, 3, attribute)             # 0x4D5E6
+        write_alpha_decimal(state, 22, row, coin_factor, 5, attribute)              # 0x4D60A
+        write_alpha_text(state, 9, row + 1, romtext.BONUS_TREASURES_X, attribute)   # 0x4D626
+        write_alpha_decimal(state, 23, row + 1, treasures, 4, attribute)            # 0x4D654
+        write_alpha_text(state, 13, row + 2, romtext.BONUS_EQUALS, attribute)       # 0x4D670
+        write_alpha_decimal(state, 21, row + 2, bonus, 6, attribute)                # 0x4D68C
+        if player.status == int(PlayerStatus.EXITING):                        # 0x4D694
+            _hero_leaves_for_the_tally(state, index)
+    elif player.status == int(PlayerStatus.ALIVE_HERE):                       # 0x4D6CA
+        write_alpha_text(state, 4, row + 1, romtext.BONUS_NONE, attribute)          # 0x4D6EA
+        _hero_leaves_for_the_tally(state, index)
 
 
 # ROM: direct game:0x489B8 | The hero's power-up flash and transport sparkle go, and any transport in flight ends.
@@ -252,7 +221,7 @@ def _hero_leaves_for_the_tally(state: GameState, player_index: int) -> None:
     player.status = int(PlayerStatus.ALIVE_NEXT)
 
 
-# ROM: direct game:0x4D476 | Bonus/tally and committed next-position boundary with extracted payout/text arms; the deferred Python continuation remains a caveat.
+# ROM: direct game:0x4D476 | Bonus/tally and committed next-position boundary: one loop over the players, each arm drawing and sending its hero off as it goes.
 def show_level_end_bonus_screen(state: GameState) -> None:
     """0x4D476 -- end the level: award the treasure bonus, show the tally, then
     (after the hold) load the saved next maze.
@@ -289,72 +258,52 @@ def show_level_end_bonus_screen(state: GameState) -> None:
     just played, and ``secret_check`` (0x4D8DC) adapts how soon the next secret
     room may be offered.
     """
+    from ..alpha_memory import fill_alpha_words
     from .level_state import in_secret_room, player_activecount
+    from .player_lifecycle import setup_infopanel
     from .secret_rooms import (
         _secret_room_payout as _secret_room_payout,
         secret_check as secret_check,
         secret_check_winner as secret_check_winner,
     )
 
-    from .player_lifecycle import setup_infopanel
-
-    was_secret_room = in_secret_room(state)          # 0x4D496, before the commit
-    secret_player = state.secret_player if was_secret_room else -1
-    ordinary_rows: dict[int, tuple[int, int, int, int]] = {}
-    sound_play(state, 0x39)                          # 0x4D48A slow-motion silencer
-    if not was_secret_room:
-        sound_play(state, 0x41)                      # 0x4D4A2 treasure-music fade
-        challenge_completed = False
+    secret_room = in_secret_room(state)               # 0x4D496, before the commit
+    sound_play(state, 0x39)                           # 0x4D48A slow-motion silencer
+    if not secret_room:
+        sound_play(state, 0x41)                       # 0x4D4A2 treasure-music fade
+        completed = False
     else:
-        challenge_completed = secret_check_winner(state)   # 0x4D4B0
-        sound_play(state, 0x3C)                      # 0x4D4BA theme fade
+        completed = secret_check_winner(state)        # 0x4D4B0
+        sound_play(state, 0x3C)                       # 0x4D4BA theme fade
 
     state.treasure_timer = 0
     state.treasure_voice_set = 0
+    state.thief_enter_time = -1                       # 0x4D4C8: no thief arrives in a tally
+    state.thief_current_pos = 0                       # 0x4D4D0
     # 0x4D4D6 parks the announcement delay on -1: no countdown speech can fire
     # while the tally is up. Entering the next treasure room re-zeroes it.
     state.treasure_announcement_delay = 0xFFFF
-    state.thief_enter_time = -1                      # 0x4D4C8: no thief arrives in a tally
-    state.thief_current_pos = 0                      # 0x4D4D0
-    setup_infopanel(state, -1)                       # 0x4D4DE-0x4D4E4
-    state.global_delay_timer = _BONUS_DISPLAY_FRAMES        # 0x4D50E
-    state.game_mode = GameMode.TREAS_EXIT            # display phase (world frozen)
+    setup_infopanel(state, -1)                        # 0x4D4DE-0x4D4E4
+    for row in range(30):                             # 0x4D4EA-0x4D50C: the curtain, inline
+        fill_alpha_words(state, row * 64, 29, 0x8000)
+    state.global_delay_timer = _BONUS_DISPLAY_FRAMES  # 0x4D50E
+    player_factor = (100 * player_activecount(state)) & 0xFFFF  # 0x4D516-0x4D526
 
-    open_name_entry = False
-    if was_secret_room:                              # 0x4D544 -> 0x4D720
-        open_name_entry = _secret_room_payout(state, challenge_completed)
-        state.secret_need_hint = 0                   # 0x4D8D4
+    state.bonus_amount = 0
+    for index, player in enumerate(state.players):    # 0x4D528-0x4D8B8, a player at a time
+        attribute = 0x8400 + (index << 10)            # 0x4D52A-0x4D534
+        row = 8 + index * 5                           # 0x4D538-0x4D542
+        if not secret_room:                           # 0x4D544
+            _ordinary_tally(state, index, player_factor, attribute, row)
+        elif state.secret_player == index:            # 0x4D720
+            _secret_room_payout(state, completed)
+        player.mob_slot = 0                           # 0x4D8A4-0x4D8AE
+    state.game_mode = GameMode.TREAS_EXIT             # 0x4D8BC: the display phase
+    state.level_players_active = 0                    # 0x4D8C4
+    if secret_room:
+        state.secret_need_hint = 0                    # 0x4D8D4
     else:
-        player_factor = (100 * player_activecount(state)) & 0xFFFF  # 0x4D516-0x4D526
-
-        state.bonus_amount = 0
-        for i in _bonus_recipients(state):           # 0x4D552/0x4D55E status 2 / 8
-            player = state.players[i]
-            coin_factor = (player.coin_count & 0xFFFF) * player_factor  # 0x4D574-0x4D57A
-            treasures = state.player_treascount[i] & 0xFF               # 0x4D586
-            bonus = (coin_factor & 0xFFFF) * treasures                  # 0x4D58E mulu.w
-            ordinary_rows[i] = (player_factor, coin_factor, treasures, bonus)
-            player.score += bonus                    # 0x4D59E
-            state.score_dirty[i] = 1                 # 0x4D5AA ori.b #1
-            state.bonus_amount += bonus
-
-        secret_check(state)                          # 0x4D8DC
-
-    _write_bonus_alpha(
-        state, ordinary_rows=ordinary_rows, secret_room=was_secret_room,
-        secret_player=secret_player,
-    )
-    if not was_secret_room:
-        for i, player in enumerate(state.players):   # 0x4D692-0x4D712
-            if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.EXITING)):
-                _hero_leaves_for_the_tally(state, i)
-    for player in state.players:                     # 0x4D8A4-0x4D8AE
-        player.mob_slot = 0
-    state.level_players_active = 0                   # 0x4D8C4
-    if open_name_entry:
-        from .player_names import secret_getname
-
-        secret_getname(state)                        # 0x4D7E0, after tally writes
+        secret_check(state)                           # 0x4D8DC
 
     # Commit the next position last, exactly as 0x4D8E2/0x4D8EC do (default to
     # level+1 if compute_next_level was not run, e.g. a direct caller).

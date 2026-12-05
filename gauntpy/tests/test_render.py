@@ -1453,8 +1453,9 @@ class TestFrontEndTextIsRomData:
 
         state = GameState()
         start_attract_screen(state, int(GameMode.LEGEND))
-        for text, column, row, _attribute in romtext.LEGEND_RULES_TEXT:
-            assert _alpha_text(state, column, row, len(text)) == text
+        for _attribute, lines in romtext.LEGEND_RULES_CHAINS:
+            for text, column, row in lines:
+                assert _alpha_text(state, column, row, len(text)) == text
         assert all(word & 0x0100 for word in state.alpha_ram[8:20]), "two-row capitals, 0x4CFDA"
 
     def test_legend_rules_reveals_the_rom_rectangles_without_erasing_the_panel(self):

@@ -194,7 +194,7 @@ def test_skip_level_uses_rotation_and_preserves_inventory():
     assert state.players[0].potionsnum == 3
     assert state.players[0].mob_slot
     assert state.global_delay_timer == 0xB4
-    assert state.level_start_pending
+    assert state.level_players_active == 0
     assert any(
         state.alpha_ram[row * 64 + column]
         for row in range(30)
@@ -208,7 +208,7 @@ def test_skip_level_uses_rotation_and_preserves_inventory():
     assert state.players[0].status == int(PlayerStatus.ALIVE_HERE)
     assert state.players[0].mob_slot
     assert state.global_delay_timer == 0
-    assert not state.level_start_pending
+    assert state.level_players_active == 1
 
 
 def test_skip_level_rejects_non_gameplay_modes():
@@ -230,7 +230,7 @@ def test_skip_level_advances_treasure_countdown_before_start_screen():
 
     assert state.level_next_treasure in (3, 4, 5)
     assert state.mazenum_current == 104
-    assert state.level_start_pending
+    assert state.global_delay_timer and state.level_players_active == 0
 
 
 @requires_roms
@@ -251,7 +251,7 @@ def test_skip_level_neutralizes_an_in_flight_exit():
         state.levelnum_current, state.mazenum_current, state.maze_stride,
     ) == expected
     assert player.status == PlayerStatus.ALIVE_NEXT
-    assert state.level_start_pending
+    assert state.global_delay_timer and state.level_players_active == 0
 
 
 def test_skip_secret_room_restores_stashed_inventory(monkeypatch):
@@ -275,7 +275,7 @@ def test_skip_secret_room_restores_stashed_inventory(monkeypatch):
     state.secret_possible_counter = 5
     monkeypatch.setattr(
         level_transitions, "_finish_level_end",
-        lambda current: setattr(current, "level_start_pending", True),
+        lambda current: True,
     )
 
     assert debug_skip_level(state)
@@ -296,14 +296,14 @@ def test_skip_secret_room_splash_does_not_duplicate_unstashed_inventory(
     state.level_next, state.maze_next = 20, 41
     state.secret_player = 0
     state.secret_trick_id = 0x54
-    state.level_start_pending = True
+    state.level_players_active = 0          # the room's start screen: nobody placed yet
     player = state.players[0]
     player.keysnum, player.potionsnum, player.supershot = 2, 3, 4
     state.monster_spawn_probability_bonus = 7
     state.secret_saved_supershot = 9
     monkeypatch.setattr(
         level_transitions, "_finish_level_end",
-        lambda current: setattr(current, "level_start_pending", True),
+        lambda current: True,
     )
 
     assert debug_skip_level(state)

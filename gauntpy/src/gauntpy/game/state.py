@@ -672,9 +672,6 @@ class GameState:
     # on the treasure/secret-room exit screen.
     global_delay_timer: int = 0
     bonus_amount: int = 0
-    # Port execution phase for the shared 0x904A4E timer. True after the next
-    # maze and its level splash are prepared, while hero placement is deferred.
-    level_start_pending: bool = False
     # 0x904B80: levels left before the next treasure room. Seeded with
     # getrandom(3)+3 the first time levelnum_current reaches 6
     # (maze_new_level_setup 0x438E4-0x438FC), decremented once per level on the

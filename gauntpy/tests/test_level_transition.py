@@ -385,7 +385,6 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
             game_mode=GameMode.NORMAL,
             global_delay_timer=2,
             dialog_timer=30,
-            level_start_pending=True,
         )
         state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
 
@@ -393,13 +392,12 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
         sess.main_start_game(state)
 
         assert state.global_delay_timer == 0
-        assert not state.level_start_pending
         assert spawned and spawned[0][1] == [0]
 
     def test_the_pass_that_enters_a_level_overruns_as_on_mame(self, monkeypatch):
         """tools/mame_replay.py shows the entry pass outlast a field, every time."""
         monkeypatch.setattr(level_transitions, "_spawn_level_players", lambda state, survivors: None)
-        state = GameState(game_mode=GameMode.NORMAL, global_delay_timer=1, level_start_pending=True)
+        state = GameState(game_mode=GameMode.NORMAL, global_delay_timer=1)
         state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
         sess.main_start_game(state)
         assert state.vblank_semaphore == 1     # tick's closing check makes frame_overflow 8
@@ -428,7 +426,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
 
         assert state.game_mode == int(GameMode.NORMAL)
         assert state.global_delay_timer > 0
-        assert state.level_start_pending
+        assert state.level_players_active == 0          # the hero waits for the splash
         assert state.levelnum_current == 2 and state.mazenum_current == 1  # committed
         assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT)
         assert state.sound_log[-3:] == [0x39, 0xD7, 0x42]
@@ -438,7 +436,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
             sess.main_start_game(state)
 
         assert state.game_mode == int(GameMode.NORMAL)
-        assert not state.level_start_pending
+        assert state.level_players_active == 1
         assert state.maze is not None
         assert all(
             state.alpha_ram[row * 64 + column] == 0

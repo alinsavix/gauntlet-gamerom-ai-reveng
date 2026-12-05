@@ -716,6 +716,15 @@ struct text_desc {          // 12 bytes
 };
 ```
 
+The routine draws the string if the row, less the full-screen scroll offset (0x904F06), lies in 0-29, then reads
+the repeat byte; while `repeat + text_repeat_bias (0x904F00) - 1` stays above zero it follows `next_ptr` and draws
+again (0x2E46-0x2EAC). A descriptor that ends a chain needs no `next_ptr`, and the game's single descriptors are
+8 bytes with their string straight after: the status-panel price lines (0x575C2, 0x5759C, 0x575AE, 0x5757C), the
+level-flag notices (0x598B8-0x59980), the secret-room qualifiers (0x573D4). Its chains use repeat 2 on each
+descriptor but the last and 0 on the last: the panel's dungeon header (0x57628, five rows) and the legend's rules and
+credits (0x5A7E8, 0x5A858, 0x5A8AE, 0x5A99C, 0x5AB0E). **Confidence: Verified** by disassembly and by gauntpy drawing
+every one of them through a port of this routine with the lockstep comparing the alpha layer each frame (S-274).
+
 **Contradicted and corrected:** the two leading bytes are `col` then `row`, not
 `row` then `col`. `display_text_register` reads byte 0 into the term added last
 and byte 1 into the term scaled by 64 cells, and the descriptor chain at 0x5B58

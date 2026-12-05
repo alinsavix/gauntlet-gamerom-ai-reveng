@@ -88,7 +88,7 @@ def test_checkpoint_is_read_only_and_repeated_restores_are_independent():
     ("name", "value"),
     [
         ("maze", None), ("game_mode", int(GameMode.DEMO)),
-        ("level_start_pending", True), ("level_players_active", 0),
+        ("level_players_active", 0),
     ],
 )
 def test_partial_setup_never_becomes_a_baseline(name, value):
@@ -108,11 +108,11 @@ def test_new_mob_table_replaces_baseline_even_for_same_level_and_maze():
     session = HostSession(state)
     assert session.capture_level_start()
     state.mobs = MobTable()
-    state.level_start_pending = True
+    state.level_players_active = 0          # a new level behind its start screen
     state.players[0].keysnum = 5
     assert not session.restart_level()
     assert not session.capture_level_start()
-    state.level_start_pending = False
+    state.level_players_active = 1          # its heroes placed
     assert session.capture_level_start()
     state.players[0].keysnum = 9
     assert session.restart_level()
@@ -239,7 +239,7 @@ def test_natural_and_shortcut_transitions_capture_after_all_setup_tails(transiti
         player_exit_sequence(state, 0, state.players[0].mob_slot, int(MazeObjIds.EXIT))
     _advance_to_capture(session)
     assert state.mobs is not old_mobs
-    assert not state.level_start_pending
+    assert state.level_players_active > 0
     assert state.players[0].active and state.players[0].mob_slot
     if transition == "secret":
         assert state.mazenum_current in (115, 116)

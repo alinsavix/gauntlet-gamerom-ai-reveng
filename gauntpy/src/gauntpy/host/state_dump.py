@@ -27,6 +27,8 @@ _SCHEMA_1_RETIRED_FIELDS = {
     "suppress_first_encounter_messages",
     # Python-only latches and a mirror of the walls' state words, gone in S-273.
     "random_pickups_setup_done", "thief_level_setup_done", "movable_wall_hits",
+    # The splash latch, gone in S-274: the countdown and the game mode say the same.
+    "level_start_pending",
 }
 DEFAULT_STATE_DUMP_DIR = Path(__file__).resolve().parents[3] / "traces" / "state-dumps"
 _SCHEMA_1_ADDED_FIELDS = {

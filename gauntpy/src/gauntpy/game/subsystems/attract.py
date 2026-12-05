@@ -290,70 +290,67 @@ def _update_title_logo_motion(state: GameState) -> None:
             return
 
 
-# ROM: part game:0x4CD1C,game:0x4CDB8,game:0x4CFAE,game:0x4CFDA | Combines the legend curtain and three page text/reveal portions; monster/rules MOB adjustments and scroll state are split into other functions.
-def _write_legend_alpha(state: GameState) -> None:
-    """load_legend_page's opaque 29-column curtain and ROM text page."""
-    fill_alpha_rect(state, 0, 0, 29, 30, alpha_word(0x8000))
-    page = int(state.attract_legend)
-    if page == 1:
-        fill_alpha_rect(state, 16, 3, 10, 14, 0)
-    if page == 2:
-        # draw_legend_rules_page 0x4D088-0x4D0EC reveal windows precede text.
-        for column, width, row, height in (
-            (0, 5, 2, 5), (0, 5, 10, 9), (0, 5, 22, 7),
-            (22, 7, 2, 5), (24, 5, 11, 6), (24, 5, 20, 9),
-        ):
-            fill_alpha_rect(state, column, row, width, height, 0)
-    if page == 2:
-        write_alpha_large_text(state, 8, 0, "LEGEND", 0x8000)
-        for text, column, row, attribute in romtext.LEGEND_RULES_TEXT:
-            write_alpha_text(state, column, row, text, attribute)
-        return
-    elif page == 1:
-        write_alpha_large_text(state, 6, 0, "MONSTERS", 0x8000)
-        for text, column in (
-            ("Type", 1), ("Fight", 12), ("Shoot", 18), ("Magic", 24),
-        ):
-            write_alpha_text(state, column, 18, text, 0x8000)
-        write_alpha_text(state, 1, 3, "Type", 0x8000)
-        for index, (name, fight, shoot, magic) in enumerate(
-            romtext.LEGEND_MONSTER_ROWS
-        ):
-            art_row = 4 + index + (2 if index == 9 else 0)
-            table_row = 19 + index
-            write_alpha_text(state, 0, art_row, name, 0x9000)
-            write_alpha_text(state, 0, table_row, name, 0x9000)
-            for text, column in ((fight, 15), (shoot, 20), (magic, 25)):
-                attribute = romtext.LEGEND_MONSTER_VALUE_ATTRIBUTES[text]
-                write_alpha_text(state, column, table_row, text, attribute)
-        return
-    else:
-        records = romtext.LEGEND_CREDITS_TEXT
-    for text, column, row in records:
-        attribute = 0x8800 if page == 0 and column == 4 else 0x8000
-        write_alpha_text(state, column, row, text, attribute)
+# ROM: direct game:0x4CFAE | The credits page: two descriptor chains.
+def draw_legend_overview_page(state: GameState) -> None:
+    """0x4CFAE -- headings in white, names in the second colour."""
+    from .display import display_text, text_chain
+
+    for attribute, lines in romtext.LEGEND_CREDITS_CHAINS:          # 0x4CFBE, 0x4CFD0
+        display_text(state, text_chain(lines), attribute)
 
 
-# ROM: part game:0x4CFDA | Decorative MOB picture/position writes extracted from draw_legend_rules_page.
-def _adjust_legend_rules_mobs(state: GameState) -> None:
-    """Port draw_legend_rules_page's decorative MOB writes at 0x4CFF8."""
-    for slot, picture in (
+# ROM: direct game:0x4CFDA | The rules page: its scroll, decorative records, title, six reveal windows and three descriptor chains.
+def draw_legend_rules_page(state: GameState) -> None:
+    """0x4CFDA -- the pickups and walls, each beside its picture."""
+    from .display import display_large_text_at, display_text, text_chain
+
+    state.scroll_x = 0x2C                                            # 0x4CFE8
+    state.scroll_y = 0x108                                           # 0x4CFF0
+    for slot, picture in (                                           # 0x4CFF8-0x4D028
         (0x24F, 0x09A2), (0x2CF, 0x2728), (0x2D0, 0x272C),
         (0x2EF, 0x2730), (0x2F0, 0x2734), (0x30F, 0x2738),
         (0x310, 0x273C),
     ):
         state.mobs.picture[slot] = picture
-    for slot, delta in (
+    for slot, delta in (                                             # 0x4D030-0x4D058
         (0x2C3, 0x0100), (0x2C4, -0x0100), (0x2E3, 0x0200),
         (0x303, 0x0200), (0x323, -0x0100), (0x324, 0x0600),
     ):
         state.mobs.vpos[slot] = (state.mobs.vpos[slot] + delta) & 0xFFFF
+    display_large_text_at(state, 14 - len("LEGEND"), 0, "LEGEND", 0x8000)   # 0x4D082
+    for column, width, row, height in (                              # 0x4D088-0x4D0EC
+        (0, 5, 2, 5), (0, 5, 10, 9), (0, 5, 22, 7),
+        (22, 7, 2, 5), (24, 5, 11, 6), (24, 5, 20, 9),
+    ):
+        fill_alpha_rect(state, column, row, width, height, 0)        # alpha_clear_rect
+    for attribute, lines in romtext.LEGEND_RULES_CHAINS:             # 0x4D0FA-0x4D11E
+        display_text(state, text_chain(lines), attribute)
 
 
-# ROM: part game:0x4CDB8 | Fourteen MOB position adjustments extracted from draw_legend_monsters_page.
-def _adjust_legend_monster_mobs(state: GameState) -> None:
-    """Port draw_legend_monsters_page's fourteen position adjustments."""
-    for array, slot, delta in (
+# ROM: direct game:0x4CDB8 | The monsters page: its scroll, title, art window, headings, capability table and fourteen record nudges.
+def draw_legend_monsters_page(state: GameState) -> None:
+    """0x4CDB8 -- each monster beside its picture, and what hurts it."""
+    from .display import display_large_text_at
+
+    state.scroll_x = 0xE0                                            # 0x4CDC6
+    state.scroll_y = 0x100                                           # 0x4CDCE
+    display_large_text_at(state, 14 - len("MONSTERS"), 0, "MONSTERS", 0x8000)   # 0x4CDF8
+    fill_alpha_rect(state, 16, 3, 10, 14, 0)                         # 0x4CE0E alpha_clear_rect
+    write_alpha_text(state, 1, 18, "Type", 0x8000)                   # 0x4CE2E
+    write_alpha_text(state, 1, 3, "Type", 0x8000)                    # 0x4CE4C
+    for text, column in (("Fight", 12), ("Shoot", 18), ("Magic", 24)):   # 0x4CE64-0x4CE94
+        write_alpha_text(state, column, 18, text, 0x8000)
+    for index, (name, fight, shoot, magic) in enumerate(             # 0x4CEA2-0x4CF30
+        romtext.LEGEND_MONSTER_ROWS
+    ):
+        table_row = 19 + index
+        art_row = 4 + index + (2 if index == 9 else 0)
+        write_alpha_text(state, 0, table_row, name, 0x9000)
+        write_alpha_text(state, 0, art_row, name, 0x9000)
+        for text, column in ((fight, 15), (shoot, 20), (magic, 25)):
+            attribute = romtext.LEGEND_MONSTER_VALUE_ATTRIBUTES[text]
+            write_alpha_text(state, column, table_row, text, attribute)
+    for array, slot, delta in (                                      # 0x4CF34-0x4CF9C
         (state.mobs.hpos, 0x257, -0x0400),
         (state.mobs.vpos, 0x258, -0x0400),
         (state.mobs.hpos, 0x279, 0x0400),
@@ -372,29 +369,28 @@ def _adjust_legend_monster_mobs(state: GameState) -> None:
         array[slot] = (array[slot] + delta) & 0xFFFF
 
 
-# ROM: direct game:0x4CD1C | Legend maze/palette reload and page dispatch boundary; page bodies are mostly extracted.
-# ROM: part game:0x4CDB8,game:0x4CFDA | Inlines the selected monster/rules page scroll-register assignments before calling their extracted drawing portions.
+# ROM: direct game:0x4CD1C | The legend maze, the opaque curtain, the page's palette and the page itself.
 def load_legend_page(state: GameState) -> None:
-    """Port load_legend_page 0x4CD1C, including its maze/palette reload."""
+    """Port load_legend_page 0x4CD1C for page ``attract_legend``."""
     from .. import maze
-    from .player_lifecycle import setup_infopanel
 
-    maze.reset_and_load_level(
+    page = int(state.attract_legend)                                 # 0x4CD24
+    from ..alpha_memory import fill_alpha_words
+
+    for row in range(30):                                            # 0x4CD3C-0x4CD5E: the curtain,
+        fill_alpha_words(state, row * 64, 29, 0x8000)                # an inline loop, not a call
+    maze.reset_and_load_level(                                       # 0x4CD28-0x4CD36, 0x4CD60
         state, state.levelnum_current, maze_number=_LEGEND_MAZE,
     )
-    if state.attract_legend == 1 and state.maze is not None:
+    if page == 1 and state.maze is not None:                         # 0x4CD66-0x4CD88
         maze.initialize_maze_color_ram(state, state.maze, floorcolor=7)
-    maze_hide(state)                                   # 0x44536
-    setup_infopanel(state, -1)
-    if state.attract_legend == 2:
-        state.scroll_x = 0x2C
-        state.scroll_y = 0x108
-        _adjust_legend_rules_mobs(state)
-    elif state.attract_legend == 1:
-        state.scroll_x = 0xE0
-        state.scroll_y = 0x100
-        _adjust_legend_monster_mobs(state)
-    _write_legend_alpha(state)
+    if page == 0:                                                    # 0x4CD8E
+        draw_legend_overview_page(state)
+    elif page == 2:                                                  # 0x4CD9C
+        draw_legend_rules_page(state)
+    else:
+        draw_legend_monsters_page(state)                             # 0x4CDA8
+
 
 # Recorded demo input streams, transcribed from ROM (row76.bin).  Each is a
 # flat list of bytes read as [timer, joystick] pairs, with 0xFF = message marker
@@ -696,8 +692,12 @@ def start_attract_screen(state: GameState, mode: int) -> None:
     elif mode == int(GameMode.DEMO):                  # 0x44514
         attract_demo_init(state)
     elif mode == int(GameMode.LEGEND):                # 0x4452C
+        from .player_lifecycle import setup_infopanel
+
         state.attract_legend = 2
-        load_legend_page(state)                    # 0x44536-0x44552
+        maze_hide(state)                           # 0x44536
+        setup_infopanel(state, -1)                 # 0x44542
+        load_legend_page(state)                    # 0x44552
 
 
 # ROM: direct game:0x449D4 | Recorded demo initialization boundary; maze acquisition has an explicit ROM-less fallback and gameplay callees remain delegated.

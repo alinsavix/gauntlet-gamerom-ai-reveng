@@ -47,7 +47,7 @@ __all__ = [
     "TREASURE_ROOM_TITLE", "TREASURE_ROOM_LINES",
     "SECRET_ROOM_TITLE", "SECRET_ROOM_LINES", "SECRET_CHALLENGE_QUALIFIERS",
     "SECRET_HINT_HEADER", "SECRET_OBJECTIVE_HINTS",
-    "DUNGEON_HEADER_GLYPHS", "LEGEND_RULES_TEXT", "LEGEND_CREDITS_TEXT",
+    "DUNGEON_HEADER_GLYPHS", "LEGEND_RULES_CHAINS", "LEGEND_CREDITS_CHAINS",
     "LEGEND_MONSTER_ROWS",
 ]
 
@@ -280,22 +280,16 @@ GAMEPLAY_TIPS = (
 
 # ``load_legend_page`` rules page, ROM 0x5A6CE-0x5A8AB. Coordinates are the
 # linked descriptor records consumed by draw_legend_rules_page (0x4CFDA).
-LEGEND_RULES_TEXT = (
-    ("FOOD", 6, 3, 0x9000), ("MAGIC", 6, 5, 0x9000),
-    ("POTIONS", 6, 6, 0x9000), ("INVISIBILITY", 6, 11, 0x9000),
-    ("INVULNERABILITY", 6, 12, 0x9000),
-    ("REPULSIVENESS", 6, 13, 0x9000),
-    ("REFLECTIVE SHOTS", 6, 15, 0x9000),
-    ("10 SUPER SHOTS", 6, 16, 0x9000),
-    ("TRANSPORTABILITY", 6, 18, 0x9000),
-    ("WALL/FLOOR TYPES", 6, 20, 0x8000),
-    ("FORCE FIELD", 12, 22, 0x8800), ("WALL", 6, 23, 0x9000),
-    ("STUN TILE", 14, 24, 0x8800),
-    ("DESTRUCTABLE", 6, 25, 0x9000), ("TRAP", 19, 26, 0x8800),
-    ("MOVEABLE", 6, 27, 0x9000), ("EXIT", 19, 28, 0x8800),
-    ("TREASURE", 13, 3, 0x8800), ("KEY", 18, 6, 0x8800),
-    ("TEMPORARY", 0, 8, 0x8000), ("POTIONS", 0, 9, 0x8000),
-    ("PERMANENT", 20, 9, 0x8000), ("POTIONS", 22, 10, 0x8000),
+LEGEND_RULES_CHAINS = (
+    # draw_legend_rules_page's three display_text chains: (attribute, lines).
+    (0x9000, (("FOOD", 6, 3), ("MAGIC", 6, 5), ("POTIONS", 6, 6), ("INVISIBILITY", 6, 11),
+              ("INVULNERABILITY", 6, 12), ("REPULSIVENESS", 6, 13), ("REFLECTIVE SHOTS", 6, 15),
+              ("10 SUPER SHOTS", 6, 16), ("TRANSPORTABILITY", 6, 18), ("WALL", 6, 23),
+              ("DESTRUCTABLE", 6, 25), ("MOVEABLE", 6, 27))),                       # 0x5A7E8
+    (0x8800, (("TREASURE", 13, 3), ("KEY", 18, 6), ("FORCE FIELD", 12, 22), ("STUN TILE", 14, 24),
+              ("TRAP", 19, 26), ("EXIT", 19, 28))),                                 # 0x5A858
+    (0x8000, (("WALL/FLOOR TYPES", 6, 20), ("POTIONS", 22, 10), ("PERMANENT", 20, 9),
+              ("POTIONS", 0, 9), ("TEMPORARY", 0, 8))),                             # 0x5A8AE
 )
 
 # ``draw_legend_monsters_page`` table, ROM 0x5A56E-0x5A669. Each row is
@@ -319,18 +313,14 @@ LEGEND_MONSTER_VALUE_ATTRIBUTES = {
     "STUN": 0x8C00,
 }
 
-# Credits descriptor chains at ROM 0x5A99C/0x5AB0E.
-LEGEND_CREDITS_TEXT = (
-    ("DESIGNER/PROGRAMMER:", 2, 0), ("ED LOGG", 4, 1),
-    ("GAME PROGRAMMER:", 2, 3), ("BOB FLANAGAN", 4, 4),
-    ("VIDEO GRAPHICS:", 2, 6), ("SAM COMSTOCK", 4, 7),
-    ("SUSAN G. MCBRIDE", 4, 8), ("ALAN MURPHY", 4, 9),
-    ("WILL NOBLE", 4, 10), ("ENGINEER:", 2, 12),
-    ("PAT MCCARTHY", 4, 13), ("TECHNICIAN:", 2, 15),
-    ("CRIS DROBNY", 4, 16), ("SOUND DESIGN:", 2, 18),
-    ("HAL CANON", 4, 19), ("BRAD FULLER", 4, 20),
-    ("EARL VICKERS", 4, 21), ("CABINET DESIGN:", 2, 23),
-    ("KEN HATA", 4, 24), ("SPECIAL THANKS TO:", 2, 26),
-    ("MIKE ALBAUGH", 4, 27), ("DAVE THEURER", 4, 28),
-    ("AND MANY OTHERS", 4, 29),
+# draw_legend_overview_page's two display_text chains: (attribute, lines).
+LEGEND_CREDITS_CHAINS = (
+    (0x8000, (("DESIGNER/PROGRAMMER:", 2, 0), ("GAME PROGRAMMER:", 2, 3), ("VIDEO GRAPHICS:", 2, 6),
+              ("ENGINEER:", 2, 12), ("TECHNICIAN:", 2, 15), ("SOUND DESIGN:", 2, 18),
+              ("CABINET DESIGN:", 2, 23), ("SPECIAL THANKS TO:", 2, 26))),          # 0x5A99C
+    (0x8800, (("ED LOGG", 4, 1), ("BOB FLANAGAN", 4, 4), ("SAM COMSTOCK", 4, 7),
+              ("SUSAN G. MCBRIDE", 4, 8), ("ALAN MURPHY", 4, 9), ("WILL NOBLE", 4, 10),
+              ("PAT MCCARTHY", 4, 13), ("CRIS DROBNY", 4, 16), ("HAL CANON", 4, 19),
+              ("BRAD FULLER", 4, 20), ("EARL VICKERS", 4, 21), ("KEN HATA", 4, 24),
+              ("MIKE ALBAUGH", 4, 27), ("DAVE THEURER", 4, 28), ("AND MANY OTHERS", 4, 29))),  # 0x5AB0E
 )

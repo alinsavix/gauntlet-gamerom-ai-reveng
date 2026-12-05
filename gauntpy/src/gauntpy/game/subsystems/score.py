@@ -249,9 +249,16 @@ def write_info_panel_header(state: GameState) -> None:
         state, PANEL_COLUMN, 0, PANEL_WIDTH, LEVEL_ROW + 1,
         alpha_word(0x8000),
     )
+    from .display import TextDescriptor, display_text
+
     if state.mazenum_current < 0x68:
-        for row, glyphs in enumerate(romtext.DUNGEON_HEADER_GLYPHS):
-            write_alpha_glyphs(state, 30, row, glyphs, 0x9400)
+        # 0x4532A: one descriptor chain (0x57628 -> 0x575FC), a row each.
+        from .display import text_chain
+
+        display_text(state, text_chain(
+            ("".join(map(chr, glyphs)), 30, row)
+            for row, glyphs in enumerate(romtext.DUNGEON_HEADER_GLYPHS)
+        ), 0x9400)
         write_alpha_text(
             state, LEVEL_LABEL_COLUMN, LEVEL_ROW, romtext.TEXT_LEVEL, 0x8000,
         )
@@ -262,7 +269,7 @@ def write_info_panel_header(state: GameState) -> None:
     else:
         # setup_infopanel 0x45314-0x4537C: after the seven-row clear, the
         # 0x5758E descriptor writes only TIME: at alpha column 34, row 1.
-        write_alpha_text(state, 34, 1, romtext.TEXT_TIME, 0x8000)
+        display_text(state, TextDescriptor(34, 1, romtext.TEXT_TIME), 0x8000)
 
 
 # ROM: direct game:0x4529A | Maze-hide alpha rewrite boundary; reuses the maze-show clear operation and fills the information-panel region.
@@ -327,18 +334,20 @@ def write_pricing_lines(state: GameState) -> None:
     """The bottom of the panel: what a coin buys, or free play's health."""
     from .session import _HEALTH_PER_COIN_TABLE
 
+    from .display import TextDescriptor, display_text
+
     paid = state.two_player_mode
-    write_alpha_text(state, 30, 28, romtext.TEXT_PRICE_HEALTH, 0x8000)
+    display_text(state, TextDescriptor(30, 28, romtext.TEXT_PRICE_HEALTH), 0x8000)  # 0x453A6: 0x575C2
     if paid:
-        write_alpha_text(state, 33, 27, romtext.TEXT_ONE_COIN, 0x8000)
+        display_text(state, TextDescriptor(33, 27, romtext.TEXT_ONE_COIN), 0x8000)   # 0x5759C
     else:
-        write_alpha_text(state, 30, 27, romtext.TEXT_FREE_PLAY, 0x8000)
+        display_text(state, TextDescriptor(30, 27, romtext.TEXT_FREE_PLAY), 0x8000)  # 0x575AE
     index = state.game_settings & 0x1F if paid else 0x1F
     write_alpha_decimal(state, 30, 28, _HEALTH_PER_COIN_TABLE[index], 4, 0x8000)
     if paid:
         coins = ((state.game_settings & 0x300) >> 8) + 1
         if coins > 1:
-            write_alpha_text(state, 33, 29, romtext.TEXT_COIN_MIN, 0x8400)
+            display_text(state, TextDescriptor(33, 29, romtext.TEXT_COIN_MIN), 0x8400)  # 0x45446: 0x5757C
             write_alpha_decimal(state, 31, 29, coins, 1, 0x8400)
 
 
@@ -598,7 +607,9 @@ def write_secret_name_entry(state: GameState, player_index: int) -> None:
     row = player_index * 5 + 7
     cursor = state.players[player_index].initials_cursor
     write_alpha_large_text(state, 4, 1, "ENTER YOUR", 0x8000)
-    write_alpha_text(state, 3, 4, "'LAST-NAME FIRST-NAME'", 0x8000)
+    from .display import TextDescriptor, display_text
+
+    display_text(state, TextDescriptor(3, 4, "'LAST-NAME FIRST-NAME'"), 0x8000)   # 0x54FB6: 0x5DA2A
     for offset, code in enumerate(state.secret_name_buffer[:29]):
         attribute = 0xB000 + player_index * 0x0400
         if offset != cursor:
