@@ -84,12 +84,22 @@ None of these is a known difference in play the harness can see; each is a limit
   name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
   game. Each screen flight starts MAME just before what it is there to show.
 
-* **The EEPROM save check runs on gauntpy's first frame** (S-277). The ROM loads `eeprom_write_timer` with 0x8CA0
-  as it loads the image (0x43086), so its first check of what to save comes ten minutes after boot; gauntpy starts
-  it at 0, so `eeprom_periodic_write` checks at once and counts one behind the ROM from then. The check finds the
-  image it has just loaded, so it saves only what loading corrected. The lockstep cannot see this either.
+* **The EEPROM save check runs on gauntpy's first frame** (S-277, left as is in S-279). The ROM loads
+  `eeprom_write_timer` with 0x8CA0 as it loads the image (0x43086), so its first check of what to save comes ten
+  minutes after boot; gauntpy starts it at 0, so `eeprom_periodic_write` checks at once and counts one behind the
+  ROM from then. The check finds the image it has just loaded, so it saves only what loading corrected: play, the
+  screen and what is saved are the same, and only when the image is written differs. The lockstep cannot see it, and
+  making it load the saved settings to compare one timer was judged not worth it, so the entry stays open as a known
+  divergence, not as work to do.
 
 ## Resolved issues
+
+### S-279 · the EEPROM save timer left as is
+
+The owner's decision: the save timer's start (S-277) stays as it is. It changes only when gauntpy first writes the
+image it has just loaded, not play, the screen or what is saved, and the lockstep would have to load the saved
+settings to compare it. Its open entry and data-flow review now say so, and HANDOFF lists it with the differences
+kept on purpose.
 
 ### S-278 · shared code filed by the entry the game uses, and the operator screens left out
 

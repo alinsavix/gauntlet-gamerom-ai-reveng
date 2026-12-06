@@ -202,18 +202,19 @@ From `ISSUES.md`'s open issues and the last review:
    check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it when a field is
    added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game uses (S-278):
    regenerate the call graph first, since the data flow reads its references. The data flow's 114 differences are
-   reviewed; one is a difference in play the lockstep cannot see, the EEPROM save timer's start (S-277). Not
+   reviewed; one, the EEPROM save timer's start (S-277), is kept on purpose (S-279). Not
    compared: reads (`--reads` lists them), RAM no field covers (the maze cells, the alpha screen), and the order of
    the branches inside a routine.
 5. **Known differences kept on purpose:**
    - the thief's row-31 table spill (a bug in the original game);
    - the Slapstic bank pointer `ptr_maze_data`;
    - late frames on crowded levels not modelled (rule 110), so the colour pulse runs a phase apart after long loads;
-   - 9 of 605 hero moves in the cross-check plugin, explained in S-213.
+   - 9 of 605 hero moves in the cross-check plugin, explained in S-213;
+   - the EEPROM save timer starting at 0, so gauntpy's first save check comes on its first frame, not ten minutes
+     after boot (S-277, S-279).
 6. **Coverage:** 64 reachable ROM blocks no flight reaches, each needing a dedicated flight. ISSUES lists them by
    routine.
-7. **Housekeeping:** the branch `book_combined` is many commits ahead of its remote and nothing is pushed. Push only
-   when asked.
+7. **Housekeeping:** `book_combined` is pushed through S-279. Push only when asked.
 
 ## Repository hygiene
 
