@@ -120,7 +120,8 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
 - **`tools/check_all.py`:** runs the flights and the ROM comparisons (sweeps, level loads, thief, dragon,
   forcefields, name entry, secret rooms, MAME demo) inside one process budget.
 - **`tools/rom_coverage.py`:** records which game-ROM blocks each flight and check runs. It reports what nothing
-  runs; the 64 reachable blocks left are listed in ISSUES.
+  runs; the 60 reachable blocks left are listed in ISSUES, each with what it handles. Tests that run ROM code
+  record too, with `GAUNTPY_ROM_COVERAGE=<dir>` set (S-280).
 
 ## Evidence tools
 
@@ -134,6 +135,8 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   or a truncated last instruction shows `$aaaaaaaa`. radare2's `af` stops at code another function already owns, so
   analyse each root on its own and put the loader's empty entry back after it, as
   `rom_callgraph.analysis_script` does: `af-*` would also drop the entries that make a `jmp` a tail call (S-278).
+  The call graph, the data flow and the coverage map all analyse this way and file shared code by
+  `instruction_owner`, counting jump-table destinations as referenced (S-280).
 - **Finding calls:** scan all four 68k forms (`4EB9`/`4EF9` and `4EB8`/`4EF8`). The compiler also calls through
   registers: `movea.l #routine,a2`, then `jsr (a2)` many times (`sound_play` is usually in a2).
 - **Unicorn:** `RomMachine` in `tools/rom_exec.py` runs ROM routines on a loaded state. Set the CPU model to M68000
@@ -212,8 +215,9 @@ From `ISSUES.md`'s open issues and the last review:
    - 9 of 605 hero moves in the cross-check plugin, explained in S-213;
    - the EEPROM save timer starting at 0, so gauntpy's first save check comes on its first frame, not ten minutes
      after boot (S-277, S-279).
-6. **Coverage:** 64 reachable ROM blocks no flight reaches, each needing a dedicated flight. ISSUES lists them by
-   routine.
+6. **Coverage:** 60 reachable ROM blocks no flight reaches, none judged worth a flight of its own; 8 of them run
+   against the ROM in tests. ISSUES says what each one handles. The monster walk's marker repairs (9) and a moving
+   exit landing on a hero or the thief (2) are gauntpy-modelled and unchecked, so they would come first.
 7. **Housekeeping:** `book_combined` is pushed through S-279. Push only when asked.
 
 ## Repository hygiene

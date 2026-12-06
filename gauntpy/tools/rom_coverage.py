@@ -93,6 +93,17 @@ _UNREACHABLE_REASONS = {
                  "cell 0x400 or more, which a row-masked cell never is, and left below 0x20, which needs a "
                  "door on row 0, whose cells are the heroes' and shots' records; the queue starts at a touched "
                  "door cell (0x51F9E) and the up arm stops short of row 0 (0x45C5A)",
+    "multiplier floor": "thief_steal_from_player's last tie-break (0x4E30C) needs a multiplier of 0, and every write "
+                        "keeps it at 1 or more: 1 when a hero's counters reset (0x433A4) and when the thief takes "
+                        "it (0x4E3EC), 2 more per treasure with company (0x51A2A), the treasure cap of twice the "
+                        "heroes on the level (0x51A60), one less only from above 1 (0x51A84-0x51A96), and a "
+                        "death's cap of 1 or twice the survivors (0x46C2E-0x46C48)",
+    "live maze table": "maze_checknum skips an empty entry at or below 0x65 (0x52EF8-0x52F18), and no entry is "
+                       "empty: run against the ROM, it leaves every candidate 0-0x65 as it is",
+    "unsigned clamps": "secret_name_entry_update tests its repeat counter with tst and then bcs (0x5503A) and "
+                       "subq to 0xFFFF and then bcc (0x55062): tst clears the carry, so the first never branches "
+                       "to the reset, and the counter reaches the second only from 0, so the -0xA0 clamp never "
+                       "runs; player_death_sequence's editor makes the same tests signed (0x49E4A, 0x49E74)",
 }
 _UNREACHABLE = {
     **{a: "level 9999" for a in (0x5EB7C, 0x5EB86, 0x5EB8C, 0x5EB90, 0x5EB96, 0x5EB9A, 0x5EBA0, 0x5EBA6,
@@ -113,6 +124,9 @@ _UNREACHABLE = {
     **{a: "march drift" for a in (0x5E19A, 0x5E264, 0x5E330)},
     **{a: "dragon compass" for a in (0x540A6, 0x540B0)},
     **{a: "door rows" for a in (0x45CE4, 0x45DD4)},
+    0x4E30C: "multiplier floor",
+    0x52F18: "live maze table",
+    **{a: "unsigned clamps" for a in (0x5504C, 0x55068)},
 }
 _UNREACHABLE_ROUTINES = {
     **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers
@@ -169,23 +183,38 @@ def _r2() -> str:
     raise SystemExit("rom_coverage: radare2 is not on PATH")
 
 
+def _dispatch() -> list[tuple[int, str]]:
+    """Every jump-table destination in the game ROM, with its table's name and index."""
+    sys.path.insert(0, str(_REPO / "doc" / "generated"))
+    from generate_control_target_report import dispatch_entries
+
+    return dispatch_entries((_REPO / "row76.bin").read_bytes())
+
+
 def _roots() -> list[tuple[int, str]]:
     """Every documented game routine, and every jump-table destination, with a name."""
     sys.path.insert(0, str(_REPO / "doc" / "generated"))
-    from generate_control_target_report import dispatch_entries, function_rows
+    from generate_control_target_report import function_rows
 
     roots = dict(function_rows((_REPO / "doc" / "07_function_index.md").read_text(encoding="utf-8")))
-    rom = (_REPO / "row76.bin").read_bytes()
-    for address, label in dispatch_entries(rom):
+    for address, label in _dispatch():
         roots.setdefault(address, label)
     return sorted(roots.items())
 
 
 def build_map() -> dict:
-    """Ask radare2 for each root's basic blocks; a block shared by two roots belongs to the first."""
+    """Ask radare2 for each root's basic blocks, analysing each root on its own.
+
+    A block two roots reach belongs to ``rom_callgraph.instruction_owner``'s choice, the same rule
+    the call graph and the data flow file by: the nearest entry before it, unless nothing references
+    that entry and an earlier root reaches the block too (S-278). With every root's function left in
+    place, a later root's analysis stopped at the code an earlier one owned, and 19 routines kept no
+    blocks at all.
+    """
+    import rom_callgraph
+
     roots = _roots()
-    # The loader declares each routine with af+ and no blocks: clear that before analysing.
-    script = "\n".join(f"af- {a:#x}\naf @ {a:#x}\n?e ROOT {a:#x}\nafbj @ {a:#x}" for a, _ in roots)
+    script = rom_callgraph.analysis_script(roots, "afbj @ {address}")
     with tempfile.TemporaryDirectory() as work:
         commands = Path(work) / "blocks.r2"
         commands.write_text(script + "\n", encoding="ascii")
@@ -195,22 +224,33 @@ def build_map() -> dict:
             cwd=_REPO, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
             env={**os.environ, "PYTHONUTF8": "1"},
         ).stdout
-    names = dict(roots)
-    routines, owner, current = [], {}, None
+    blocks: dict[int, list[tuple[int, int]]] = {}
+    current = None
     for line in out.splitlines():
         if line.startswith("ROOT "):
             current = int(line.split()[1], 16)
             continue
         if current is None or not line.startswith("["):
             continue
-        blocks = []
-        for block in json.loads(line):
-            start, size = block["addr"], block["size"]
-            if _GAME[0] <= start < _GAME[1] and start not in owner:
-                owner[start] = current
-                blocks.append([start, size])
-        routines.append({"entry": current, "name": names[current], "blocks": sorted(blocks)})
+        blocks[current] = [(block["addr"], block["size"]) for block in json.loads(line)
+                           if _GAME[0] <= block["addr"] < _GAME[1]]
         current = None
+    # Each block start's roots: those with a block there, or one running across it.
+    reached: dict[int, set[int]] = {}
+    for root, found in blocks.items():
+        for start, _ in found:
+            reached.setdefault(start, set()).add(root)
+    starts = sorted(reached)
+    for root, found in blocks.items():
+        for start, size in found:
+            for inside in starts[bisect.bisect_right(starts, start):bisect.bisect_left(starts, start + size)]:
+                reached[inside].add(root)
+    referenced = rom_callgraph.referenced_entries()
+    routines = []
+    for entry, name in roots:
+        own = sorted([start, size] for start, size in blocks.get(entry, [])
+                     if rom_callgraph.instruction_owner(start, reached, referenced) == entry)
+        routines.append({"entry": entry, "name": name, "blocks": own})
     return {"routines": routines}
 
 

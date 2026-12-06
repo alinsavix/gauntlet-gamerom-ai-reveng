@@ -20,8 +20,9 @@ For each game routine R, against the Python functions that name it:
 
 A tail jump, and a routine named as a value, are calls here, on both sides. OS calls compare by
 the routine a veneer jumps to. Each root is analysed on its own (``analysis_script``), and a call
-belongs to the nearest root at or before it whose analysis reaches it, unless no code references
-that root and an earlier one reaches the call too (``instruction_owner``); a jump-table destination
+belongs to the nearest root at or before it whose analysis reaches it, unless nothing references
+that root, no code and no jump table, and an earlier one reaches the call too (``instruction_owner``,
+``referenced_entries``); a jump-table destination
 belongs to the catalogued routine at or before it. A routine
 gauntpy has no function for is looked through: what it calls, its caller may call. A ``part``
 annotation is a piece of a routine's body, so reaching it is not a call. A mismatch is a
@@ -107,6 +108,21 @@ def analysis_script(roots: list[tuple[int, str]], commands: str) -> str:
     return "\n".join(lines)
 
 
+def referenced_entries(targets: set[int] | None = None) -> set[int]:
+    """The entries the ROM references: ``targets`` (by default the call graph's) and the jump tables'.
+
+    A jump-table destination is reached through its table, never by a call or jump of its own, but
+    it is an entry the game uses all the same: without it ``instruction_owner`` hands an arm the
+    dispatching routine's analysis reaches to that routine.
+    """
+    import rom_coverage
+
+    if targets is None:
+        with _GRAPH.open(encoding="utf-8", newline="") as handle:
+            targets = {int(row["target"], 16) for row in csv.DictReader(handle)}
+    return set(targets) | {address for address, _ in rom_coverage._dispatch()}
+
+
 def instruction_owner(at: int, reached: dict[int, set[int]], referenced: set[int]) -> int:
     """The root an instruction belongs to, of those whose analysis reaches it.
 
@@ -174,7 +190,7 @@ def write_rom_graph() -> int:
             row["roots"].add(current)
     # A call belongs to its instruction's owner, of the roots whose analysis reaches it (a register
     # call may resolve only in a caller's analysis that flowed in).
-    referenced = {row["target"] for row in rows.values()}
+    referenced = referenced_entries({row["target"] for row in rows.values()})
     with _GRAPH.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, ["root", "at", "kind", "target"], lineterminator="\n")
         writer.writeheader()

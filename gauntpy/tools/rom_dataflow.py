@@ -15,7 +15,7 @@ on the condition codes tests what set them, and any other operand is read. A reg
 and a data register's source are followed through the routine in address order, past calls for
 a2-a6 and d2-d7 (the compiler keeps them across calls), until the register is loaded with
 something else. An access belongs to its instruction's root, as a call does in the call graph
-(``rom_callgraph.instruction_owner``, which reads the references in ``ROM_CALL_GRAPH.csv``, so
+(``rom_callgraph.instruction_owner``, which reads the references in ``ROM_CALL_GRAPH.csv`` and the jump tables, so
 ``rom_callgraph.py --write-rom`` comes first). A pointer the static pass cannot follow (an argument, a pointer read from memory) is
 resolved from ``ROM_DATA_TRACE.csv``: every game-ROM instruction's RAM reads and writes over
 check_all's flights, from a Unicorn memory hook (``--trace``), where they reach a field.
@@ -503,8 +503,7 @@ def write_rom_access() -> int:
         current = None
     # An access belongs to its instruction's owner (rom_callgraph.instruction_owner): a pointer another
     # root loaded before running into it may resolve it only in that root's analysis.
-    with rom_callgraph._GRAPH.open(encoding="utf-8", newline="") as handle:     # what the ROM references
-        referenced = {int(row["target"], 16) for row in csv.DictReader(handle)}
+    referenced = rom_callgraph.referenced_entries()
     with _ACCESS.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, ["root", "at", "address", "size", "mode", "indexed"], lineterminator="\n")
         writer.writeheader()

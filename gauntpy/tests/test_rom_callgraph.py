@@ -6,6 +6,8 @@ import importlib.util
 from pathlib import Path
 import sys
 
+import pytest
+
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_callgraph.py"
 sys.path.insert(0, str(TOOL.parent))
 SPEC = importlib.util.spec_from_file_location("gauntpy_rom_callgraph_tool", TOOL)
@@ -41,3 +43,14 @@ def test_shared_code_belongs_to_the_entry_the_game_uses():
     referenced = {0x5E888, 0x5E892, 0x5F598, 0x5F5A0}
     assert callgraph.instruction_owner(0x5E946, reached, referenced) == 0x5E892
     assert callgraph.instruction_owner(0x5F666, reached, referenced) == 0x5F5A0
+
+
+def test_a_jump_table_destination_counts_as_referenced():
+    """Nothing calls or jumps to a jump-table arm by itself, but its table is a reference: arm 1 of
+    richest_player_tie_jumptbl (0x4FE28) keeps its code from the routine that dispatches to it."""
+    if not (callgraph._REPO / "row76.bin").exists():
+        pytest.skip("needs the game ROM, row76.bin")
+    referenced = callgraph.referenced_entries(set())
+    assert 0x4FE28 in referenced
+    reached = {0x4FE30: {0x4FDB0, 0x4FE28}}
+    assert callgraph.instruction_owner(0x4FE30, reached, referenced | {0x4FDB0}) == 0x4FE28

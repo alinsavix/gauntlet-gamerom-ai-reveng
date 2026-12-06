@@ -39,17 +39,40 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-260): with every check and flight
-  recorded, 5,440 of the 5,725 mapped blocks run (95.0%). 125 more are known unreachable and 96 run only on the
-  real machine, so 98.8% of the rest run, and every routine is entered. None of the 64 left is worth a flight
-  of its own:
-  - *Reachable, not worth steering* (64): the thief's centring step two cells from its record, or below
-    row 31's anchor (0x4EAAE, 0x4EACC, 0x4EADC, S-252); the thief's tie-breaks for the richest hero, loot and setup arms
-    (12); the monster loop and potion scan wrapping at the end of the depth chain or a priority bucket, and
-    `failed_door_post`'s iterator fix-up (16), which `tests/test_rom_execution.py` runs against the ROM for 40
-    potion layouts, uncounted since coverage records only `check_all`; level-flow rarities (12); character
-    select's class arms (3); the name editors' held-stick repeat clamps (5); message boxes cut short by the
-    next screen (7); maze_place_object's type-0x3C count (0x45F32); and six single branches.
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-260, S-280): with every check and
+  flight recorded, 5,435 of the 5,720 mapped blocks run (95.0%). 129 more are known unreachable and 96 run only on
+  the real machine, so 98.9% of the rest run, and every routine is entered. Each of the 60 left was read in the
+  ROM (S-280). Eight of them run against the ROM in `tests/` (marked *tested*), which coverage does not count, since
+  it records only `check_all`. None is worth a flight of its own:
+  - *The monster walk's marker* (9). The walk stops at the record before `monster_iter_ptr`, so these run only
+    when the record being moved or removed is that marker, which needs the walk to start on it: the marker
+    following a Super Sorcerer that teleports (0x410AC) or a monster that steps (0x41386); handed back when the
+    creature removes itself (0x41504, 0x41514), to the chain's head if it was first (0x4150E); and stepped on when
+    the walk next meets it (0x414DE, 0x414EE), wrapping at the chain's end (0x414E8). Also `failed_door_post`
+    moving the marker with a pushed movable wall (0x427E4). No test runs them.
+  - *The potion scan's marker* (7, tested by `test_a_potion_blast_matches_the_rom`): the scan with no start head
+    (0x41536), destroying its own end marker (0x416D0, 0x416DA, 0x416E0), and meeting the moved marker (0x4170E,
+    0x41718, 0x4171E).
+  - *The thief* (13): its centring step two cells from its record, or below row 31's anchor (0x4EAAE, 0x4EACC,
+    0x4EADC, S-252); `thief_move_engine` failing (0x4ECFE); ties for what to steal (0x4E2FE, 0x4E306, 0x4E30A);
+    no victim found (0x4E4A8); its removal by an exit, with no killer (0x4F5FC, 0x4F644), and with a transport in
+    flight elsewhere (0x4F678, tested by `test_killing_the_thief_by_hand_matches_the_rom`); and two heroes tying
+    for richest (0x4FE30, 0x4FE72).
+  - *Level-flow rarities* (14): a coin for a dying hero (0x42CD2); TrapsLocal turning the drawn 0x80 flag into
+    0x2 (0x436F8); the treasure maze's counter wrapping past 0x72 (0x44EE4), onto 0x68 (0x44F06); the demo ending
+    with a box open (0x480D4); the first hero joining in a secret room (0x485BC, 0x486AE); a free-play reload with
+    `level_next_potion` 3 (0x4862A); the tally with a hero still in the exit animation (0x4D6A0, 0x4D7BA,
+    0x4D840); a moving exit landing on a hero (0x5293C) or the thief (0x52976); and a hero dying with their
+    transport sparkle showing (0x4696E).
+  - *Character select's stick arms* for classes 0, 2 and 3 (0x42E34, 0x42E54, 0x42E64); flights take class 1's.
+  - *The name editors' held-stick clamps* (3): over 160 frames held in the initials editor (0x49E54, 0x49E76)
+    and up in the secret-name editor (0x55046).
+  - *Message boxes* (5): the operator's reduce-text setting (`game_settings` 0x400; 0x4C7F4, 0x4C98E, 0x4CB3E), a
+    demo message over an open box (0x4C9D4), and one for a hero with no record (0x4CA2A).
+  - *Single branches* (6): a counter-clockwise odd-angle monster turning from a repulsive hero (0x418B2), an
+    object placed on the dragon's cell (0x45F32), the low-health warning with exactly one power (0x48852), a hit
+    dragon's path search moving to the next program (0x541DA) and wrapping past the fifth (0x541E4), and a
+    junction door left with no door beside it (0x5F936).
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236, S-246). The ROM's first step
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
@@ -93,6 +116,37 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-280 · the unreached blocks read, four found unreachable, and the block map filed like the call graph
+
+**Each block read.** Every block no check or flight runs was read in the ROM, and the suite was run with coverage
+recording (`GAUNTPY_ROM_COVERAGE`) to see which a test reaches: eight, all under the open item's *tested*. The
+item had said a test runs 16, the monster loop's wrap-arounds and `failed_door_post`'s fix-up among them; only the
+potion scan's seven and one of the thief's run. Four blocks cannot run, and `rom_coverage.py` now counts them apart
+with their proofs:
+- `thief_steal_from_player`'s last tie-break (0x4E30C) needs a multiplier of 0, and every one of the ROM's six
+  writes to `player_bonusmult` keeps it at 1 or more;
+- `maze_checknum`'s skip of an empty entry (0x52F18): run against the ROM, it leaves every candidate 0-0x65 as it
+  is;
+- two of `secret_name_entry_update`'s repeat clamps (0x5504C, 0x55068): it tests the counter unsigned, with `bcs`
+  after `tst`, which never branches, and `bcc` on a value that is always 0xFFFF; the initials editor tests the
+  same counter signed (0x49E4A, 0x49E74), so its clamps run.
+
+**The block map.** `rom_coverage.py map` left each root's function in place as it went, so `af` stopped at the
+code an earlier root had claimed and 19 routines kept no blocks. It now analyses each root on its own with
+`rom_callgraph.analysis_script` and files a shared block by `instruction_owner`, as the call graph and the data
+flow do. The map has 5,720 blocks, from 5,725, in all 403 routines; 370 are entered, from 353, and the same 64
+blocks are unreached. `monster_loop_core` and `monster_update_anim_tile` now own the walk's blocks laid out after
+them.
+
+**Jump-table arms count as referenced.** Nothing calls or jumps to a jump-table destination by itself, so
+`instruction_owner` handed an arm that the dispatching routine's analysis reached to that routine: nine arms kept
+no blocks. `rom_callgraph.referenced_entries` adds the jump tables' destinations to the call graph's targets, for
+all three tools. In the call graph 37 calls, and in the access table 92 accesses, moved into the arms they lie
+in; both comparisons still find 89 and 114 differences, all reviewed. `test_a_jump_table_destination_counts_as_referenced`
+holds the rule.
+Both suites pass (4,236; 3,774 passed and 462 skipped without the graphics ROMs), as do the call-graph and
+data-flow checks; the change models no ROM routine, so `check_all.py --affected` has nothing to run.
 
 ### S-279 · the EEPROM save timer left as is
 
