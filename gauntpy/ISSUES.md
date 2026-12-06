@@ -71,33 +71,58 @@ None of these is a known difference in play the harness can see; each is a limit
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
-* **Calls still in another order than the ROM's** (S-273, S-274). `tools/rom_callgraph.py --order` lists two routines,
-  `mob_collision_test` (4) and `player_tile_interact` (5). Their arms follow the ROM's case layout; what is left is
-  inside arms and is the compiler's layout, not the source's: the fight arm's kill path branches back into the ghost
-  arm's code (0x5232C), so by address the ROM scores before it draws the damage it in fact draws first, and gauntpy's
-  floor-clearing helper does the record removal the ROM's trap arm leaves to `pf_replace`.
+* **Calls still in another order than the ROM's** (S-273, S-274, S-278). `tools/rom_callgraph.py --order` lists three
+  routines, `mob_collision_test` (4), `player_tile_interact` (5) and `pf_replace` (2). Their arms follow the ROM's
+  case layout; what is left is inside arms and is the compiler's layout, not the source's: the fight arm's kill path
+  branches back into the ghost arm's code (0x5232C), so by address the ROM scores before it draws the damage it in
+  fact draws first; gauntpy's floor-clearing helper does the record removal the ROM's trap arm leaves to
+  `pf_replace`; and `pf_replace` tests for a tile marker first and branches away (0x5F352-0x5F360), so the
+  real-record arm it falls into comes first by address (0x5F36C, 0x5F376) and the marker's redraw after (0x5F38C),
+  where gauntpy's `if` keeps the order of the tests.
 * **What the screen comparison does not reach** (S-271): the attract demo, whose frame counter the replay counts
   passes by and the demo clears (0x44524), so MAME parts at once (`demo_compare.py` compares its state instead);
   name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
   game. Each screen flight starts MAME just before what it is there to show.
 
-* **An operator's change of settings is not ported** (S-277). `one_time_init` reads the settings word from the
-  OS (configuration item 12, 0x432AE) and `eeprom_load_config` compares its low byte with the game's own copy in
-  the EEPROM image (0x430A2-0x430B0). When they differ the ROM shows PRESS BOTH and counts down eleven seconds;
-  unless the two inputs it reads at 0x803000 are held (0x430EC-0x43102), it sets the score-reset bit (0x43160),
-  which `highscore_table_init` acts on next (doc/05), and saves. gauntpy keeps one settings word, so the two
-  cannot differ. The lockstep cannot see it: it stubs `eeprom_load_config` (`game_run._boot_rom`).
 * **The EEPROM save check runs on gauntpy's first frame** (S-277). The ROM loads `eeprom_write_timer` with 0x8CA0
   as it loads the image (0x43086), so its first check of what to save comes ten minutes after boot; gauntpy starts
   it at 0, so `eeprom_periodic_write` checks at once and counts one behind the ROM from then. The check finds the
   image it has just loaded, so it saves only what loading corrected. The lockstep cannot see this either.
-* **`tools/rom_callgraph.py` analyses shared code as radare2 first claims it** (S-276). It runs `af` on each root
-  with the earlier roots' functions in place, and `af` stops at code another function owns, so a call in a routine
-  that a register-argument entry runs into is credited to that entry (`pf_floor_update`, 0x5E892, keeps 3 of its
-  117 instructions behind `pf_floor_draw_xy`). `rom_dataflow.py` analyses each root from a clean slate and files
-  an instruction by the roots that reach it; doing the same in the call graph may move some of its reviewed calls.
 
 ## Resolved issues
+
+### S-278 · shared code filed by the entry the game uses, and the operator screens left out
+
+**The operator screens stay out.** The owner's decision: the operator-only maintenance screens (self-test, the
+operator menus, and the settings-change screen `eeprom_load_config` shows when the OS's settings differ from the
+game's saved copy, S-277) are not ported, as sound is not. The open item for the settings-change screen is gone;
+its data-flow review says why the comparison it starts is missing.
+
+**The call graph's analysis.** `rom_callgraph.py` ran `af` on each root with the earlier roots' functions still in
+place, and `af` stops at code another function owns, so a routine that a register entry runs into kept only what
+lay before the shared code: `pf_floor_update` kept 3 of its 117 instructions, and `pf_replace`'s calls went to
+`mob_place_tile`, the register entry before it. Both tools now
+share `analysis_script`, which deletes each root's function once it is read and puts back the loader's empty entry.
+That is not quite S-276's clean slate (`af-*`): the loader's entries are what make a `jmp` to a routine a tail call,
+and with them gone the first try lost 241 of them, the OS veneers among them. A call or access belongs to
+`instruction_owner`: the nearest root at or before its instruction whose analysis reaches it, unless no code
+references that root and an earlier one reaches the instruction too. Both rules are needed: `pf_floor_draw_xy`
+branches over `pf_floor_update`'s argument loads into the body, as `refresh_tile_visual` branches over the legacy
+entry at 0x5F644 into the redraw they share, and only the references tell the routine the game calls (0x5E892) from
+the entry nothing does (0x5F644). `ROM_CALL_GRAPH.csv` now holds 2,534 references, 119 fewer: 128 jumps the old analysis took for tail jumps
+lead into code the jumping root's own analysis now reaches, most of them between the arms of one routine, and 8
+calls in the OS's memory test and the jump at 0x414FA are new. Of the reviewed differences, four now belong to the routine that owns the code
+(`pf_floor_update`, `pf_replace`), `death_potion_score` does call `moblist_remove_and_clear` once its arm is read
+whole, and `monster_update_anim_tile` ends by branching back to `monster_loop_core`'s head, the loop gauntpy calls
+it from; 89 are reviewed. `--order` now also lists `pf_replace`, whose body it could not see before.
+
+**The data flow** files accesses the same way. `main_handle_dragon`'s fire and lock gates are its own again
+(0x545FA is an entry nothing references), as is the wall-visibility test in `pf_wall_draw` (0x5EAB8), which
+`pf_wall_draw_stack` had held; three reviews fell away with them. `thief_remove_and_drop_loot` reads
+`thief_tport_timer` and `thief_tport_dest` as attributes, not through `getattr`, so the comparison sees its test.
+114 differences, all reviewed, from 4,226 accesses. `test_rom_callgraph.py` checks the filing rule on both cases.
+Both suites (4,235 passed; 3,772 passed and 463 skipped without the graphics ROMs), both tools' checks, and the 32
+flights and 8 checks `check_all.py --affected` picks for the thief change pass.
 
 ### S-276 · what each routine does to RAM, against gauntpy's
 

@@ -132,7 +132,8 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   machines after `uv sync --all-extras`; `tools/rom_dataflow.py` decodes with it, since radare2 prints
   `movea.l #address` and `movea.l address` alike (doc/03 section 4.6). Disassemble from a full range,
   or a truncated last instruction shows `$aaaaaaaa`. radare2's `af` stops at code another function already owns, so
-  analyse a root that another runs into after `af-*` (S-276).
+  analyse each root on its own and put the loader's empty entry back after it, as
+  `rom_callgraph.analysis_script` does: `af-*` would also drop the entries that make a `jmp` a tail call (S-278).
 - **Finding calls:** scan all four 68k forms (`4EB9`/`4EF9` and `4EB8`/`4EF8`). The compiler also calls through
   registers: `movea.l #routine,a2`, then `jsr (a2)` many times (`sound_play` is usually in a2).
 - **Unicorn:** `RomMachine` in `tools/rom_exec.py` runs ROM routines on a loaded state. Set the CPU model to M68000
@@ -176,10 +177,10 @@ The latest commits are the S-259 to S-271 work:
 
 All 50 flights and 23 checks pass, and so do both suites. Both machines have screen captures, so `check_all.py` also
 runs "screens" on each: 99 frames of eight flights against MAME's screenshots, the same result on both.
-`ROM_CALL_GRAPH.csv` holds 2,653 ROM references; 89 differences are reviewed, and 77 calls go into routines the
+`ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 89 differences are reviewed, and 77 calls go into routines the
 crosswalk records as unported (veneers, Slapstic
 commands, OS services). `rom_dataflow.py` compares what each routine writes and tests in RAM (S-276):
-`ROM_DATA_ACCESS.csv` holds 4,261 ROM accesses, and its 118 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+`ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and its 114 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 
 ## What's left
 
@@ -190,19 +191,20 @@ From `ISSUES.md`'s open issues and the last review:
    cannot follow it), name entry, the bonus screens, and most of any crowded level. Both machines have captures and
    compare alike; recapture a flight (`screen_check.py capture NAME`) only when its route changes.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
-   EEPROM driver, coin handling. Whether the operator and self-test screens belong in the port is the owner's call.
+   EEPROM driver, coin handling. The operator-only maintenance screens (self-test, the operator menus, the
+   settings-change screen `eeprom_load_config` shows) stay out of the port by the owner's decision (S-278).
    Sound playback is deliberately out of scope.
 3. **Python-only structure still left** (S-275):
-   - 2 routines whose calls `rom_callgraph.py --order` finds in another order, both from the compiler's layout
+   - 3 routines whose calls `rom_callgraph.py --order` finds in another order, all from the compiler's layout
      inside an arm (ISSUES says how).
 4. **Function bodies beyond calls and data.** The call graph and `--order` compare which calls happen and in what
    order; `rom_dataflow.py` compares which `ram_map` fields each routine writes and tests (S-276), with a trace of
    check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it when a field is
-   added to `ram_map`). Its 118 differences are reviewed; two are differences in play the lockstep cannot see, the
-   settings-change screen and the EEPROM save timer's start (S-277). Not compared: reads (`--reads` lists them),
-   RAM no field covers (the maze cells, the alpha screen), and the order of the branches inside a routine.
-   `rom_callgraph.py` still analyses shared code as radare2 first claims it; analysing each root from a clean
-   slate, as the data-flow tool does, may move some of its reviewed calls.
+   added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game uses (S-278):
+   regenerate the call graph first, since the data flow reads its references. The data flow's 114 differences are
+   reviewed; one is a difference in play the lockstep cannot see, the EEPROM save timer's start (S-277). Not
+   compared: reads (`--reads` lists them), RAM no field covers (the maze cells, the alpha screen), and the order of
+   the branches inside a routine.
 5. **Known differences kept on purpose:**
    - the thief's row-31 table spill (a bug in the original game);
    - the Slapstic bank pointer `ptr_maze_data`;

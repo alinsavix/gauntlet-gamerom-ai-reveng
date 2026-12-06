@@ -685,8 +685,8 @@ def thief_remove_and_drop_loot(
 
     # 0x4F662-0x4F6A6 tears down an in-flight thief transporter transition
     # before creating the replacement pickup.
-    if getattr(state, "thief_tport_timer", -1) >= 0:
-        transition_slot = getattr(state, "thief_tport_dest", 0)
+    if state.thief_tport_timer >= 0:
+        transition_slot = state.thief_tport_dest
         if transition_slot and transition_slot != current_slot:
             state.mobs.unlink_and_clear(transition_slot)
         if state.mobs.picture[_THIEF_TPORT_ANIM_SLOT]:

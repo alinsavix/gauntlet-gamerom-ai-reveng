@@ -19,8 +19,10 @@ For each game routine R, against the Python functions that name it:
   into the same function calls.
 
 A tail jump, and a routine named as a value, are calls here, on both sides. OS calls compare by
-the routine a veneer jumps to. A call belongs to the nearest root at or before it whose analysis
-reaches it, and a jump-table destination to the catalogued routine at or before it. A routine
+the routine a veneer jumps to. Each root is analysed on its own (``analysis_script``), and a call
+belongs to the nearest root at or before it whose analysis reaches it, unless no code references
+that root and an earlier one reaches the call too (``instruction_owner``); a jump-table destination
+belongs to the catalogued routine at or before it. A routine
 gauntpy has no function for is looked through: what it calls, its caller may call. A ``part``
 annotation is a piece of a routine's body, so reaching it is not a call. A mismatch is a
 difference in shape, not in behaviour: the lockstep decides behaviour. ``CALL_GRAPH_REVIEW.csv``
@@ -81,6 +83,48 @@ def _register_calls(ops: list[dict]) -> list[tuple[int, int]]:
     return found
 
 
+def analysis_script(roots: list[tuple[int, str]], commands: str) -> str:
+    """A radare2 script analysing each root on its own: ``commands`` run on it after ``?e ROOT``.
+
+    ``af`` stops at code another function already owns, so with the earlier roots' functions in
+    place a routine that a register entry runs into keeps only what lies before the shared code
+    (``pf_floor_update`` at 0x5E892, after ``pf_floor_draw_xy`` at 0x5E888: 3 of its 117
+    instructions). Each root's function is deleted after it is read, and the loader's empty entry
+    put back, since those entries are what make a ``jmp`` to a routine a tail call (S-278).
+    """
+    entries = {}
+    for line in (_REPO / "doc" / "gauntlet_loader.r2").read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] == "af+":
+            entries[int(parts[1], 16)] = parts[2]
+    lines = []
+    for address, _ in roots:
+        lines += [f"af- {address:#x}", f"af @ {address:#x}", f"?e ROOT {address:#x}",
+                  *(command.format(address=f"{address:#x}") for command in commands.split("\n")),
+                  f"af- {address:#x}"]
+        if address in entries:
+            lines.append(f"af+ {address:#x} {entries[address]}")
+    return "\n".join(lines)
+
+
+def instruction_owner(at: int, reached: dict[int, set[int]], referenced: set[int]) -> int:
+    """The root an instruction belongs to, of those whose analysis reaches it.
+
+    The nearest root at or before it: the routine laid out there, or the jump-table destination,
+    rather than a caller whose analysis flowed in. An entry no code references, though, takes no
+    code an earlier root also reaches: ``refresh_tile_visual`` (0x5F5A0) branches over the
+    unreferenced legacy entry at 0x5F644 into the redraw they share (0x5F65E, 0x5F666), where
+    ``pf_floor_draw_xy`` (0x5E888) branches over ``pf_floor_update``'s argument loads into the
+    body of a routine the game calls (S-278).
+    """
+    roots = reached[at]
+    before = sorted((root for root in roots if root <= at), reverse=True)
+    for index, root in enumerate(before):
+        if root in referenced or index == len(before) - 1:
+            return root
+    return min(roots)
+
+
 def write_rom_graph() -> int:
     """Ask radare2 for every root's outgoing calls and tail jumps, and keep them."""
     import rom_coverage
@@ -90,8 +134,7 @@ def write_rom_graph() -> int:
         for row in csv.DictReader((_REPO / "doc" / "generated" / "os_all_function_contracts.csv")
                                   .open(encoding="utf-8-sig", newline=""))
     ]
-    script = "\n".join(f"af- {a:#x}\naf @ {a:#x}\n?e ROOT {a:#x}\nafbj @ {a:#x}\naxffj @ {a:#x}\npdfj @ {a:#x}"
-                       for a, _ in roots)
+    script = analysis_script(roots, "afbj @ {address}\naxffj @ {address}\npdfj @ {address}")
     with tempfile.TemporaryDirectory() as work:
         commands = Path(work) / "calls.r2"
         commands.write_text(script + "\n", encoding="ascii")
@@ -101,12 +144,16 @@ def write_rom_graph() -> int:
             cwd=_REPO, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False,
         ).stdout
     rows, current, inside = {}, None, []
+    reached: dict[int, set[int]] = defaultdict(set)      # each instruction's roots
     for line in out.splitlines():
         if line.startswith("ROOT "):
             current, inside = int(line.split()[1], 16), []
             continue
         if current is not None and line.startswith("{"):     # pdfj: the routine's instructions
-            for at, target in _register_calls(json.loads(line).get("ops", [])):
+            ops = json.loads(line).get("ops", [])
+            for op in ops:
+                reached[op["addr"]].add(current)
+            for at, target in _register_calls(ops):
                 row = rows.setdefault((at, target), {"at": at, "kind": "call", "target": target, "roots": set()})
                 row["roots"].add(current)
             current = None
@@ -125,15 +172,16 @@ def write_rom_graph() -> int:
                 continue                               # a branch inside the routine
             row = rows.setdefault((at, target), {"at": at, "kind": kind.lower(), "target": target, "roots": set()})
             row["roots"].add(current)
-    # A call belongs to the nearest root at or before it that reaches it: the routine laid out
-    # there, or the jump-table destination, rather than a caller whose analysis flowed in.
+    # A call belongs to its instruction's owner, of the roots whose analysis reaches it (a register
+    # call may resolve only in a caller's analysis that flowed in).
+    referenced = {row["target"] for row in rows.values()}
     with _GRAPH.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, ["root", "at", "kind", "target"], lineterminator="\n")
         writer.writeheader()
         for key in sorted(rows):
             row = rows[key]
-            before = [root for root in row["roots"] if root <= row["at"]]
-            root = max(before) if before else min(row["roots"])
+            reached[row["at"]] |= row["roots"]
+            root = instruction_owner(row["at"], reached, referenced)
             writer.writerow({"root": f"0x{root:X}", "at": f"0x{row['at']:X}", "kind": row["kind"],
                              "target": f"0x{row['target']:X}"})
     return len(rows)

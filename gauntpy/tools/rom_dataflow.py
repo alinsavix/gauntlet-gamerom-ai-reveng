@@ -5,8 +5,8 @@ do to the game's RAM: for every game routine, the fields of ``tools/ram_map.py``
 ties to an address, and the lockstep compares every frame) that its code reads, writes and tests.
 
 The ROM side is every instruction radare2 finds in each root's analysis (the roots
-``rom_callgraph.py`` uses), each root from a clean slate (``af-*``), decoded with capstone from its
-bytes; radare2 is trusted for which bytes are code, not for operands, since it prints ``movea.l
+``rom_callgraph.py`` uses, each analysed on its own), decoded with capstone from its bytes;
+radare2 is trusted for which bytes are code, not for operands, since it prints ``movea.l
 #address`` and ``movea.l address`` alike (doc/03 section 4.6). An instruction that names a
 game-RAM address, or reaches one through an address register a ``movea.l #address`` or ``lea``
 loaded, accesses that address: a ``move`` or ``clr`` writes its destination, an ``add``, ``subq``,
@@ -14,8 +14,9 @@ loaded, accesses that address: a ``move`` or ``clr`` writes its destination, an 
 on the condition codes tests what set them, and any other operand is read. A register's address
 and a data register's source are followed through the routine in address order, past calls for
 a2-a6 and d2-d7 (the compiler keeps them across calls), until the register is loaded with
-something else. An access belongs to the nearest root at or before its instruction whose analysis
-reaches it. A pointer the static pass cannot follow (an argument, a pointer read from memory) is
+something else. An access belongs to its instruction's root, as a call does in the call graph
+(``rom_callgraph.instruction_owner``, which reads the references in ``ROM_CALL_GRAPH.csv``, so
+``rom_callgraph.py --write-rom`` comes first). A pointer the static pass cannot follow (an argument, a pointer read from memory) is
 resolved from ``ROM_DATA_TRACE.csv``: every game-ROM instruction's RAM reads and writes over
 check_all's flights, from a Unicorn memory hook (``--trace``), where they reach a field.
 ``ROM_DATA_ACCESS.csv`` keeps the result, so the comparison runs without radare2 or capstone;
@@ -475,10 +476,7 @@ def write_rom_access() -> int:
     import rom_coverage
 
     roots = rom_coverage._roots()
-    # Each root from a clean slate (``af-*``): radare2's ``af`` stops at code another function
-    # already owns, so a routine that a register entry runs into (pf_floor_update at 0x5E892,
-    # after pf_floor_draw_xy at 0x5E888) would otherwise keep 3 of its 117 instructions.
-    script = "\n".join(f"af-*\naf @ {a:#x}\n?e ROOT {a:#x}\npdfj @ {a:#x}" for a, _ in roots)
+    script = rom_callgraph.analysis_script(roots, "pdfj @ {address}")
     with tempfile.TemporaryDirectory() as work:
         commands = Path(work) / "ops.r2"
         commands.write_text(script + "\n", encoding="ascii")
@@ -503,17 +501,16 @@ def write_rom_access() -> int:
             reached[at].add(current)
         rows.update(_accesses(ops, traced))
         current = None
-    # An access belongs to the nearest root at or before it whose analysis reaches its
-    # instruction, as a call does: the routine laid out there. A pointer another root loaded
-    # before running into it may resolve the access only in that root's analysis, but the
-    # instruction is still this routine's.
+    # An access belongs to its instruction's owner (rom_callgraph.instruction_owner): a pointer another
+    # root loaded before running into it may resolve it only in that root's analysis.
+    with rom_callgraph._GRAPH.open(encoding="utf-8", newline="") as handle:     # what the ROM references
+        referenced = {int(row["target"], 16) for row in csv.DictReader(handle)}
     with _ACCESS.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, ["root", "at", "address", "size", "mode", "indexed"], lineterminator="\n")
         writer.writeheader()
         for key in sorted(rows):                     # the whole row: the same file on every run
             at, address, size, mode, indexed = key
-            before = [root for root in reached[at] if root <= at]
-            root = max(before) if before else min(reached[at])
+            root = rom_callgraph.instruction_owner(at, reached, referenced)
             writer.writerow({"root": f"0x{root:X}", "at": f"0x{at:X}", "address": f"0x{address:X}", "size": size,
                              "mode": mode, "indexed": int(indexed)})
     return len(rows)

@@ -31,3 +31,13 @@ def test_a_register_call_is_the_address_loaded_before_it():
         {"addr": 0x46680, "bytes": "2f3c000408a0"},      # move.l #0x408a0, -(a7)
     ]
     assert callgraph._register_calls(ops) == [(0x46676, 0x4AD76), (0x46680, 0x408A0)]
+
+
+def test_shared_code_belongs_to_the_entry_the_game_uses():
+    """pf_floor_draw_xy and refresh_tile_visual both branch past a later entry's prologue into code
+    they share. pf_floor_update (0x5E892) is called, so it keeps its body; the legacy entry at
+    0x5F644 is referenced by nothing, so the redraw is refresh_tile_visual's (0x5F5A0)."""
+    reached = {0x5E946: {0x5E888, 0x5E892}, 0x5F666: {0x5F598, 0x5F5A0, 0x5F644}}
+    referenced = {0x5E888, 0x5E892, 0x5F598, 0x5F5A0}
+    assert callgraph.instruction_owner(0x5E946, reached, referenced) == 0x5E892
+    assert callgraph.instruction_owner(0x5F666, reached, referenced) == 0x5F5A0
