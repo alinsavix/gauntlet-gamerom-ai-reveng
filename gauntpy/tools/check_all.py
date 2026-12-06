@@ -226,6 +226,8 @@ def main() -> int:
     started = time.perf_counter()
     failed = 0
     print(f"{len(checks)} checks, at most {jobs} processes at once", flush=True)
+    if not checks:              # --affected on a change no ROM routine's model depends on
+        return 0
     with concurrent.futures.ThreadPoolExecutor(len(checks)) as pool:
         futures = []
         for name, argv in checks:

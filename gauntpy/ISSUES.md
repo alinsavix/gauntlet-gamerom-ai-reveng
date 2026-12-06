@@ -81,7 +81,64 @@ None of these is a known difference in play the harness can see; each is a limit
   name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
   game. Each screen flight starts MAME just before what it is there to show.
 
+* **An operator's change of settings is not ported** (S-277). `one_time_init` reads the settings word from the
+  OS (configuration item 12, 0x432AE) and `eeprom_load_config` compares its low byte with the game's own copy in
+  the EEPROM image (0x430A2-0x430B0). When they differ the ROM shows PRESS BOTH and counts down eleven seconds;
+  unless the two inputs it reads at 0x803000 are held (0x430EC-0x43102), it sets the score-reset bit (0x43160),
+  which `highscore_table_init` acts on next (doc/05), and saves. gauntpy keeps one settings word, so the two
+  cannot differ. The lockstep cannot see it: it stubs `eeprom_load_config` (`game_run._boot_rom`).
+* **The EEPROM save check runs on gauntpy's first frame** (S-277). The ROM loads `eeprom_write_timer` with 0x8CA0
+  as it loads the image (0x43086), so its first check of what to save comes ten minutes after boot; gauntpy starts
+  it at 0, so `eeprom_periodic_write` checks at once and counts one behind the ROM from then. The check finds the
+  image it has just loaded, so it saves only what loading corrected. The lockstep cannot see this either.
+* **`tools/rom_callgraph.py` analyses shared code as radare2 first claims it** (S-276). It runs `af` on each root
+  with the earlier roots' functions in place, and `af` stops at code another function owns, so a call in a routine
+  that a register-argument entry runs into is credited to that entry (`pf_floor_update`, 0x5E892, keeps 3 of its
+  117 instructions behind `pf_floor_draw_xy`). `rom_dataflow.py` analyses each root from a clean slate and files
+  an instruction by the roots that reach it; doing the same in the call graph may move some of its reviewed calls.
+
 ## Resolved issues
+
+### S-276 · what each routine does to RAM, against gauntpy's
+
+**The comparison.** `tools/rom_dataflow.py` compares, for each game routine, the `ram_map` fields its code writes
+and tests with those its Python functions write and test, as `rom_callgraph.py` compares calls (S-268). The ROM's
+side takes from radare2 only which bytes are code in each of the 403 roots and decodes them with capstone, since
+radare2 prints `movea.l #address` and `movea.l address` alike (doc/03 section 4.6). Address registers are followed
+from a `movea.l #` or `lea`, data registers and the condition codes from what set them, a long access narrowed to
+the bytes its mask or bit names, all in address order; an indexed access names the table whose first element
+holds its base. `ROM_DATA_ACCESS.csv` keeps the 4,261 accesses, so the comparison and its test run without
+radare2. Two things radare2 does would have misled it: `af` stops at code another function already owns, so
+`pf_floor_update`, which `pf_floor_draw_xy` runs into, kept 3 of its 117 instructions; each root is now analysed
+from a clean slate and an access filed by the roots whose analysis reaches its instruction.
+
+**The trace.** A pointer the static pass cannot follow, an argument or a pointer read from memory, is resolved
+from `ROM_DATA_TRACE.csv`: 4,450 reads and writes, by instruction, that a Unicorn memory hook saw over check_all's
+50 flights where they land on a field (`--trace`, about ten minutes). An operand takes the trace's addresses only
+when the static pass knows nothing of its register, and only its own kind, a read or a write: so the shot test at
+0x40A44, which runs past the link table into 0x904000-0x90403F on a tagged top-row hit (doc/08), is not taken for
+the routine testing those words.
+
+**The Python side** reads each `gauntpy.game` function's source: a field read off the record that holds it (not a
+saved EEPROM image's or the info panel's), written by assignment or through a local bound to it, and tested where
+a branch decides on it, through arithmetic, conversions, properties and what a helper returns, but not through an
+index or a call's arguments.
+
+**The review.** 118 differences in 61 routines, each with its reason in `DATA_FLOW_REVIEW.csv`: 82 extra (35
+writes, 47 tests) and 36 missing (12 writes, 24 tests). Most are one of a few shapes: gauntpy keeps in a local
+what the ROM stores and tests in RAM, or the reverse; an inline ROM step gauntpy does in a part of another routine
+(the trick hooks, the box writer, the mirror block); a guard of gauntpy's before an index the ROM takes on trust (a
+winner, a dragon segment, a thief); gauntpy's one level loader storing the level and maze the ROM's callers store;
+and boot clears of words the OS has already zeroed (doc/02 section 5.4). Twelve are what the tool cannot follow,
+and say so: ten on the ROM's side (a value through a stack local or into a called routine's register, a register
+loaded on two paths that meet at its test, a table indexed from a base other than its first element) and two on
+gauntpy's (a field read through `getattr`, a local's fields taken whatever the order). None is a difference in play the lockstep can see; two are differences
+it cannot, now open (S-277). `tests/test_rom_dataflow.py` fails on a new difference until it has a reason, and on
+a reason whose difference has gone, and holds an example of each rule the review leans on.
+
+`check_all.py --affected` no longer fails when a change models no ROM routine: it has nothing to run, and said so
+before raising on an empty pool. Both suites (4,234 passed; 3,771 passed and 463 skipped without the graphics
+ROMs), the call-graph and data-flow checks pass; the change models no ROM routine, so no flight is affected.
 
 ### S-275 · the tally's total gone
 
