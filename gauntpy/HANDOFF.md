@@ -178,9 +178,9 @@ The latest commits are the S-259 to S-271 work:
 - the lazy set-ups and other Python-only structure removed;
 - calls in the ROM's order.
 
-All 50 flights and 23 checks pass, and so do both suites. `check_all.py` also runs "screens" where there are
-captures: 209 frames of thirteen flights against MAME's screenshots (S-282). The Mac's are current; the Windows
-checkout's predate S-282's replay image and fail as stale until recaptured.
+All 50 flights and 23 checks pass, and so do both suites. Both machines have screen captures, so `check_all.py`
+also runs "screens" on each: 209 frames of thirteen flights against MAME's screenshots, the same result on both
+(S-282).
 `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 89 differences are reviewed, and 77 calls go into routines the
 crosswalk records as unported (veneers, Slapstic
 commands, OS services). `rom_dataflow.py` compares what each routine writes and tests in RAM (S-276):
@@ -193,9 +193,8 @@ From `ISSUES.md`'s open issues and the last review:
    pixel: 109 match exactly, 88 with MAME's timing allowed for and named, and 12 are skipped. One of the 88 keeps a
    single pixel the check cannot model, explained in S-272 and held in `KNOWN`. The attract demo, name entry in play
    and at game over, the level-end tally, treasure tallies and a treasure room's splash are compared (S-282); not
-   reached: a tally that awards a bonus, and most of any crowded level. The replay image changed in S-282, so the
-   Windows checkout's captures are stale until `screen_check.py capture --all` runs there; recapture a flight
-   otherwise only when its route changes.
+   reached: a tally that awards a bonus, and most of any crowded level. Both machines have captures and compare alike;
+   recapture a flight (`screen_check.py capture NAME`) only when its route changes.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
    EEPROM driver, coin handling. The operator-only maintenance screens (self-test, the operator menus, the
    settings-change screen `eeprom_load_config` shows) stay out of the port by the owner's decision (S-278).

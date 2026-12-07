@@ -106,8 +106,8 @@ Two things the replay lacked:
   the harness at its own base and MAME at the OS's, so a flight started with `--from` showed MAME's ladders without
   the entries made before it: frame 17,960 lacked hero 2's entry from frame 6,001 and differed by 1,083 pixels. The
   image now ends with the four ladders as a chunk at address 0, which the replay writes 0x1E past MAME's pointer.
-  This changes every capture's fingerprint, so all thirteen were recaptured on the Mac; the Windows checkout's
-  captures are stale until `screen_check.py capture --all` runs there.
+  This changes every capture's fingerprint, so all thirteen were recaptured, on the Mac and then on Windows, and
+  both compare with no differences.
 
 A test checks the image carries the ladders. No gauntpy code changed: nothing in these screens differed.
 
