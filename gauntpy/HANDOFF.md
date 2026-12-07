@@ -120,8 +120,8 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
 - **`tools/check_all.py`:** runs the flights and the ROM comparisons (sweeps, level loads, thief, dragon,
   forcefields, name entry, secret rooms, MAME demo) inside one process budget.
 - **`tools/rom_coverage.py`:** records which game-ROM blocks each flight and check runs. It reports what nothing
-  runs; the 60 reachable blocks left are listed in ISSUES, each with what it handles. Tests that run ROM code
-  record too, with `GAUNTPY_ROM_COVERAGE=<dir>` set (S-280).
+  runs. The 57 reachable blocks checks and flights leave all run in tests (S-281), which record too with
+  `GAUNTPY_ROM_COVERAGE=<dir>` set.
 
 ## Evidence tools
 
@@ -215,9 +215,8 @@ From `ISSUES.md`'s open issues and the last review:
    - 9 of 605 hero moves in the cross-check plugin, explained in S-213;
    - the EEPROM save timer starting at 0, so gauntpy's first save check comes on its first frame, not ten minutes
      after boot (S-277, S-279).
-6. **Coverage:** 60 reachable ROM blocks no flight reaches, none judged worth a flight of its own; 8 of them run
-   against the ROM in tests. ISSUES says what each one handles. The monster walk's marker repairs (9) and a moving
-   exit landing on a hero or the thief (2) are gauntpy-modelled and unchecked, so they would come first.
+6. **Coverage:** every reachable ROM block runs against the ROM, the 57 that flights miss in tests that write the
+   situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
 7. **Housekeeping:** `book_combined` is pushed through S-279. Push only when asked.
 
 ## Repository hygiene

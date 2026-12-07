@@ -188,7 +188,7 @@ regression, and profiling coverage, not evidence of original-game behavior.
 | `pathological-projectile-channels` | all 12 fixed player/demon/lobber channels seeded around the initial view |
 | `pathological-four-players` | four visible heroes alternate movement, Fire, and Magic phases |
 | `pathological-boxed-generators` | generators repeatedly finding no legal spawn |
-| `pathological-overlapping-specials` | exits/transporters overwriting dragon segments |
+| `pathological-overlapping-specials` | exits/transporters on dragon segments, covered or refused |
 | `pathological-wall-intersection` | moving, random, cyclic, and forcefield systems together |
 | `pathological-wrap-seams` | actors and projectiles crowded against both wrap seams |
 | `pathological-counter-wrap` | events before and after frame `0xFFFF -> 0x0000` |

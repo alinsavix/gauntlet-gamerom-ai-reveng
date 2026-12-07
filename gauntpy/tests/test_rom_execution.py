@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("unicorn")
 
-from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerStatus  # noqa: E402
+from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerPower, PlayerStatus  # noqa: E402
 from gauntpy.game.coords import encode_vpos_at_y, native_v  # noqa: E402
 from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems import input as gin  # noqa: E402
@@ -29,10 +29,13 @@ from gauntpy.game.subsystems.shot_effects import shot_impact_spawn  # noqa: E402
 from gauntpy.game.subsystems.player_movement import player_try_move  # noqa: E402
 
 _TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_exec.py"
-_SPEC = importlib.util.spec_from_file_location("gauntpy_rom_exec", _TOOL)
-rom_exec = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = rom_exec
-_SPEC.loader.exec_module(rom_exec)
+if "gauntpy_rom_exec" in sys.modules:       # one copy per process: it keeps the coverage record
+    rom_exec = sys.modules["gauntpy_rom_exec"]
+else:
+    _SPEC = importlib.util.spec_from_file_location("gauntpy_rom_exec", _TOOL)
+    rom_exec = importlib.util.module_from_spec(_SPEC)
+    sys.modules[_SPEC.name] = rom_exec
+    _SPEC.loader.exec_module(rom_exec)
 
 pytestmark = pytest.mark.skipif(
     not rom_exec.roms_available(), reason="original local ROM images are unavailable",
@@ -105,6 +108,45 @@ def test_walking_into_a_door_matches_the_rom(door_state, keys):
         assert rom == python, step
 
 
+_DOOR_PICTURES = {1: 0x9D18, 2: 0x9D3C, 3: 0x9D7C}
+
+
+@pytest.mark.parametrize("centre", [1, 2, 3])
+def test_drawing_a_door_by_its_neighbours_matches_the_rom(centre):
+    """0x5F880 for each class of door, with door neighbours on any of its four sides.
+
+    A junction left with doors only to its left and right is drawn as a horizontal door
+    (0x5F922-0x5F936), as happens when a door opens out of a T.
+    """
+    import random
+
+    from gauntpy.game.subsystems.maze_objects import pf_door_draw_xy
+
+    rng = random.Random(centre)
+    door = _cell(12, 12)
+    for sides in range(16):
+        for _ in range(3):
+            state = GameState(game_mode=GameMode.NORMAL)
+            # Walls round the edge of a 5x5 block, some of them, for the orientation selector.
+            for row in range(10, 15):
+                for col in range(10, 15):
+                    if abs(row - 12) + abs(col - 12) > 1 and rng.random() < 0.4:
+                        _wall(state, _cell(row, col))
+            state.mobs.create(door, tile=_DOOR_PICTURES[centre], hpos=(12 * 16) << 7,
+                              vpos=native_v(12 * 16) << 7, obj_type=int(MazeObjIds.DOOR_HORIZ))
+            for bit, (dr, dc) in enumerate(((-1, 0), (0, 1), (1, 0), (0, -1))):
+                if sides >> bit & 1:
+                    cell = _cell(12 + dr, 12 + dc)
+                    state.mobs.create(cell, tile=_DOOR_PICTURES[rng.choice((1, 2, 3))],
+                                      hpos=((12 + dc) * 16) << 7, vpos=native_v((12 + dr) * 16) << 7,
+                                      obj_type=int(MazeObjIds.DOOR_HORIZ))
+            machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+            machine.call(0x5F880, 12, 12, centre, count=200_000)
+            assert machine.halted
+            pf_door_draw_xy(state, door)
+            assert machine.record(door) == _python_record(state, door), sides
+
+
 # --- movable walls -------------------------------------------------------------
 
 _PUSHES = {
@@ -153,6 +195,35 @@ def test_pushing_a_movable_wall_matches_the_rom(name):
             python_result & 0xFFFF, hero, state.mobs.hpos[hero] & ~0xF, state.mobs.vpos[hero],
         ), step
         assert rom_walls == python_walls, step
+
+
+@pytest.mark.parametrize("name", ["up-free", "right-free", "down-slide"])
+def test_a_pushed_movable_wall_takes_the_walk_marker_along_as_the_rom_does(name):
+    """0x427DC-0x427E4: the wall is the monster walk's marker, so the marker moves with it."""
+    delta, movables, walls = _PUSHES[name]
+    state = GameState()
+    _hero(state, 0, _cell(5, 5))
+    for row, col, dx in movables:
+        _movable(state, _cell(row, col), dx)
+    for row, col in walls:
+        _wall(state, _cell(row, col))
+    wall = _cell(*movables[0][:2])
+    state.monster_iter_ptr = wall
+    moved = 0
+    for step in range(24):
+        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        machine.w16(0x904A60, 2 * state.monster_iter_ptr)
+        hits = machine.count_calls(0x427E4)
+        rom_exec.player_try_move(machine, state, 0, delta)
+        player_try_move(state, 0, delta, 0)
+        assert _movable_walls(machine) == {
+            s: (state.mobs.hpos[s], state.mobs.vpos[s])
+            for s in range(32, 1024) if state.mobs.picture[s] == 0x20F6
+        }, step
+        assert machine.r16(0x904A60) >> 1 == state.monster_iter_ptr, step
+        moved += hits[0]
+    assert moved and state.monster_iter_ptr != wall
+    assert state.mobs.picture[state.monster_iter_ptr] == 0x20F6
 
 
 # --- shoves --------------------------------------------------------------------
@@ -231,6 +302,31 @@ def test_the_death_drop_matches_the_rom(keys):
     assert machine.halted
     gp.main_health_countdown(state)
     assert machine.record(slot) == _python_record(state, slot)
+
+
+@pytest.mark.parametrize("hero", [0, 3])
+def test_a_hero_dying_under_a_transport_sparkle_matches_the_rom(hero):
+    """0x4696E-0x46992: the sparkle in slot 0x19 plus the player goes with the hero."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    slot = _cell(10, 10)
+    _hero(state, hero, slot, health=0, coin_count=1)
+    state.mobs.hpos[slot] = (163 << 7) | (0x0C + hero)
+    state.mobs.vpos[slot] = native_v(158) << 7
+    state.level_players_active = 1
+    state.frame_counter = 1
+    sparkle = 0x19 + hero
+    state.mobs.insert(sparkle, depth_key=slot)
+    state.mobs.picture[sparkle] = 0x1E80
+    state.mobs.hpos[sparkle], state.mobs.vpos[sparkle] = state.mobs.hpos[slot], state.mobs.vpos[slot]
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x466F6)
+    assert machine.halted
+    gp.main_health_countdown(state)
+    assert state.mobs.picture[sparkle] == 0 and not state.mobs.is_linked(sparkle)
+    for record in (slot, sparkle):
+        assert machine.record(record) == _python_record(state, record), hex(record)
+    assert [machine.r16(rom_exec._LINK + 2 * s) & 0x3FF for s in state.mobs.iter_chain()] == [
+        state.mobs.link[s] & 0x3FF for s in state.mobs.iter_chain()]
 
 
 @pytest.mark.parametrize("level,maze,next_maze,survivor,bonus", [
@@ -811,6 +907,149 @@ def test_a_potion_blast_matches_the_rom(seed):
         assert (state.mobs.picture[slot], state.mobs.hpos[slot], state.mobs.obj_type(slot)) == (
             machine.picture(slot), machine.hpos(slot), machine.r16(0x903800 + 2 * slot) >> 10,
         ), hex(slot)
+
+
+# --- placement over a dragon ---------------------------------------------------------
+
+@pytest.mark.parametrize("mirror", [0, 0x04, 0x08, 0x0C])
+@pytest.mark.parametrize("obj_type", [MazeObjIds.WALL_REGULAR, MazeObjIds.KEY, MazeObjIds.MONST_GHOST])
+def test_placing_a_run_whose_first_cell_holds_the_dragon_matches_the_rom(obj_type, mirror):
+    """0x45E9A-0x45F34: the dragon's record stays, and the run starts a cell on (0x45F32)."""
+    from gauntpy.game.maze import mirror_slot
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.levelnum_current = 8
+    state.level_flags = mirror                   # LFLAG1 bits 2 and 3: mirrored either way
+    start = _cell(12, 9)
+    dragon = mirror_slot(state, start)
+    state.mobs.create(
+        dragon, tile=0x1234, hpos=((dragon & 31) * 16) << 7, vpos=native_v((dragon >> 5) * 16) << 7,
+        obj_type=int(MazeObjIds.MONST_DRAGON),
+    )
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    result = machine.call(0x45E40, start, int(obj_type), 2, count=2_000_000)
+    assert machine.halted
+    assert maze_place_object(state, start, int(obj_type), 2) == result & 0xFFFF == start + 2
+    for slot in (dragon, mirror_slot(state, start + 1)):
+        assert machine.record(slot) == _python_record(state, slot), hex(slot)
+    assert state.mobs.obj_type(dragon) == int(MazeObjIds.MONST_DRAGON)
+
+
+# --- random maze flags --------------------------------------------------------------
+
+@pytest.mark.skipif(not (_rom_dir() / SLAPSTIC_ROMS[0]).is_file(),
+                    reason="gauntpy reads the flag table from the maze ROMs")
+@pytest.mark.parametrize("traps_local", [False, True])
+def test_a_random_maze_flag_matches_the_rom(traps_local):
+    """0x436CC: one of 13 flags; on a TrapsLocal level the off-screen flag becomes 0x2 (0x436F8)."""
+    from gauntpy.game.maze import get_random_maze_flags
+
+    drawn = set()
+    for seed in range(1, 120):
+        state = GameState(game_mode=GameMode.NORMAL)
+        state.rng.seed = seed * 0x9E37 & 0xFFFF or 1
+        state.level_flags_4 = 0x04 if traps_local else 0
+        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        result = machine.call(0x436CC, count=50_000)
+        assert machine.halted
+        ours = get_random_maze_flags(state)
+        assert (result, machine.r16(0x904BFC)) == (ours, state.rng.seed & 0xFFFF), seed
+        drawn.add(ours)
+    assert (0x80 in drawn) != traps_local and 0x2 in drawn
+
+
+# --- the monster walk's marker ----------------------------------------------------
+
+def _walk_layout(seed: int, odd_angle: bool = False) -> GameState:
+    """A hero and up to nine creatures on screen, the camera straddling the maze's seam.
+
+    The rows away from the screen stay empty, so the band heads either side of it
+    (0x49076, 0x490AC) name the same record and the walk starts on its own marker:
+    the one case where the marker can move under it. ``odd_angle`` adds odd-angle
+    level flags and, mostly, the hero's repulse power.
+    """
+    import random
+
+    from gauntpy.game.coords import encode_hpos
+    from gauntpy.game.subsystems.monster_state import _MONSTER_MOVING_ANIMS
+
+    rng = random.Random(seed)
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = rng.randrange(1, 0x10000)
+    state.frame_counter = rng.randrange(0x10000)
+    state.scroll_y = rng.randrange(23, 28) * 16 + rng.randrange(16)
+    state.scroll_x = rng.randrange(0, 0x100)
+    rows = [r for r in range(1, 32) if ((r * 16 - state.scroll_y) & 0x1FF) < 0xF0]
+    cols = [c for c in range(1, 32) if 0 <= c * 16 - state.scroll_x < 0xF8]
+    cells = [_cell(r, c) for r in rows for c in cols]
+    hero = rng.choice(cells)
+    _hero(state, 0, hero, character=rng.randrange(4), coin_count=1)
+    state.mobs.hpos[hero] |= 0x0C
+    state.level_players_active = 1
+    kinds = (list(range(int(MazeObjIds.MONST_GHOST), int(MazeObjIds.MONST_IT)))
+             + [int(MazeObjIds.MONST_GHOST)] * 4 + [int(MazeObjIds.MONST_SUPERSORC)] * 12)
+    for cell in rng.sample([c for c in cells if c != hero], rng.randrange(1, 10)):
+        obj_type = rng.choice(kinds)
+        dx, dy = rng.randrange(-7, 8), rng.randrange(-7, 8)       # off centre, to cross cells
+        state.mobs.create(
+            cell, tile=0x2000, hpos=encode_hpos((cell & 31) * 16 + dx, palette=rng.randrange(1, 5)),
+            vpos=encode_vpos_at_y((cell >> 5) * 16 + dy), obj_type=obj_type, state=rng.randrange(64),
+        )
+        # Only the flags the family uses: the Super Sorcerer's blink phases, and the
+        # moving flag where the family has a moving bank (0x40DDA).
+        if obj_type == int(MazeObjIds.MONST_SUPERSORC) and rng.random() < 0.7:
+            state.mobs.hpos[cell] |= rng.choice((0x20, 0x10, 0x30))
+        elif obj_type in _MONSTER_MOVING_ANIMS and rng.random() < 0.5:
+            state.mobs.hpos[cell] |= 0x20
+    if odd_angle:
+        state.level_flags = rng.randrange(1, 0x100) & 0x73 or 0x01
+        if rng.random() < 0.7:
+            state.players[0].powers |= int(PlayerPower.REPULSE)
+    return state
+
+
+# The layouts where the marker moves: a creature on it steps into a free cell (0x41386),
+# a Super Sorcerer on it teleports (0x410AC), or a ghost on it explodes on the hero, which
+# hands the marker to the tail (0x41504-0x41514) and makes the walk take that record too
+# (0x414DE-0x414EE).
+_REMOVAL = (0x41504, 0x4150E, 0x41514, 0x414DE, 0x414E8, 0x414EE)
+_WALK_MARKER_BLOCKS = {
+    1: (0x41386,), 21: (0x410AC,), 30: (0x410AC, 0x41386),
+    113: _REMOVAL, 355: (0x410AC, 0x41386, *_REMOVAL),
+}
+# Layouts where a Super Sorcerer's chosen cell is its own: 0x5FF2C still rewrites its position.
+_WALK_OWN_CELL = (69, 76)
+# Odd-angle layouts where a diagonal-only aimer turns from a repulsive hero (0x418B2).
+_WALK_ODD_ANGLE = {23: (0x418B2,), 40: (0x418B2,)}
+_WALK_CASES = [
+    *[(seed, False) for seed in sorted({*range(24), *_WALK_MARKER_BLOCKS, *_WALK_OWN_CELL})],
+    *[(seed, True) for seed in (*range(8), *_WALK_ODD_ANGLE)],
+]
+
+
+@pytest.mark.parametrize("seed,odd_angle", _WALK_CASES)
+def test_the_monster_walk_matches_the_rom_when_it_starts_on_its_marker(seed, odd_angle):
+    """0x49034 -> 0x40E6A for 64 frames: every record, the marker and the random seed."""
+    from gauntpy.game.subsystems.monsters import _WALK_START, _WALK_STOP, _walk_band_head, main_move_monsters
+
+    state = _walk_layout(seed, odd_angle)
+    assert _walk_band_head(state, _WALK_START) == _walk_band_head(state, _WALK_STOP)
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    expected = (_WALK_ODD_ANGLE if odd_angle else _WALK_MARKER_BLOCKS).get(seed, ())
+    hits = {address: machine.count_calls(address) for address in expected}
+    for frame in range(64):
+        machine.call(0x49034)
+        assert machine.halted, frame
+        main_move_monsters(state)
+        rom = [machine.record(slot) for slot in range(0x20, 1024)]
+        ours = [_python_record(state, slot) for slot in range(0x20, 1024)]
+        assert rom == ours, frame
+        assert (machine.r16(0x904A60) >> 1, machine.r16(0x904BFC)) == (
+            state.monster_iter_ptr, state.rng.seed & 0xFFFF,
+        ), frame
+        state.frame_counter = (state.frame_counter + 1) & 0xFFFF
+        machine.w16(0x904006, state.frame_counter)
+    assert {hex(a): n[0] > 0 for a, n in hits.items()} == {hex(a): True for a in hits}
 
 
 # --- crash reports --------------------------------------------------------------

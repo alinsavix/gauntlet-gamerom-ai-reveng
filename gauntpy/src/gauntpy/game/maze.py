@@ -41,7 +41,7 @@ from __future__ import annotations
 import struct
 from dataclasses import replace
 
-from . import coords
+from . import coords, low_ram
 from .constants import FIRST_PLAYABLE_SLOT, FRAME_OVERFLOW_SET, GameMode, MazeObjIds
 from ..maze_rom import (
     FLOOR_PALETTES, GexError, LFLAG4_TRAPS_LOCAL, LFLAG4_WRAP_H, LFLAG4_WRAP_V,
@@ -736,7 +736,12 @@ def mirror_slot(state: GameState, slot: int) -> int:
     """
     if slot < FIRST_PLAYABLE_SLOT or state.levelnum_current == LEVEL_SENTINEL:
         return slot
+    return _mirror_by_flags(state, slot)
 
+
+# ROM: part game:0x45E40 | The mirror arithmetic itself, as 0x45E9A-0x45F14 and 0x45F3E-0x45FB8 both write it.
+def _mirror_by_flags(state: GameState, slot: int) -> int:
+    """``slot`` mirrored by the level's flags alone, with neither of ``mirror_slot``'s bypasses."""
     flags = level_flags_long(state)
     if flags & MIRROR_H_FLAG:
         base = 0x1F if state.level_flags_4 & LFLAG4_WRAP_H else 0x20
@@ -911,7 +916,13 @@ def maze_place_object(state: GameState, start_slot: int, object_type: int, count
     if object_type == MazeObjIds.TILE_FLOOR or _dragon_suppressed(state, object_type):
         return start_slot + count
 
-    for slot in range(start_slot, start_slot + count):
+    # 0x45E9A-0x45F34: before its loop the ROM mirrors the first cell by the flags alone and
+    # reads that cell's type. A dragon's record standing there is kept: the run starts a cell
+    # on, one shorter, and returns the same cursor.
+    first = start_slot
+    if low_ram.rom_object_type(state, _mirror_by_flags(state, start_slot)) == int(MazeObjIds.MONST_DRAGON):
+        first += 1
+    for slot in range(first, start_slot + count):
         _place_one(state, _placement_slot(state, slot, object_type), object_type)
     return start_slot + count
 

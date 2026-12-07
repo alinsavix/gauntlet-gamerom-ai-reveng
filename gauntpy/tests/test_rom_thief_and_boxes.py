@@ -135,14 +135,26 @@ def test_a_first_encounter_box_matches_the_rom_cell_for_cell(mask, slot):
     assert machine.r16(0x904A9C) == state.dialog_box_height
 
 
-def test_a_demo_tip_matches_the_rom_cell_for_cell():
-    state = _state()
+@pytest.mark.parametrize("message", [0, 3])
+@pytest.mark.parametrize("case", ["plain", "reduced text", "a box already open", "no record"])
+def test_a_demo_tip_matches_the_rom_cell_for_cell(case, message):
+    """0x4C9A2, plain and in the three cases play did not reach: the operator's reduce-text
+    setting (0x4CB3E), a box still open (0x4C9D4), and a hero with no record (0x4CA2A)."""
+    state = _state(settings=0x0400 if case == "reduced text" else 0)
     state.game_mode = GameMode.DEMO
+    if case == "no record":
+        state.mobs.unlink_and_clear(state.players[0].mob_slot)
+        state.players[0].mob_slot = 0
     machine = _rom(state)
-    machine.call(0x4C9A2, 0, 0, count=500_000)
+    if case == "a box already open":
+        machine.call(0x4C440, 0, 1 << 20, 0, count=500_000)
+        dialog_first_encounter(state, 0, 1 << 20, 0)
+    machine.call(0x4C9A2, 0, message, count=500_000)
     assert machine.halted
-    demo_message_show(state, 0, 0)
+    demo_message_show(state, 0, message)
     assert _alpha(machine) == state.alpha_ram
+    assert machine.r16(0x904A9E) == state.dialog_timer
+    assert machine.r16(0x904A9C) == state.dialog_box_height
 
 
 def test_a_box_goes_by_a_transporting_heros_destination():
@@ -205,6 +217,67 @@ def test_a_second_grant_of_a_once_only_power_shows_no_box():
     assert _player_give_item_id(state, 0, 6)
     assert machine.r16(0x904A9E) == state.dialog_timer == 0
     assert sounds == state.sound_log == []
+
+
+@pytest.mark.parametrize("box_open", [False, True])
+def test_the_demo_ending_with_a_box_up_matches_the_rom(box_open):
+    """0x480B6-0x480E2: the demo's heroes are gone, so it ends; a box still up is closed at once."""
+    from gauntpy.game.subsystems.session import main_start_game
+
+    state = _state()
+    state.game_mode = GameMode.DEMO
+    if box_open:
+        dialog_first_encounter(state, 0, 1 << 20, 0)
+    hero = state.players[0]
+    state.mobs.unlink_and_clear(hero.mob_slot)
+    hero.mob_slot = 0
+    hero.status = int(PlayerStatus.ALIVE_NEXT)
+    state.level_players_active = 0
+    state.attract_timer = 300
+    machine = _rom(state)
+    machine.write_words(0x905000, state.alpha_ram[:64 * 30])
+    machine.w8(0x9049A0, hero.status)
+    machine.w16(0x904B7C, state.attract_timer)
+    if box_open:
+        for address, value in ((0x904A9A, state.dialog_box_width), (0x904A9C, state.dialog_box_height),
+                               (0x904AA0, state.dialog_box_column)):
+            machine.w16(address, value)
+        machine.cpu.mem_write(0x904A96, struct.pack(">I", state.dialog_pos_ptr))
+    reached = machine.count_calls(0x480D4)
+    machine.call(0x4800C, count=2_000_000)
+    assert machine.halted, machine.fault_pc
+    main_start_game(state)
+    assert reached[0] == box_open
+    assert (machine.r16(0x904B7C), machine.r16(0x904A9E)) == (state.attract_timer, state.dialog_timer) == (0, 0)
+    assert _alpha(machine) == state.alpha_ram
+    assert [machine.r8(0x9049A0 + i) for i in range(4)] == [p.status for p in state.players]
+
+
+# --- the low-health warning ------------------------------------------------------------
+
+@pytest.mark.parametrize("powers", [0, 0x01, 0x20, 0x03, 0x0100, 0x0121])
+@pytest.mark.parametrize("index", [0, 3])
+def test_the_low_health_warning_matches_the_rom(powers, index):
+    """0x487CA: with one power and the 5-in-8 roll, the ordinary phrases still (0x48852)."""
+    from gauntpy.game.subsystems.player_lifecycle import player_lowhealth
+
+    for seed in range(1, 40):
+        state = _state(character=index, index=index)
+        state.rng.seed = seed * 0x3C6F & 0xFFFF or 1
+        state.players[index].powers = powers
+        state.player_respawn_speech_timer[index] = -1
+        machine = _rom(state)
+        machine.w8(0x904ACA + index, 0)
+        machine.w16(0x904ACE + 2 * index, 0xFFFF)
+        sounds = _sounds(machine)
+        machine.call(0x487CA, index, count=200_000)
+        assert machine.halted
+        player_lowhealth(state, index)
+        assert sounds == state.sound_log, seed
+        assert (machine.r8(0x904ACA + index), machine.r16(0x904ACE + 2 * index), machine.r16(0x904BFC)) == (
+            state.player_lowhealth_spoken[index], state.player_respawn_speech_timer[index] & 0xFFFF,
+            state.rng.seed,
+        ), seed
 
 
 # --- the IT announcement --------------------------------------------------------------
@@ -293,6 +366,9 @@ def _thief_on_level(state: GameState, mode: int = 0) -> None:
 @pytest.mark.parametrize("fields", [
     {}, {"potionsnum": 2}, {"keysnum": 3}, {"bonusmult": 4},
     {"powers": 0x0002}, {"powers": 0x0020}, {"potionsnum": 1, "keysnum": 1},
+    # Ties for the largest of potions x 3, the multiplier and keys x 2 (0x4E2FE-0x4E30A).
+    {"potionsnum": 1, "bonusmult": 3}, {"potionsnum": 1, "keysnum": 3, "bonusmult": 3},
+    {"keysnum": 1, "bonusmult": 2}, {"keysnum": 3, "bonusmult": 6, "potionsnum": 2},
 ])
 def test_a_theft_matches_the_rom(fields):
     state = _state()
@@ -451,6 +527,150 @@ def test_thief_exit_matches_the_rom(present, escaping):
     assert machine.r16(0x904BA6) == state.thief_next_pos
 
 
+@pytest.mark.parametrize("heroes", [
+    (), ((0, 500),), ((0, 0),), ((1, 500),), ((0, 500), (2, 500)), ((0, 0), (3, 500)),
+])
+def test_setting_up_the_thief_matches_the_rom(heroes):
+    """0x4E432 on a level the thief always comes to (level 64, so 64 >> 3 beats any roll).
+
+    With no hero alive and placed, 0x4DFF6 names no victim and setup stops there (0x4E4A8).
+    """
+    from gauntpy.game.subsystems.thief import thief_setup
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    state.levelnum_current, state.mazenum_current = 64, 10
+    for index, health in heroes:
+        _place_hero(state, index, _HERO + 3 * index)
+        state.players[index].health = health
+        state.players[index].keysnum = index
+    state.level_players_active = len(heroes)
+    machine = _rom(state)
+    machine.w16(0x904000, state.mazenum_current)
+    machine.call(0x4E432, count=200_000)
+    assert machine.halted
+    thief_setup(state)
+    assert machine.r16(0x904B9A) == state.thief_victim & 0xFFFF
+    assert machine.r16(0x904BBA) == (state.thief_start_location if state.thief_victim >= 0 else 0)
+    assert machine.r16(0x904B9E) == state.thief_enter_time & 0xFFFF
+    assert machine.r16(0x904BA0) == state.thief_mode
+    assert machine.r16(0x904BFC) == state.rng.seed
+
+
+_THIEF_WORDS = {
+    "thief_mode": 0x904BA0, "thief_previous_pos": 0x904BA2, "thief_current_pos": 0x904BA4,
+    "thief_next_pos": 0x904BA6, "thief_enter_time": 0x904B9E, "thief_direction": 0x904B9C,
+    "thief_collision_direction_code": 0x904BB8, "thief_stolen_item": 0x904BBC,
+}
+
+
+def _off_anchor_thief(seed: int) -> GameState:
+    """A thief standing on its next cell but up to 60 pixels off that cell's anchor, by a seam.
+
+    Its record names the cell it is centring on, so the distance to the anchor can pass the
+    two cells (0x1000) where the centring step takes the other way round (0x4EAA6-0x4EAE2).
+    Play reaches that only through the original game's fall off the bottom (S-252); here the
+    position is simply written. Walls round it now and then turn the step aside.
+    """
+    import random
+
+    rng = random.Random(seed)
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = rng.randrange(1, 0x10000)
+    _place_hero(state, 0, _HERO)
+    state.level_players_active = 1
+    state.level_flags_4 |= 0x80 | 0x30
+    state.wrap_h = state.wrap_v = True
+    row, column = rng.choice([1, 2, 15, 30, 31]), rng.choice([0, 1, 16, 30, 31])
+    cell = (row << 5) | column
+    dx, dy = rng.randrange(-60, 61), rng.randrange(-60, 61)
+    state.mobs.create(
+        cell, tile=0x0DEA, hpos=((column * 16 - 4 + dx) & 0x1FF) << 7,
+        vpos=(((31 - row) * 16 + dy) & 0x1FF) << 7, obj_type=int(MazeObjIds.PLAYERSTART),
+    )
+    state.thief_mob_slot = state.thief_current_pos = state.thief_next_pos = cell
+    state.thief_previous_pos = cell
+    state.thief_start_location = (5 << 5) | 5
+    state.thief_mode = rng.choice([0, _MUGGER, 0x01, _MUGGER | 0x01])
+    state.thief_victim = 0
+    state.thief_enter_time = state.thief_tport_timer = -1
+    state.thief_speed = rng.choice([0x40, 0x80, 0xC0, 0x100])
+    state.thief_direction = rng.randrange(8)
+    for step in (-1, 1, -32, 32, -33, -31, 31, 33):
+        wall = cell + step
+        if 32 <= wall < 1024 and wall != _HERO and rng.random() < 0.3:
+            state.mobs.create(
+                wall, tile=0x8000, hpos=((wall & 31) * 16) << 7, vpos=native_v((wall >> 5) * 16) << 7,
+                obj_type=int(MazeObjIds.WALL_REGULAR), link_into_chain=False,
+            )
+    return state
+
+
+# Layouts that take each way round: right (0x4EAAE), up (0x4EACC) and down (0x4EADC). In 15 the
+# thief steps into cell 0, record 0, and is still drawn there.
+_CENTRING_BLOCKS = {0: (0x4EAAE, 0x4EADC), 7: (0x4EACC,), 8: (0x4EAAE, 0x4EACC), 15: ()}
+
+
+@pytest.mark.parametrize("seed", sorted({*range(24), *_CENTRING_BLOCKS}))
+def test_a_thief_centring_from_off_its_anchor_matches_the_rom(seed):
+    """One frame of 0x4E8DC: the thief's words, its record, record 0 and the random seed."""
+    state = _off_anchor_thief(seed)
+    cell = state.thief_current_pos
+    machine = _rom(state)
+    hits = {address: machine.count_calls(address) for address in _CENTRING_BLOCKS.get(seed, ())}
+    machine.call(0x4E8DC, count=500_000)
+    assert machine.halted
+    main_thief_anim(state)
+    assert {name: machine.r16(address) for name, address in _THIEF_WORDS.items()} == {
+        name: getattr(state, name) & 0xFFFF for name in _THIEF_WORDS}
+    for slot in {cell, state.thief_current_pos}:
+        assert (machine.picture(slot), machine.hpos(slot), machine.vpos(slot)) == (
+            state.mobs.picture[slot], state.mobs.hpos[slot], state.mobs.vpos[slot]), hex(slot)
+    assert machine.r16(0x904BFC) == state.rng.seed
+    assert all(count[0] for count in hits.values())
+    if seed == 15:
+        assert state.thief_current_pos == 0 and state.mobs.picture[0]
+
+
+_ONE_STEP = {0: (0, -1), 1: (1, -1), 2: (1, 0), 3: (1, 1), 4: (0, 1), 5: (-1, 1), 6: (-1, 0), 7: (-1, -1)}
+
+
+@pytest.mark.parametrize("wrap", [False, True])
+@pytest.mark.parametrize("direction", range(8))
+def test_the_thief_spotting_a_shot_on_its_line_matches_the_rom(direction, wrap):
+    """0x4FCF0: a shot flying against the thief's heading, on one of the eight lines from it.
+
+    Every line, on it and a pixel or a cell off it, near and across the maze's edges; the
+    jump table at 0x4FE08 holds one test per direction.
+    """
+    from gauntpy.game.subsystems.thief import thief_find_aligned_shooter
+
+    compared = found = 0
+    for along in (1, 3, 9, 17):
+        for dx_px, dy_px in ((0, 0), (1, 0), (0, 3), (16, 0), (0, -16), (-5, 5)):
+            step_x, step_y = _ONE_STEP[direction]
+            state = _state()
+            _thief_on_level(state)
+            state.thief_direction = direction ^ 4
+            state.wrap_h = state.wrap_v = wrap
+            state.level_flags_4 |= 0x30 if wrap else 0
+            # The shot is ``along`` cells back down its own line from the thief, so flying on it
+            # would reach the thief; the offsets then move it off that line.
+            x = (_THIEF & 0x1F) * 16 - 4 - step_x * 16 * along + dx_px
+            y = (_THIEF >> 5) * 16 - step_y * 16 * along + dy_px
+            state.mobs.create(1, tile=0x1234, hpos=(x << 7) & 0xFFFF, vpos=(native_v(y) << 7) & 0xFFFF,
+                              obj_type=0, link_into_chain=False)
+            state.shot_direction[0] = direction
+            machine = _rom(state)
+            result = machine.call(0x4FCF0, count=100_000)
+            assert machine.halted
+            ours = thief_find_aligned_shooter(state)
+            assert (result & 0xFFFF) == ours & 0xFFFF, (along, dx_px, dy_px)
+            compared += 1
+            found += ours == 0
+    assert compared and found
+
+
 @pytest.mark.parametrize("loot", [MazeObjIds.KEY, MazeObjIds.POT_DESTRUCTABLE, _EMPTY_CARRY])
 def test_a_moving_exit_landing_on_the_thief_matches_the_rom(loot):
     state = _state((20 << 5) | 20)
@@ -480,6 +700,47 @@ def test_a_moving_exit_landing_on_the_thief_matches_the_rom(loot):
     assert _long(machine, 0x904BB4) == state.thief_item_carried == _EMPTY_CARRY
     assert machine.picture(second) == state.mobs.picture[second] == 0x8001
     assert machine.r16(0x904BFC) == state.rng.seed
+
+
+@pytest.mark.parametrize("hero", [0, 2])
+def test_a_moving_exit_landing_on_a_hero_matches_the_rom(hero, monkeypatch):
+    """0x52930-0x52958: the hero the cell's palette names goes out through the exit.
+
+    Compared up to the exit sequence's entry, its arguments included: the sequence itself
+    reads maze tables this RAM lacks (see the victim-leaving test above).
+    """
+    from gauntpy.game.subsystems import exits
+
+    cell = (20 << 5) | 20
+    state = _state(cell, index=hero)
+    first = _THIEF - 4
+    state.mobs.create(
+        first, tile=0x8001, hpos=((first & 0x1F) * 16) << 7,
+        vpos=native_v((first >> 5) * 16) << 7, obj_type=int(MazeObjIds.EXIT),
+    )
+    state.exit_slots = [first, cell]
+    state.exit_open_id = first
+    state.exit_move_timer = 1
+    state.level_flags_3 |= 0x40
+    machine = _rom(state)
+    for address, value in ((0x904A08, 1), (0x904A0A, first), (0x904A06, 2), (0x910740, first),
+                           (0x910742, cell)):
+        machine.w16(address, value)
+    entered = []
+
+    def at_the_sequence(cpu, _address, _size, _data):
+        stack = cpu.reg_read(unicorn.m68k_const.UC_M68K_REG_A7)
+        entered.append(struct.unpack(">III", bytes(cpu.mem_read(stack + 4, 12))))
+        cpu.emu_stop()
+
+    machine.cpu.hook_add(unicorn.UC_HOOK_CODE, at_the_sequence, begin=0x52B40, end=0x52B40)
+    machine.call(0x5287C, count=500_000)
+    ours = []
+    monkeypatch.setattr(exits, "player_exit_sequence", lambda _state, *args: ours.append(args))
+    main_exit_move(state)
+    assert entered == [(hero, cell, int(MazeObjIds.EXIT))]
+    assert ours == [(hero, cell, int(MazeObjIds.EXIT))]
+    assert machine.r16(0x904BF2) == state.movement_type == 1
 
 
 # --- a mid-level join and a corner squeeze ---------------------------------------------

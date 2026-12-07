@@ -378,6 +378,10 @@ class GameState:
     # on-screen arc of the depth chain, so off-screen creatures are never even
     # visited.  It is not a rotating cursor, despite the name.
     monster_iter_ptr: int = 0
+    # The walk's other local (0x2C(a7) at 0x414D8): whether reaching the marker
+    # ends it.  Set as each walk starts (0x40E96); a creature that removes itself
+    # while it is the marker clears it (0x4151A), so the walk takes one more record.
+    monster_walk_finish: bool = True
     monster_spawn_probability_bonus: int = 0  # 0x90405F, signed byte
     # 0x904B7A ``monster_generation_retry_timer``: the attract/demo replacement
     # for the probability draw.  ``attract_demo_init`` (0x44A76) loads it with 4;

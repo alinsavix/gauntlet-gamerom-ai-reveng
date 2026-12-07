@@ -186,13 +186,16 @@ def _editor_words(machine, state: GameState, winner: int) -> list[str]:
     return out
 
 
-def name_entry_cases(winners=(0, 2), settings=(0x2000, 0)) -> list[str]:
-    """``secret_getname`` (0x54EC6), then ``secret_name_entry_update`` (0x54FE8) each frame."""
+def name_entry_cases(winners=(0, 2), settings=(0x2000, 0), script=None) -> list[str]:
+    """``secret_getname`` (0x54EC6), then ``secret_name_entry_update`` (0x54FE8) each frame.
+
+    ``script`` is ``(frames, raw stick word)`` pairs, ``_SCRIPT`` unless given.
+    """
     from gauntpy.game.constants import PlayerStatus
     from gauntpy.game.subsystems.player_names import secret_getname, secret_name_entry_update
 
     out = []
-    finishes = 0
+    finishes = compared = 0
     for winner in winners:
         for setting in settings:
             state = GameState(game_mode=GameMode.NORMAL)
@@ -214,7 +217,7 @@ def name_entry_cases(winners=(0, 2), settings=(0x2000, 0)) -> list[str]:
                 out.append(f"{label} after secret_getname: " + "; ".join(differences[:3]))
                 continue
             frame = 0
-            for frames, raw in _SCRIPT:
+            for frames, raw in script or _SCRIPT:
                 for _ in range(frames):
                     frame += 1
                     if state.secret_player != winner:
@@ -234,6 +237,7 @@ def name_entry_cases(winners=(0, 2), settings=(0x2000, 0)) -> list[str]:
                         out.append(f"{label} frame {frame}: ROM did not return (fault {machine.fault_pc})")
                         break
                     secret_name_entry_update(state)
+                    compared += 1
                     finished = state.secret_player != winner
                     differences = _editor_words(machine, state, winner)
                     if differences:
@@ -245,6 +249,7 @@ def name_entry_cases(winners=(0, 2), settings=(0x2000, 0)) -> list[str]:
                     continue
                 break
     name_entry_cases.finishes = finishes
+    name_entry_cases.compared = compared
     return out
 
 

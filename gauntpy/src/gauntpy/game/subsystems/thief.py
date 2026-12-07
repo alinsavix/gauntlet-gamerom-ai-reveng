@@ -1259,9 +1259,9 @@ def _update_dodge(state: GameState) -> None:
 
 # ROM: part game:0x4E8DC | Extracts fight, compact movement and idle animation selection from the frame-service tail.
 def _set_thief_animation(state: GameState, movement_result: int) -> None:
+    # 0x4ED4E, 0x4EDB2 and 0x4EDF2 write through thief_current_pos with no test, so a thief
+    # that has just stepped into cell 0 (row 0, column 0) is drawn in record 0, counter and all.
     slot = _slot_for_thief(state)
-    if not slot:
-        return
     direction = state.thief_direction
     if state.thief_collision_direction_code:
         if not 0 <= direction < 8:

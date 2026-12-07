@@ -83,6 +83,18 @@ def test_the_start_screen_and_load_draw_in_the_roms_order(maze, level, seed, nex
     assert not found, {kind: rows[:3] for kind, rows in found.items()}
 
 
+@pytest.mark.parametrize(("room", "step"), [(0x72, 0), (0x71, 2), (0x70, 3), (0x6F, 3), (0x6A, 1)])
+def test_the_treasure_room_rotation_wraps_like_the_rom(room, step):
+    """Past room 0x72 the rotation wraps into 0x68-0x72 (0x44EE4), and a lap that lands on
+    0x68 lengthens the step (0x44F06)."""
+    state = level_load_check.start_screen_state(40, 12, 0xBFE6, 0)
+    state.treas_mazerand_num, state.treas_mazerand_adder = room, step
+    error, found = level_load_check.check_start_screen_state(state)
+    assert not error
+    assert not found, {kind: rows[:3] for kind, rows in found.items()}
+    assert state.mazenum_current == room
+
+
 @pytest.mark.parametrize(
     ("maze", "level", "characters", "settings", "bonus"),
     [
@@ -107,10 +119,25 @@ def test_the_party_pickups_and_thief_land_as_the_rom_places_them(
         pytest.param(30, 13, 1, 0x5DD, id="continue-on-a-thief-level"),
         pytest.param(5, 8, 0, 0x5DD, id="continue-on-free-play"),
         pytest.param(39, 8, 0, 0xFFFF, id="free-play-with-its-pickups"),
+        pytest.param(39, 11, 0, 0xFFFF, id="free-play-clears-a-third-potion-countdown"),   # 0x4862A
     ],
 )
 def test_the_first_hero_reloads_the_level_as_the_rom_does(maze, level, pricing, timer):
     error, found = level_load_check.check_first_hero(maze, level, 0x1234, pricing, timer)
+    assert not error
+    assert not found, {kind: rows[:3] for kind, rows in found.items()}
+
+
+@pytest.mark.parametrize(
+    ("maze", "pricing", "timer"),
+    [
+        pytest.param(40, 1, 0x5DD, id="an-ordinary-level"),
+        pytest.param(0x73, 1, 0x5DD, id="a-secret-room"),                  # 0x485BC
+        pytest.param(0x74, 0, 0xFFFF, id="a-secret-room-by-the-other-arm"),  # 0x486AE
+    ],
+)
+def test_a_second_hero_joins_as_the_rom_joins_them(maze, pricing, timer):
+    error, found = level_load_check.check_second_hero(maze, 9, 0x1234, pricing, timer)
     assert not error
     assert not found, {kind: rows[:3] for kind, rows in found.items()}
 
@@ -130,6 +157,14 @@ def test_the_initials_editor_is_the_roms_to_its_end():
     differences, finished = name_entry_check.editor_cases(random.Random(21), count=4)
     assert not differences
     assert finished == 4
+
+
+@pytest.mark.parametrize("stick", name_entry_check._STICK)
+def test_holding_the_stick_in_the_initials_editor_is_the_roms(stick):
+    """Held past 0xA0 frames, the repeat counter clamps at +0xA0 or -0xA0 (0x49E54, 0x49E76)."""
+    script = [(240, stick), (4, name_entry_check._IDLE), (240, stick)]
+    line, _finished = name_entry_check._editor_session((1, 3, 1200, 2, script))
+    assert line == ""
 
 
 @pytest.mark.parametrize(

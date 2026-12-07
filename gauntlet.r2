@@ -1467,7 +1467,7 @@ fs *
 fs *
 'f thief_find_aligned_shooter 1 0x0004fcf0
 fs *
-'f richest_player_tie_jumptbl 16 0x0004fe08
+'f thief_shot_line_jumptbl 16 0x0004fe08
 fs *
 'f corner_squeeze_geometry 1 0x0004feb2
 fs *

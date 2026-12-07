@@ -62,7 +62,7 @@ start,end_inclusive,size_bytes,classification,rom_flags,catalog_rows,confidence
 0x4A53A,0x4B337,3582,analyzed_code,,,Verified
 0x4B338,0x4B3B3,124,named_rom_range,resolve_shot_hit_jumptbl,cmpi.w #1,Verified
 0x4B3B4,0x4FE07,19028,analyzed_code,,,Verified
-0x4FE08,0x4FE17,16,named_rom_range,richest_player_tie_jumptbl,"Eight tie/eligibility states, doubled; displacement and JMP base 0x4FE08",Verified
+0x4FE08,0x4FE17,16,named_rom_range,thief_shot_line_jumptbl,thief_find_aligned_shooter,Verified
 0x4FE18,0x511FF,5096,analyzed_code,,,Verified
 0x51200,0x5120F,16,named_rom_range,player_tile_lowtype_jumptbl,"Object type 0x0A–0x11 is doubled without subtraction; load base is biased to 0x511EC, making the accessed table 0x51200–0x5120F; JMP base 0x51200",Verified
 0x51210,0x51229,26,analyzed_code,,,Verified

@@ -381,7 +381,9 @@ A destination must be visible, in valid maze rows, and empty apart from
 the relocating creature's own allowed slot. A further nearby-object
 test prevents placing it too close to another body. If the search
 exhausts its candidates, it fails. The existing Super Sorcerer is being
-relocated, not multiplied.
+relocated, not multiplied. The search can even choose the cell the
+creature already occupies: it then stays put, but squares up to that
+cell and turns, so a blink can end as a small jump in place.
 
 Facing really does matter to this search. A wall that blocks the Elf's
 movement can defeat a lobber feint while the Elf's chosen facing still
@@ -514,7 +516,9 @@ the players are trying to win.
   was observed in a MAME 0.289 capture of the attract demo, where a puddle
   one pixel inside the window on one side of the comparison was culled on
   the other. Super Sorcerer
-  relocation is `0x5FDE0`; potion reveal and subsequent idle behavior
+  relocation is `0x5FDE0`, which writes the new position and facing at
+  `0x5FF2C` into the record where the creature stands, before any move;
+  ROM runs on a written maze state show the own-cell case. Potion reveal and subsequent idle behavior
   are separate paths at `0x415AC` and `0x4112C`.
 - The [tier illustration](img/ch11_tier_palettes.png) is rendered from
   graphics-ROM data. All worked scenarios are illustrative.

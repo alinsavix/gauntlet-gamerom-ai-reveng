@@ -134,7 +134,12 @@ def _write_coverage() -> None:
         path = Path(_COVERAGE_DIR) / f"run_proc_{os.getpid()}.json"
         # check_all.py names the check a process belongs to; pool workers inherit it.
         name = os.environ.get("GAUNTPY_CHECK", f"proc {os.getpid()}")
-        path.write_text(json.dumps({"name": name, "ran": sorted(_covered)}))
+        # A process can hold more than one copy of this module (test files and tools each load
+        # their own), and every copy writes this file as it exits: keep what the others wrote.
+        ran = set(_covered)
+        if path.exists():
+            ran.update(tuple(block) for block in json.loads(path.read_text())["ran"])
+        path.write_text(json.dumps({"name": name, "ran": sorted(ran)}))
 
 
 if _COVERAGE_DIR:

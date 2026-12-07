@@ -614,21 +614,23 @@ def _supersorc_relocate(state: GameState, slot: int, dest: int,
     """Move the Super Sorcerer's record to ``dest`` and face ``direction``.
 
     0x5FF2C keeps the low six bits of both position words -- the flags and
-    palette/tier or size fields -- and only rewrites the cell part.
+    palette/tier or size fields -- and only rewrites the cell part. It writes
+    them into the record where it stands, and the caller moves the record after
+    (0x410B0), so a Super Sorcerer whose chosen cell is its own still lands on
+    that cell's grid position, four pixels left of the cell as every arrival is.
     """
-    if dest == slot:
-        _set_direction(state, slot, direction)
-        return
-    if state.mobs.is_occupied(dest):
-        return
-    if state.monster_iter_ptr == slot:      # 0x410A6: keep the walk marker live
-        state.monster_iter_ptr = dest
+    if dest != slot:
+        if state.mobs.is_occupied(dest):
+            return
+        if state.monster_iter_ptr == slot:  # 0x410A6: keep the walk marker live
+            state.monster_iter_ptr = dest
     # 0x5FF2C masks with 0x3F, deliberately clearing low-field bit 6.
     low_h = state.mobs.hpos[slot] & 0x3F
     low_v = state.mobs.vpos[slot] & 0x3F
     x = (dest & 0x1F) * 16 - 4
     y = (dest >> 5) * 16
-    state.mobs.move_slot(slot, dest)
+    if dest != slot:
+        state.mobs.move_slot(slot, dest)
     state.mobs.hpos[dest] = replace_position(low_h, encode_hpos(x))
     state.mobs.vpos[dest] = replace_position(
         low_v, encode_vpos_at_y(y),

@@ -231,7 +231,9 @@ def test_pathological_setup_shapes_match_their_claimed_edge_cases():
         slot for slot in range(len(overlap.mobs.link))
         if overlap.mobs.obj_type(slot) == int(MazeObjIds.MONST_DRAGON)
     ]
-    assert len(dragon_slots) == 6
+    # The dragons cover the markers decoded before them, and maze_place_object refuses the
+    # transporter decoded onto each after (0x45E9A-0x45F34), so both keep all four cells.
+    assert len(dragon_slots) == 8
     assert sum(overlap.mobs.is_linked(slot) for slot in dragon_slots) == 2
 
     walls = _prepared_workload("pathological-wall-intersection")

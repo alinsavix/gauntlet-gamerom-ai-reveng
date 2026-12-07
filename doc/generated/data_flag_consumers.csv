@@ -48,7 +48,7 @@ address,flag_name,size_bytes,confidence,classification,consumers,access,sample_s
 0x49620,monster_playerhit_jumptbl,20,Verified,unreferenced,-,-,-,
 0x4A4FA,dizzy_direction_remap,64,Verified,direct,main_move_players,a;rb,main_move_players@0x4A8D8#a,
 0x4B338,resolve_shot_hit_jumptbl,124,Verified,unreferenced,-,-,-,
-0x4FE08,richest_player_tie_jumptbl,16,Verified,unreferenced,-,-,-,
+0x4FE08,thief_shot_line_jumptbl,16,Verified,unreferenced,-,-,-,
 0x51200,player_tile_lowtype_jumptbl,16,Verified,unreferenced,-,-,-,
 0x5122A,player_tile_object_jumptbl,34,Verified,unreferenced,-,-,-,
 0x52210,mob_collision_object_jumptbl,106,Verified,unreferenced,-,-,-,

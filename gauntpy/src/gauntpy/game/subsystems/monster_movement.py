@@ -412,8 +412,14 @@ def _monster_speed(state: GameState, obj_type: int, frame_word: int) -> int:
 
 # ROM: part game:0x40E6A | Extracts removed-creature iteration-marker repair from the outer walk tail at 0x414FE.
 def _iter_ptr_forget(state: GameState, slot: int) -> None:
-    """0x414FE -- a creature that removed itself hands the marker back."""
+    """0x414FE -- a creature that removed itself hands the marker back.
+
+    To its predecessor, or to the chain's tail (0x9049DE) when it had none
+    (0x4150E), and the walk is no longer finished when it gets there
+    (0x4151A; see ``monsters_everything``).
+    """
     if state.monster_iter_ptr != slot:
         return
     state.monster_iter_ptr = (state.mobs.prev_slot(slot)
-                              or state.mobs.depth_list_head)
+                              or state.mobs.depth_list_tail)
+    state.monster_walk_finish = False

@@ -97,7 +97,7 @@ WORKLOADS = (
     ),
     PerformanceWorkload(
         "pathological-overlapping-specials",
-        "dragon footprints overwritten by exits and transporters",
+        "exits and transporters on dragon footprints, covered or refused",
         scenario_filename="pathological-overlapping-specials.gsc",
     ),
     PerformanceWorkload(

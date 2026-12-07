@@ -1,6 +1,6 @@
 format = gauntpy-synthetic-maze-v1
 name = pathological-overlapping-specials
-description = Exit and transporter markers overwrite two dragon footprints.
+description = Exit and transporter markers on two dragon footprints: the dragon covers those before it, and placement refuses the one after.
 frames = 600
 level = 16
 seed = 0

@@ -236,6 +236,20 @@ has already advanced this frame, so the camera decides which creatures act:
 a one-pixel difference in its target is enough to move a creature across the
 0x8380 culling edge (§17).
 
+The stop marker is `monster_iter_ptr` (0x904A60, a doubled slot), and it can move
+while the walk runs. A creature that is the marker and steps or teleports into a
+free cell takes it along (0x41386, 0x410AC). One that removes itself, exploding on a
+hero for instance, hands it to its predecessor, or to the chain's tail (0x9049DE)
+when it had none, and clears the walk's finish flag, a stack local that starts at 1
+(0x414FE–0x4151A). With the flag clear, reaching the marker does not end the walk: it
+processes the new marker, steps the marker on to the record after it, sets the flag
+again and stops there (0x414D8–0x414FA). The link of each record is read before it
+is processed and a zero link wraps to the chain's first record, re-read at that
+moment, so a removal cannot strand the walk. Both cases arise only when the walk
+starts on the marker, which it does when the band heads either side of the screen
+name the same record; then the whole chain is walked. Stuffed-RAM runs of the ROM
+under Unicorn confirm both (gauntpy S-281).
+
 ### 3.2 Monster Dispatch
 
 `monsters_everything` does NOT use a jump table. Instead, it uses a single shared handler with conditional branches:
@@ -394,7 +408,10 @@ eight-cell proximity scan rejects a destination if any MOB is within 0x7C0
 in both rendered axes. On success the routine writes H as
 `column*16-4`, V at the row anchor, preserves only low bits 0–5 of both words,
 faces back along the chosen probe direction, and returns the packed destination
-tile in D0.w;
+tile in D0.w. Those writes (0x5FF2C) go into the record where the creature
+stands, before its caller moves it, so a destination that is its own cell (which
+the emptiness test allows) still snaps it to that cell's anchor and turns it,
+with no move;
 after exhausting every player/direction it returns zero. The normal-stack
 `supersorc_place_helper(target_mob_slot, starting_player_index)` at 0x5FDB8
 loads the fixed MOB-array bases and converts the physical slot to the doubled

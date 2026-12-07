@@ -104,6 +104,16 @@ _UNREACHABLE_REASONS = {
                        "subq to 0xFFFF and then bcc (0x55062): tst clears the carry, so the first never branches "
                        "to the reset, and the counter reaches the second only from 0, so the -0xA0 clamp never "
                        "runs; player_death_sequence's editor makes the same tests signed (0x49E4A, 0x49E74)",
+    "thief move result": "main_thief_anim skips the frame's rest when thief_move_engine returns below 0 "
+                         "(0x4ECFC-0x4ECFE), and it returns the collision code plus 0 or 1 (0x4F5B0-0x4F5BC); "
+                         "the code is 0 or the thief's direction plus one (0x4F86A, 0x4F8DA), and the direction "
+                         "is 8 (0x4DF10) or calc_direction's 0-8 (0x4ECC8, 0x510FC-0x511A4)",
+    "dragon programs": "a hit dragon draws a path program and steps through it for the step it was on "
+                       "(0x541AA-0x541E6), passing into the next program only if that one lacks it; a hit "
+                       "counts only outside the waking and turning states (0x5413C-0x54146), where the step "
+                       "counter is 0-0x7F (0x545E2-0x545E4) and the program 0-4 (getrandom(5)), so the step "
+                       "is an odd byte of the table at 0x5D578, and each of its five programs holds all four "
+                       "odd steps, 1, 3, 5 and 7",
 }
 _UNREACHABLE = {
     **{a: "level 9999" for a in (0x5EB7C, 0x5EB86, 0x5EB8C, 0x5EB90, 0x5EB96, 0x5EB9A, 0x5EBA0, 0x5EBA6,
@@ -127,6 +137,8 @@ _UNREACHABLE = {
     0x4E30C: "multiplier floor",
     0x52F18: "live maze table",
     **{a: "unsigned clamps" for a in (0x5504C, 0x55068)},
+    0x4ECFE: "thief move result",
+    **{a: "dragon programs" for a in (0x541DA, 0x541E4)},
 }
 _UNREACHABLE_ROUTINES = {
     **{a: "no caller" for a in (0x400DE, 0x400E4, 0x400EA, 0x400F0, 0x400F6)},     # jump veneers

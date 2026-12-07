@@ -236,6 +236,16 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
     bucket head that marks the far edge of the visible band.  Because the chain
     is sorted top-to-bottom, that arc *is* the band of creatures near the
     screen; the culling rectangle then trims the corners.
+
+    The marker can move while the walk is on it: a creature that is the marker
+    and steps or teleports into a free cell takes it along (0x41386, 0x410AC),
+    and one that removes itself hands it to its predecessor, or to the chain's
+    tail when it had none (0x414FE-0x4151A).  That second case also leaves the
+    marker unfinished (``monster_walk_finish``): the walk then takes the new
+    marker too, stepping the marker on to the record after it (0x414D8-0x414FA),
+    and stops when it gets there.  Both arise only when the walk starts on the
+    marker, which it does when the band heads either side of the screen name
+    the same record.
     """
     if frame_word is None:
         frame_word = _frame_word(state, state.monster_slowmo_timer > 0)
@@ -248,26 +258,29 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
 
     mobs = state.mobs
     link = mobs.link
+    state.monster_walk_finish = True                # 0x40E96: the flag starts set
     slot = start_slot or mobs.depth_list_head
-    for _ in range(len(mobs.picture) + 1):        # cycle guard
-        if slot == 0:
+    for _ in range(2 * len(mobs.picture) + 2):    # cycle guard
+        if slot == 0 or mobs.depth_list_head == 0:
             return
-        # 0x414C8 re-reads the chain head every lap, so a creature that
-        # relocated (and re-headed the list) cannot strand the walk.
-        head = mobs.depth_list_head
-        if head == 0:
-            return
+        # 0x40FAE reads the link before the record is processed.
         word = link[slot]
-        nxt = (word & LINK_MASK) or head
         # Most of the arc is walls and floor items, which the dispatch would turn away on
         # their type alone: it is decoded here, once, as 0x40FB4 does.
         if ((word >> UPPER_SHIFT) & UPPER_MASK) in _WALKED_TYPES:
             _dispatch_chain_entry(state, slot, frame_word)
-        # 0x414D0 compares *after* processing, so the entry the walk starts on
-        # is always handled even when it is the marker itself.
-        slot = nxt
-        if slot == state.monster_iter_ptr:
+        # 0x414C2-0x414C8: a zero link wraps to the chain's first record, read after the
+        # record was processed, so a creature that relocated and re-headed the list
+        # cannot strand the walk. 0x414D0 compares *after* processing, so the entry
+        # the walk starts on is always handled even when it is the marker itself.
+        slot = (word & LINK_MASK) or mobs.depth_list_head
+        if slot != state.monster_iter_ptr:
+            continue
+        if state.monster_walk_finish:
             return
+        # 0x414DE-0x414FA: take the marker as well, then stop at the record after it.
+        state.monster_iter_ptr = mobs.next_slot(slot) or mobs.depth_list_head
+        state.monster_walk_finish = True
     raise RuntimeError("cycle detected in the monster walk")
 
 

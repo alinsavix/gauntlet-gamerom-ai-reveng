@@ -866,7 +866,7 @@ f thief_compute_path 1 0x0004f912
 f thief_enter_tport 1 0x0004fad4
 f thief_start_tport_anim 1 0x0004fbfc
 f thief_find_aligned_shooter 1 0x0004fcf0
-f richest_player_tie_jumptbl 16 0x0004fe08
+f thief_shot_line_jumptbl 16 0x0004fe08
 f corner_squeeze_geometry 1 0x0004feb2
 f player_tport 1 0x00050224
 f tport_player_flash 1 0x00050616

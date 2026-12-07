@@ -307,7 +307,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x904B9E | 2 B | `thief_enter_time` | Initially the scheduled arrival countdown. Deployment at zero creates the thief/mugger at `thief_start_location` and reloads this word with 0x3C for the entrance pause; ordinary thief animation remains gated until it becomes negative. |
 | 0x904BA0 | 2 B | `thief_mode` | Thief's current mode (see Thief Modes enum) |
 | 0x904BA2 | 2 B | `thief_previous_pos` | Previous thief maze/MOB slot. Movement copies `thief_next_pos` here before calculating the following cell; exit/steal and route-recovery code use it as the cell behind the thief. |
-| 0x904BA4 | 2 B | `thief_current_pos` | Thief's current maze cell, which is also the hardware MOB slot occupied by the thief. It indexes the MOB arrays and is replaced whenever movement transfers the thief into a new cell; zero means no active thief. |
+| 0x904BA4 | 2 B | `thief_current_pos` | Thief's current maze cell, which is also the hardware MOB slot occupied by the thief. It indexes the MOB arrays and is replaced whenever movement transfers the thief into a new cell; zero means no active thief. The animation writes (0x4ED4E, 0x4EDB2, 0x4EDF2) go through it untested, so a thief that stands in cell 0 is still drawn. |
 | 0x904BA6 | 2 B | `thief_next_pos` | Candidate/next maze cell for thief movement. It initially equals the spawn cell, is recomputed from direction deltas, and becomes `thief_previous_pos` on the next route step. |
 | 0x904BA8 | 4 B | `mugger_item_nextlevel` | Item that the mugger carried to the next level; nonzero makes `maze_addrandompickups` place type 0x32 food |
 | 0x904BAC | 4 B | `thief_item_nextlevel` | Item that the thief carried to the next level; `0x7D30` means empty, otherwise bits 5–0 are the pickup type and the upper value shifted right 6 restores `special_bonus_score` for a multiplier bag |
@@ -1105,7 +1105,7 @@ All game-ROM computed JMPs use signed 16-bit PC-relative displacements. The JMP 
 | 0x45C46 `door_open_direction_jumptbl` | 4 × 2 B | `main_open_doors`: direction 0–3, doubled; displacement and JMP base 0x45C46 |
 | 0x49620 `monster_playerhit_jumptbl` | 10 × 2 B | **Contradicted and corrected:** target/monster class 0x12–0x1B is doubled without subtraction; the backward-biased load base 0x495FC maps it to the actual table at 0x49620–0x49633, also the JMP displacement base. The former 28-entry/0–0x1B description included live instructions before the table. |
 | 0x4B338 `resolve_shot_hit_jumptbl` | 62 × 2 B | Object type **1–0x3E**, doubled **without subtraction**; guards `cmpi.w #1`/`blt` and `cmpi.w #0x3E`/`bgt` at 0x4B31E–0x4B32A. The load uses the backward-biased base **0x4B336** (`move.w 0x4B336(pc,d0.w),d0` at 0x4B330); the JMP base is 0x4B338. Type 0x2E resolves to 0x4B80E, whose body re-tests `cmpi.w #0x2E,-0x2(a6)` at 0x4B830 |
-| 0x4FE08 `richest_player_tie_jumptbl` | 8 × 2 B | Eight tie/eligibility states, doubled; displacement and JMP base 0x4FE08 |
+| 0x4FE08 `thief_shot_line_jumptbl` | 8 × 2 B | **Contradicted and corrected:** `thief_find_aligned_shooter`'s shot-line test, not a richest-player tie table. The candidate player's shot direction 0–7 (its word in the table at 0x9049C4) is doubled; each arm tests that the cell offset lies exactly on that direction's ray. Displacement and JMP base 0x4FE08 |
 | 0x51200 `player_tile_lowtype_jumptbl` | 8 × 2 B | Object type 0x0A–0x11 is doubled without subtraction; load base is biased to 0x511EC, making the accessed table 0x51200–0x5120F; JMP base 0x51200 |
 | 0x5122A `player_tile_object_jumptbl` | 17 × 2 B | Object type 0x2E–0x3E, doubled without subtraction; load base 0x511CE biases accesses to 0x5122A–0x5124B; JMP base 0x5122A |
 | 0x52210 `mob_collision_object_jumptbl` | 53 × 2 B | Object type **0x0A–0x3E**, doubled without subtraction; guards `cmpi.w #0x0A`/`blt` and `cmpi.w #0x3E`/`bgt` at 0x521F6–0x52202. Load base 0x521FC biases accesses to **0x52210–0x52279**; JMP base 0x52210. Structural proof of the end: the entry for type 0x0F targets 0x5227A, the first byte after the last entry |
@@ -1589,7 +1589,7 @@ the complete §1 RAM map and generated operand checks.
 
 | Address | Size | Name | Description |
 |---------|------|------|-------------|
-| 0x904A60 | 2 B | `monster_iter_ptr` | Current monster iteration pointer |
+| 0x904A60 | 2 B | `monster_iter_ptr` | The monster walk's stop marker, a doubled MOB slot; moves with a creature that steps or is removed (subsystem §3.1) |
 | 0x904A62 | 2 B | `monster_cull_h_origin` | Horizontal monster-culling origin, `(pf_hscroll - 0x17) << 7` |
 | 0x904A64 | 2 B | `monster_cull_v_origin` | Vertical monster-culling origin, `(0xF9 - pf_vscroll_lo) << 7` |
 | 0x904B42 | 2 B × 4 | `death_touch_timer` | Per-player Death touch sound timer (negative = new contact) |

@@ -39,40 +39,11 @@ start).
 
 None of these is a known difference in play the harness can see; each is a limit on what has been checked.
 
-* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-260, S-280): with every check and
-  flight recorded, 5,435 of the 5,720 mapped blocks run (95.0%). 129 more are known unreachable and 96 run only on
-  the real machine, so 98.9% of the rest run, and every routine is entered. Each of the 60 left was read in the
-  ROM (S-280). Eight of them run against the ROM in `tests/` (marked *tested*), which coverage does not count, since
-  it records only `check_all`. None is worth a flight of its own:
-  - *The monster walk's marker* (9). The walk stops at the record before `monster_iter_ptr`, so these run only
-    when the record being moved or removed is that marker, which needs the walk to start on it: the marker
-    following a Super Sorcerer that teleports (0x410AC) or a monster that steps (0x41386); handed back when the
-    creature removes itself (0x41504, 0x41514), to the chain's head if it was first (0x4150E); and stepped on when
-    the walk next meets it (0x414DE, 0x414EE), wrapping at the chain's end (0x414E8). Also `failed_door_post`
-    moving the marker with a pushed movable wall (0x427E4). No test runs them.
-  - *The potion scan's marker* (7, tested by `test_a_potion_blast_matches_the_rom`): the scan with no start head
-    (0x41536), destroying its own end marker (0x416D0, 0x416DA, 0x416E0), and meeting the moved marker (0x4170E,
-    0x41718, 0x4171E).
-  - *The thief* (13): its centring step two cells from its record, or below row 31's anchor (0x4EAAE, 0x4EACC,
-    0x4EADC, S-252); `thief_move_engine` failing (0x4ECFE); ties for what to steal (0x4E2FE, 0x4E306, 0x4E30A);
-    no victim found (0x4E4A8); its removal by an exit, with no killer (0x4F5FC, 0x4F644), and with a transport in
-    flight elsewhere (0x4F678, tested by `test_killing_the_thief_by_hand_matches_the_rom`); and two heroes tying
-    for richest (0x4FE30, 0x4FE72).
-  - *Level-flow rarities* (14): a coin for a dying hero (0x42CD2); TrapsLocal turning the drawn 0x80 flag into
-    0x2 (0x436F8); the treasure maze's counter wrapping past 0x72 (0x44EE4), onto 0x68 (0x44F06); the demo ending
-    with a box open (0x480D4); the first hero joining in a secret room (0x485BC, 0x486AE); a free-play reload with
-    `level_next_potion` 3 (0x4862A); the tally with a hero still in the exit animation (0x4D6A0, 0x4D7BA,
-    0x4D840); a moving exit landing on a hero (0x5293C) or the thief (0x52976); and a hero dying with their
-    transport sparkle showing (0x4696E).
-  - *Character select's stick arms* for classes 0, 2 and 3 (0x42E34, 0x42E54, 0x42E64); flights take class 1's.
-  - *The name editors' held-stick clamps* (3): over 160 frames held in the initials editor (0x49E54, 0x49E76)
-    and up in the secret-name editor (0x55046).
-  - *Message boxes* (5): the operator's reduce-text setting (`game_settings` 0x400; 0x4C7F4, 0x4C98E, 0x4CB3E), a
-    demo message over an open box (0x4C9D4), and one for a hero with no record (0x4CA2A).
-  - *Single branches* (6): a counter-clockwise odd-angle monster turning from a repulsive hero (0x418B2), an
-    object placed on the dragon's cell (0x45F32), the low-health warning with exactly one power (0x48852), a hit
-    dragon's path search moving to the next program (0x541DA) and wrapping past the fifth (0x541E4), and a
-    junction door left with no door beside it (0x5F936).
+* **What no comparison runs** (`tools/rom_coverage.py`, S-233, S-235 to S-260, S-280, S-281): with every check
+  and flight recorded, 5,435 of the 5,720 mapped blocks run (95.0%). 132 more are known unreachable and 96 run only
+  on the real machine, so 99.0% of the rest run, and every routine is entered. The 57 that checks and flights leave
+  all run against the ROM in `tests/`, which the report does not count, since it records only `check_all`; run the
+  suite with `GAUNTPY_ROM_COVERAGE=<dir>` to see them. S-281 says which test reaches each. None needs a flight.
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236, S-246). The ROM's first step
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
@@ -116,6 +87,77 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-281 · every reachable block run against the ROM, from states written straight into RAM
+
+**The approach.** A flight has to steer the game into a rare situation; a test can write the situation into RAM.
+`rom_exec.RomMachine.from_state` builds the ROM's RAM from a gauntpy state, runs one routine under Unicorn, and the
+test runs gauntpy's version on the same state. MAME is not needed for this. New tests reach every one of the 57
+blocks that checks and flights leave, each asserting that it reaches its blocks:
+- *the monster walk's marker*: `test_the_monster_walk_matches_the_rom_when_it_starts_on_its_marker`, 64 frames of
+  `main_move_monsters` on random layouts with the camera on the maze's seam and the rows away from it empty, so the
+  band heads name one record and the walk starts on its marker (0x410AC, 0x41386, 0x41504-0x41514,
+  0x414DE-0x414EE), and on odd-angle levels with a repulsive hero (0x418B2);
+  `test_a_pushed_movable_wall_takes_the_walk_marker_along_as_the_rom_does` (0x427E4);
+- *the thief*: tied thefts in `test_a_theft_matches_the_rom` (0x4E2FE-0x4E30A); `test_setting_up_the_thief_matches_the_rom`
+  with no hero to rob (0x4E4A8); `test_a_thief_centring_from_off_its_anchor_matches_the_rom`, a thief written up to
+  60 pixels off its cell's anchor by a seam (0x4EAAE, 0x4EACC, 0x4EADC), which play reaches only through the
+  original game's fall off the bottom (S-252); `test_the_thief_spotting_a_shot_on_its_line_matches_the_rom`, all
+  eight lines (0x4FE30, 0x4FE72);
+- *level flow*: `test_a_moving_exit_landing_on_a_hero_matches_the_rom` (0x5293C); `test_choosing_a_character_matches_the_rom`
+  (0x42E34-0x42E64); `test_a_random_maze_flag_matches_the_rom` (0x436F8); `test_the_treasure_room_rotation_wraps_like_the_rom`
+  (0x44EE4, 0x44F06); `test_placing_a_run_whose_first_cell_holds_the_dragon_matches_the_rom` (0x45F32);
+  `test_a_hero_dying_under_a_transport_sparkle_matches_the_rom` (0x4696E); `test_the_demo_ending_with_a_box_up_matches_the_rom`
+  (0x480D4); `test_a_second_hero_joins_as_the_rom_joins_them` in secret rooms (0x485BC, 0x486AE); a free-play reload
+  with `level_next_potion` 3 in `test_the_first_hero_reloads_the_level_as_the_rom_does` (0x4862A);
+  `test_a_tally_with_a_hero_still_in_the_exit_matches_the_rom` (0x4D6A0, 0x4D7BA, 0x4D840);
+- *the rest*: `test_the_low_health_warning_matches_the_rom` (0x48852); held sticks in both name editors
+  (0x49E54, 0x49E76, 0x55046); `test_a_demo_tip_matches_the_rom_cell_for_cell` with reduced text, a box open and a
+  hero with no record (0x4CB3E, 0x4C9D4, 0x4CA2A); `test_drawing_a_door_by_its_neighbours_matches_the_rom`, every
+  neighbour set for each door class (0x5F936, a junction left with doors only to its sides, drawn horizontal).
+
+**Four differences in gauntpy, fixed.**
+- *The monster walk when its marker removes itself.* A creature that is the walk's marker and explodes on a hero
+  hands the marker to its predecessor, and the removal has already cleared that link, so it goes to the chain's
+  tail (0x4150E). The walk then takes that record too and stops at the one after it (0x414D8-0x414FA), so it goes
+  round the whole chain. gauntpy handed the marker to the chain's head and stopped at once, leaving every other
+  creature still that frame. `monsters_everything` now keeps the ROM's second local, `monster_walk_finish`, and
+  reads the chain's head after a record is processed, not before (0x414C8).
+- *A Super Sorcerer whose chosen cell is its own.* 0x5FF2C writes the new position into the record where it stands,
+  before the caller moves it, so a sorcerer that "teleports" onto its own cell is still set onto that cell's grid
+  position, four pixels left of the cell. gauntpy only turned it.
+- *A thief stepping into cell 0.* The ROM draws the thief through `thief_current_pos` with no test (0x4ED4E,
+  0x4EDB2, 0x4EDF2), so one that has stepped into row 0, column 0 is drawn in record 0 and its animation counter
+  runs; gauntpy took slot 0 as no thief. Seen only from a written state.
+- *Placing onto a dragon.* Before its loop, `maze_place_object` mirrors the first cell by the level's flags alone
+  and reads its type: a dragon's record there is kept, and the run starts a cell on (0x45E9A-0x45F34). gauntpy
+  overwrote the dragon. No flight or check reaches it with a real maze. The synthetic
+  `pathological-overlapping-specials` scenario does: its dragons now keep all eight cells, and its description says
+  so.
+
+**Three more unreachable.** `rom_coverage.py` counts them apart with their proofs:
+- `main_thief_anim`'s skip when the move engine fails (0x4ECFE): the engine returns the collision code plus 0 or 1,
+  and the code is 0 or the thief's direction plus one, a direction of 0-8;
+- a hit dragon's search moving to the next path program (0x541DA) and wrapping past the fifth (0x541E4): a hit
+  counts only outside the waking and turning states, where the current step is an odd byte of one of the five
+  programs, and every program holds all four odd steps.
+
+**Coverage from tests was under-recorded.** A process can hold several copies of `rom_exec` (test files and tools
+each load their own), and every copy wrote the same `run_proc_<pid>.json` as it exited, so the last one to exit
+erased the others' blocks. S-280 counted eight tested blocks for that reason: tests already ran six more (0x42CD2,
+0x4C7F4, 0x4C98E, 0x4F5FC, 0x4F644, 0x52976). The writer now merges with what is there, and two test files that
+loaded a copy of their own now take the one already loaded.
+
+**Tools.** `secret_check.name_entry_cases` takes a stick script and counts the frames it compares;
+`level_load_check` compares the treasure rotation's two words after the start screen and has `check_second_hero`.
+`doc/`'s name for the jump table at 0x4FE08, `richest_player_tie_jumptbl`, was wrong: it is
+`thief_find_aligned_shooter`'s shot-line test, one arm per shot direction, and is now `thief_shot_line_jumptbl`
+in `gauntlet.r2`, `doc/05`, `doc/08` and the regenerated loader and CSVs. `doc/04` and `doc/05` also record
+the walk marker's handoff, the Super Sorcerer's own-cell relocation and the untested thief cell, and Chapter 4
+of the book the own-cell relocation. `doc/`'s `make check` passes.
+Both suites pass (4,412; 3,930 passed and 482 skipped without the ROMs), the call-graph and data-flow
+checks review all 89 and 114 differences, and `check_all.py --affected` runs 74 checks, all 50 flights among them,
+with no differences.
 
 ### S-280 · the unreached blocks read, four found unreachable, and the block map filed like the call graph
 

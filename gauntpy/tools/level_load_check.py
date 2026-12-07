@@ -37,6 +37,7 @@ import rom_exec  # noqa: E402
 from jobs import default_jobs  # noqa: E402
 
 from gauntpy.game.constants import MONSTER_TYPES, GameMode, PlayerStatus  # noqa: E402
+from gauntpy.game.coords import native_v  # noqa: E402
 from gauntpy.game.maze import reset_and_load_level  # noqa: E402
 from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems import attract, score, session, thief  # noqa: E402
@@ -128,6 +129,11 @@ def check_start_screen_state(state: GameState):
     if not python_load(state, state.mazenum_current):
         return "gauntpy could not load it", {}
     found = differences(machine, state)
+    # The treasure rotation, which only this stage writes on both sides (0x44ECA-0x44F14).
+    for name, address, python in (("treasure_rotation", 0x904018, state.treas_mazerand_num),
+                                  ("treasure_rotation_step", 0x904016, state.treas_mazerand_adder)):
+        if machine.r16(address) != python & 0xFFFF:
+            found[name].append(f"ROM {machine.r16(address):#x} PY {python & 0xFFFF:#x}")
     # The panel reads OS coin settings the snapshot lacks, so only the field left of it.
     alpha = machine.read_words(0x905000, 64 * 30)
     for index in range(64 * 30):
@@ -335,6 +341,62 @@ def check_first_hero(maze: int, level: int, seed: int, pricing: int, attract_tim
         return "ROM did not reach the end of the arm", {}
     _python_press(state, 0)
     return "", _after_a_press(machine, state)
+
+
+def check_second_hero(maze: int, level: int, seed: int, pricing: int, attract_timer: int = 0x5DD):
+    """A second hero pressing while the first plays: in a secret room (maze 0x73 on) they join
+    through player_join_finalize (0x48A36) rather than player_start_inner. Which of the two arms
+    gets there (0x485BC, 0x486AE) goes by the attract timer's sign, as for a first hero."""
+    state = new_state(level, seed)
+    state.two_player_mode = pricing
+    state.mazenum_current = maze
+    state.level_next_treasure = 3
+    state.level_next = level + 1
+    if not reset_and_load_level(state, level, maze_number=maze):
+        return "gauntpy could not load it", {}
+    state.rng.seed = (seed * 7 + 3) & 0xFFFF
+    state.attract_timer = attract_timer
+    state.global_delay_timer = 0
+    first = state.players[0]
+    first.status = int(PlayerStatus.ALIVE_HERE)
+    first.health, first.coin_count, first.character = 2000, 1, 0
+    hero = next(slot for slot in range(0x1D6, 1023) if not state.mobs.picture[slot])
+    first.mob_slot = hero
+    state.mobs.create(hero, tile=0x1E0D, hpos=(((hero & 0x1F) * 16 - 4) << 7) | 0x0C,
+                      vpos=native_v((hero >> 5) * 16) << 7, obj_type=0, state=0)
+    state.level_players_active = 1
+    second = state.players[1]
+    second.status = int(PlayerStatus.SELECTING)
+    second.health, second.coin_count, second.character = 2000, 1, 2
+    state.pending_character[1] = 2
+    state.alpha_ram[:] = [0x8000 if 29 <= i % 64 < 42 else 0 for i in range(len(state.alpha_ram))]
+    machine = _rom_with_party(state)
+    machine.w16(0x904928, 1)
+    machine.call(0x40D4E, maze, count=100_000)
+    if not _rom_press(machine, 1):
+        return "ROM did not reach the end of the arm", {}
+    _python_press(state, 1)
+    # The level was loaded on gauntpy's side only, so only what the join itself writes is compared.
+    found: dict[str, list[str]] = collections.defaultdict(list)
+    rows = [("players_active", machine.r16(0x904928), state.level_players_active),
+            ("seed", machine.r16(0x904BFC), state.rng.seed & 0xFFFF)]
+    for i in (0, 1):
+        player = state.players[i]
+        rows += [(f"status[{i}]", machine.r8(0x9049A0 + i), player.status),
+                 (f"slot[{i}]", machine.r16(0x9048C8 + 2 * i), player.mob_slot)]
+        if player.mob_slot:
+            slot = player.mob_slot
+            rows += [(f"record[{i}]", (machine.picture(slot), machine.hpos(slot), machine.vpos(slot)),
+                      (state.mobs.picture[slot], state.mobs.hpos[slot], state.mobs.vpos[slot]))]
+    for name, rom, python in rows:
+        if rom != python:
+            found[name].append(f"ROM {rom} PY {python}")
+    alpha = machine.read_words(0x905000, 64 * 30)
+    for index in range(64 * 30):
+        if index % 64 < 42 and alpha[index] != state.alpha_ram[index]:
+            found["alpha"].append(f"row {index // 64} col {index % 64}: ROM {alpha[index]:#x} "
+                                  f"PY {state.alpha_ram[index]:#x}")
+    return "", found
 
 
 def check_new_game(seed: int, character: int):

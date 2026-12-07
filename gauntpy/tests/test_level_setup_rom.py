@@ -95,3 +95,11 @@ def test_the_secret_winners_name_entry_matches_the_rom_frame_by_frame():
     """Stepping, commits, the timeout and the code page (0x54EC6, 0x54FE8)."""
     assert secret_check.name_entry_cases(winners=(1,)) == []
     assert secret_check.name_entry_cases.finishes == 1
+
+
+@pytest.mark.parametrize("stick", [0xFFEF, 0xFFDF, 0xFFBF, 0xFF7F])
+def test_holding_the_stick_in_the_secret_winners_name_entry_matches_the_rom(stick):
+    """Held up, the repeat counter clamps at 0xA0 (0x55046); the other clamps never run (S-280)."""
+    script = [(230, stick), (3, 0xFFFF), (230, stick)]
+    assert secret_check.name_entry_cases(winners=(1,), settings=(0x2000,), script=script) == []
+    assert secret_check.name_entry_cases.compared == 463
