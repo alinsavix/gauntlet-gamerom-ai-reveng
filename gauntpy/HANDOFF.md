@@ -183,8 +183,9 @@ also runs "screens" on each: 247 frames of fifteen flights against MAME's screen
 all fifteen; Windows has the first thirteen, with the same result, and needs the two of S-283 captured.
 `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 89 differences are reviewed, and 77 calls go into routines the
 crosswalk records as unported (veneers, Slapstic
-commands, OS services). `rom_dataflow.py` compares what each routine writes and tests in RAM (S-276):
-`ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and its 114 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+commands, OS services). `rom_dataflow.py` compares what each routine reads, writes and tests in RAM (S-276,
+S-284): `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and its 160 differences are reviewed in
+`DATA_FLOW_REVIEW.csv`.
 
 ## What's left
 
@@ -204,13 +205,13 @@ From `ISSUES.md`'s open issues and the last review:
    - 3 routines whose calls `rom_callgraph.py --order` finds in another order, all from the compiler's layout
      inside an arm (ISSUES says how).
 4. **Function bodies beyond calls and data.** The call graph and `--order` compare which calls happen and in what
-   order; `rom_dataflow.py` compares which `ram_map` fields each routine writes and tests (S-276), with a trace of
-   check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it when a field is
-   added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game uses (S-278):
-   regenerate the call graph first, since the data flow reads its references. The data flow's 114 differences are
-   reviewed; one, the EEPROM save timer's start (S-277), is kept on purpose (S-279). Not
-   compared: reads (`--reads` lists them), RAM no field covers (the maze cells, the alpha screen), and the order of
-   the branches inside a routine.
+   order; `rom_dataflow.py` compares which `ram_map` fields each routine reads, writes and tests (S-276, S-284),
+   with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it
+   when a field is added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game uses (S-278):
+   regenerate the call graph first, since the data flow reads its references. The data flow's 160 differences are
+   reviewed, 46 of them reads (S-284); one, the EEPROM save timer's start (S-277), is kept on purpose (S-279). Not
+   compared: RAM no field covers (the maze cells, the alpha screen), and the order of the branches inside a
+   routine.
 5. **Known differences kept on purpose:**
    - the thief's row-31 table spill (a bug in the original game);
    - the Slapstic bank pointer `ptr_maze_data`;

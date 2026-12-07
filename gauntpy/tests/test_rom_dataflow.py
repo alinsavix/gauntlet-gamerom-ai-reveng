@@ -21,7 +21,7 @@ NAMES = {entry[1] for entry in dataflow.ram_map.FIELDS + dataflow.ram_map.CONVER
 
 
 def test_every_data_flow_difference_is_reviewed():
-    """A new missing or extra write or test fails until DATA_FLOW_REVIEW.csv says why; so does a stale review."""
+    """A new missing or extra read, write or test fails until DATA_FLOW_REVIEW.csv says why; so does a stale review."""
     found, _ = dataflow.compare()
     found = {(row["routine"], row["kind"], row["mode"], row["field"]) for row in found}
     reviewed = set(dataflow._reviewed())
@@ -75,6 +75,25 @@ def test_an_index_into_a_tables_first_element_names_the_table():
     fields, arrays = dataflow.field_bytes(), dataflow.field_bytes(arrays=True)
     row = {"address": "0x9048E1", "size": "1", "indexed": "1"}
     assert dataflow._row_fields(row, fields, arrays) == {"powers"}
+
+
+def test_a_long_read_is_one_read_of_the_fields_it_covers():
+    """``move.l $90491c.l,d0`` reads the four level-flag bytes at once (0x43FB0); gauntpy reading any matches it."""
+    roms = dataflow.rom_crosswalk.load_rom_inventory(dataflow._REPO)
+    _, _, reads = dataflow.rom_access(roms)
+    flags = frozenset(("level_flags", "level_flags_2", "level_flags_3", "level_flags_4"))
+    assert flags in reads["game:0x43F68"]["level_flags"]
+
+
+def test_a_test_reads_what_it_tests():
+    assert dataflow._MATCHED["read"] == {"read", "test"}
+    assert dataflow._MATCHED["test"] == {"test"}
+
+
+def test_the_helpers_left_out_as_reads_by_address_still_exist():
+    """A renamed helper would quietly count again: every name in _BY_ADDRESS is a gauntpy function."""
+    symbols = {function.symbol for function in dataflow.rom_crosswalk.load_python_inventory(dataflow._REPO)}
+    assert dataflow._BY_ADDRESS <= symbols
 
 
 def _rom(ops: list[tuple[int, str]], traced=None) -> set[tuple[int, int, int, str, bool]]:

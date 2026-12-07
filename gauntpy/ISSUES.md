@@ -86,6 +86,37 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-284 · reads compared with the ROM's, and every difference reviewed
+
+`rom_dataflow.py` listed reads with `--reads` and left them unchecked: 303 differences, 88 reads the ROM makes
+that gauntpy's functions do not and 215 the other way. Most were how the two were counted, and three rules,
+each in the tool's docstring, take them away:
+- **A test reads the field it tests.** The ROM moves a field to a register and tests the register, a read;
+  gauntpy's `if state.level_flags & X` is a test. A read is now matched by a read or a test (`_MATCHED`).
+- **One instruction can read several fields.** The ROM reads the four level-flag bytes as one long and masks the
+  bit it wants (0x43FB0, 0x5289E); gauntpy reads the byte that holds it. A field read in such an instruction is
+  matched when gauntpy reads any field the instruction reads.
+- **A helper that returns the word at an address is left out** (`_BY_ADDRESS`). `low_ram.game_ram_word` gives the
+  game word the ROM's link-table read reaches past cell 0x3FF, by name, so every function that asks for a cell's
+  type seemed to read 17 or 18 unrelated words; the ROM files that read under the link table at 0x903800.
+
+That left 46, each read at its sites (`--sites`, `--why`) and reviewed in `DATA_FLOW_REVIEW.csv`; none is a
+difference in behaviour. They are mostly where a value is kept: the ROM reads back a word it has just stored
+(the random-wall low mark, the dialog box position as it is clamped, the dragon's segments), or reads a field its
+caller passes on the stack (the legend page, the dragon's head cell), where gauntpy holds a local or reads the
+field in the callee, and the other way round (`&=` and `|=` on the stored word, the level passed to
+`reset_and_load_level`). Thirteen are the reads behind extra tests and writes already reviewed. Two things the
+reads showed:
+- **player_onlevel (0x904B32) is never read.** The game ROM writes the level there in four places (0x4811E,
+  0x48AFE, 0x48E46, 0x52E98), and neither OS ROM image holds its address; gauntpy keeps neither the word nor the
+  copy. doc/05 now says so.
+- **The hero palettes go through jump stubs in RAM.** game_vblank calls each hero's class copy body through
+  player_hurt_palette_stubs and player_power_palette_stubs (0x905F00, 0x905F18; 0x40206-0x40226), which
+  player_join_setup patches with the hero's class (doc/05); gauntpy reads the hero's character each frame.
+
+`--check` and the suite's test now cover reads: 160 differences, all reviewed. Three tests check the rules.
+No gauntpy code changed.
+
 ### S-283 · the tallies that pay a bonus compared with MAME's screen
 
 S-282 said flight 1001's two tallies were treasure rooms'. They are secret rooms' (mazes 0x74 and 0x73), each

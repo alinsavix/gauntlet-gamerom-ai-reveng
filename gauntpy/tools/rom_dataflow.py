@@ -36,12 +36,17 @@ included. ram_map's "a bit of" and "the same word as" entries name the same fiel
 For each game routine R with a function, against the functions implementing R and every routine
 merged with R into one function (as the call graph's clusters):
 
-- *missing*: R writes (or tests) a field, and none of those functions or their helpers does.
-- *extra*: one of them writes (or tests) a field that neither R, a routine merged with it, nor a
-  routine they call that gauntpy has no function for writes (or tests).
+- *missing*: R reads (or writes, or tests) a field, and none of those functions or their helpers does.
+- *extra*: one of them reads (or writes, or tests) a field that neither R, a routine merged with it,
+  nor a routine they call that gauntpy has no function for reads (or writes, or tests).
 
-Reads are listed with ``--reads`` and not checked: gauntpy reads fields to decide what the ROM
-decides from registers it carried in. A difference is shape, not behaviour, as in the call graph:
+A test reads the field it tests, so a read is matched by a read or a test on the other side. An
+instruction that reads several fields at once (a long over the four level-flag bytes, masked
+after) is matched when gauntpy reads any of them. A helper that returns the word at a RAM address
+(``_BY_ADDRESS``) stands for an indexed read the ROM makes off another table, filed under that
+table, so its own fields are left out. Many read differences are where the value is kept: the
+ROM reads back a word it has just stored, or a field its caller passed as an argument, where
+gauntpy holds a local, and the other way round. A difference is shape, not behaviour, as in the call graph:
 the lockstep decides behaviour. ``DATA_FLOW_REVIEW.csv`` records each reviewed difference with
 the reason; ``--check`` fails on any other, and on a review that no longer matches anything. What
 the ROM pass cannot see is named there: a value through a stack local, a register loaded on two
@@ -76,7 +81,9 @@ _RAM = (0x904000, 0x906000)
 # where the fields do not reach, so that an index running off a table (0x40A44, doc/08) is not
 # taken for the routine reaching the fields past it.
 _BOARD = (0x900000, 0x910800)
-_CHECKED = ("write", "test")
+_CHECKED = ("read", "write", "test")
+# What the other side must do to a field to match: a test reads the field it tests.
+_MATCHED = {"read": {"read", "test"}, "write": {"write"}, "test": {"test"}}
 
 sys.path.insert(0, str(_HERE))
 import ram_map  # noqa: E402
@@ -515,11 +522,17 @@ def write_rom_access() -> int:
     return len(rows)
 
 
-def rom_access(roms: dict[str, rom_crosswalk.RomFunction]) -> tuple[dict[str, dict[str, set[str]]], int]:
-    """Each game routine's fields by mode, and how many accesses name RAM no field covers."""
+def rom_access(roms: dict[str, rom_crosswalk.RomFunction]
+               ) -> tuple[dict[str, dict[str, set[str]]], int, dict[str, dict[str, set[frozenset[str]]]]]:
+    """Each game routine's fields by mode, how many accesses name RAM no field covers, and its reads.
+
+    The reads are each field's, as the sets of fields read by one instruction: a long read takes
+    the four flag bytes at once where the code wants one of them.
+    """
     fields, arrays = field_bytes(), field_bytes(arrays=True)
     entries = sorted(rom.address for rom in roms.values() if rom.image == "game")
     found: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    reads: dict[str, dict[str, set[frozenset[str]]]] = defaultdict(lambda: defaultdict(set))
     untied = 0
     with _ACCESS.open(encoding="utf-8", newline="") as handle:
         for row in csv.DictReader(handle):
@@ -529,7 +542,9 @@ def rom_access(roms: dict[str, rom_crosswalk.RomFunction]) -> tuple[dict[str, di
                 untied += 1
             for name in names:
                 found[routine][name].add(row["mode"])
-    return found, untied
+                if row["mode"] == "read":
+                    reads[routine][name].add(frozenset(names))
+    return found, untied, reads
 
 
 # --- gauntpy's accesses --------------------------------------------------------------------------
@@ -545,6 +560,12 @@ _OTHER_RECORDS = {
     "image",    # a saved EEPROM image (eeprom.py, attract.py): its ``two_player_mode`` is what was stored
     "field",    # the info panel's record of a player's line (score.py): the score and health it shows
 }
+
+# Helpers that return the word at a RAM address: what they read stands for an indexed read the ROM
+# makes off another table, which the ROM side files under that table, so their fields are left out.
+_BY_ADDRESS = frozenset((
+    "gauntpy.game.low_ram.game_ram_word",   # the link table (0x903800) read past cell 0x3FF
+))
 
 
 def _owners() -> dict[str, str]:
@@ -841,7 +862,7 @@ def python_access(names: set[str]) -> dict[str, dict[str, set[str]]]:
         found = {}
         for symbol, node in nodes.items():
             helpers.caller = frozenset(functions[symbol].refs)
-            found[symbol] = function_access(node, names, helpers)
+            found[symbol] = {} if symbol in _BY_ADDRESS else function_access(node, names, helpers)
         settled = Helpers()
         for symbol, used in found.items():
             name = symbol.rsplit(".", 1)[-1]
@@ -932,7 +953,7 @@ def why(routine: str, field: str) -> list[str]:
 
 def compare(modes: tuple[str, ...] = _CHECKED) -> tuple[list[dict[str, str]], int]:
     roms, names, graph, refs, implementers = _context()
-    theirs_by_routine, untied = rom_access(roms)
+    theirs_by_routine, untied, reads_by_routine = rom_access(roms)
     ours_by_symbol = python_access(names)
     calls = rom_callgraph.rom_calls(roms)
     # The call graph's differences, which its review explains. What a call gauntpy leaves out
@@ -961,8 +982,17 @@ def compare(modes: tuple[str, ...] = _CHECKED) -> tuple[list[dict[str, str]], in
         extra = {callee for routine in merged for callee in extra_calls.get(routine, ())}
         reached = ours({symbol for routine in merged | extra for symbol in implementers.get(routine, ())})
         own = theirs_by_routine.get(ref, {})
+
+        def unmatched(field: str, mode: str) -> bool:
+            if mode != "read":
+                return not _MATCHED[mode] & reached.get(field, set())
+            # A read is missing where an instruction reads the field and gauntpy reads none of
+            # the fields that instruction reads with it.
+            return any(not any(_MATCHED[mode] & reached.get(other, set()) for other in together)
+                       for together in reads_by_routine[ref][field])
+
         for mode in modes:
-            for field in sorted(f for f, used in own.items() if mode in used and mode not in reached.get(f, ())):
+            for field in sorted(f for f, used in own.items() if mode in used and unmatched(f, mode)):
                 found.append({"routine": ref, "name": rom.name, "kind": "missing", "mode": mode, "field": field})
     # Extra: one function's access, with its helpers, against the routines it names, what they
     # call that gauntpy leaves out, and the routines gauntpy has no function for under those.
@@ -979,7 +1009,8 @@ def compare(modes: tuple[str, ...] = _CHECKED) -> tuple[list[dict[str, str]], in
         mine = ours({symbol})
         first = next(routine for routine in routines if routine.startswith("game:"))
         for mode in modes:
-            for field in sorted(f for f, used in mine.items() if mode in used and mode not in allowed.get(f, ())):
+            for field in sorted(f for f, used in mine.items()
+                                if mode in used and not _MATCHED[mode] & allowed.get(f, set())):
                 found.append({"routine": first, "name": roms[first].name if first in roms else "", "kind": "extra",
                               "mode": mode, "field": field, "symbol": symbol.removeprefix("gauntpy.game.")})
     unique = {(row["routine"], row["kind"], row["mode"], row["field"]): row for row in found}
@@ -1002,7 +1033,6 @@ def main(argv: list[str] | None = None) -> int:
                              "(then --write-rom)")
     parser.add_argument("--check", action="store_true", help="fail on a difference DATA_FLOW_REVIEW.csv lacks")
     parser.add_argument("--all", action="store_true", help="list reviewed differences too")
-    parser.add_argument("--reads", action="store_true", help="compare reads as well, unchecked")
     parser.add_argument("--prune", action="store_true", help="drop the reviews whose difference has gone")
     parser.add_argument("--sites", nargs=2, metavar=("ROUTINE", "FIELD"),
                         help="print the ROM instructions behind one difference, e.g. game:0x4A7B6 status")
@@ -1017,13 +1047,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{write_trace()} traced accesses written to {_TRACE.name}")
     if args.write_rom:
         print(f"{write_rom_access()} ROM accesses written to {_ACCESS.name}")
-    found, untied = compare(("read", *_CHECKED) if args.reads else _CHECKED)
+    found, untied = compare()
     reviewed = _reviewed()
     key = lambda row: (row["routine"], row["kind"], row["mode"], row["field"])  # noqa: E731
-    checked = [row for row in found if row["mode"] in _CHECKED]
+    checked = found
     new = [row for row in checked if key(row) not in reviewed]
     stale = set(reviewed) - {key(row) for row in checked}
-    for row in found if args.all or args.reads else new:
+    for row in found if args.all else new:
         reason = reviewed.get(key(row), "")
         where = f" ({row['symbol']})" if row.get("symbol") else ""
         print(f"{row['kind']:8s} {row['mode']:5s} {row['routine']} {row['name']}: {row['field']}{where}"

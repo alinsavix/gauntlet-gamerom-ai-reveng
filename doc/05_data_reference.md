@@ -268,7 +268,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 |---------|------|------|-------------|
 | 0x904B1A | 4 B × 4 | `player_scorepercoin` | **Verified:** per-player unsigned 32-bit score divided by the player's 16-bit inserted-coin count through `calc_score_per_coin`; this is the metric passed to OS `rank_high_score` (0x1C6), not merely an attract-display cache |
 | 0x904B2A | 2 B × 4 | `player_coincount` | Per-player number of coins inserted |
-| 0x904B32 | 2 B × 4 | `player_onlevel` | Per-player what level player is on |
+| 0x904B32 | 2 B × 4 | `player_onlevel` | Per-player what level player is on. Written only: the game ROM stores the level here at 0x4811E, 0x48AFE, 0x48E46 and 0x52E98, and no code in either ROM reads it. |
 | 0x904B3A | 2 B × 4 | `player_death_damage_counter` | Per-player Death-damage accumulator used by `death_damage_accumulate`. Death contact adds 4 normally or 3 when `player_powers` byte 1 bit 1 is set; a supershot adds 25, while an ordinary shot does not add to this counter. A total strictly greater than 200 clears the counter and dismisses the supplied Death MOB with a transporter-cycle effect. The value can span Death MOBs within one level, but successful `player_start_inner` placement clears it on normal level entry or player join. |
 | 0x904B4A | 2 B × 4 | `forcefield_hurt_timer` | Per-player forcefield-contact hurt/sound cooldown |
 | 0x904B42 | 2 B × 4 | `death_touch_timer` | Per-player cooldown/state for contact with Death |
