@@ -1,6 +1,8 @@
 -- Replay a lockstep flight on MAME: start from the harness ROM's RAM, feed its input per loop
 -- pass, and print what changed after each pass. Driven by tools/mame_replay.py, which passes:
---   REPLAY_IMAGE   the harness ROM's RAM after its boot, as "address length" headed chunks
+--   REPLAY_IMAGE   the harness ROM's RAM after its boot, as "address length" headed chunks; the
+--                  chunk at address 0 is the high-score ladders, written 0x1E past MAME's own
+--                  score tables (the pointer at 0x904FFC)
 --   REPLAY_INPUT   one line per loop pass: four raw stick words, then the coins, in hex
 --   REPLAY_POKES   "pass address word" lines: the harness's warps and score pokes, made after that pass
 --   REPLAY_PASSES  how many passes to run
@@ -33,6 +35,9 @@ end
 local base = nil          -- the frame counter the image carries
 local synced = false
 local pass = 0
+-- Passes are counted here, at the loop's own increment, not read from the frame counter: the
+-- demo clears that counter as it starts (0x44524), and a replay that read it would lose its place.
+local counted = 0
 local prev = {}
 local vblanks = 0
 local done = false
@@ -45,6 +50,7 @@ local function load_image()
     while at <= #data do
         local address, length = string.unpack(">I4I4", data, at)
         at = at + 8
+        if address == 0 then address = program:read_u32(0x904FFC) + 0x1E end
         for i = 0, length - 1, 2 do
             program:write_u16(address + i, string.unpack(">I2", data, at + i))
         end
@@ -66,8 +72,7 @@ end)
 -- 0x40644 reads the four stick words once a pass, after the loop counted it at 0x42A86.
 input_tap = program:install_read_tap(0x803000, 0x803007, "replay input", function(offset, data, mask)
     if not synced then return end
-    local index = (r16(0x904006) - base) & 0xFFFF
-    local row = inputs[index]
+    local row = inputs[counted]
     if row == nil then return end
     local player = (offset - 0x803000) // 2
     return row[player + 1]
@@ -76,8 +81,10 @@ end)
 -- The pass is counted at 0x42A86; its coins land then, before coincheck reads them.
 counter_tap = program:install_write_tap(0x904006, 0x904007, "replay coins", function(offset, data, mask)
     if not synced then return end
-    local index = (data - base) & 0xFFFF
-    local row = inputs[index]
+    local pc = cpu.state["PC"].value
+    if pc < 0x42A86 or pc > 0x42A8C then return end
+    counted = counted + 1
+    local row = inputs[counted]
     if row == nil then return end
     for i = 5, #row do program:write_u8(0x904FEC + row[i], 1) end
 end)
@@ -87,7 +94,7 @@ vblank_tap = program:install_write_tap(0x904002, 0x904003, "replay vblanks", fun
 end)
 
 local function sample(overflow)
-    pass = (r16(0x904006) - base) & 0xFFFF
+    pass = counted
     print(string.format("P,%d,%04x,%04x,%04x,%04x,%d", pass, r16(0x904BFC), r16(0x904918),
         overflow, r16(0x904004), vblanks))
     for slot = 0, 1023 do

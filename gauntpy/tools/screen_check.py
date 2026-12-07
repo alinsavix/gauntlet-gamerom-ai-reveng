@@ -88,6 +88,17 @@ SCREENS: dict[str, tuple[tuple[str, ...], int, tuple[int, ...]]] = {
     # After game over: the high scores, the legend and the title.
     "scores-1201": (("--pilot", "3", "--edges", "--coins", "2", "--seed", "1201"), 3500,
                     _every(60, 4400, 3530)),
+    # Never coined: the attract demo from its start, then the legend.
+    "demo": (("--pilot", "0"), 1490, _every(240, 9000, 1520)),
+    # The level-end bonus tally, with a dead hero entering initials over it and on into level 2.
+    "bonus-145": (("--pilot", "2", "--coins", "2", "--rich", "--seed", "145"), 5700, _every(30, 6030, 5730)),
+    # The last hero's initials at game over, then the high scores.
+    "initials-145": (("--pilot", "2", "--coins", "2", "--rich", "--seed", "145"), 14400,
+                     _every(80, 18000, 14440)),
+    # A treasure room's tally and the level splash after it.
+    "treasure-1001": (("--pilot", "2", "--rooms", "--seed", "1001"), 8850, _every(40, 9400, 8880)),
+    # Another tally, then the next treasure room's own splash: its seconds and its rule.
+    "treasure-room-1001": (("--pilot", "2", "--rooms", "--seed", "1001"), 11750, _every(40, 12300, 11780)),
 }
 
 

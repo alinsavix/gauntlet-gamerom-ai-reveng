@@ -63,6 +63,11 @@ _LUA = Path(__file__).resolve().with_name("mame_replay.lua")
 _IMAGE = ((0x900000, 0x90404A), (0x904055, 0x9049ED), (0x9049F6, 0x904C01),
           (0x905000, 0x905FFF), (0x910000, 0x9107FF))
 _TABLES = (0x902000, 0x903800, 0x902800, 0x903000, 0x904066)   # picture, link, H, V, state
+# The four classes' high-score ladders, 0x32 bytes each from 0x1E past the tables' base. The
+# harness keeps them at its own base (game_run._SCORE_TABLES) and MAME at the OS's, each found
+# through the pointer at 0x904FFC, so the image carries them as a chunk at address 0, which the
+# replay writes at MAME's pointer: an entry made before --from is then on MAME's score screen too.
+_SCORES = (0x1E, 4 * 0x32)
 
 
 def _image(machine) -> bytes:
@@ -71,6 +76,8 @@ def _image(machine) -> bytes:
         start &= ~1
         length = ((end + 1) & ~1) - start
         out += struct.pack(">II", start, length) + bytes(machine.cpu.mem_read(start, length))
+    offset, length = _SCORES
+    out += struct.pack(">II", 0, length) + bytes(machine.cpu.mem_read(game_run._SCORE_TABLES + offset, length))
     return bytes(out)
 
 

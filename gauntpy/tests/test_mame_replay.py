@@ -63,3 +63,20 @@ def test_a_flight_already_apart_at_its_start_is_refused(monkeypatch):
                         lambda self: ["made up"] if self.frame == 50 else original(self))
     with pytest.raises(SystemExit, match="already differ at frame 50"):
         mame_replay.fly(_args(50, 60))
+
+
+def test_the_image_carries_the_high_score_ladders_for_mames_own_tables():
+    """The ladders sit outside the copied RAM, at each machine's own base (0x904FFC), so the image
+    ends with them as a chunk at address 0: an entry made before --from is then on MAME's screen."""
+    _, _, _, rom, _, _ = mame_replay.fly(_args(0, 30))
+    try:
+        image = mame_replay._image(rom.machine)
+        ladders = mame_replay.game_run._SCORE_TABLES + 0x1E
+        rom.machine.cpu.mem_write(ladders, b"\x01\x50\x17\x12\x34")
+        changed = mame_replay._image(rom.machine)
+    finally:
+        rom.close()
+    address, length = mame_replay.struct.unpack(">II", changed[-8 - 4 * 0x32:-4 * 0x32])
+    assert (address, length) == (0, 4 * 0x32)
+    assert changed[-4 * 0x32:].startswith(b"\x01\x50\x17\x12\x34")
+    assert changed[:-4 * 0x32] == image[:-4 * 0x32]

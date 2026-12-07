@@ -73,10 +73,9 @@ None of these is a known difference in play the harness can see; each is a limit
   `pf_replace`; and `pf_replace` tests for a tile marker first and branches away (0x5F352-0x5F360), so the
   real-record arm it falls into comes first by address (0x5F36C, 0x5F376) and the marker's redraw after (0x5F38C),
   where gauntpy's `if` keeps the order of the tests.
-* **What the screen comparison does not reach** (S-271): the attract demo, whose frame counter the replay counts
-  passes by and the demo clears (0x44524), so MAME parts at once (`demo_compare.py` compares its state instead);
-  name entry and the bonus screens; and most of any crowded level, where MAME soon runs late and plays another
-  game. Each screen flight starts MAME just before what it is there to show.
+* **What the screen comparison does not reach** (S-271, S-282): a treasure tally that awards a bonus (both of
+  flight 1001's say "NO BONUS"), and most of any crowded level, where MAME soon runs late and plays another game.
+  Each screen flight starts MAME just before what it is there to show.
 
 * **The EEPROM save check runs on gauntpy's first frame** (S-277, left as is in S-279). The ROM loads
   `eeprom_write_timer` with 0x8CA0 as it loads the image (0x43086), so its first check of what to save comes ten
@@ -87,6 +86,30 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-282 · the attract demo, name entry and the tallies compared with MAME's screen
+
+`screen_check.py` gains five flights: `demo`, the attract demo from its start and on into the legend; `bonus-145`,
+the level-end tally with a dead hero entering initials over it and on into level 2; `initials-145`, the last hero's
+initials at game over and the high scores after; `treasure-1001`, a treasure room's tally and the splash after it;
+and `treasure-room-1001`, another tally and the next treasure room's own splash. All 116 of their frames match, 77
+exactly and 39 with differing colour words taken from MAME, as the check does after a late pass (the demo's load is
+one). With the first eight, 209 frames: 109 exact, 88 with MAME's timing allowed for (the one known pixel of S-272
+among them), 12 skipped, none differing. S-271's 42 exact frames were counted on other frame lists; the committed
+tools give the current counts too, which a capture of play-142 from HEAD confirmed.
+
+Two things the replay lacked:
+- **The demo clears the frame counter** (0x44524), and the replay counted its passes by that counter, so MAME lost
+  its place as the demo began. `mame_replay.lua` now counts passes itself, at the loop's own increment
+  (0x42A86); the whole 7,470-pass demo replays with no difference.
+- **The high-score ladders are outside the copied RAM.** Each machine finds them through the pointer at 0x904FFC,
+  the harness at its own base and MAME at the OS's, so a flight started with `--from` showed MAME's ladders without
+  the entries made before it: frame 17,960 lacked hero 2's entry from frame 6,001 and differed by 1,083 pixels. The
+  image now ends with the four ladders as a chunk at address 0, which the replay writes 0x1E past MAME's pointer.
+  This changes every capture's fingerprint, so all thirteen were recaptured on the Mac; the Windows checkout's
+  captures are stale until `screen_check.py capture --all` runs there.
+
+A test checks the image carries the ladders. No gauntpy code changed: nothing in these screens differed.
 
 ### S-281 · every reachable block run against the ROM, from states written straight into RAM
 
