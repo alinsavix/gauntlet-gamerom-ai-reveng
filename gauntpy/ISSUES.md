@@ -73,9 +73,8 @@ None of these is a known difference in play the harness can see; each is a limit
   `pf_replace`; and `pf_replace` tests for a tile marker first and branches away (0x5F352-0x5F360), so the
   real-record arm it falls into comes first by address (0x5F36C, 0x5F376) and the marker's redraw after (0x5F38C),
   where gauntpy's `if` keeps the order of the tests.
-* **What the screen comparison does not reach** (S-271, S-282): a treasure tally that awards a bonus (both of
-  flight 1001's say "NO BONUS"), and most of any crowded level, where MAME soon runs late and plays another game.
-  Each screen flight starts MAME just before what it is there to show.
+* **What the screen comparison does not reach** (S-271, S-282, S-283): most of any crowded level, where MAME soon
+  runs late and plays another game. Each screen flight starts MAME just before what it is there to show.
 
 * **The EEPROM save check runs on gauntpy's first frame** (S-277, left as is in S-279). The ROM loads
   `eeprom_write_timer` with 0x8CA0 as it loads the image (0x43086), so its first check of what to save comes ten
@@ -86,6 +85,22 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-283 · the tallies that pay a bonus compared with MAME's screen
+
+S-282 said flight 1001's two tallies were treasure rooms'. They are secret rooms' (mazes 0x74 and 0x73), each
+with its task not done, so each says NO BONUS; the comments in `SCREENS` now say so. A scan of each tally in eight
+standing flights found both kinds of payout in flight 316 (`--pilot 4 --secret --warp`), and `screen_check.py`
+gains two of its stretches:
+- `treasure-bonus-316`: treasure room 0x69 at level 259 times out at frame 21,722 with three heroes through its
+  exit and the fourth still in it. The tally pays 4,800, 2,400 and 1,200 (100 × 4 heroes × coins × treasures,
+  0x4D550-0x4D68C) and shows NO BONUS for the fourth (0x4D6EA); then the splash of level 259.
+- `secret-bonus-316`: hero 1 leaves secret room 0x74 with task 0x58 done at frame 15,688, and is paid 5,000 a
+  coin, 10,000 (0x4D766-0x4D7A6), over the secret room's name entry (0x4D7E0), which runs to frame 16,381.
+
+All 38 of their frames match exactly; the tally's long pass overruns on MAME, which the comparison sets aside.
+With the other thirteen, 247 frames: 147 exact, 88 with MAME's timing allowed for, 12 skipped, none differing. The
+Mac has the captures; Windows needs the two captured. No gauntpy code changed.
 
 ### S-282 · the attract demo, name entry and the tallies compared with MAME's screen
 

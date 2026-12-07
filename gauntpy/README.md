@@ -394,7 +394,7 @@ quarter of the logical CPUs unless you set it: a whole machine's worth of Unicor
 can overheat a laptop. Raise it on a desktop with cooling to spare.
 
 `tools/screen_check.py` compares the rendered screen with MAME's, pixel for pixel, at chosen
-frames of thirteen standing flights, the attract demo, name entry and the bonus tallies among them. `capture` runs MAME once and keeps its screenshots under
+frames of fifteen standing flights, the attract demo, name entry and the bonus tallies among them. `capture` runs MAME once and keeps its screenshots under
 `traces/mame/screens/` (not committed); `compare` needs only the harness, and `check_all.py` runs
 it as its "screens" check once captures exist. It allows for MAME's timing (late passes, the
 colour pulse after one, sprites shown before a long pass moved them) and says so for each frame;

@@ -98,7 +98,7 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   - macOS: Homebrew's `mame` on PATH, ROMs in `~/git/MAME_ROMS` (`gaunt2.zip` and its parent `gauntlet.zip`;
     `mame -verifyroms` passes).
 
-  `tools/screen_check.py capture --all` replays the thirteen screen flights on MAME once per machine and keeps the
+  `tools/screen_check.py capture --all` replays the fifteen screen flights on MAME once per machine and keeps the
   screenshots under `traces/mame/screens/` (not committed); `compare --all` then needs no MAME, and takes about
   10 s. `--snaps F` shows the state after pass F-1 (`mame_replay.py`'s help says exactly what).
 
@@ -179,8 +179,8 @@ The latest commits are the S-259 to S-271 work:
 - calls in the ROM's order.
 
 All 50 flights and 23 checks pass, and so do both suites. Both machines have screen captures, so `check_all.py`
-also runs "screens" on each: 209 frames of thirteen flights against MAME's screenshots, the same result on both
-(S-282).
+also runs "screens" on each: 247 frames of fifteen flights against MAME's screenshots (S-282, S-283). The Mac has
+all fifteen; Windows has the first thirteen, with the same result, and needs the two of S-283 captured.
 `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 89 differences are reviewed, and 77 calls go into routines the
 crosswalk records as unported (veneers, Slapstic
 commands, OS services). `rom_dataflow.py` compares what each routine writes and tests in RAM (S-276):
@@ -189,12 +189,13 @@ commands, OS services). `rom_dataflow.py` compares what each routine writes and 
 ## What's left
 
 From `ISSUES.md`'s open issues and the last review:
-1. **The screen against MAME (S-271, S-282).** `screen_check.py` compares 209 frames of thirteen flights pixel for
-   pixel: 109 match exactly, 88 with MAME's timing allowed for and named, and 12 are skipped. One of the 88 keeps a
-   single pixel the check cannot model, explained in S-272 and held in `KNOWN`. The attract demo, name entry in play
-   and at game over, the level-end tally, treasure tallies and a treasure room's splash are compared (S-282); not
-   reached: a tally that awards a bonus, and most of any crowded level. Both machines have captures and compare alike;
-   recapture a flight (`screen_check.py capture NAME`) only when its route changes.
+1. **The screen against MAME (S-271, S-282, S-283).** `screen_check.py` compares 247 frames of fifteen flights pixel
+   for pixel: 147 match exactly, 88 with MAME's timing allowed for and named, and 12 are skipped. One of the 88 keeps
+   a single pixel the check cannot model, explained in S-272 and held in `KNOWN`. The attract demo, name entry in
+   play and at game over, the level-end tally, secret-room tallies with and without the bonus, a treasure tally that
+   pays three heroes, and the splashes after them are compared (S-282, S-283); not reached: most of any crowded
+   level. On Windows, capture `treasure-bonus-316` and `secret-bonus-316`; otherwise recapture a flight
+   (`screen_check.py capture NAME`) only when its route changes.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
    EEPROM driver, coin handling. The operator-only maintenance screens (self-test, the operator menus, the
    settings-change screen `eeprom_load_config` shows) stay out of the port by the owner's decision (S-278).
@@ -219,7 +220,7 @@ From `ISSUES.md`'s open issues and the last review:
      after boot (S-277, S-279).
 6. **Coverage:** every reachable ROM block runs against the ROM, the 57 that flights miss in tests that write the
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
-7. **Housekeeping:** `book_combined` is pushed through S-279. Push only when asked.
+7. **Housekeeping:** push only when asked, and leave pushing out of the next steps: the owner pushes when ready.
 
 ## Repository hygiene
 

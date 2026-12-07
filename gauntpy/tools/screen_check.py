@@ -95,10 +95,17 @@ SCREENS: dict[str, tuple[tuple[str, ...], int, tuple[int, ...]]] = {
     # The last hero's initials at game over, then the high scores.
     "initials-145": (("--pilot", "2", "--coins", "2", "--rich", "--seed", "145"), 14400,
                      _every(80, 18000, 14440)),
-    # A treasure room's tally and the level splash after it.
+    # A secret room's tally with its task not done, NO BONUS, and the level splash after it.
     "treasure-1001": (("--pilot", "2", "--rooms", "--seed", "1001"), 8850, _every(40, 9400, 8880)),
-    # Another tally, then the next treasure room's own splash: its seconds and its rule.
+    # Another secret room's NO BONUS, then the next secret room's own splash: its seconds and its rule.
     "treasure-room-1001": (("--pilot", "2", "--rooms", "--seed", "1001"), 11750, _every(40, 12300, 11780)),
+    # A treasure room timing out with three heroes through its exit, paid 4,800, 2,400 and 1,200, and
+    # the fourth still in it; then the next level's splash.
+    "treasure-bonus-316": (("--pilot", "4", "--secret", "--warp", "--seed", "316"), 21660,
+                           _every(30, 22200, 21690)),
+    # A secret room's task done: 5,000 a coin to its winner, and the winner's name entry after it.
+    "secret-bonus-316": (("--pilot", "4", "--secret", "--warp", "--seed", "316"), 15640,
+                         _every(40, 16440, 15680)),
 }
 
 
