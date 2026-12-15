@@ -23,24 +23,24 @@ def pf_replace(state: GameState, slot: int, obj_type: int) -> None:
     ROM's tile write, which unlinks the previous occupant exactly as
     ``mob_place_tile`` (0x5F310) does.
     """
-    if obj_type != int(MazeObjIds.TILE_FLOOR):
-        from .maze import _place_one, set_cell_descriptor
+    if obj_type == int(MazeObjIds.TILE_FLOOR):             # 0x5F34C
+        from .maze import clear_cell_descriptor, set_cell_type
+        from .subsystems.maze_objects import pf_door_update_surrounding_xy
 
-        _place_one(state, slot, obj_type)
-        # 0x5F4D6 passes state 0: unlike a level's own monsters, these face up, direction 0.
-        if int(MazeObjIds.MONST_GHOST) <= obj_type <= int(MazeObjIds.MONST_IT):
-            state.mobs.set_state(slot, 0)
-        set_cell_descriptor(state, slot, obj_type)
+        picture = state.mobs.picture[slot]
+        if picture and picture not in (0x8000, 0x8001):    # 0x5F36A-0x5F376: nothing else is redrawn
+            state.mobs.unlink_and_clear(slot)
+            set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
+            pf_door_update_surrounding_xy(state, slot)
+        elif picture:                                      # 0x5F37E-0x5F38C
+            state.mobs.clear_marker(slot)
+            clear_cell_descriptor(state, slot)
         return
 
-    from .maze import clear_cell_descriptor, set_cell_type
-    from .subsystems.maze_objects import pf_door_update_surrounding_xy
+    from .maze import _place_one, set_cell_descriptor
 
-    picture = state.mobs.picture[slot]
-    if picture in (0x8000, 0x8001):                # 0x5F37E-0x5F38C
-        state.mobs.clear_marker(slot)
-        clear_cell_descriptor(state, slot)
-    elif picture:                                  # 0x5F36A-0x5F376: nothing else is redrawn
-        state.mobs.unlink_and_clear(slot)
-        set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
-        pf_door_update_surrounding_xy(state, slot)
+    _place_one(state, slot, obj_type)                      # 0x5F394 on
+    # 0x5F4D6 passes state 0: unlike a level's own monsters, these face up, direction 0.
+    if int(MazeObjIds.MONST_GHOST) <= obj_type <= int(MazeObjIds.MONST_IT):
+        state.mobs.set_state(slot, 0)
+    set_cell_descriptor(state, slot, obj_type)

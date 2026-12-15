@@ -65,14 +65,12 @@ None of these is a known difference in play the harness can see; each is a limit
 * **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
   others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
   moving its record to the matching slot, which the ROM re-files.
-* **Calls still in another order than the ROM's** (S-273, S-274, S-278). `tools/rom_callgraph.py --order` lists three
-  routines, `mob_collision_test` (4), `player_tile_interact` (5) and `pf_replace` (2). Their arms follow the ROM's
-  case layout; what is left is inside arms and is the compiler's layout, not the source's: the fight arm's kill path
-  branches back into the ghost arm's code (0x5232C), so by address the ROM scores before it draws the damage it in
-  fact draws first; gauntpy's floor-clearing helper does the record removal the ROM's trap arm leaves to
-  `pf_replace`; and `pf_replace` tests for a tile marker first and branches away (0x5F352-0x5F360), so the
-  real-record arm it falls into comes first by address (0x5F36C, 0x5F376) and the marker's redraw after (0x5F38C),
-  where gauntpy's `if` keeps the order of the tests.
+* **Calls still in another order than the ROM's** (S-273, S-274, S-278, S-285). `tools/rom_callgraph.py --order` lists
+  two routines, `mob_collision_test` (3) and `player_tile_interact` (2). Both make their calls in the ROM's order
+  when they run; what is left is how the tool sees them. It takes the ROM's calls by address, and a fight's killing
+  blow runs after the damage roll (0x523F6) but at a lower address, in the ghost arm's tail (0x5232C). And the ROM's
+  first random draw in `player_tile_interact` is the poisoned potion's hurt line (0x51696), which gauntpy draws
+  through `_play_random_character_voice`, filed under another routine, so the tool first sees the food arm's draw.
 * **What the screen comparison does not reach** (S-271, S-282, S-283): most of any crowded level, where MAME soon
   runs late and plays another game. Each screen flight starts MAME just before what it is there to show.
 
@@ -85,6 +83,26 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-285 · a killing blow's order, and the trap tiles through pf_replace
+
+Asked what the three call-order differences were, I read each at its sites. The open issue had called them all the
+compiler's layout; two were more than that.
+- **A killing blow scores before it draws.** The fight arm branches to the ghost arm's tail (0x5243A to 0x5232C),
+  which adds the 25 points, draws the hit and removes the creature; a blow that does not kill draws and then scores
+  (0x5244A, 0x5245A). The entry had said the ROM draws first either way, and gauntpy did. It now follows the ROM.
+  Play was the same: the score touches only the score and its redraw bit, the hit only an effect record.
+- **A trap or stun tile is floored by `pf_replace`** (0x51254, 0x512C4). gauntpy had a helper of its own,
+  `_clear_floor_marker`, from before `pf_replace` kept a marker's position. It cleared all five of the record's
+  words where the ROM clears the picture and link, so the cell lost its H and V. The lockstep compares empty records
+  but never saw it: in the contacts watched, the hero enters the cell in the same frame and writes its own record
+  there. The helper is gone and both arms call `pf_replace`; the ROM test of twelve real triggers now compares every
+  cell's H and V, not only its picture.
+- **`pf_replace` is laid out as the ROM's**: floor first, a real record before a marker, and the placement of any
+  other type last (0x5F394). Only one arm ever runs, so this is shape alone.
+
+`--order` now lists two routines, both explained in the open issues, and two call-graph reviews are gone, leaving
+87. Both suites, the 13 checks the changes reach and all 50 flights pass.
 
 ### S-284 · reads compared with the ROM's, and every difference reviewed
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..constants import FIRST_PLAYABLE_SLOT, POWERUP_BIT_MASKS, POWERUP_ITEM_ID, MazeObjIds, PlayerStatus
 from ..low_ram import rom_object_type
+from ..playfield import pf_replace
 from ..state import NUM_PLAYERS, GameState
 from .sound import sound_play as _sound_play
 from .sound import sound_speech_play as _sound_speech_play
@@ -422,7 +423,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
                     int(MazeObjIds.TILE_TRAP3)):
         # 0x5124C: the trigger becomes floor, then every matching trigger and
         # its type-7/8/9 wall group is dropped by maze_place_object_types.
-        _clear_floor_marker(state, tile_mob_slot)
+        pf_replace(state, tile_mob_slot, int(MazeObjIds.TILE_FLOOR))    # 0x51254
         if _drop_trap_walls(state, obj_type):
             _sound_play(state, 0x27)
         _dialog(state, player_index, _DIALOG_TRAP)
@@ -431,7 +432,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
 
     # ── Stun / trap tiles ─────────────────────────────────────────────────────
     if obj_type == int(MazeObjIds.TILE_STUN):
-        _clear_floor_marker(state, tile_mob_slot)
+        pf_replace(state, tile_mob_slot, int(MazeObjIds.TILE_FLOOR))    # 0x512C4
         if player.invuln_timer == 0:
             if state.mazenum_current < 0x73:
                 stun_add = (120, 45, 120, 60)[player.character & 3]
@@ -741,14 +742,6 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         return 0
 
     return 0  # unhandled tile type
-
-
-# ROM: helper | Synchronizes Python logical floor descriptors with MOB deletion for consumed markers; not a separate ROM callable.
-def _clear_floor_marker(state: GameState, slot: int) -> None:
-    from ..maze import clear_cell_descriptor
-
-    state.mobs.unlink_and_clear(slot)                   # 0x5F36C
-    clear_cell_descriptor(state, slot)
 
 
 # ROM: adapter game:0x5E7A6 | Delegates the trap-family replacement boundary to maze.maze_place_object_types.

@@ -181,7 +181,7 @@ The latest commits are the S-259 to S-271 work:
 All 50 flights and 23 checks pass, and so do both suites. Both machines have screen captures, so `check_all.py`
 also runs "screens" on each: 247 frames of fifteen flights against MAME's screenshots (S-282, S-283). The Mac has
 all fifteen; Windows has the first thirteen, with the same result, and needs the two of S-283 captured.
-`ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 89 differences are reviewed, and 77 calls go into routines the
+`ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into routines the
 crosswalk records as unported (veneers, Slapstic
 commands, OS services). `rom_dataflow.py` compares what each routine reads, writes and tests in RAM (S-276,
 S-284): `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and its 160 differences are reviewed in
@@ -202,8 +202,8 @@ From `ISSUES.md`'s open issues and the last review:
    settings-change screen `eeprom_load_config` shows) stay out of the port by the owner's decision (S-278).
    Sound playback is deliberately out of scope.
 3. **Python-only structure still left** (S-275):
-   - 3 routines whose calls `rom_callgraph.py --order` finds in another order, all from the compiler's layout
-     inside an arm (ISSUES says how).
+   - 2 routines whose calls `rom_callgraph.py --order` finds in another order. Both run in the ROM's order; ISSUES
+     says why the tool still lists them (S-285).
 4. **Function bodies beyond calls and data.** The call graph and `--order` compare which calls happen and in what
    order; `rom_dataflow.py` compares which `ram_map` fields each routine reads, writes and tests (S-276, S-284),
    with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it

@@ -484,13 +484,17 @@ def _player_fight_collision(
             int(MazeObjIds.MONST_LOBBER): 11,
             int(MazeObjIds.MONST_SORC): 11,
         }.get(obj_type, 0)
-        _fight_effect(state, slot, player_index)
-        player_add_score_with_mult(state, player_index, 25)
-        _fight_counts_as_activity(state)
         if not 0 <= low - base + 2 < 3:
-            state.mobs.unlink_and_clear(slot)
-            state.player_fighting_dir[player_index] = 0
+            # 0x5243A joins the ghost arm's tail: a killing blow scores, then draws.
+            player_add_score_with_mult(state, player_index, 25)    # 0x52336
+            _fight_effect(state, slot, player_index)               # 0x52348
+            state.mobs.unlink_and_clear(slot)                      # 0x52354
+            state.player_fighting_dir[player_index] = 0            # 0x5235C
+            _fight_counts_as_activity(state)
             return -1
+        _fight_effect(state, slot, player_index)                   # 0x5244A
+        player_add_score_with_mult(state, player_index, 25)        # 0x5245A
+        _fight_counts_as_activity(state)
         return 1
 
     if obj_type in GENERATOR_TYPES:

@@ -783,7 +783,10 @@ def test_loading_a_state_into_the_rom_leaves_it_unchanged(maze):
     (87, MazeObjIds.TILE_TRAP1), (101, MazeObjIds.TILE_TRAP1), (13, MazeObjIds.TILE_STUN),
 ])
 def test_a_floor_trigger_in_a_real_level_matches_the_rom(maze, trigger):
-    """Every floor and wall draw spends the same random numbers, and doors follow."""
+    """Every floor and wall draw spends the same random numbers, and doors follow.
+
+    The trigger itself is floored by pf_replace (0x51254, 0x512C4): its H and V words stay.
+    """
     probe = GameState(game_mode=GameMode.NORMAL)
     reset_and_load_level(probe, 7, maze_number=maze)
     slot = next(s for s in range(32, 1024)
@@ -795,6 +798,9 @@ def test_a_floor_trigger_in_a_real_level_matches_the_rom(maze, trigger):
     player_items.player_tile_interact(state, slot, 0)
     assert machine.r16(0x904BFC) == state.rng.seed & 0xFFFF
     assert [s for s in range(32, 1024) if machine.picture(s) != state.mobs.picture[s]] == []
+    assert state.mobs.hpos[slot] or state.mobs.vpos[slot], "the trigger's position is gone, so nothing is checked"
+    assert [s for s in range(32, 1024) if (machine.hpos(s), machine.vpos(s))
+            != (state.mobs.hpos[s], state.mobs.vpos[s])] == []
 
 
 _APPROACHES = (
