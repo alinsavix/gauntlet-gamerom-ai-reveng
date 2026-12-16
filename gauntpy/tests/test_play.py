@@ -15,19 +15,6 @@ from gauntpy.host import startup
 from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerStatus
 from gauntpy.game.state import GameState
 
-from gex.roms import SLAPSTIC_ROMS, TILE_ROMS, _rom_dir
-
-_ROM_PATH = _rom_dir()
-_ROMS_EXIST = (
-    _ROM_PATH.is_dir()
-    and (_ROM_PATH / SLAPSTIC_ROMS[0]).is_file()
-    and (_ROM_PATH / TILE_ROMS[0][0]).is_file()
-)
-
-requires_roms = pytest.mark.skipif(
-    not _ROMS_EXIST, reason=f"ROM files not available at {_ROM_PATH}"
-)
-
 
 # ---------------------------------------------------------------------------
 # Argument handling
@@ -611,7 +598,6 @@ def test_playerstart_fallback_installs_the_live_character_palette(monkeypatch):
     assert mob_palette_words(state, 0x0C) != mob_palette_words(GameState(), 0x0C)
 
 
-@requires_roms
 class TestBuildState:
     def test_level_one_loads_maze_zero_and_spawns_a_hero(self):
         state = play.build_state(1, Character.VALKYRIE)

@@ -7,10 +7,8 @@ it.
 Status legend: **open** = needs action; **resolved** = fixed (kept for the
 record).
 
-All 28 main-loop calls and `one_time_init` are implemented. Graphics-ROM cases
-require `GEX_ROM_DIR`; optional direct-execution checks additionally use the
-owner's local `row76.bin` and Unicorn. Missing assets skip those cases rather
-than weakening the ROM-free regressions. The last recorded sibling gex
+All 28 main-loop calls and `one_time_init` are implemented. The test suite
+requires the ROMs and stops at once without them (S-286). The last recorded sibling gex
 result is **700 passed**. The six original blocked ROM tables have been transcribed
 from `row76.bin`, the
 disassembly-verifiable constants (player speed, exit timer, monster-speed
@@ -83,6 +81,23 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-286 · the test suite requires the ROMs
+
+Without `GEX_ROM_DIR`, 481 to 483 tests skipped and the run still passed, and those were the ones that compare
+gauntpy with the ROM. The count moved with the number of workers: a launcher test runs `_ensure_rom_dir`, which
+sets the variable for the rest of its worker, so the tests after it ran. The owner chose to require the ROMs.
+
+- `tests/conftest.py` takes the repository's `ROMs/` when the variable is unset, as the game does, and makes the
+  setting absolute, since one test starts pytest in another directory. Before any test, it looks for every chip
+  `gex` reads and for `row9.bin`, `row10.bin` and `row76.bin`, and stops with the names of those missing.
+- The ROM skip conditions are gone from 28 test files, and `rom_exec.roms_available` with them. The skips left are
+  for other things: a Python package, the contract CSVs and `gex`'s reference images.
+- The run without ROMs was what tried the paths that work without them. A test now starts a game with no ROMs to
+  find, and `TestMissingRoms`, the launcher's error and the failed level load already had theirs.
+
+4,418 tests pass and none skip, with the variable set, unset or empty. `check_all --affected` ran 74 comparisons,
+all 50 flights among them, with no differences.
 
 ### S-285 · a killing blow's order, and the trap tiles through pf_replace
 

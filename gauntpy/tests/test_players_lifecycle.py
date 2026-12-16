@@ -2957,9 +2957,7 @@ class TestDemoDoesNotDisturbAttractOrTheSession:
         """The split must not have turned playback off: the Elf still runs."""
         state = self._run_demo(400)
         elf = state.players[1]
-        if elf.mob_slot == 0:
-            import pytest
-            pytest.skip("demo maze needs the ROMs")
+        assert elf.mob_slot != 0
         assert state.demo_stream_pos[1] > 0
         assert state.demo_timers[1] != 0
 

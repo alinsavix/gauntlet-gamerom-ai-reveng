@@ -21,11 +21,11 @@ classifiers = [
     "Topic :: Games/Entertainment :: Arcade",
 ]
 
-# The simulation core has no dependencies at all -- deliberately, so it stays
-# testable without ROMs or a display. Graphics come in through gex (WP-1, which
-# reads the ROMs and renders tiles via Pillow) and the display through pygame
-# (WP-2); both are optional extras, so `uv run gauntpy` (the headless demo) and
-# the test suite need nothing installed beyond the dev group.
+# The simulation core has no dependencies at all -- deliberately, so it runs
+# without ROMs or a display. Graphics come in through gex (WP-1, which reads the
+# ROMs and renders tiles via Pillow) and the display through pygame (WP-2); both
+# are optional extras, so `uv run gauntpy` (the headless demo) needs neither. The
+# test suite needs gex and the ROMs (tests/conftest.py).
 dependencies = []
 
 [project.optional-dependencies]

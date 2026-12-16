@@ -6,22 +6,15 @@ import importlib.util
 from pathlib import Path
 import sys
 
-import pytest
-
 from gauntpy.game.constants import MazeObjIds
 from gauntpy.game.mainloop import tick
 from gauntpy.game.state import GameState
-from gex.roms import SLAPSTIC_ROMS, _rom_dir
 
 _TOOL = Path(__file__).resolve().parents[1] / "tools" / "demo_compare.py"
 _SPEC = importlib.util.spec_from_file_location("gauntpy_demo_compare", _TOOL)
 demo_compare = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = demo_compare
 _SPEC.loader.exec_module(demo_compare)
-
-requires_roms = pytest.mark.skipif(
-    not (_rom_dir() / SLAPSTIC_ROMS[0]).is_file(), reason="Slapstic ROMs not available",
-)
 
 
 def _frame(frame: int, iteration: int, seed: int) -> str:
@@ -87,7 +80,6 @@ _FAMILIES_SLOT_850 = {
 }
 
 
-@requires_roms
 def test_a_poked_demon_fires_from_frame_zero_as_on_mame():
     """S-199.  With the demo's ghosts and grunts poked into other families, the whole run
     matched the capture; these are the samples around the first shot that used to split
@@ -107,7 +99,6 @@ def test_a_poked_demon_fires_from_frame_zero_as_on_mame():
             break
 
 
-@requires_roms
 def test_monsters_still_see_a_hero_on_the_frame_it_dies():
     """S-200, from traces/mame/poked/death.txt, MAME 0.289.
 
@@ -132,7 +123,6 @@ def test_monsters_still_see_a_hero_on_the_frame_it_dies():
             break
 
 
-@requires_roms
 def test_a_poked_lobber_run_matches_mame():
     """S-203, from traces/mame/poked/lobbers.txt, MAME 0.289.
 

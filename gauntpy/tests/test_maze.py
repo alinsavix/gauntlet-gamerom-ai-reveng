@@ -1,10 +1,7 @@
 """Tests for the maze and level system (WP-3).
 
-Split the same way ``test_assets.py`` is: pure-Python behavior (level
-selection, ``maze_place_object``, the row-0 fill) needs no ROMs and always
-runs; everything that decodes a real maze record needs the Slapstic ROM
-files and skips cleanly (not errors) when ``GEX_ROM_DIR`` is unset, mirroring
-``test_assets.py``'s ``requires_roms_and_refs`` pattern.
+Level selection, ``maze_place_object`` and the row-0 fill are tested on states
+built here; the rest decodes real maze records from the Slapstic ROMs.
 """
 
 from __future__ import annotations
@@ -19,27 +16,12 @@ from gauntpy.game.coords import POS_SHIFT, decode_hpos, decode_vpos_at_y, pack_s
 from gauntpy.game.state import GameState
 
 from gex.constants import LFLAG3_EXIT_MOVES, MAX_MAZE_NUM
-from gex.roms import SLAPSTIC_ROMS, _rom_dir
-
-# ---------------------------------------------------------------------------
-# ROM availability (same approach as test_assets.py, but the Slapstic ROM
-# pair specifically -- that is what maze decoding actually reads).
-# ---------------------------------------------------------------------------
-
-_ROM_PATH = _rom_dir()
-_ROMS_EXIST = _ROM_PATH.is_dir() and (_ROM_PATH / SLAPSTIC_ROMS[0]).is_file()
-
-requires_roms = pytest.mark.skipif(
-    not _ROMS_EXIST,
-    reason=f"Slapstic ROM files ({_ROM_PATH}) not available",
-)
 
 
 # ---------------------------------------------------------------------------
 # maze_for_level -- the one fixed level->maze rule (doc/06 §3.1)
 # ---------------------------------------------------------------------------
 
-@requires_roms
 def test_first_level_ordinary_food_heals_and_is_not_poison():
     from gauntpy.game.constants import GameMode, PlayerStatus
     from gauntpy.game.state import GameState
@@ -185,7 +167,6 @@ class TestPostDecodeSetup:
             MazeObjIds.TILE_TRAP1
         )
 
-    @requires_roms
     def test_level_110_maze_26_removes_one_random_trap_wall_group(self):
         state = GameState(game_mode=GameMode.NORMAL)
 
@@ -365,7 +346,7 @@ class TestRandomPickups:
 
 
 # ---------------------------------------------------------------------------
-# maze_place_object -- pure arithmetic, needs no ROMs
+# maze_place_object -- pure arithmetic
 # ---------------------------------------------------------------------------
 
 class TestMazePlaceObject:
@@ -560,7 +541,7 @@ class TestPlacementGeometry:
 class TestMazeMirroring:
     """LFLAG1 bits 2-3 (level-flags long bits 26-27) mirror placement, and
     ``maze_load_pickup_config`` re-randomizes them every level -- ROM
-    0x45E9E-0x45FBC. Pure arithmetic; needs no ROMs.
+    0x45E9E-0x45FBC. Pure arithmetic.
     """
 
     def _state(self, *, flags1=0, flags4=0, levelnum=1):
@@ -685,10 +666,9 @@ class TestMazeMirroring:
 
 
 # ---------------------------------------------------------------------------
-# find_maze / decode_maze -- need the Slapstic ROMs
+# find_maze / decode_maze -- read the Slapstic ROMs
 # ---------------------------------------------------------------------------
 
-@requires_roms
 class TestFindMaze:
     def test_all_117_mazes_resolve_to_a_valid_bank(self):
         for n in range(MAX_MAZE_NUM + 1):
@@ -714,7 +694,6 @@ class TestFindMaze:
             gm.find_maze(MAX_MAZE_NUM + 1)
 
 
-@requires_roms
 class TestDecodeMaze:
     def test_all_117_mazes_decode_without_error(self):
         for n in range(MAX_MAZE_NUM + 1):
@@ -730,7 +709,6 @@ class TestDecodeMaze:
 # place_decoded_objects -- MobTable must agree with gex's own decoder
 # ---------------------------------------------------------------------------
 
-@requires_roms
 class TestPlaceDecodedObjectsMatchesGex:
     @pytest.mark.parametrize("maze_number", [0, 1, 4, 5, 50, 101, 104, 115, 116])
     def test_every_decoded_cell_lands_at_its_packed_slot(self, maze_number):
@@ -863,7 +841,6 @@ class TestPlaceDecodedObjectsMatchesGex:
 
 
 
-@requires_roms
 class TestDragonSuppression:
     """Maze 6 is the earliest rotation maze with a dragon token (doc/04 §5.4)."""
 
@@ -904,7 +881,6 @@ class TestDragonSuppression:
 # load_level -- the public entry point
 # ---------------------------------------------------------------------------
 
-@requires_roms
 class TestLoadLevel:
     def test_levels_1_through_5_load_mazes_0_through_4(self):
         for level, expected_maze in zip(range(1, 6), range(0, 5)):
@@ -1021,7 +997,6 @@ class TestLoadLevel:
         assert gm.level_flags_long(state) == gm.decode_maze(0).flags
 
 
-@requires_roms
 class TestLoadLevelExitScan:
     """``maze_new_level_setup`` step 10 rebuilds the exit table from the MOBs
     the decode pass just placed (ROM 0x43B3A-0x43B9A). It belongs on the common
@@ -1200,7 +1175,6 @@ class TestLoadLevelExitScan:
 # maze_load_pickup_config / get_random_maze_flags
 # ---------------------------------------------------------------------------
 
-@requires_roms
 class TestMazeLoadPickupConfig:
     def test_assembles_base_flags_from_maze_header(self):
         """With no randomization inputs consumed yet (levelnum 0, maze

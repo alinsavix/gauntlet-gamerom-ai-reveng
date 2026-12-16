@@ -26,9 +26,6 @@ else:
     sys.modules[_SPEC.name] = rom_exec
     _SPEC.loader.exec_module(rom_exec)
 
-pytestmark = pytest.mark.skipif(
-    not rom_exec.roms_available(), reason="original local ROM images are unavailable",
-)
 
 _NEXT = int(PlayerStatus.ALIVE_NEXT)
 _NAME_ENTRY = int(PlayerStatus.DYING)

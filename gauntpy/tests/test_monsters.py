@@ -133,17 +133,7 @@ from gauntpy.game.subsystems.shot_state import (
 )
 from gauntpy.game.subsystems.shots import main_handle_shots
 
-# Same skip condition test_assets.py uses: only the ROM byte-match and the
-# renderer-resolvability checks need the real ROMs.
-from gex.roms import _rom_dir, TILE_ROMS  # noqa: E402
-
-import pytest  # noqa: E402
-
-_ROM_PATH = _rom_dir()
-requires_roms = pytest.mark.skipif(
-    not (_ROM_PATH.is_dir() and (_ROM_PATH / TILE_ROMS[0][0]).is_file()),
-    reason=f"ROM files not available at {_ROM_PATH}",
-)
+import pytest
 
 
 # ---------------------------------------------------------------------------
@@ -444,7 +434,6 @@ class TestCullingRectangle:
         assert tile_on_screen_d4(state, pack_slot(10, 2))
         assert not tile_on_screen_d4(state, pack_slot(10, 20))
 
-    @requires_roms
     def test_level_seven_left_seam_keeps_its_visible_generator_active(self):
         from gauntpy.game import maze
 
@@ -1441,7 +1430,6 @@ class TestShotSpawnPicture:
 
             assert state.mobs.picture[shot_slot] == armed, shot_slot
 
-    @requires_roms
     def test_the_armed_frames_are_the_rom_words(self):
         from gex.roms import coderom_get_bytes
 
@@ -1457,7 +1445,6 @@ class TestShotSpawnPicture:
         # 0x58EDE + shot_counter_reload[8] * 2
         assert state.mobs.picture[9] == word(0x58EDE + 0x20 * 2)
 
-    @requires_roms
     def test_every_armed_frame_renders(self):
         """Renderer resolvability: the old ``1`` placeholder does not resolve at
         all, and every real frame does."""
@@ -1642,7 +1629,6 @@ class TestShotSpawnGeometry:
             row = 31 - (((vpos_v(v) + 8) >> 4) & 0x1F)
             assert state.mobs.depth_key[5] == (row << 5) | col
 
-    @requires_roms
     def test_the_spawn_words_and_constants_are_the_rom_bytes(self):
         from gex.roms import coderom_get_bytes
 
@@ -2906,7 +2892,6 @@ class TestSpawnPictures:
 
         assert state.mobs.picture[slot] == _ANIM_SUPERSORC_FADE[(4 << 3) + 2]
 
-    @requires_roms
     def test_the_super_sorcerer_fade_bank_is_the_rom_bytes(self):
         from gex.roms import coderom_get_bytes
         from gauntpy.game.subsystems.monster_state import _ANIM_SUPERSORC_FADE
@@ -2934,7 +2919,6 @@ class TestSpawnPictures:
                 assert monster_walk_picture(monster_type, direction) == \
                     row[direction], (monster_type, direction)
 
-    @requires_roms
     def test_the_pointer_tables_are_the_rom_longwords(self):
         from gex.roms import coderom_get_bytes
 
@@ -2943,7 +2927,6 @@ class TestSpawnPictures:
         assert tuple(longs[:10]) == _ROM_WALK_TABLE_POINTERS
         assert tuple(longs[10:]) == _ROM_ATTACK_TABLE_POINTERS
 
-    @requires_roms
     def test_every_picture_is_the_rom_word(self):
         """All ten families x eight directions, straight off the ROM."""
         from gex.roms import coderom_get_bytes
@@ -2955,7 +2938,6 @@ class TestSpawnPictures:
                           for i in range(8))
             assert _MONSTER_WALK_PICTURES[monster_type] == words, monster_type
 
-    @requires_roms
     def test_full_animation_banks_are_literal_rom_words(self):
         from gex.roms import coderom_get_bytes
         from gauntpy.game.subsystems.monster_state import (
@@ -3001,7 +2983,6 @@ class TestSpawnPictures:
             )
             assert table == words, hex(address)
 
-    @requires_roms
     def test_every_picture_resolves_to_that_familys_own_sprite(self):
         """Renderer resolvability: ``AssetStore`` names an entity, action and
         direction for every one of the eighty words, and the direction it names
@@ -3022,7 +3003,6 @@ class TestSpawnPictures:
                 assert frame.direction == _ROM_DIRECTION_NAMES[rom_code], \
                     (monster_type, rom_code, frame)
 
-    @requires_roms
     def test_a_generated_creature_draws_without_a_placeholder(self):
         from gauntpy.assets import AssetStore
         from gauntpy.render.mobs import sprite_kind
@@ -3042,7 +3022,6 @@ class TestSpawnPictures:
             assert picture not in (0, 1), (gen_type, picture)
             store.sprite_frame(picture, kind=sprite_kind(state, spawned))
 
-    @requires_roms
     def test_every_live_animation_frame_resolves_in_the_asset_store(self):
         from gauntpy.assets import AssetStore
         from gauntpy.render.mobs import _MONSTER_ENTITY
@@ -3171,7 +3150,6 @@ class TestAttractModeGeneration:
         assert len(_GENERATOR_CELL_DY) == 15
         assert len(_GENERATOR_SPAWN_DIRECTION) == 15
 
-    @requires_roms
     def test_indices_twelve_to_fourteen_are_the_next_tables_first_words(self):
         """Each table reads three words past its end into the head of the next:
         column into ``generator_spawn_row_delta`` (0x57B68), row into
@@ -3289,7 +3267,6 @@ class TestAttractModeReachability:
 
         assert _spawned_slot(state) is not None
 
-    @requires_roms
     def test_the_shipped_demo_maze_carries_a_seed_seven_generator(self):
         """Demo maze 102 holds a GEN_GHOST2, whose family index (1) is inside
         0x492F6's 0-2 window -- so the seed-7 sweep, and with it the three

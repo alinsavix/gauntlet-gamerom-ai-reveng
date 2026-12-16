@@ -17,7 +17,6 @@ from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerPower,
 from gauntpy.game.coords import encode_vpos_at_y, native_v  # noqa: E402
 from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems import input as gin  # noqa: E402
-from gex.roms import SLAPSTIC_ROMS, _rom_dir  # noqa: E402
 from gauntpy.game.maze import maze_place_object, reset_and_load_level  # noqa: E402
 from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
 from gauntpy.game.subsystems import player_items  # noqa: E402
@@ -36,10 +35,6 @@ else:
     rom_exec = importlib.util.module_from_spec(_SPEC)
     sys.modules[_SPEC.name] = rom_exec
     _SPEC.loader.exec_module(rom_exec)
-
-pytestmark = pytest.mark.skipif(
-    not rom_exec.roms_available(), reason="original local ROM images are unavailable",
-)
 
 
 def _cell(row: int, col: int) -> int:
@@ -732,9 +727,6 @@ def test_the_games_counter_matches_the_rom():
 
 # --- real levels ---------------------------------------------------------------
 
-requires_mazes = pytest.mark.skipif(
-    not (_rom_dir() / SLAPSTIC_ROMS[0]).is_file(), reason="Slapstic ROMs not available",
-)
 
 
 def _real_level(maze, hero_slot=None, avoid=()):
@@ -757,7 +749,6 @@ def _real_level(maze, hero_slot=None, avoid=()):
     return state
 
 
-@requires_mazes
 @pytest.mark.parametrize("maze", [6, 39, 52, 76])
 def test_loading_a_state_into_the_rom_leaves_it_unchanged(maze):
     """The check tools hand load_state the very state gauntpy goes on to run, uncopied.
@@ -775,7 +766,6 @@ def test_loading_a_state_into_the_rom_leaves_it_unchanged(maze):
     assert pickle.dumps(state) == before
 
 
-@requires_mazes
 @pytest.mark.parametrize("maze,trigger", [
     (6, MazeObjIds.TILE_TRAP1), (6, MazeObjIds.TILE_TRAP2), (7, MazeObjIds.TILE_TRAP1),
     (15, MazeObjIds.TILE_TRAP1), (29, MazeObjIds.TILE_TRAP1), (43, MazeObjIds.TILE_TRAP1),
@@ -808,7 +798,6 @@ _APPROACHES = (
 )
 
 
-@requires_mazes
 @pytest.mark.parametrize("centred", [False, True])
 @pytest.mark.parametrize("maze", [16, 36, 46, 72])
 def test_a_transport_in_a_real_level_matches_the_rom(maze, centred):
@@ -943,8 +932,6 @@ def test_placing_a_run_whose_first_cell_holds_the_dragon_matches_the_rom(obj_typ
 
 # --- random maze flags --------------------------------------------------------------
 
-@pytest.mark.skipif(not (_rom_dir() / SLAPSTIC_ROMS[0]).is_file(),
-                    reason="gauntpy reads the flag table from the maze ROMs")
 @pytest.mark.parametrize("traps_local", [False, True])
 def test_a_random_maze_flag_matches_the_rom(traps_local):
     """0x436CC: one of 13 flags; on a TrapsLocal level the off-screen flag becomes 0x2 (0x436F8)."""
@@ -1082,6 +1069,22 @@ def test_starting_unicorn_is_quiet_and_a_real_crash_is_not(tmp_path):
     assert run.returncode != 0
     assert run.stderr.count("Current thread") == 1, run.stderr
     assert "test_crash.py" in run.stderr
+
+
+def test_a_run_without_the_roms_stops_before_any_test(tmp_path):
+    """conftest.py names the files that are missing; it never lets a test skip for want of one."""
+    (tmp_path / "test_nothing.py").write_text("def test_nothing():\n    pass\n", encoding="utf-8")
+    root = Path(__file__).resolve().parents[1]
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "conftest", "-p", "no:cacheprovider",
+         "--rootdir", str(tmp_path), str(tmp_path / "test_nothing.py")],
+        cwd=tmp_path, capture_output=True, text=True, timeout=60,
+        env={**os.environ, "GEX_ROM_DIR": str(tmp_path), "PYTHONPATH": os.pathsep.join(
+            str(root / name) for name in ("tests", "src"))},
+    )
+    assert run.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "136043-1105.10a" in run.stderr and "row76.bin" in run.stderr
+    assert "passed" not in run.stdout
 
 
 def test_a_reused_machine_starts_as_a_new_one():

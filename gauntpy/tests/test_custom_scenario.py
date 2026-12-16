@@ -44,8 +44,6 @@ from gauntpy.game.subsystems.thief import path_grid_get_direction
 from gauntpy.game.subsystems.input import JOY_FIRE_BIT, JOY_IDLE, JOY_MAGIC_BIT, JOY_RIGHT
 from gauntpy.game.subsystems.monster_spawning import tile_on_screen_d4
 
-from gex.roms import SLAPSTIC_ROMS, TILE_ROMS, _rom_dir
-
 
 _EXAMPLE = Path(__file__).parents[1] / "scenarios" / "narrow-lane-thief.gsc"
 _BENCHMARK_FIXTURES = sorted(
@@ -56,15 +54,6 @@ _PATHOLOGICAL_FIXTURES = sorted(
 )
 _TEN_DRAGONS = (
     Path(__file__).parents[1] / "scenarios" / "pathological-ten-dragons.gsc"
-)
-_ROM_PATH = _rom_dir()
-requires_roms = pytest.mark.skipif(
-    not (
-        _ROM_PATH.is_dir()
-        and (_ROM_PATH / SLAPSTIC_ROMS[0]).is_file()
-        and (_ROM_PATH / TILE_ROMS[0][0]).is_file()
-    ),
-    reason=f"ROM files not available at {_ROM_PATH}",
 )
 
 
@@ -121,7 +110,6 @@ def test_seed_override_updates_scenario_content_and_provenance():
     assert overridden.source_name == scenario.source_name
 
 
-@requires_roms
 def test_pathological_ten_dragons_preserves_the_singleton_contention():
     state = build_synthetic_state(load_synthetic_scenario(_TEN_DRAGONS))
     dragon_slots = [
@@ -141,7 +129,6 @@ def test_pathological_ten_dragons_preserves_the_singleton_contention():
     ]
 
 
-@requires_roms
 def test_projectile_contention_starts_with_four_players_and_all_twelve_channels():
     state = _prepared_workload("pathological-projectile-channels")
 
@@ -159,7 +146,6 @@ def test_projectile_contention_starts_with_four_players_and_all_twelve_channels(
         ) >= 11
 
 
-@requires_roms
 def test_dense_and_pathological_workloads_start_with_their_focus_on_screen():
     cases = (
         ("benchmark-generators", GENERATOR_TYPES, 81, 20),
@@ -179,7 +165,6 @@ def test_dense_and_pathological_workloads_start_with_their_focus_on_screen():
         assert sum(tile_on_screen_d4(state, slot) for slot in slots) >= expected_visible
 
 
-@requires_roms
 def test_four_player_workload_moves_fires_and_casts_with_every_hero():
     state = _prepared_workload("pathological-four-players")
     starts = [
@@ -204,7 +189,6 @@ def test_four_player_workload_moves_fires_and_casts_with_every_hero():
     assert [player.potionsnum for player in state.players] == [17] * 4
 
 
-@requires_roms
 def test_pathological_setup_shapes_match_their_claimed_edge_cases():
     saturated = _prepared_workload("pathological-slot-saturation")
     # 899 maze records plus the joining hero's arrival sparkle in effect slot 13.
@@ -246,7 +230,6 @@ def test_pathological_setup_shapes_match_their_claimed_edge_cases():
     assert counter.frame_counter == 0xFFF0
 
 
-@requires_roms
 @pytest.mark.parametrize(
     "fixture", _PATHOLOGICAL_FIXTURES, ids=lambda path: path.stem,
 )
@@ -338,7 +321,6 @@ def test_diagnostics_page_shows_pending_and_fired_event_timers():
     )
 
 
-@requires_roms
 def test_example_accepts_live_movement_through_the_frame_loop():
     state = build_synthetic_state(load_synthetic_scenario(_EXAMPLE))
     player = state.players[0]
@@ -396,7 +378,6 @@ def test_parser_rejects_multiple_prearmed_thief_events():
         parse_synthetic_scenario(text)
 
 
-@requires_roms
 def test_synthetic_build_uses_modeled_maze_mob_and_playfield_memory():
     state = build_synthetic_state(load_synthetic_scenario(_EXAMPLE))
 
@@ -409,7 +390,6 @@ def test_synthetic_build_uses_modeled_maze_mob_and_playfield_memory():
     assert synthetic_runtime_for(state) is not None
 
 
-@requires_roms
 def test_scheduled_mugger_deploys_at_the_absolute_frame():
     state = build_synthetic_state(load_synthetic_scenario(_EXAMPLE))
     assert state.thief_victim == 0
@@ -428,7 +408,6 @@ def test_scheduled_mugger_deploys_at_the_absolute_frame():
     assert vpos_y(state.mobs.vpos[state.thief_mob_slot]) > start_y
 
 
-@requires_roms
 def test_player_movement_before_spawn_extends_the_armed_pursuit_route():
     state = build_synthetic_state(load_synthetic_scenario(_EXAMPLE))
     player = state.players[0]
@@ -446,7 +425,6 @@ def test_player_movement_before_spawn_extends_the_armed_pursuit_route():
     assert path_grid_get_direction(state, old_slot) == 2
 
 
-@requires_roms
 def test_pending_scheduled_event_survives_state_dump_resume():
     state = build_synthetic_state(load_synthetic_scenario(_EXAMPLE))
     state.frame_counter = 1200

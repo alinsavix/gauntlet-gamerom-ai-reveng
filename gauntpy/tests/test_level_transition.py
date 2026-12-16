@@ -11,13 +11,9 @@ Covers the pieces that were blocked on "WP-20 orchestration / maze spawn":
   * player_start_inner (0x48BEC) -- the positioned player spawn (I-08);
   * player_create_shot (0x53666) -- player firing (N-02).
 
-The pure arithmetic/state-machine tests need no ROMs; the full maze-reload test
-skips cleanly when the Slapstic ROMs are absent, mirroring test_maze.py.
 """
 
 from __future__ import annotations
-
-import pytest
 
 from gauntpy.game.constants import (
     SLOT_EXIT_ANIMS,
@@ -33,14 +29,6 @@ from gauntpy.game.subsystems import (
     level_transitions, player_animation, player_lifecycle, secret_rooms,
 )
 from gauntpy.game.subsystems.input import JOY_MAGIC_BIT, JOY_RIGHT
-
-from gex.roms import SLAPSTIC_ROMS, _rom_dir
-
-_ROM_PATH = _rom_dir()
-_ROMS_EXIST = _ROM_PATH.is_dir() and (_ROM_PATH / SLAPSTIC_ROMS[0]).is_file()
-requires_roms = pytest.mark.skipif(
-    not _ROMS_EXIST, reason=f"Slapstic ROM files ({_ROM_PATH}) not available"
-)
 
 
 # ---------------------------------------------------------------------------
@@ -290,11 +278,9 @@ class TestPlayerExitSequence:
         frames before the level can end."""
         self._exit_one_hero()
 
-    @requires_roms
     def test_the_next_maze_clears_the_exit_animation(self):
         """The animation leaves its slot drawn; the next maze's setup clears managed
-        slots 1-29 after its row-zero fill (0x43D16-0x43D7E). Without the ROMs no
-        maze decodes, and a failed load leaves the state as it was."""
+        slots 1-29 after its row-zero fill (0x43D16-0x43D7E)."""
         state = self._exit_one_hero()
         assert state.mobs.picture[21] == 0   # SLOT_EXIT_ANIMS[0]
 
@@ -373,7 +359,6 @@ def test_secret_level_splash_starts_theme_at_timer_0x14a():
     assert state.sound_log == [0x3B]
 
 
-@requires_roms
 class TestShowLevelEndBonusScreenLoadsNextMaze:
     def test_level_splash_timer_advances_while_a_dialog_gates_the_world(self, monkeypatch):
         spawned = []
@@ -511,7 +496,6 @@ def test_the_way_out_of_a_tally_loads_the_next_maze_in_normal_play(monkeypatch):
     assert seen == [int(GameMode.NORMAL)]
 
 
-@requires_roms
 class TestTreasureRoomRoundTrip:
     """A treasure room borrows a level number and hands it straight back.
 
@@ -645,7 +629,6 @@ class TestPlayerStartInner:
         assert gp.player_start_inner(state, 1) == -1
         assert state.players[1].mob_slot == expected
 
-    @requires_roms
     def test_post_death_continue_reuses_saved_start_and_snaps_camera(self):
         from gauntpy.game import maze
         from gauntpy.game.coords import slot_to_pixels
@@ -708,18 +691,23 @@ class TestFrontEndFlow:
         assert state.treasure_timer == 970, "0x44204-0x4438C leaves the treasure timer"
 
     def test_start_attract_to_game_loads_level_1(self):
-        """The attract->game transition sets NORMAL and (with ROMs) loads
-        level 1 = maze 0; without ROMs it still makes the mode transition."""
+        """The attract->game transition sets NORMAL and loads level 1 = maze 0."""
         state = GameState()
         assert state.game_mode == GameMode.TITLE
         sess.start_attract_to_game(state)
         assert state.game_mode == GameMode.NORMAL
-        if _ROMS_EXIST:
-            assert state.levelnum_current == 1
-            assert state.mazenum_current == 0
-            assert state.maze is not None
+        assert state.levelnum_current == 1
+        assert state.mazenum_current == 0
+        assert state.maze is not None
 
-    @requires_roms
+    def test_start_attract_to_game_without_roms_still_enters_play(self, monkeypatch, tmp_path):
+        """No maze can load, and the mode transition is still made."""
+        monkeypatch.setenv("GEX_ROM_DIR", str(tmp_path))
+        state = GameState()
+        sess.start_attract_to_game(state)
+        assert state.game_mode == GameMode.NORMAL
+        assert state.maze is None
+
     def test_coin_select_start_spawns_hero_in_level_1(self):
         state = GameState()                       # boots into TITLE attract
         assert state.game_mode == GameMode.TITLE
@@ -827,7 +815,6 @@ class TestPlayerCreateShot:
 # Secret rooms end to end (§10.6) -- win a trick, play the challenge, come back
 # ---------------------------------------------------------------------------
 
-@requires_roms
 class TestSecretRoomRoundTrip:
     """A won trick borrows the level for a challenge room and hands it back.
 
@@ -1037,7 +1024,6 @@ class TestSecretRoomRoundTrip:
         assert state.secret_tricks_flags[0] == 0
 
 
-@requires_roms
 def test_level_setup_clears_managed_slot_pictures():
     """0x43D16-0x43D7E: after the row-zero fill, slots 1-29 lose their picture."""
     from gauntpy.game.maze import reset_and_load_level

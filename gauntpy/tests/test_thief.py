@@ -52,16 +52,6 @@ from gauntpy.game.subsystems.thief import (
 from gauntpy.game.subsystems import score
 from gauntpy.game.subsystems.player_lifecycle import setup_infopanel
 
-# Same skip condition test_assets.py uses: the ROM byte-match below needs the
-# real code ROMs, everything else in this module does not.
-from gex.roms import _rom_dir, TILE_ROMS  # noqa: E402
-
-_ROM_PATH = _rom_dir()
-requires_roms = pytest.mark.skipif(
-    not (_ROM_PATH.is_dir() and (_ROM_PATH / TILE_ROMS[0][0]).is_file()),
-    reason=f"ROM files not available at {_ROM_PATH}",
-)
-
 
 class _FixedRNG:
     def __init__(self, *values: int, default: int = 0) -> None:
@@ -169,7 +159,6 @@ class TestScheduling:
         assert state.thief_start_location == pack_slot(8, 9)
         assert state.thief_victim_pos == pack_slot(8, 9)
 
-    @requires_roms
     def test_level_load_clears_stale_arrival_before_it_can_deploy(self):
         from gauntpy.game import maze
 
@@ -1122,7 +1111,6 @@ class TestMoveEngineCollisionAndAnimation:
         assert state.thief_mob_slot == start
         assert hpos_x(state.mobs.hpos[start]) == 10 * 16 + 12
 
-    @requires_roms
     def test_maze_15_wall_beside_reported_player_position_blocks_at_x12(self):
         from gauntpy.play import build_state
 
@@ -1399,7 +1387,6 @@ class TestCollisionRemoveTable:
     def test_the_table_matches_the_transcribed_rom_bytes(self):
         assert _THIEF_COLLISION_REMOVE_FLAGS == _ROM_THIEF_COLLISION_REMOVE_FLAGS
 
-    @requires_roms
     def test_the_table_matches_the_rom_itself(self):
         """Byte for byte against 0x5B6AE in the real code ROMs."""
         from gex.roms import coderom_get_bytes

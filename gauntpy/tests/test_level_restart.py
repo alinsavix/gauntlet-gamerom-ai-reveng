@@ -21,16 +21,6 @@ from gauntpy.game.mainloop import tick
 from gauntpy.game.mob import MobTable
 from gauntpy.game.state import GameState
 
-from gex.roms import SLAPSTIC_ROMS, TILE_ROMS, _rom_dir
-
-_ROM_PATH = _rom_dir()
-requires_roms = pytest.mark.skipif(
-    not (
-        (_ROM_PATH / SLAPSTIC_ROMS[0]).is_file()
-        and (_ROM_PATH / TILE_ROMS[0][0]).is_file()
-    ),
-    reason=f"ROM files not available at {_ROM_PATH}",
-)
 _SCENARIOS = Path(__file__).parents[1] / "scenarios"
 
 
@@ -180,7 +170,6 @@ def test_rewind_never_reads_or_writes_the_live_eeprom_again(tmp_path, monkeypatc
         assert path.read_bytes() == external
 
 
-@requires_roms
 def test_direct_start_is_complete_and_replays_exact_ticks(monkeypatch):
     from gauntpy.game import maze
     from gauntpy.game.subsystems import boot, thief
@@ -217,7 +206,6 @@ def _advance_to_capture(session, limit=1000):
     pytest.fail("level never reached complete playable setup")
 
 
-@requires_roms
 @pytest.mark.parametrize("transition", ["skip", "exit", "treasure", "secret"])
 def test_natural_and_shortcut_transitions_capture_after_all_setup_tails(transition):
     from gauntpy.host.debug_controls import debug_force_secret_room, debug_skip_level
@@ -263,7 +251,6 @@ def test_natural_and_shortcut_transitions_capture_after_all_setup_tails(transiti
         assert _contents(session.state) == next_baseline
 
 
-@requires_roms
 def test_attract_does_not_capture_demo_or_selection():
     state = startup.build_cold_boot_state(persistence_policy=PersistencePolicy.ISOLATED)
     session = HostSession(state)
@@ -281,7 +268,6 @@ def test_attract_does_not_capture_demo_or_selection():
     assert _contents(session.state) == baseline
 
 
-@requires_roms
 def test_synthetic_event_schedule_and_provenance_rewind_together():
     state = build_synthetic_state(
         load_synthetic_scenario(_SCENARIOS / "benchmark-empty.gsc"),

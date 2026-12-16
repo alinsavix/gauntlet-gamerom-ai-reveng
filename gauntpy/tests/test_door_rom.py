@@ -179,9 +179,6 @@ def test_junction_scanner_uses_picture_and_wraps_the_vertical_axis():
     (0, 0x0C, 100), (1, 0x00, 115), (2, 0x04, 136), (4, 0x08, 155),
 ])
 def test_maze39_downward_contact_matches_rom_partial_spiral(seed, mirror, remaining):
-    from gex.roms import SLAPSTIC_ROMS, _rom_dir
-    if not (_rom_dir() / SLAPSTIC_ROMS[0]).is_file():
-        pytest.skip("Local maze ROMs unavailable")
     from gauntpy.host.startup import build_state
     from gauntpy.game.mainloop import tick
     from gauntpy.game.subsystems.input import JOY_DOWN

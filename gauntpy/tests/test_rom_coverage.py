@@ -62,16 +62,6 @@ def test_runs_merge_and_a_block_ends_before_the_next_start():
 
 def test_the_narrowed_hook_records_what_the_full_one_does(monkeypatch):
     """A coverage flight stops calling Python for block starts it has seen; that must lose nothing."""
-    import pytest
-
-    rom_exec = rom_coverage._HERE / "rom_exec.py"
-    spec = importlib.util.spec_from_file_location("gauntpy_rom_exec_for_coverage", rom_exec)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    from gex.roms import SLAPSTIC_ROMS, _rom_dir
-
-    if not (module.roms_available() and (_rom_dir() / SLAPSTIC_ROMS[0]).is_file()):
-        pytest.skip("ROM files not available")
     argv = ["--pilot", "2", "--warp", "--seed", "142", "--frames", "2500"]
     monkeypatch.delenv("GAUNTPY_COVERAGE_FULL_HOOK", raising=False)
     narrowed = rom_coverage._flight("narrowed", argv)

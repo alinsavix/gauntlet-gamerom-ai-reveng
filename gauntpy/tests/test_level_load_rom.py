@@ -15,8 +15,6 @@ import pytest
 
 pytest.importorskip("unicorn")
 
-from gex.roms import SLAPSTIC_ROMS, _rom_dir  # noqa: E402
-
 from gauntpy.game.constants import GameMode, MazeObjIds  # noqa: E402
 from gauntpy.game.playfield import pf_replace  # noqa: E402
 from gauntpy.game.state import GameState  # noqa: E402
@@ -40,11 +38,6 @@ rom_exec = _load("rom_exec")
 level_load_check = _load("level_load_check")
 name_entry_check = _load("name_entry_check")
 rom_sweeps = _load("rom_sweeps")
-
-pytestmark = pytest.mark.skipif(
-    not (rom_exec.roms_available() and (_rom_dir() / SLAPSTIC_ROMS[0]).is_file()),
-    reason="original local ROM images are unavailable",
-)
 
 
 @pytest.mark.parametrize(

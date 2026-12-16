@@ -15,8 +15,6 @@ import pytest
 
 pytest.importorskip("unicorn")
 
-from gex.roms import SLAPSTIC_ROMS, _rom_dir  # noqa: E402
-
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
 
@@ -32,11 +30,6 @@ def _load(name: str):
 
 rom_exec = _load("rom_exec")
 thief_walk = _load("thief_walk")
-
-pytestmark = pytest.mark.skipif(
-    not rom_exec.roms_available() or not (_rom_dir() / SLAPSTIC_ROMS[0]).is_file(),
-    reason="original local ROM images or Slapstic ROMs are unavailable",
-)
 
 
 @pytest.mark.parametrize("scenario,maze,start,length,mugger", [

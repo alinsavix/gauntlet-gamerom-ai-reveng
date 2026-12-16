@@ -1,12 +1,51 @@
-"""Keep real crash reports readable while Unicorn starts up."""
+"""Require the ROMs, and keep real crash reports readable while Unicorn starts up."""
 
 from __future__ import annotations
 
 import faulthandler
 import os
+from pathlib import Path
 
 from _pytest.faulthandler import fault_handler_stderr_fd_key
 import pytest
+
+_REPO = Path(__file__).resolve().parents[2]
+#: The interleaved images the ROM comparisons run, kept at the repository root.
+_IMAGES = ("row9.bin", "row10.bin", "row76.bin")
+
+
+def missing_roms() -> list[Path]:
+    """The ROM files the suite reads that are not there."""
+    from gex.alphafont import ALPHA_ROM
+    from gex.roms import CODE_ROMS, SLAPSTIC_ROMS, TILE_ROMS, _rom_dir
+
+    chips = [*SLAPSTIC_ROMS, *(chip for bank in (*CODE_ROMS, *TILE_ROMS) for chip in bank), ALPHA_ROM]
+    wanted = [_rom_dir() / chip for chip in chips] + [_REPO / image for image in _IMAGES]
+    return [path for path in wanted if not path.is_file()]
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Stop before any test when a ROM is missing: no test skips for want of one.
+
+    As for the game itself, an unset ``GEX_ROM_DIR`` means the repository's ``ROMs/``.
+    The setting is made absolute, for the tests that start a process in another directory;
+    xdist's workers start after this and inherit it.
+    """
+    from gauntpy.host.application import _ensure_rom_dir
+    from gex.roms import _rom_dir
+
+    _ensure_rom_dir()
+    os.environ["GEX_ROM_DIR"] = str(_rom_dir().resolve())
+    missing = missing_roms()
+    if missing:
+        raise pytest.UsageError(
+            "the test suite needs the Gauntlet II ROMs, and these files are missing:\n"
+            + "".join(f"  {path}\n" for path in missing)
+            + "Set GEX_ROM_DIR to the directory holding the ROM chips, or put them in the repository's "
+            "ROMs/. row9.bin, row10.bin and row76.bin go at the repository root; the appendix of its "
+            "README.md says how to make them."
+        )
 
 
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:

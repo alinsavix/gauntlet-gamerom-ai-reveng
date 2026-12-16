@@ -219,9 +219,6 @@ def test_player_visit_calls_the_shared_lookup(monkeypatch):
 def rom_runner():
     pytest.importorskip("unicorn")
     pytest.importorskip("unicorn.m68k_const")
-    rom_path = Path(__file__).resolve().parents[2] / "row76.bin"
-    if not rom_path.is_file():
-        pytest.skip("original local row76.bin is unavailable")
 
     def run(check_name, *arguments):
         # conftest.py keeps Unicorn's start-up probe away from faulthandler, so the

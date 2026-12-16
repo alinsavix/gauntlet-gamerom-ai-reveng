@@ -28,18 +28,6 @@ from gauntpy.game.subsystems.dragon import (
 from gauntpy.game.subsystems.secret_rooms import TRICK_NOGETHIT
 from gauntpy.game.subsystems.shot_state import shot_cell
 
-# Same skip condition test_assets.py/test_monsters.py use: only the ROM
-# byte-match checks need the real ROMs on disk.
-from gex.roms import _rom_dir, TILE_ROMS  # noqa: E402
-
-import pytest  # noqa: E402
-
-_ROM_PATH = _rom_dir()
-requires_roms = pytest.mark.skipif(
-    not (_ROM_PATH.is_dir() and (_ROM_PATH / TILE_ROMS[0][0]).is_file()),
-    reason=f"ROM files not available at {_ROM_PATH}",
-)
-
 
 class _FixedRNG:
     def __init__(self, *values: int) -> None:
@@ -572,7 +560,6 @@ class TestPoseTablesAgainstRom:
                 assert index < len(_DRAGON_HEAD_VDELTA) == 32
                 assert index < len(_DRAGON_HEAD_PICS) == 32
 
-    @requires_roms
     def test_the_head_tables_are_the_rom_words(self):
         from gex.roms import coderom_get_bytes
 
@@ -586,7 +573,6 @@ class TestPoseTablesAgainstRom:
             assert _DRAGON_HEAD_PICS[index] == \
                 word(0x5D528 + index * 2) & 0xFFFF, index
 
-    @requires_roms
     def test_the_fire_tables_are_the_rom_words(self):
         from gex.roms import coderom_get_bytes
 
@@ -603,7 +589,6 @@ class TestPoseTablesAgainstRom:
             assert _FIRE_H_BY_FACING[index] == word(0x5D428 + index * 2) >> 7
             assert _FIRE_V_BY_FACING[index] == word(0x5D430 + index * 2) >> 7
 
-    @requires_roms
     def test_the_path_programs_are_the_rom_bytes(self):
         from gex.roms import coderom_get_bytes
 

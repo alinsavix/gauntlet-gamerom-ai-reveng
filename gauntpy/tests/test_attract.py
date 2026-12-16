@@ -10,8 +10,6 @@ out: legend paging, the ``start_attract_to_game`` hand-off at 0x448CE, the
 
 from __future__ import annotations
 
-import pytest
-
 from gauntpy.game.coords import hpos_x, vpos_y
 from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus
 from gauntpy.game.state import GameState
@@ -26,11 +24,6 @@ from gauntpy.game.subsystems.attract import (
     _SOUND_THEME_FADE,
     _TITLE_SETTINGS_REFRESH_CYCLE,
 )
-
-from gex.roms import SLAPSTIC_ROMS, _rom_dir
-
-_ROMS_EXIST = (_rom_dir() / SLAPSTIC_ROMS[0]).is_file()
-requires_roms = pytest.mark.skipif(not _ROMS_EXIST, reason="Slapstic ROMs not available")
 
 # Active-low idle: no button, no direction pressed.
 _IDLE = 0xFFFF
@@ -298,7 +291,6 @@ class TestLegendPaging:
 
 
 class TestStartAttractScreen:
-    @requires_roms
     def test_screen_change_sounds_and_position_reset(self):
         """0x4444E/0x4445A/0x44462/0x4447A."""
         state = GameState()
@@ -317,7 +309,6 @@ class TestStartAttractScreen:
         start_attract_screen(state, int(GameMode.LEGEND))
         assert all(p.score_drawn for p in state.info_panel.players)
 
-    @requires_roms
     def test_legend_loads_maze_103_as_attract_scenery(self):
         state = GameState()
 
@@ -326,7 +317,6 @@ class TestStartAttractScreen:
         assert state.mazenum_current == 103
         assert state.maze is not None
 
-    @requires_roms
     def test_title_builds_its_fixed_playfield_and_mob_display(self):
         from gauntpy.game.playfield_vram import playfield_index
 
@@ -340,7 +330,6 @@ class TestStartAttractScreen:
         assert state.mobs.picture[0xBE] == 0x2727
         assert not any(state.alpha_ram)
 
-    @requires_roms
     def test_every_attract_screen_restores_alpha_color_ram(self):
         for mode in (GameMode.SCORES, GameMode.TITLE, GameMode.DEMO, GameMode.LEGEND):
             state = GameState()
@@ -396,7 +385,6 @@ class TestStartAttractScreen:
 
 
 class TestDemoInit:
-    @requires_roms
     def test_demo_switch_loads_demo_maze(self):
         state = GameState()
         start_attract_screen(state, int(GameMode.DEMO))
@@ -424,7 +412,6 @@ class TestDemoInit:
         assert len(joins) == 2
         assert [data[i + 1] for i in joins] == [0x20, 0x03]
 
-    @requires_roms
     def test_demo_loads_the_maze_and_spawns_the_elf(self):
         """The DEMO screen shows a real world: maze 102's MOBs are placed and
         the scripted Elf (player 2) is dropped in at its PLAYERSTART."""
@@ -439,7 +426,6 @@ class TestDemoInit:
         assert elf.health == 2000, "player_join credits it the free-play health (0x48A6A, 0x488EC)"
         assert state.level_players_active >= 1
 
-    @requires_roms
     def test_the_demo_screen_never_runs_the_post_loop_timers(self):
         """main_move_players counts a processed player at 0x4A8B4, inside the
         ``game_mode == 0`` arm of 0x4A8A2, and 0x4ACD4 gates the whole post-loop
@@ -467,7 +453,6 @@ class TestDemoInit:
         assert state.idle_timer == 5, "no timed-door countdown on the attract screen"
         assert state.escape_timer == 7
 
-    @requires_roms
     def test_demo_elf_pushes_out_of_the_starting_box(self):
         """The opening script is DOWN 8, then DOWN 144 while pushing a wall."""
         from gauntpy.game.constants import MazeObjIds
@@ -494,7 +479,6 @@ class TestDemoInit:
         )
         assert vpos_y(state.mobs.vpos[moved_wall]) == wall_y + 96
 
-    @requires_roms
     def test_demo_recording_uses_the_mame_transporter_landing(self, tmp_path):
         from gauntpy.game.mainloop import tick
 
@@ -538,7 +522,6 @@ class TestDemoInit:
         assert reached_exit, "the Elf reached the exit"
         assert state.dialog_first_encounter_flags & 0x01000000
 
-    @requires_roms
     def test_demo_transfers_it_and_spends_the_elf_potion(self, tmp_path):
         from gauntpy.game.mainloop import tick
 
@@ -575,7 +558,6 @@ class TestDemoInit:
         assert potion_cleared_monsters
         assert reached_exit
 
-    @requires_roms
     def test_completed_demo_advances_to_legend_not_playable_level_two(
         self, tmp_path, monkeypatch,
     ):
@@ -621,7 +603,6 @@ class TestDemoInit:
             for player in state.players
         )
 
-    @requires_roms
     def test_rom_reduce_text_setting_preserves_the_demo_dialog_timing(self, tmp_path):
         from gauntpy.game.mainloop import tick
         from gauntpy.game.subsystems.score import GAME_SETTINGS_REDUCE_TEXT
@@ -664,7 +645,6 @@ _MAME_DEMO_MILESTONES = (
 )
 
 
-@requires_roms
 def test_demo_follows_the_mame_capture(tmp_path):
     """The attract demo, seeded like the cabinet, tracks MAME frame for frame.
 

@@ -2,17 +2,15 @@
 
 Three tiers, mirroring ``test_assets.py``'s pattern:
 
-- **Always runs, no ROMs.** ``Framebuffer`` primitives, MOB draw-order (a
+- **A fake asset source.** ``Framebuffer`` primitives, MOB draw-order (a
   PLAN.md §6 WP-2 acceptance criterion -- "assert draw order matches chain
   order"), the HUD layer, and a full ``render_frame`` smoke test all use a
   ROM-free fake asset source (``_FakeAssets``) instead of a real
   ``AssetStore``, so they exercise real code paths without needing the ROMs
   gex would otherwise read.
-- **Needs ROMs.** The playfield golden-image comparison against gex's own
+- **The real ROMs.** The playfield golden-image comparison against gex's own
   ``genpfimage`` -- real tile pixels are the whole point of that test, so it
-  cannot be faked. Skips cleanly (mirrors ``test_assets.py``'s
-  ``requires_roms_and_refs``) rather than erroring when ROMs aren't
-  configured.
+  cannot be faked.
 - **Needs pygame.** ``HostShell`` (host.py) tests skip cleanly via
   ``pytest.importorskip`` when pygame isn't installed, per this package's
   brief ("pygame host-shell tests may still skip if pygame isn't
@@ -60,20 +58,6 @@ def _alpha_text(state, column: int, row: int, width: int) -> str:
         for word in state.alpha_ram[start:start + width]
         for code in (word & 0x3FF,)
     )
-
-# ---------------------------------------------------------------------------
-# ROM/reference availability (same approach as test_assets.py)
-# ---------------------------------------------------------------------------
-
-from gex.roms import TILE_ROMS, _rom_dir  # noqa: E402
-
-_ROM_PATH = _rom_dir()
-_ROMS_EXIST = _ROM_PATH.is_dir() and (_ROM_PATH / TILE_ROMS[0][0]).is_file()
-
-requires_roms = pytest.mark.skipif(
-    not _ROMS_EXIST, reason=f"ROM files not available at {_ROM_PATH}"
-)
-
 
 # ---------------------------------------------------------------------------
 # A ROM-free SpriteSource, matching render.mobs.SpriteSource structurally --
@@ -981,7 +965,6 @@ class TestHud:
         x, y = cell_xy(HUD_PANEL, score.PANEL_COLUMN, score.PLAYER_LABEL_ROW)
         assert fb.get_pixel(x, y) == alpha_color_rgba(state, attribute, 0)
 
-    @requires_roms
     def test_multicolor_name_glyphs_use_all_live_alpha_palette_shades(self):
         state = self._state()
         state.players[0].status = PlayerStatus.ALIVE_HERE
@@ -1675,7 +1658,6 @@ class TestPlayfieldEdgeRule:
         ff_make_map(maze)
         assert maze.data == before
 
-    @requires_roms
     def test_row_zero_is_all_wall_in_every_shipped_maze(self):
         """The predicates also short-circuit masked row 0 to "wall" (0x5EA32,
         0x5EA6A, 0x5F78C, 0x5EAEA). No separate rule is coded for it because
@@ -1815,7 +1797,6 @@ def _drawn_pixels(fb) -> int:
     )
 
 
-@requires_roms
 class TestTheLayerNoLongerDropsEffectsAndDissolves:
     _SOURCE_CELL = (6, 6)
     _EFFECT_SLOT = 0x0D          # the first of the shared effect pool
@@ -1927,7 +1908,6 @@ class TestTheLayerNoLongerDropsEffectsAndDissolves:
             assert _drawn_pixels(fb) > 0
 
 
-@requires_roms
 class TestTheHeroDissolveIsDrawnToTheEnd:
     """``players._PLAYER_EXIT_PICTURE``: the 32-frame dissolve a hero plays in
     the exit, and the same table the death path steps. Seven of each class's
@@ -2032,7 +2012,6 @@ def _block_for(picture: int):
     return EFFECT_PICTURES[picture & PICTURE_TILE_MASK]
 
 
-@requires_roms
 class TestAWizardRendersAsAWizard:
     """The MOB layer end to end with real ROM pixels: a playing Wizard must be
     drawn from the Wizard's own palette bank. His picture numbers are also the

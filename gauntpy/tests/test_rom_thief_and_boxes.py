@@ -36,7 +36,6 @@ from gauntpy.game.subsystems.thief import (  # noqa: E402
     main_thief_anim,
     thief_steal_from_player,
 )
-from gex.roms import SLAPSTIC_ROMS, _rom_dir  # noqa: E402
 
 _TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_exec.py"
 _NAME = "gauntpy_rom_exec"
@@ -48,12 +47,6 @@ else:
     sys.modules[_NAME] = rom_exec
     _SPEC.loader.exec_module(rom_exec)
 
-pytestmark = pytest.mark.skipif(
-    not rom_exec.roms_available(), reason="original local ROM images are unavailable",
-)
-requires_mazes = pytest.mark.skipif(
-    not (_rom_dir() / SLAPSTIC_ROMS[0]).is_file(), reason="Slapstic ROMs not available",
-)
 
 _HERO = (10 << 5) | 10
 _MUGGER = 0x80
@@ -769,7 +762,6 @@ def _python_join(state: GameState) -> int:
     return state.players[1].mob_slot if player_start_inner(state, 1) == -1 else 0
 
 
-@requires_mazes
 @pytest.mark.parametrize("maze", [6, 13, 43, 84, 101])
 def test_a_join_picks_the_roms_cell_in_real_levels(maze):
     empty = GameState(game_mode=GameMode.NORMAL)

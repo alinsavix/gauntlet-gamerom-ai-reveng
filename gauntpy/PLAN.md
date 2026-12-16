@@ -309,7 +309,7 @@ CLI-oriented API never leaks into game code.
 
 **Acceptance:** given ROMs, round-trip a known tile and compare against a gex
 reference image byte-for-byte. Given no ROMs, every test in this package skips
-cleanly rather than erroring.
+cleanly rather than erroring. (Since S-286 the suite requires the ROMs instead.)
 
 ---
 

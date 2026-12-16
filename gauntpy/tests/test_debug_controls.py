@@ -15,14 +15,6 @@ from gauntpy.host.debug_controls import (
 )
 from gauntpy.game.state import GameState
 
-from gex.roms import SLAPSTIC_ROMS, _rom_dir
-
-_ROM_PATH = _rom_dir()
-requires_roms = pytest.mark.skipif(
-    not _ROM_PATH.is_dir() or not (_ROM_PATH / SLAPSTIC_ROMS[0]).is_file(),
-    reason=f"ROM files not available at {_ROM_PATH}",
-)
-
 
 def _active_state() -> GameState:
     state = GameState(game_mode=GameMode.NORMAL)
@@ -180,7 +172,6 @@ def test_secret_room_shortcuts_reject_bonus_rooms_and_inactive_players():
     assert not debug_force_secret_room(state, 0)
 
 
-@requires_roms
 def test_skip_level_uses_rotation_and_preserves_inventory():
     from gauntpy.host.startup import build_state
 
@@ -218,7 +209,6 @@ def test_skip_level_rejects_non_gameplay_modes():
     assert not debug_skip_level(state)
 
 
-@requires_roms
 def test_skip_level_advances_treasure_countdown_before_start_screen():
     from gauntpy.host.startup import build_state
 
@@ -233,7 +223,6 @@ def test_skip_level_advances_treasure_countdown_before_start_screen():
     assert state.global_delay_timer and state.level_players_active == 0
 
 
-@requires_roms
 def test_skip_level_neutralizes_an_in_flight_exit():
     from gauntpy.host.startup import build_state
     from gauntpy.game.subsystems import exits

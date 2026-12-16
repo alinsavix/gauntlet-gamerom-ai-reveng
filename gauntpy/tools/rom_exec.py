@@ -3,7 +3,7 @@
 This executes the routine itself, so it answers "what does the ROM do in exactly
 this situation?" without MAME. It needs the ``unicorn`` dev dependency and the
 owner's local ``row9.bin``, ``row10.bin`` and ``row76.bin`` at the repository
-root. Tests importing it skip when either is missing.
+root. The test suite stops at once when an image is missing (tests/conftest.py).
 
     machine = RomMachine.from_state(state)
     result = machine.call(0x511AC, slot, player_index)
@@ -44,10 +44,6 @@ STACK_TOP = 0x10F000
 _PICTURE, _HPOS, _VPOS, _LINK, _STATE = (
     0x902000, 0x902800, 0x903000, 0x903800, 0x904066,
 )
-
-
-def roms_available() -> bool:
-    return all((REPO_ROOT / name).exists() for name in ROM_FILES)
 
 
 # Direct bank selects, by word offset from 0x38000.

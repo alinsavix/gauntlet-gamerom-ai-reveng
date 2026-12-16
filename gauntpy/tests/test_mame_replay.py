@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from gex.roms import SLAPSTIC_ROMS, _rom_dir
 
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
@@ -26,11 +25,6 @@ def _load(name: str):
 
 rom_exec = _load("rom_exec")
 mame_replay = _load("mame_replay")
-
-pytestmark = pytest.mark.skipif(
-    not (rom_exec.roms_available() and (_rom_dir() / SLAPSTIC_ROMS[0]).is_file()),
-    reason="ROM files not available",
-)
 
 
 def _args(start: int, frames: int) -> argparse.Namespace:

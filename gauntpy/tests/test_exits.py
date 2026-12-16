@@ -42,8 +42,6 @@ from gauntpy.game.playfield_vram import (
     write_tile_descriptor,
 )
 from gauntpy.game.rng import GameRandom
-import pytest
-
 from gauntpy.game.maze import reset_and_load_level
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.exits import (
@@ -479,8 +477,7 @@ class TestTreasureScheduling:
         state.level_next_treasure = 0
         show_level_start_screen(state)
         assert state.level_next_treasure == 0, "not until setup"
-        if not reset_and_load_level(state, 6, maze_number=5):
-            pytest.skip("maze ROMs not available")
+        assert reset_and_load_level(state, 6, maze_number=5)
         assert 3 <= state.level_next_treasure <= 5
 
     def test_countdown_zero_hijacks_the_level_into_a_treasure_room(self):

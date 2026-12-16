@@ -28,7 +28,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
   `export GAUNTPY_JOBS=8` in the shell's environment; if a shell shows it unset, pass `GAUNTPY_JOBS=8` on the command.
   Run parallel flights only through `tools/check_all.py` or `tools/rom_coverage.py`, which keep to the budget. Never launch batches of `game_run.py` by hand, and don't run the suite while a full run is going.
 - **Verify in proportion.** While iterating, run the tests and flights that touch the change. Before a commit, run
-  both suite modes (with and without the ROMs) and `check_all.py --affected`. Run all flights only for shared paths
+  the suite and `check_all.py --affected`. Run all flights only for shared paths
   (movement, the chain, the main loop, the RNG, the harness or the pilot) or when asked.
 - Don't edit source while a background run is going: a flight that imports a module lazily would pick up the edit.
 - Plain language in docs and messages; the `iso-24495-*` skills hold the standard.
@@ -54,8 +54,7 @@ pytest, so without pytest-xdist pytest stops before it runs a test. `uv sync --a
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-$env:GEX_ROM_DIR = '../ROMs'; .venv\Scripts\python -m pytest -q    # with ROMs, ~25 s, 4218 tests
-Remove-Item Env:GEX_ROM_DIR; .venv\Scripts\python -m pytest -q      # without ROMs, ~15 s, 3757 pass, 461 skip
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4418 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 23 checks
 ```
@@ -63,12 +62,14 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-GEX_ROM_DIR=../ROMs .venv/bin/python -m pytest -q                # with ROMs, ~16 s, 4218 tests
-env -u GEX_ROM_DIR .venv/bin/python -m pytest -q                 # without ROMs, ~7 s, 3757 pass, 461 skip
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4418 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 23 checks
 ```
 
+- **The suite requires the ROMs** (S-286). `tests/conftest.py` uses `GEX_ROM_DIR`, or the repository's `ROMs/` when
+  it is unset, and stops before any test when a chip or one of `row9.bin`, `row10.bin` and `row76.bin` is missing.
+  Nothing skips for want of a ROM, so don't add such a skip. The tools still need `GEX_ROM_DIR` set.
 - **`uv.lock` on the Mac:** the Mac's uv (0.12.1) rewrites `uv.lock` without the `[options]` block (`exclude-newer`)
   that the Windows uv writes. `uv sync` and `uv run` both do this, so on the Mac run `.venv/bin/python` directly, or
   pass `--frozen`. If `uv.lock` shows that change, restore it with `git checkout -- uv.lock` rather than commit it.
@@ -143,7 +144,7 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   before code with `movem`.
 - **Comparing behaviour across versions:** an end-state digest (a hash of the records, chain, playfield, alpha layer,
   RNG seed and player words after N frames of a flight), run on the working tree and on `git worktree add <dir> HEAD`.
-  Copy `row9.bin`, `row10.bin` and `row76.bin` into the worktree: they're untracked. Identical digests mean nothing
+  Link or copy `ROMs/`, `row9.bin`, `row10.bin` and `row76.bin` into the worktree: they're untracked. Identical digests mean nothing
   changed in play.
 - **Bash pitfalls:** heredocs mangle backslash escapes (`\n` inside a Python string, a trailing `\` line
   continuation). Write edit scripts with the Write tool, or use Edit.
@@ -178,7 +179,7 @@ The latest commits are the S-259 to S-271 work:
 - the lazy set-ups and other Python-only structure removed;
 - calls in the ROM's order.
 
-All 50 flights and 23 checks pass, and so do both suites. Both machines have screen captures, so `check_all.py`
+All 50 flights and 23 checks pass, and so does the suite. Both machines have screen captures, so `check_all.py`
 also runs "screens" on each: 247 frames of fifteen flights against MAME's screenshots (S-282, S-283). The Mac has
 all fifteen; Windows has the first thirteen, with the same result, and needs the two of S-283 captured.
 `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into routines the

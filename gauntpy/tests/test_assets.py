@@ -1,14 +1,8 @@
 """Tests for the ROM/asset bridge (WP-1).
 
-Two skip conditions, mirroring the pattern gex's own test suite uses
-(``python-gex/tests/test_golden_images.py``, ``test_integration_roms.py``):
-ROMs must be present (checked the same way gex checks it -- resolved
-``GEX_ROM_DIR``/``./ROMs`` directory containing the first tile ROM file) and,
-for the golden-image comparisons, gex's reference-image corpus must exist.
-Every test in this module skips cleanly rather than erroring when either is
-missing -- there is exactly one exception, ``TestMissingRoms``, which tests
-the *failure* path itself and therefore must not depend on ROMs being
-present.
+The golden-image comparisons skip when gex's reference images are not there
+(``python-gex/tests/reference_images``). ``TestMissingRoms`` points the bridge at
+no ROMs to test the failure itself.
 """
 
 from __future__ import annotations
@@ -33,28 +27,15 @@ from gauntpy.assets import (
 )
 
 # ---------------------------------------------------------------------------
-# Paths & skip conditions (same approach as python-gex/tests/test_golden_images.py)
+# gex's reference images
 # ---------------------------------------------------------------------------
-
-from gex.roms import _rom_dir, TILE_ROMS  # noqa: E402  (after skip-condition imports, matches gex's own tests)
-
-_ROM_PATH = _rom_dir()
-_ROMS_EXIST = _ROM_PATH.is_dir() and (_ROM_PATH / TILE_ROMS[0][0]).is_file()
 
 _REF_DIR = Path(__file__).resolve().parents[2] / "python-gex" / "tests" / "reference_images"
 _MANIFEST_PATH = _REF_DIR / "manifest.json"
 _REFS_EXIST = _MANIFEST_PATH.is_file()
 
-# Applied per-class (not as a module-level ``pytestmark``) because
-# TestMissingRoms below tests the no-ROMs failure path itself and must run
-# regardless of whether this environment happens to have ROMs configured.
-requires_roms_and_refs = pytest.mark.skipif(
-    not (_ROMS_EXIST and _REFS_EXIST),
-    reason=f"ROM files ({_ROM_PATH}) or gex reference images ({_REF_DIR}) not available",
-)
-
-requires_roms = pytest.mark.skipif(
-    not _ROMS_EXIST, reason=f"ROM files not available at {_ROM_PATH}"
+requires_refs = pytest.mark.skipif(
+    not _REFS_EXIST, reason=f"gex reference images ({_REF_DIR}) not available",
 )
 
 
@@ -122,7 +103,7 @@ def _lit_pixels(stamp) -> int:
 # tile() round-trips a known tile against gex's reference image, byte-for-byte
 # ---------------------------------------------------------------------------
 
-@requires_roms_and_refs
+@requires_refs
 class TestTileRoundTrip:
     @pytest.mark.parametrize("tilenum", [0x11, 0x100, 0x1C1])
     def test_single_tile_matches_gex_reference(self, tilenum, manifest):
@@ -149,7 +130,7 @@ class TestTileRoundTrip:
 # stamp() multi-tile sprites, and its own caching
 # ---------------------------------------------------------------------------
 
-@requires_roms_and_refs
+@requires_refs
 class TestStamp:
     def test_stamp_is_cached_by_arguments(self):
         store = AssetStore()
@@ -170,7 +151,7 @@ class TestStamp:
 # palette()
 # ---------------------------------------------------------------------------
 
-@requires_roms_and_refs
+@requires_refs
 class TestPalette:
     def test_known_kind_and_index(self):
         from gex.palettes import BASE_PALETTES
@@ -193,7 +174,7 @@ class TestPalette:
 # Sprite lookup by MOB picture number
 # ---------------------------------------------------------------------------
 
-@requires_roms_and_refs
+@requires_refs
 class TestSpriteByPictureNumber:
     def test_ghost_walk_up_frame0_matches_gex_reference(self, manifest):
         """mob_picture 2192 is the base tile of the Ghost walk-up, frame 0
@@ -259,7 +240,7 @@ class TestSpriteByPictureNumber:
         assert store.sprite(2192, palette=0x14).pnum == 4, "masked to a nibble"
 
 
-@requires_roms_and_refs
+@requires_refs
 class TestSpriteDispatch:
     """``sprite()`` routes a picture word across four families; every one of
     them must resolve rather than fall through to the error path.
@@ -454,7 +435,6 @@ class TestEffectPictureIndex:
             assert EFFECT_PICTURES[word] == TileBlock(2, 2, "base", 1)
 
 
-@requires_roms
 class TestEveryEffectPictureRenders:
     """The finding itself, exhaustively: all 28 effect pictures gex knows
     about, plus the six transporter transition frames it does not.
@@ -517,7 +497,6 @@ class TestEveryEffectPictureRenders:
         assert store.sprite(picture, palette=0x1B).pnum == 0xB, "masked to a nibble"
 
 
-@requires_roms
 class TestTransporterTransitionFrames:
     """0x1DCF..0x1E00 -- ROM 0x578F2's sparkle. Real 3x3 tile blocks that no
     gex table lists, driven by ``score._advance_player_transition`` /
@@ -602,7 +581,6 @@ def _unnamed_dissolve_frames() -> list[tuple[str, int, int]]:
     return [row for row in _dissolve_frames() if row[2] != _TABLED_DISSOLVE_PICTURE]
 
 
-@requires_roms
 class TestHeroDissolveFallback:
     """``players._PLAYER_EXIT_PICTURE`` entries 1-7 per class: the 32-frame
     dissolve a hero plays in the exit (and the same table the death path
@@ -691,7 +669,6 @@ class TestHeroDissolveFallback:
         assert store.sprite(ghost, size=(1, 1)) is store.sprite(ghost)
 
 
-@requires_roms
 class TestSizedBlockContract:
     """What the fallback must *not* do: swallow the failures that mean
     something is genuinely wrong.
@@ -959,7 +936,6 @@ class TestKindAttributesEveryFrame:
         assert HERO_NAMES == ("warrior", "valkyrie", "wizard", "elf")
 
 
-@requires_roms
 class TestKindSelectsThePaletteBank:
     """What the disambiguation is *for*: the entity a picture resolves to
     decides the sprite's palette bank, so getting it wrong paints a hero in a
@@ -1053,8 +1029,7 @@ class TestKindSelectsThePaletteBank:
 
 
 # ---------------------------------------------------------------------------
-# Missing-ROM failure path -- must NOT depend on ROMs being present, so it is
-# deliberately outside the module-level skip.
+# Missing-ROM failure path
 # ---------------------------------------------------------------------------
 
 class TestMissingRoms:
