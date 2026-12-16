@@ -10,12 +10,10 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("unicorn")
-
-from gauntpy.game.constants import PlayerStatus  # noqa: E402
-from gauntpy.game.state import GameState  # noqa: E402
-from gauntpy.game.subsystems.session import coincheck  # noqa: E402
-from gauntpy.game.subsystems.treasure_rooms import show_level_end_bonus_screen  # noqa: E402
+from gauntpy.game.constants import PlayerStatus
+from gauntpy.game.state import GameState
+from gauntpy.game.subsystems.session import coincheck
+from gauntpy.game.subsystems.treasure_rooms import show_level_end_bonus_screen
 
 _TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_exec.py"
 if "gauntpy_rom_exec" in sys.modules:       # one copy per process: it keeps the coverage record

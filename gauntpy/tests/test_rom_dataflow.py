@@ -8,7 +8,6 @@ import importlib.util
 from pathlib import Path
 import sys
 
-import pytest
 
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_dataflow.py"
 sys.path.insert(0, str(TOOL.parent))
@@ -97,7 +96,6 @@ def test_the_helpers_left_out_as_reads_by_address_still_exist():
 
 
 def _rom(ops: list[tuple[int, str]], traced=None) -> set[tuple[int, int, int, str, bool]]:
-    pytest.importorskip("capstone")
     return set(dataflow._accesses([(at, bytes.fromhex(code)) for at, code in ops], traced))
 
 

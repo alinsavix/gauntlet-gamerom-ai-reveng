@@ -217,9 +217,6 @@ def test_player_visit_calls_the_shared_lookup(monkeypatch):
 
 @pytest.fixture(scope="module")
 def rom_runner():
-    pytest.importorskip("unicorn")
-    pytest.importorskip("unicorn.m68k_const")
-
     def run(check_name, *arguments):
         # conftest.py keeps Unicorn's start-up probe away from faulthandler, so the
         # check runs in this process. The JSON round trip keeps the argument types

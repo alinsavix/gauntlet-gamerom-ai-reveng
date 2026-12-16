@@ -13,12 +13,10 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip("unicorn")
-
-from gauntpy.game.constants import GameMode, MazeObjIds  # noqa: E402
-from gauntpy.game.playfield import pf_replace  # noqa: E402
-from gauntpy.game.state import GameState  # noqa: E402
-from gauntpy.game.subsystems.shot_damage import _handle_wall  # noqa: E402
+from gauntpy.game.constants import GameMode, MazeObjIds
+from gauntpy.game.playfield import pf_replace
+from gauntpy.game.state import GameState
+from gauntpy.game.subsystems.shot_damage import _handle_wall
 
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 

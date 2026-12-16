@@ -1,8 +1,12 @@
-"""Require the ROMs, and keep real crash reports readable while Unicorn starts up."""
+"""Stop a run that lacks the ROMs or the packages that read them.
+
+Also keeps real crash reports readable while Unicorn starts up.
+"""
 
 from __future__ import annotations
 
 import faulthandler
+import importlib.util
 import os
 from pathlib import Path
 
@@ -12,6 +16,8 @@ import pytest
 _REPO = Path(__file__).resolve().parents[2]
 #: The interleaved images the ROM comparisons run, kept at the repository root.
 _IMAGES = ("row9.bin", "row10.bin", "row76.bin")
+#: gex reads the ROMs, Unicorn runs them and Capstone disassembles them.
+_PACKAGES = ("gex", "unicorn", "capstone")
 
 
 def missing_roms() -> list[Path]:
@@ -26,12 +32,19 @@ def missing_roms() -> list[Path]:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Stop before any test when a ROM is missing: no test skips for want of one.
+    """Stop before any test when a ROM or one of ``_PACKAGES`` is missing: no test skips for want of one.
 
     As for the game itself, an unset ``GEX_ROM_DIR`` means the repository's ``ROMs/``.
     The setting is made absolute, for the tests that start a process in another directory;
     xdist's workers start after this and inherit it.
     """
+    absent = [name for name in _PACKAGES if importlib.util.find_spec(name) is None]
+    if absent:
+        raise pytest.UsageError(
+            f"the test suite needs these Python packages, which are not installed: {', '.join(absent)}\n"
+            "From gauntpy/, uv sync --all-extras installs everything it needs."
+        )
+
     from gauntpy.host.application import _ensure_rom_dir
     from gex.roms import _rom_dir
 
@@ -75,7 +88,7 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     try:
         import unicorn
-    except ImportError:
+    except ImportError:                           # pytest_sessionstart says so
         return
     def without_faulthandler(method):
         def call(self, *args, **kwargs):

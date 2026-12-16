@@ -388,8 +388,9 @@ GEX_ROM_DIR=../ROMs uv run python tools/screen_check.py compare --all   # gauntp
 
 The suite needs the ROMs: the chips in `../ROMs` (or where `GEX_ROM_DIR` says), and
 `row9.bin`, `row10.bin` and `row76.bin` at the repository root, made as the appendix of
-[`../README.md`](../README.md) describes. It stops at once, naming the missing files,
-rather than skip the tests that read them. It runs in parallel through pytest-xdist; `-n 0` runs it in one process, which
+[`../README.md`](../README.md) describes. It also needs the packages that read them, `gex`,
+Unicorn and Capstone (`uv sync --all-extras`). It stops at once, naming what is missing,
+rather than skip the tests that use it. It runs in parallel through pytest-xdist; `-n 0` runs it in one process, which
 is the easier way to step through a failure. `tools/check_all.py` runs every ROM
 comparison tool and prints one line each; the slow ones share their cases between
 processes, so every case still runs. Both stay within `GAUNTPY_JOBS` busy processes, a

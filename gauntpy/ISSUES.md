@@ -8,8 +8,8 @@ Status legend: **open** = needs action; **resolved** = fixed (kept for the
 record).
 
 All 28 main-loop calls and `one_time_init` are implemented. The test suite
-requires the ROMs and stops at once without them (S-286). The last recorded sibling gex
-result is **700 passed**. The six original blocked ROM tables have been transcribed
+requires the ROMs, `gex`, Unicorn and Capstone, and stops at once without them
+(S-286, S-287). The last recorded sibling gex result is **700 passed**. The six original blocked ROM tables have been transcribed
 from `row76.bin`, the
 disassembly-verifiable constants (player speed, exit timer, monster-speed
 cadence, Death-contact damage) confirmed against radare2, and the
@@ -81,6 +81,15 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-287 · the test suite requires Unicorn and Capstone
+
+S-286 left the skips for two packages. Without Capstone, two data-flow tests skipped and the run passed. Without
+Unicorn, seven test files skipped, and the run failed only because two others import the harness with no skip, with an
+error that did not name the package. `tests/conftest.py` now looks for `gex`, Unicorn and Capstone before it looks
+for the ROMs, and stops with the names of those not installed; their skips are gone. A test hides Unicorn, then
+Capstone, and checks that the run stops. The skips left are for pygame, the contract CSVs, `gex`'s reference images
+and one `gex` module. 4,420 tests pass and none skip.
 
 ### S-286 · the test suite requires the ROMs
 

@@ -54,7 +54,7 @@ pytest, so without pytest-xdist pytest stops before it runs a test. `uv sync --a
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4418 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4420 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 23 checks
 ```
@@ -62,14 +62,15 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4418 tests
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4420 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 23 checks
 ```
 
-- **The suite requires the ROMs** (S-286). `tests/conftest.py` uses `GEX_ROM_DIR`, or the repository's `ROMs/` when
-  it is unset, and stops before any test when a chip or one of `row9.bin`, `row10.bin` and `row76.bin` is missing.
-  Nothing skips for want of a ROM, so don't add such a skip. The tools still need `GEX_ROM_DIR` set.
+- **The suite requires the ROMs, `gex`, Unicorn and Capstone** (S-286, S-287). `tests/conftest.py` uses
+  `GEX_ROM_DIR`, or the repository's `ROMs/` when it is unset, and stops before any test when a package, a chip or one
+  of `row9.bin`, `row10.bin` and `row76.bin` is missing. Nothing skips for want of these, so don't add such a skip.
+  The tools still need `GEX_ROM_DIR` set.
 - **`uv.lock` on the Mac:** the Mac's uv (0.12.1) rewrites `uv.lock` without the `[options]` block (`exclude-newer`)
   that the Windows uv writes. `uv sync` and `uv run` both do this, so on the Mac run `.venv/bin/python` directly, or
   pass `--frozen`. If `uv.lock` shows that change, restore it with `git checkout -- uv.lock` rather than commit it.

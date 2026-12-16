@@ -10,28 +10,27 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+import unicorn
 
-unicorn = pytest.importorskip("unicorn")
-
-from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus  # noqa: E402
-from gauntpy.game.coords import native_v  # noqa: E402
-from gauntpy.game.maze import reset_and_load_level  # noqa: E402
-from gauntpy.game.state import GameState  # noqa: E402
-from gauntpy.game.subsystems import input as gin  # noqa: E402
-from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
-from gauntpy.game.subsystems.exits import main_exit_move  # noqa: E402
-from gauntpy.game.subsystems.level_transitions import player_exit_sequence  # noqa: E402
-from gauntpy.game.subsystems.monster_contact import _it_tag  # noqa: E402
-from gauntpy.game.subsystems.player_items import _player_give_item_id  # noqa: E402
-from gauntpy.game.subsystems.player_lifecycle import player_start_inner  # noqa: E402
-from gauntpy.game.subsystems.player_movement import player_try_move  # noqa: E402
-from gauntpy.game.subsystems.score import (  # noqa: E402
+from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus
+from gauntpy.game.coords import native_v
+from gauntpy.game.maze import reset_and_load_level
+from gauntpy.game.state import GameState
+from gauntpy.game.subsystems import input as gin
+from gauntpy.game.subsystems.camera import scroll_to_slot
+from gauntpy.game.subsystems.exits import main_exit_move
+from gauntpy.game.subsystems.level_transitions import player_exit_sequence
+from gauntpy.game.subsystems.monster_contact import _it_tag
+from gauntpy.game.subsystems.player_items import _player_give_item_id
+from gauntpy.game.subsystems.player_lifecycle import player_start_inner
+from gauntpy.game.subsystems.player_movement import player_try_move
+from gauntpy.game.subsystems.score import (
     demo_message_show,
     dialog_first_encounter,
     main_msgbox_countdown,
     player_it_announce,
 )
-from gauntpy.game.subsystems.thief import (  # noqa: E402
+from gauntpy.game.subsystems.thief import (
     main_start_thief,
     main_thief_anim,
     thief_steal_from_player,

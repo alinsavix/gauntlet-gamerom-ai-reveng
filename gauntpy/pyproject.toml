@@ -25,7 +25,7 @@ classifiers = [
 # without ROMs or a display. Graphics come in through gex (WP-1, which reads the
 # ROMs and renders tiles via Pillow) and the display through pygame (WP-2); both
 # are optional extras, so `uv run gauntpy` (the headless demo) needs neither. The
-# test suite needs gex and the ROMs (tests/conftest.py).
+# test suite needs gex, the dev group and the ROMs (tests/conftest.py).
 dependencies = []
 
 [project.optional-dependencies]
@@ -65,6 +65,6 @@ dev = [
     "pytest>=9.0.2",
     "pytest-xdist>=3.8.0",
     "unicorn>=2.1.4",
-    # Quick 68000 listings while reading the ROM; nothing in the repository imports it.
+    # 68000 disassembly, for tools/rom_dataflow.py and quick listings while reading the ROM.
     "capstone>=5.0",
 ]

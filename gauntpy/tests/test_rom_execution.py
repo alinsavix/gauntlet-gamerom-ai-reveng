@@ -11,21 +11,19 @@ import sys
 
 import pytest
 
-pytest.importorskip("unicorn")
-
-from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerPower, PlayerStatus  # noqa: E402
-from gauntpy.game.coords import encode_vpos_at_y, native_v  # noqa: E402
-from gauntpy.game.state import GameState  # noqa: E402
-from gauntpy.game.subsystems import input as gin  # noqa: E402
-from gauntpy.game.maze import maze_place_object, reset_and_load_level  # noqa: E402
-from gauntpy.game.subsystems.camera import scroll_to_slot  # noqa: E402
-from gauntpy.game.subsystems import player_items  # noqa: E402
-from gauntpy.game.subsystems import player_movement  # noqa: E402
-from gauntpy.game.subsystems import player_transport  # noqa: E402
-from gauntpy.game.subsystems import players as gp  # noqa: E402
-from gauntpy.game.subsystems.monster_shooting import monster_create_shot  # noqa: E402
-from gauntpy.game.subsystems.shot_effects import shot_impact_spawn  # noqa: E402
-from gauntpy.game.subsystems.player_movement import player_try_move  # noqa: E402
+from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerPower, PlayerStatus
+from gauntpy.game.coords import encode_vpos_at_y, native_v
+from gauntpy.game.state import GameState
+from gauntpy.game.subsystems import input as gin
+from gauntpy.game.maze import maze_place_object, reset_and_load_level
+from gauntpy.game.subsystems.camera import scroll_to_slot
+from gauntpy.game.subsystems import player_items
+from gauntpy.game.subsystems import player_movement
+from gauntpy.game.subsystems import player_transport
+from gauntpy.game.subsystems import players as gp
+from gauntpy.game.subsystems.monster_shooting import monster_create_shot
+from gauntpy.game.subsystems.shot_effects import shot_impact_spawn
+from gauntpy.game.subsystems.player_movement import player_try_move
 
 _TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_exec.py"
 if "gauntpy_rom_exec" in sys.modules:       # one copy per process: it keeps the coverage record
@@ -1071,19 +1069,34 @@ def test_starting_unicorn_is_quiet_and_a_real_crash_is_not(tmp_path):
     assert "test_crash.py" in run.stderr
 
 
+def _run_one_passing_test(directory: Path, *options: str, **environment: str) -> subprocess.CompletedProcess:
+    """pytest on one test that passes, in ``directory``, under this suite's conftest.py."""
+    (directory / "test_nothing.py").write_text("def test_nothing():\n    pass\n", encoding="utf-8")
+    root = Path(__file__).resolve().parents[1]
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", *options, "-p", "conftest", "-p", "no:cacheprovider",
+         "--rootdir", str(directory), str(directory / "test_nothing.py")],
+        cwd=directory, capture_output=True, text=True, timeout=60,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(
+            str(path) for path in (directory, root / "tests", root / "src")), **environment},
+    )
+
+
 def test_a_run_without_the_roms_stops_before_any_test(tmp_path):
     """conftest.py names the files that are missing; it never lets a test skip for want of one."""
-    (tmp_path / "test_nothing.py").write_text("def test_nothing():\n    pass\n", encoding="utf-8")
-    root = Path(__file__).resolve().parents[1]
-    run = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "conftest", "-p", "no:cacheprovider",
-         "--rootdir", str(tmp_path), str(tmp_path / "test_nothing.py")],
-        cwd=tmp_path, capture_output=True, text=True, timeout=60,
-        env={**os.environ, "GEX_ROM_DIR": str(tmp_path), "PYTHONPATH": os.pathsep.join(
-            str(root / name) for name in ("tests", "src"))},
-    )
+    run = _run_one_passing_test(tmp_path, GEX_ROM_DIR=str(tmp_path))
     assert run.returncode == pytest.ExitCode.USAGE_ERROR
-    assert "136043-1105.10a" in run.stderr and "row76.bin" in run.stderr
+    assert "136043-1105.10a" in run.stderr
+    assert "passed" not in run.stdout
+
+
+@pytest.mark.parametrize("package", ["unicorn", "capstone"])
+def test_a_run_without_a_package_that_reads_the_rom_stops_before_any_test(tmp_path, package):
+    (tmp_path / "hide_package.py").write_text(
+        f"import sys\nsys.modules[{package!r}] = None\n", encoding="utf-8")
+    run = _run_one_passing_test(tmp_path, "-p", "hide_package")
+    assert run.returncode == pytest.ExitCode.USAGE_ERROR
+    assert f"not installed: {package}\n" in run.stderr
     assert "passed" not in run.stdout
 
 

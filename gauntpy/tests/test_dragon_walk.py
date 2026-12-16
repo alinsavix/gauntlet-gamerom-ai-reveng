@@ -13,8 +13,6 @@ import sys
 
 import pytest
 
-pytest.importorskip("unicorn")
-
 _TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
 
