@@ -55,6 +55,9 @@ from gauntpy.game.subsystems.sound import main_update_sound
 # Helpers
 # =============================================================================
 
+_DOOR_PICTURE = 0x9D48         # a live door's, as a level holds it
+
+
 def _active_state(game_mode: int = GameMode.NORMAL) -> GameState:
     """Return a GameState in normal gameplay with all players REMOVED."""
     return GameState(game_mode=game_mode)
@@ -552,7 +555,7 @@ class TestPlayerTileInteract:
         p = _make_player_active(state, 0)
         p.keysnum = 0
         slot = 35
-        state.mobs.create(slot, tile=0, hpos=0, vpos=0,
+        state.mobs.create(slot, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         result = player_items.player_tile_interact(state, slot, 0)
         assert result == 0, "door with no key must return 0 (unhandled)"
@@ -564,7 +567,7 @@ class TestPlayerTileInteract:
         p = _make_player_active(state, 0)
         p.keysnum = 1
         slot = 35
-        state.mobs.create(slot, tile=0, hpos=0, vpos=0,
+        state.mobs.create(slot, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         result = player_items.player_tile_interact(state, slot, 0)
         assert result == -1
@@ -1281,7 +1284,7 @@ class TestOpenTimedDoors:
     def test_removes_horizontal_doors(self):
         state = _active_state()
         slot = 36
-        state.mobs.create(slot, tile=0, hpos=0, vpos=0,
+        state.mobs.create(slot, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         player_items.open_timed_doors(state)
         assert not state.mobs.is_occupied(slot)
@@ -1289,7 +1292,7 @@ class TestOpenTimedDoors:
     def test_removes_vertical_doors(self):
         state = _active_state()
         slot = 37
-        state.mobs.create(slot, tile=0, hpos=0, vpos=0,
+        state.mobs.create(slot, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_VERT))
         player_items.open_timed_doors(state)
         assert not state.mobs.is_occupied(slot)
@@ -1303,7 +1306,7 @@ class TestOpenTimedDoors:
             "no doors on the level means no sound (0x47FF0)"
 
         state = _active_state()
-        state.mobs.create(39, tile=0, hpos=0, vpos=0,
+        state.mobs.create(39, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_VERT))
         player_items.open_timed_doors(state)
         _emitted(state)
@@ -1312,7 +1315,7 @@ class TestOpenTimedDoors:
     def test_non_door_mobs_are_not_removed(self):
         state = _active_state()
         slot = 38
-        state.mobs.create(slot, tile=0, hpos=0, vpos=0,
+        state.mobs.create(slot, tile=1, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.FOOD_DESTRUCTABLE))
         player_items.open_timed_doors(state)
         assert state.mobs.is_occupied(slot), \
@@ -2007,7 +2010,7 @@ class TestDoorIdleTimeout:
     def test_threshold_without_keys(self):
         state = _active_state()
         _make_player_active(state, 0, health=500)
-        state.mobs.create(200, tile=0, hpos=0, vpos=0,
+        state.mobs.create(200, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         state.idle_timer = gp._DOOR_IDLE_THRESHOLD_NO_KEYS
         gp.main_move_players(state)
@@ -2018,7 +2021,7 @@ class TestDoorIdleTimeout:
         state = _active_state()
         p = _make_player_active(state, 0, health=500)
         p.keysnum = 1
-        state.mobs.create(201, tile=0, hpos=0, vpos=0,
+        state.mobs.create(201, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         state.idle_timer = gp._DOOR_IDLE_THRESHOLD_NO_KEYS
         gp.main_move_players(state)
@@ -2498,9 +2501,9 @@ class TestOpenTimedDoorsDelegates:
         from gauntpy.game.subsystems import maze_objects
 
         state = _active_state()
-        state.mobs.create(300, tile=0, hpos=0, vpos=0,
+        state.mobs.create(300, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
-        state.mobs.create(301, tile=0, hpos=0, vpos=0,
+        state.mobs.create(301, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_VERT))
         calls = []
         original = maze_objects.open_timed_doors
@@ -5253,7 +5256,7 @@ class TestPostLoopIsNormalPlayOnly:
     def test_timed_doors_never_open_during_the_demo(self):
         state = _demo_state([[], [40, 0xF3], [], []])
         self._demo_hero(state)
-        state.mobs.create(200, tile=0, hpos=0, vpos=0,
+        state.mobs.create(200, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         state.idle_timer = gp._DOOR_IDLE_THRESHOLD_WITH_KEYS
         for _ in range(4):
@@ -5296,7 +5299,7 @@ class TestPostLoopIsNormalPlayOnly:
     def test_normal_play_opens_the_timed_doors(self):
         state = _active_state()
         self._normal_hero(state)
-        state.mobs.create(200, tile=0, hpos=0, vpos=0,
+        state.mobs.create(200, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         state.idle_timer = gp._DOOR_IDLE_THRESHOLD_NO_KEYS
         gp.main_move_players(state)
@@ -5339,7 +5342,7 @@ class TestPostLoopIsNormalPlayOnly:
         p = self._normal_hero(state)
         p.keysnum = 1
         p.stundelay = 5
-        state.mobs.create(201, tile=0, hpos=0, vpos=0,
+        state.mobs.create(201, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
         state.idle_timer = gp._DOOR_IDLE_THRESHOLD_NO_KEYS
         gp.main_move_players(state)

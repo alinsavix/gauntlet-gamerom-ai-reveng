@@ -183,12 +183,14 @@ class MobTable:
 
     # ROM: helper | Python slot-occupancy predicate over the parallel arrays.
     def is_occupied(self, slot: int) -> bool:
-        """Whether a slot currently holds an object.
+        """Whether a slot currently holds an object: its picture is not 0.
 
         Because slot number equals cell address, this is the whole of
-        "what is in that cell?" -- arithmetic, not a search.
+        "what is in that cell?" -- arithmetic, not a search.  The ROM asks the
+        picture alone (``tst.w`` at 0x4FC40, 0x52918, 0x5FE80), so a random or
+        cyclic wall that is out leaves its cell free though its type word stays.
         """
-        return self.link[slot] != 0 or self.picture[slot] != 0
+        return self.picture[slot] != 0
 
     # ROM: helper | Python head/next/previous membership test used for synthetic-marker safety; not a ROM entry.
     def is_linked(self, slot: int) -> bool:

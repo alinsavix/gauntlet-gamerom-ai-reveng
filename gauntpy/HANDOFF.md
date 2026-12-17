@@ -38,7 +38,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-288) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-289) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -56,7 +56,7 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4420 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4460 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 24 checks
 ```
@@ -64,7 +64,7 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4420 tests
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4460 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 24 checks
 ```
@@ -186,8 +186,10 @@ What each comparison covers now:
 - **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into
   routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285).
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
-  `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 160 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+  `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 162 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
+- **New seeds.** 600 seeds past the standing ones (10000-10599) were flown; eight differed, from five causes, now
+  fixed, and those eight fly clean (S-289).
 
 All 50 flights, the 24 checks (the screens among them) and the suite pass.
 
@@ -213,9 +215,9 @@ From `ISSUES.md`'s open issues and the last review:
    with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it
    when a field is added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game
    uses (S-278): regenerate the call graph first, since the data flow reads its references. The data
-   flow's 160 differences are reviewed, 46 of them reads (S-284); one, the EEPROM save timer's start (S-277), is kept
-   on purpose (S-279). Not compared: RAM no field covers (the maze cells, the alpha screen), and the order of
-   the branches inside a routine.
+   flow's 162 differences are reviewed, 47 of them reads (S-284, S-289); one, the EEPROM save timer's start
+   (S-277), is kept on purpose (S-279). Not compared: RAM no field covers (the maze cells, the alpha screen),
+   and the order of the branches inside a routine.
 5. **Known differences kept on purpose:**
    - the thief's row-31 table spill (a bug in the original game);
    - the Slapstic bank pointer `ptr_maze_data`;
@@ -224,8 +226,10 @@ From `ISSUES.md`'s open issues and the last review:
      after boot (S-277, S-279).
 6. **Coverage:** every reachable ROM block runs against the ROM, the 57 that flights miss in tests that write the
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
-7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences. Flying
-   other seeds over the same pilots is the cheapest way left to find one.
+7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.
+   `check_all.py --new-seeds 300 --first-seed S` flies other seeds over the same pilots, about 12 minutes on the Mac.
+   Seeds 10000 to 10599 have been flown (S-289), so start the next search at 10600. When one differs, run its line
+   alone with `game_run.py --frames 30000 ...`, and leave a ROM test behind for the cause.
 8. **Housekeeping:** push only when asked, and leave pushing out of the next steps: the owner pushes when ready.
 
 ## Repository hygiene

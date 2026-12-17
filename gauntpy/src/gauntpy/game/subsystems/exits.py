@@ -369,8 +369,9 @@ def _exit_relocate(state: GameState) -> None:
         else:
             state.mobs.unlink_and_clear(new_slot)       # 0x5296E
 
-    if state.mobs.is_occupied(old_slot):
-        state.mobs.unlink_and_clear(old_slot)
+    # 0x529FC-0x52A32 zeroes four of the old marker's words; its state word stays.
+    for words in (state.mobs.link, state.mobs.vpos, state.mobs.hpos, state.mobs.picture):
+        words[old_slot] = 0
 
     # 0x52984-0x52A32 rebuilds the tile marker from the destination slot. Moving
     # the old record would preserve its old H/V words, making a later exit
@@ -381,5 +382,6 @@ def _exit_relocate(state: GameState) -> None:
     state.mobs.picture[new_slot] = 0x8001
     state.mobs.hpos[new_slot] = hpos
     state.mobs.vpos[new_slot] = vpos
-    state.mobs.set_obj_type(new_slot, int(MazeObjIds.EXIT))
-    state.mobs.set_state(new_slot, 0)
+    # 0x529DE writes the whole link word, and nothing writes the state word. Where the thief has
+    # just dropped its loot, that cuts the chain at this cell.
+    state.mobs.link[new_slot] = int(MazeObjIds.EXIT) << 10

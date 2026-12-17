@@ -3013,13 +3013,15 @@ class TestThiefShotDead:
         assert state.mobs.picture[destination] == 0
         assert any(state.mobs.picture[s] for s in range(0x0D, 0x11))
 
-    def test_no_thief_on_the_level_dissolves_nothing(self):
-        """0x4F64A only runs the dissolve for a deployed thief."""
+    def test_no_thief_on_the_level_still_dissolves_the_cell_and_clears_slot_zero(self):
+        """0x4F650 dissolves the cell hit and 0x4F65C removes thief_current_pos's record, whatever it is."""
         state = _make_state()
         SLOT = (9 << 5) | 9
         self._place_thief(state, SLOT)                 # tile, but no thief out
+        state.mobs.create(0, 0x8000, 0, 0xF800, MazeObjIds.WALL_REGULAR, link_into_chain=False)
         resolve_shot_hit(state, SLOT, 0)
-        assert not any(state.mobs.picture[s] for s in range(0x0D, 0x11))
+        assert any(state.mobs.picture[s] for s in range(0x0D, 0x11))
+        assert state.mobs.picture[0] == 0
         assert state.players[0].score == 500           # 0x4F5EA is unconditional
 
     def test_the_carried_item_is_dropped_where_the_thief_died(self):

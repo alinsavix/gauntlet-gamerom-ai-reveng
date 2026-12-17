@@ -48,6 +48,8 @@ _MONSTER_SHOOT_AXIS_THRESHOLDS = (
 # word of a saved 0x904066 and the high word of the same register.
 _STALE_AIM_DH = 0x4066
 _STALE_AIM_DV = 0x0090
+# ``btst.b #1`` of that byte (0x4185C, 0x418A8, 0x418DE, 0x41930, 0x41ADA).
+_NO_TARGET_REPULSE = 0x02
 
 # Shooter range gates, in the 2-pixel units monster_find_and_shoot works in.
 _LOBBER_MIN_RANGE = 0x14        # closer than this on both axes: back away (0x41946)
@@ -89,9 +91,11 @@ def monster_find_and_shoot(state: GameState, slot: int, obj_type: int) -> None:
     if target < 0:
         # 0x417AA: with no hero in sight the ROM still aims, from locals nothing
         # wrote. What an earlier call saved on the stack is still there, and those
-        # register values read as a far target down and to the right.
+        # register values read as a far target down and to the right. Its Repulse test then
+        # reads the byte before the first hero's powers (0x9048DF, 0x4185C with D1 = -1),
+        # the low one of the last lobber channel's owner.
         dx, dv = _STALE_AIM_DH, _STALE_AIM_DV
-        repulsive = False
+        repulsive = bool(state.shot_owner_mob[11] & _NO_TARGET_REPULSE)
     else:
         p = state.players[target]
         dx = _delta_units(state.mobs.hpos[p.mob_slot], state.mobs.hpos[slot])

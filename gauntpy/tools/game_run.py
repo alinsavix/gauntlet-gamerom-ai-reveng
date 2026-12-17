@@ -218,14 +218,7 @@ class Lockstep:
 
         self.machine.cpu.hook_add(rom_exec.unicorn.UC_HOOK_CODE, rom_request, begin=0x4AD76, end=0x4AD76)
 
-        def pin_stale_aim(cpu, address, size, data):
-            # With no hero in sight 0x41810 aims from locals nothing wrote. They hold
-            # whatever the last call to reach this stack depth left there, which the port
-            # has no stack to reproduce, so both sides are given its commonest leftover.
-            frame = cpu.reg_read(registers.UC_M68K_REG_A6)
-            if struct.unpack(">h", cpu.mem_read(frame - 0xC, 2))[0] == -1:
-                cpu.mem_write(frame - 0xA, struct.pack(">IHH", 0x00902000, 0x0090, 0x4066))
-        self.machine.cpu.hook_add(rom_exec.unicorn.UC_HOOK_CODE, pin_stale_aim, begin=0x41810, end=0x41810)
+        self.machine.pin_stale_aim()
         # Every caller holds this one function object, so it is wrapped in place.
         original = sound.sound_play
         passthrough = type(original)(original.__code__, original.__globals__, "sound_play_inner")

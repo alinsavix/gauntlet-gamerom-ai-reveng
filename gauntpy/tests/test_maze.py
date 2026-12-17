@@ -951,7 +951,9 @@ class TestLoadLevel:
             if object_type == MazeObjIds.EXIT:
                 continue
             slot = pack_slot(row, col)
-            assert state.mobs.is_occupied(slot), f"slot {slot} (col={col}, row={row}) not occupied"
+            # A random or cyclic wall that starts out has a type and no picture.
+            assert state.mobs.is_occupied(slot) or state.mobs.obj_type(slot), \
+                f"slot {slot} (col={col}, row={row}) not occupied"
 
     def test_mob_table_and_stored_maze_agree_cell_for_cell(self):
         """Placement and the stored (mirrored) maze describe the same level.

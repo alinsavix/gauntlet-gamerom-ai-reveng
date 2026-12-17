@@ -380,6 +380,7 @@ cd gauntpy && uv run gauntpy        # headless loop-structure demo (no ROMs/deps
 cd gauntpy && uv run pytest -q      # the test suite, on the GAUNTPY_JOBS budget (a quarter of the CPUs)
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --affected   # the comparisons a change can reach
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --flights 50  # every ROM comparison
+GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --new-seeds 300 --first-seed 10600   # look for new differences
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --seed 142 --frames 6000  # the same on MAME
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --warp --seed 142 --frames 600 --dump 570  # MAME's RAM, word by word
 GEX_ROM_DIR=../ROMs uv run python tools/screen_check.py capture --all   # MAME's screens, once per machine

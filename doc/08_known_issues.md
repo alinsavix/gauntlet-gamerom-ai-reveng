@@ -64,7 +64,9 @@ This is the authoritative prioritized backlog. Confidence labels describe the ev
   and 0x904066, which reads as a far target down and to the right. The result
   depends on stack history, so gauntpy uses the commonest. This is a known
   approximation. It needs every hero invisible or gone, and it changes only which
-  way the monster faces.
+  way the monster faces. The Repulse test after it is not an approximation: with no
+  target it reads 0x9048DF, the low byte of the last lobber channel's owner, and
+  gauntpy reads the same word (S-289).
 - **A negative spawn bonus maximizes the generators:** the bonus byte at 0x90405F
   wraps negative once a rich party has added enough to it, and the byte add at
   0x40F7E leaves the sign in the high byte, so the unsigned clamp at 0x40F90 gives

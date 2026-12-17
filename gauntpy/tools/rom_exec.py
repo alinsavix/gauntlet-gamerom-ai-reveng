@@ -451,6 +451,20 @@ class RomMachine:
         self.halted = self.cpu.reg_read(registers.UC_M68K_REG_PC) == HALT
         return self.cpu.reg_read(registers.UC_M68K_REG_D0) & 0xFFFFFFFF
 
+    def pin_stale_aim(self) -> None:
+        """Give a creature with no hero in sight the aim gauntpy gives it.
+
+        0x41810 then aims from locals nothing wrote. They hold whatever the last call to
+        reach this stack depth left there, which the port has no stack to reproduce, so both
+        sides are given its commonest leftover.
+        """
+        def pin(cpu, _address, _size, _data):
+            frame = cpu.reg_read(registers.UC_M68K_REG_A6)
+            if struct.unpack(">h", cpu.mem_read(frame - 0xC, 2))[0] == -1:
+                cpu.mem_write(frame - 0xA, struct.pack(">IHH", 0x00902000, 0x0090, 0x4066))
+
+        self.hook_add(unicorn.UC_HOOK_CODE, pin, begin=0x41810, end=0x41810)
+
     def count_calls(self, address: int) -> list[int]:
         """A one-element list counting executions of ``address``."""
         hits = [0]

@@ -78,7 +78,9 @@ def _ray_march(state: GameState, slot: int, probe: tuple[int, int],
     Each march looks at the cell straight ahead and the two cells flanking it
     on the perpendicular axis, because a 16-pixel creature clips its
     neighbours.  The ROM signals "clear" by returning with N set and a -1 cell,
-    and records it by setting bit 31 of D2; here that is simply ``None``.
+    and records it by setting bit 31 of D2; here that is simply ``None``.  The
+    maze's top and bottom edges block as cell 0 (``moveq #0,d1``, 0x5E11A and
+    0x5E1E4), which a movable wall's failed push hands on to the wall arms.
     """
     row, col = slot >> 5, slot & 0x1F
     d_row, d_col = probe
@@ -86,9 +88,9 @@ def _ray_march(state: GameState, slot: int, probe: tuple[int, int],
     if d_row:                                   # vertical march
         if d_row < 0:                           # 0x5E10C: towards row 0
             if row < 2:                         # cmpi.w #0x80,d2
-                return None if (v & 0xFFFF) <= _EDGE_TOP_LIMIT else slot
+                return None if (v & 0xFFFF) <= _EDGE_TOP_LIMIT else 0
         elif row >= 31:                         # 0x5E1D8: cmpi.w #0x7C0,d2
-            return None if _s16(v) >= 0 else slot
+            return None if _s16(v) >= 0 else 0
         ahead_row = row + d_row
         cells = (_cell_at(ahead_row, col),
                  _cell_at(ahead_row, col - 1),

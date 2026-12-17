@@ -653,7 +653,10 @@ def thief_remove_and_drop_loot(
     channel.  A nonzero ``replacement_mob_slot`` receives both the dissolve
     effect and recreated pickup; zero uses the thief's current MOB slot.
     """
-    current_slot = state.thief_current_pos or state.thief_mob_slot
+    # 0x4F5DE reads thief_current_pos whatever it holds. A hero can fight a type-0x0F record with no
+    # thief in the maze (a leftover start marker, 0x5227A), and then it is 0: slot 0, the top-left
+    # wall marker, is the record removed.
+    current_slot = state.thief_current_pos
     score_player = (
         -1 if (score_player_or_minus1 & 0xFFFF) == 0xFFFF
         else score_player_or_minus1
@@ -675,19 +678,16 @@ def thief_remove_and_drop_loot(
         state.thief_item_carried = _THIEF_CARRIED_EMPTY
 
     drop_slot = replacement_mob_slot & 0xFFFF or current_slot
-    if current_slot:
-        # The transporter animation itself is owned by WP-7, but its start is
-        # part of this ROM routine's observable thief-removal transaction.
-        from .shot_effects import tport_cycle_start
+    from .shot_effects import tport_cycle_start
 
-        tport_cycle_start(state, drop_slot, effect_player)
-        state.mobs.unlink_and_clear(current_slot)
+    tport_cycle_start(state, drop_slot, effect_player)               # 0x4F650
+    state.mobs.unlink_and_clear(current_slot)                        # 0x4F65C
 
     # 0x4F662-0x4F6A6 tears down an in-flight thief transporter transition
     # before creating the replacement pickup.
     if state.thief_tport_timer >= 0:
         transition_slot = state.thief_tport_dest
-        if transition_slot and transition_slot != current_slot:
+        if transition_slot != current_slot:                          # 0x4F670
             state.mobs.unlink_and_clear(transition_slot)
         if state.mobs.picture[_THIEF_TPORT_ANIM_SLOT]:
             state.mobs.depth_remove(_THIEF_TPORT_ANIM_SLOT - 1)
@@ -697,9 +697,7 @@ def thief_remove_and_drop_loot(
 
     state.thief_current_pos = 0
     state.thief_mob_slot = 0
-    if item_type and drop_slot:
-        if drop_slot != current_slot and state.mobs.is_occupied(drop_slot):
-            state.mobs.unlink_and_clear(drop_slot)
+    if item_type:                                                    # 0x4F6A8
         # This exact path indexes the base-picture table directly, rather than
         # using maze placement's randomized invulnerable-food picture variant.
         from ..maze import placement_base_picture, placement_geometry

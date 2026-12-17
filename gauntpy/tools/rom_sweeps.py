@@ -967,9 +967,6 @@ def _marches_case(seed: int) -> list[str]:
         d1 = machine.cpu.reg_read(registers.UC_M68K_REG_D1) & 0xFFFF
         rom = None if d1 == 0xFFFF else d1 >> 1
         ours = monster_movement._ray_march(state, slot, probe, ph, pv)
-        # At a maze edge the ROM blocks with D1 = 0 and gauntpy names the creature's own cell.
-        if rom == 0 and ours == slot:
-            continue
         if rom != ours:
             wrong.append(f"seed {seed} {entry:#x} cell {slot:#x} probe {ph:#x},{pv:#x}: ROM {rom} PY {ours}")
     return wrong

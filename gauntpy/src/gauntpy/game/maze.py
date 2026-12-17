@@ -171,8 +171,11 @@ def set_cell_descriptor(state: GameState, slot: int, object_type: int) -> None:
         )
         for dx, dy, refresh_floor in refreshes:
             neighbour = coords.pack_slot(row + dy, col + dx)
-            neighbour_type = _logical_cell_type(
-                state, col + dx, row + dy,
+            # 0x5E8BC and 0x5EAB8 read the type from the record's link word, so an exit that has
+            # moved or been taken is the type its cell holds now. Row 0 is all wall to 0x5EA32.
+            neighbour_type = (
+                state.mobs.obj_type(neighbour) if neighbour >> 5
+                else _logical_cell_type(state, col + dx, row + dy)
             )
             wall_refreshed = _wall_needs_refresh(
                 state, neighbour, neighbour_type,
@@ -483,7 +486,7 @@ def _initial_object_type(
     state: GameState, maze: Maze, slot: int, col: int, row: int,
 ) -> int:
     """Read the post-setup MOB type, falling back to decoded floor-only data."""
-    if state.mobs.is_occupied(slot):
+    if state.mobs.picture[slot] or state.mobs.link[slot]:      # a wall that is out keeps its type
         return state.mobs.obj_type(slot)
     decoded = int(whatis(maze, col, row))
     if state.level_flags_3 & 0x08 and decoded in _TRAP_WALL_TYPES:   # maze_forcefield_setup took them (0x44C32)

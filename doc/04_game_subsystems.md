@@ -401,7 +401,8 @@ active player it tests three directions behind that player's facing direction:
 straight back, then the two adjacent directions. The parallel tables at
 0x5FDAC/0x5FDB2 supply direction biases `{0,-1,+1}` and required clear runs
 `{4,3,3}`. Candidate cells must stay within rows 1–31, be visible, and be
-empty except that the target Super Sorcerer's own slot is allowed. The walk
+empty except that the target Super Sorcerer's own slot is allowed. Empty means a picture word
+of 0 (0x5FE80), so a random or cyclic wall that is out, which keeps its type, does not block. The walk
 starts from `active_mob_ids[player]` itself, not a cell re-derived from the
 player sprite's corrected H position. A second
 eight-cell proximity scan rejects a destination if any MOB is within 0x7C0
@@ -456,6 +457,13 @@ Finds the nearest player within range. Sets monster facing direction. Calls `fin
 - **Lead vector (0x41980–0x419CA).** For the chosen target (offset in `-0xC(a6)`), read `player_character` (0x9048E8→`d1`) and the target's **achieved movement word** (0x9048F0→`d6`). Each axis actually moved clears its active-low direction bit; 0xF0 means stationary. The neutral nibble maps to direction 8, whose padded entries at 0x580E8/0x580FA are zero, so a still or blocked player contributes no velocity lead. A power bit (`btst #0,0x19(a1,d0)` at 0x4198A) adds 8 to the character index, selecting the powered half of `lobber_lead_distance` (0x580C8). The scalar is multiplied by the selected unit vector and added to four times the current separation.
 - **Velocity store (0x419E4–0x41A10).** After `monster_create_shot`, the per-direction seed `lobber_shot_spawn_h_offset`/`_v_offset` (0x57BB8/0x57BC8) is scaled and subtracted from the aim to yield the launch velocity, written to `lobber_shot_vec_h`/`_v` (0x9048F8/0x904900) for the chosen shot slot. A lobber-throw sound (0x49) is played at 0x41A14.
 - **Flight (0x479C2–0x47A58).** A lobber channel is the one projectile class that never reads `shot_velocity_x/y`. `monster_create_shot` seeds `lobber_shot_h_accum`/`_v_accum` (0x904A66/0x904A6E, indexed by `shot_slot - 9`) with the masked spawn position at 0x49216/0x4922A, and every frame `main_handle_shots` does `accum += vec`, then rebuilds the MOB word as `(accum & 0xFF80) + (word & 0x7F)` — position field from the accumulator, palette/flags (H) and packed sprite size (V) left exactly as they were. The seven bits under the position field are the sub-pixel remainder, which is what lets a lead of, say, 0xC0 per frame advance 1.5 pixels a frame instead of rounding to 1 or 2.
+
+**With no target.** When every hero is invisible or gone, the hero offset in `-0xC(a6)` stays -1.
+The aim then comes from locals nothing wrote (`08_known_issues.md`), and the Repulse test that
+follows (`btst.b #1,0x18(a1,d1.w)` at 0x4185C, 0x418A8, 0x418DE, 0x41930 and 0x41ADA) reads 0x9048DF
+in place of a hero's powers. That is the low byte of `active_mob_ids[11]`, the cell of the last monster
+to throw from the fourth lobber channel. While its bit 1 is set, every creature but a lobber turns
+the opposite way.
 
 The demon branch (0x41A2E) uses `monster_shooter_in_view` but no full
 line-of-fire walk or character/facing lead; it fires along `d3`'s compass
@@ -953,7 +961,10 @@ down). A push into an exit or transporter dissolves the wall through
 `tport_cycle_start` and counts as success. Success ends the axis with the hero
 where it was; only when both pushes fail does the core fall into that axis's
 wall arm (0x41CD2, 0x41F0A, 0x42112, 0x42346), with its even-pixel retry and
-nudge.
+nudge. The arm takes the side to nudge away from out of D1, which the failed push
+left holding the cell its ray march hit. A push stopped by the maze's top or bottom edge
+leaves 0 there (0x5E11A, 0x5E1E4), and the arm's row test then reads cell 0 as the row past the edge:
+a hero on row 1 or 31 is nudged off the edge, and one a row further in is not nudged.
 
 The four push routines at 0x4280E-0x42A64 advance the wall by exactly
 `0x80`, one native pixel, and return zero to the current movement axis. A base
@@ -979,8 +990,8 @@ offset, `A2-A4` are MOB arrays, and the helper reads the caller's saved `D5`
 coordinate from the stack. Its `D0.w` result is consumed through Z; all callers
 use zero as the handled-path branch. The four ray marchers receive current
 offset, clearance, coordinates, and arrays in `D2-D5/A2-A4`; they return a
-candidate doubled offset or `-1` in `D1.w`, with N signalling failure, and set
-bit 31 of `D2` on failure.
+the blocking cell's doubled offset in `D1.w`, or `-1` with N set when the way is clear, and set
+bit 31 of `D2` when it is clear. The top and bottom edges of the maze block as offset 0.
 
 The complete checked contracts and direct control-transfer sites are in
 [`generated/player_collision_contracts.csv`](generated/player_collision_contracts.csv).
@@ -1795,6 +1806,14 @@ exit (type 0x10, which stays). Otherwise the record is removed: the thief
 (type 0x0F) through `thief_remove_and_drop_loot(player, slot)` (0x4F5C8), with
 its dropped loot resolved in turn, and anything else -- monsters, generators,
 doors without a key -- through `moblist_remove_and_clear` (0x50CFE).
+
+`thief_remove_and_drop_loot` trusts its caller that the record is the thief. It dissolves the
+cell it was given (0x4F650) and removes the record `thief_current_pos` (0x904BA4) names (0x4F65C),
+with no test of either. A start marker no hero took is also type 0x0F, and on a level with the
+fake-exit flag the unused markers stay in the maze. A hero who fights one is paid the 500-point
+bounty and leaves a dissolve on its cell, and with no thief out the record removed is slot 0's, the
+top-left wall marker; the start marker stays, so every blow pays again. Hand contact under Unicorn
+shows this (gauntpy S-289); no MAME capture covers it.
 
 `0x50BB8(probe, hero_slot, player)` repeats one public probe from the landed
 hero's record and resolves the first overlapping record until the probe
@@ -2847,7 +2866,15 @@ Something already in the destination cell is dealt with first (0x52918-0x5297E).
 by palette nibble 0xC or more, leaves through the exit (`player_exit_sequence`, 0x52958). The thief
 or mugger is removed through `thief_remove_and_drop_loot(-1, 0)`, so no one earns its bounty, and
 the loot it recreates in that cell is overwritten at once by the new exit marker. Anything else is
-removed with `moblist_remove_and_clear` (0x5296E).
+removed with `moblist_remove_and_clear` (0x5296E). Only a nonzero picture counts as something in
+the cell (0x52918).
+
+The marker's link word is stored whole, as 0x4000 (0x529DE), and its state word is left alone. That is
+harmless for a cell out of the chain. But the loot has just been linked into it, so the store cuts
+the chain there: the records after it, which are those lower in the maze, are reached only from the
+band heads below. The next record is the thief's dissolve effect, which still names the exit as its
+predecessor, so the chain is joined again when the effect is removed, 29 frames later. Running 0x5287C
+and then 0x4715E under Unicorn shows both (gauntpy S-289); no MAME capture covers it.
 
 Ordinary EXIT rests as descriptor `(0x039E, 0x039F, 0x0006, 0x0006)` at
 0x5C8A0. EXITTO6 is visibly distinct:
@@ -2923,6 +2950,10 @@ D0/D1 register core at 0x5F5A0. **Confidence: Strong inference** for
 `refresh_tile_visual_legacy` (0x5F644): it is a complete but unreferenced
 register entry that distinguishes type-2 wall from floor and shares the live
 redraw epilogue, consistent with a retained legacy implementation.
+
+The neighbour redraw asks each record, not the maze as decoded: 0x5EA2E tests the picture for a wall
+marker, and the floor draw (0x5E888) reads the type from the link word (0x5E8BC). A cell whose exit
+has moved on, or was taken, is drawn as plain floor.
 
 ### 13.2 Tile Descriptor Format
 

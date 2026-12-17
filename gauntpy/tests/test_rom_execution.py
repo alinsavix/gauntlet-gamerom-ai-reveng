@@ -190,6 +190,28 @@ def test_pushing_a_movable_wall_matches_the_rom(name):
         assert rom_walls == python_walls, step
 
 
+@pytest.mark.parametrize("wall_row,delta", [
+    (31, gin.JOY_UP | gin.JOY_LEFT), (31, gin.JOY_LEFT), (31, gin.JOY_DOWN | gin.JOY_LEFT),
+    (31, gin.JOY_UP | gin.JOY_RIGHT), (1, gin.JOY_DOWN | gin.JOY_LEFT), (1, gin.JOY_LEFT),
+])
+def test_a_movable_wall_held_by_the_edge_matches_the_rom(wall_row, delta):
+    """A push over the maze's edge leaves 0 in D1 (0x5E11A, 0x5E1E4), and the wall arm then asks which side
+    of the hero cell 0 is on: no diagonal flank of one standing here, so it nudges nobody."""
+    left = delta & gin.JOY_LEFT
+    inward = -1 if wall_row == 31 else 1
+    for offset in range(1, 16):
+        state = GameState()
+        hero = _cell(wall_row + inward, 2)
+        _hero(state, 0, hero)
+        state.mobs.vpos[hero] = (state.mobs.vpos[hero] + ((inward * offset) << 7)) & 0xFFFF
+        column = 1 if left else 3
+        _movable(state, _cell(wall_row, column))
+        _wall(state, _cell(wall_row, 0 if left else 4))
+        for step in range(8):
+            rom, python = _step_both(state, delta, watch=[_cell(wall_row, column)])
+            assert rom == python, (offset, step)
+
+
 @pytest.mark.parametrize("name", ["up-free", "right-free", "down-slide"])
 def test_a_pushed_movable_wall_takes_the_walk_marker_along_as_the_rom_does(name):
     """0x427DC-0x427E4: the wall is the monster walk's marker, so the marker moves with it."""
@@ -608,6 +630,24 @@ def test_touching_a_super_sorcerer_sends_it_behind_that_hero(toucher):
     assert machine.r16(rom_exec._STATE + 2 * home) >> 10 == state.mobs.state(home)
 
 
+def test_a_super_sorcerer_jumps_over_a_wall_that_is_out():
+    """0x5FE80 asks each cell's picture only: a random wall that is out keeps its type and blocks nothing."""
+    state, target = _rom_and_ours_touch_super_sorcerer(0)
+    for row in range(1, 32):
+        for col in range(32):
+            slot = _cell(row, col)
+            if state.mobs.picture[slot] == 0:
+                state.mobs.create(slot, tile=0, hpos=(col * 16) << 7, vpos=encode_vpos_at_y(row * 16),
+                                  obj_type=int(MazeObjIds.WALL_RANDOM), link_into_chain=False)
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x52192, target, 0)
+    assert machine.halted
+    player_movement._player_fight_collision(state, 0, target)
+    assert state.mobs.obj_type(target) != int(MazeObjIds.MONST_SUPERSORC)
+    assert [machine.record(slot) for slot in range(0x20, 1024)] == [
+        _python_record(state, slot) for slot in range(0x20, 1024)]
+
+
 def test_a_super_sorcerer_with_nowhere_to_go_faces_the_hero_who_touched_it():
     state, target = _rom_and_ours_touch_super_sorcerer(0)
     for row in range(1, 32):
@@ -659,6 +699,34 @@ def test_killing_the_thief_by_hand_matches_the_rom(item):
     assert machine.r16(0x904BFC) == state.rng.seed
     assert (machine.r16(0x90490C), machine.r16(0x9048C6)) == (0, 0)
     assert (state.idle_timer, state.escape_timer) == (0, 0)
+
+
+def test_fighting_a_start_marker_with_no_thief_out_matches_the_rom():
+    """A type-0x0F record is the thief to 0x5227A. With none deployed, 0x4F5C8 dissolves the cell
+    and removes the record thief_current_pos names: 0, the top-left wall marker."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    player = _hero(state, 0, _HERO, coin_count=1)
+    state.mobs.hpos[_HERO] |= 0x0C
+    state.level_players_active = 1
+    _wall(state, 0)
+    state.mobs.create(
+        _TARGET, tile=0x1E0D, hpos=(10 * 16) << 7, vpos=native_v(10 * 16) << 7,
+        obj_type=int(MazeObjIds.PLAYERSTART),
+    )
+    state.thief_mode = 0x91                        # the mugger, gone: it carries nothing
+    state.thief_victim = 3
+    state.movement_type = 1
+    state.player_fighting_dir[0] = player.direction + 1
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x52192, _TARGET, 0)
+    assert machine.halted
+    player_movement._player_fight_collision(state, 0, _TARGET)
+    assert state.mobs.picture[0] == 0
+    assert [machine.record(slot) for slot in range(0, 1024)] == [
+        _python_record(state, slot) for slot in range(0, 1024)]
+    assert [machine.r16(rom_exec._LINK + 2 * slot) & 0x3FF for slot in range(1024)] == [
+        state.mobs.link[slot] & 0x3FF for slot in range(1024)]
 
 
 # --- taking a tile: player_tile_interact (0x511AC) ------------------------------
@@ -789,6 +857,31 @@ def test_a_floor_trigger_in_a_real_level_matches_the_rom(maze, trigger):
     assert state.mobs.hpos[slot] or state.mobs.vpos[slot], "the trigger's position is gone, so nothing is checked"
     assert [s for s in range(32, 1024) if (machine.hpos(s), machine.vpos(s))
             != (state.mobs.hpos[s], state.mobs.vpos[s])] == []
+
+
+@pytest.mark.parametrize("stale", [MazeObjIds.EXIT, MazeObjIds.TRANSPORTER])
+@pytest.mark.parametrize("maze,trigger", [(13, MazeObjIds.TILE_STUN), (6, MazeObjIds.TILE_TRAP1)])
+def test_a_floor_trigger_beside_a_cell_whose_exit_has_gone_matches_the_rom(maze, trigger, stale):
+    """0x5F5A0 redraws the neighbours by the type their records hold (0x5E8BC), not by what the maze
+    once had there: an exit that moved or was taken leaves its cell plain floor."""
+    import struct
+
+    probe = GameState(game_mode=GameMode.NORMAL)
+    reset_and_load_level(probe, 7, maze_number=maze)
+    slot = next(s for s in range(64, 1024)
+                if probe.mobs.obj_type(s) == int(trigger) and probe.mobs.picture[s]
+                and any(not probe.mobs.picture[s + d] and not probe.mobs.link[s + d] for d in (-32, -31, 1)))
+    state = _real_level(maze, avoid=(slot,))
+    for neighbour in (slot - 32, slot - 31, slot + 1, slot - 33, slot - 1, slot + 31, slot + 32, slot + 33):
+        if not state.mobs.picture[neighbour] and not state.mobs.link[neighbour]:
+            state.maze.data[(neighbour & 0x1F, neighbour >> 5)] = int(stale)
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x511AC, slot, 0)
+    assert machine.halted
+    player_items.player_tile_interact(state, slot, 0)
+    assert machine.r16(0x904BFC) == state.rng.seed & 0xFFFF
+    rom = struct.unpack(">4096H", bytes(machine.cpu.mem_read(0x900000, 0x2000)))
+    assert [i for i in range(4096) if rom[i] != state.playfield_ram[i] & 0xFFFF] == []
 
 
 _APPROACHES = (
@@ -1041,6 +1134,78 @@ def test_the_monster_walk_matches_the_rom_when_it_starts_on_its_marker(seed, odd
         state.frame_counter = (state.frame_counter + 1) & 0xFFFF
         machine.w16(0x904006, state.frame_counter)
     assert {hex(a): n[0] > 0 for a, n in hits.items()} == {hex(a): True for a in hits}
+
+
+@pytest.mark.parametrize("owner", [0x3C0, 0x3CA])
+@pytest.mark.parametrize("seed", range(12))
+def test_creatures_with_no_hero_in_sight_match_the_rom(seed, owner):
+    """With no target D1 is -1, so the Repulse test (0x4185C and its kin) reads 0x9048DF, the low byte
+    of the last lobber channel's owner: bit 1 of it turns every creature but a lobber round."""
+    from gauntpy.game.subsystems.monsters import main_move_monsters
+
+    state = _walk_layout(seed, odd_angle=seed % 2 == 1)
+    state.players[0].powers |= int(PlayerPower.INVIS)
+    state.shot_owner_mob[11] = owner
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.pin_stale_aim()
+    for frame in range(64):
+        machine.call(0x49034)
+        assert machine.halted, frame
+        main_move_monsters(state)
+        assert [machine.record(slot) for slot in range(0x20, 1024)] == [
+            _python_record(state, slot) for slot in range(0x20, 1024)], frame
+        state.frame_counter = (state.frame_counter + 1) & 0xFFFF
+        machine.w16(0x904006, state.frame_counter)
+
+
+# --- moving exits ---------------------------------------------------------------
+
+@pytest.mark.parametrize("occupant", ["nothing", "a wall that is out", "a ghost", "the thief"])
+def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant):
+    """0x52918-0x52A32: only a picture is in the way, and the marker's words are written over what is left."""
+    from gauntpy.game.subsystems.exits import main_exit_move
+
+    old, new = _cell(6, 6), _cell(12, 12)
+    state = GameState(game_mode=GameMode.NORMAL)
+    _hero(state, 0, _cell(20, 20), coin_count=1)
+    state.mobs.hpos[_cell(20, 20)] |= 0x0C
+    state.level_players_active = 1
+    state.level_flags_3 |= 0x40                              # ExitMoves, bit 14 of 0x90491C's long
+    state.mobs.create(old, tile=0x8001, hpos=(6 * 16) << 7, vpos=encode_vpos_at_y(6 * 16),
+                      obj_type=int(MazeObjIds.EXIT), state=5, link_into_chain=False)
+    state.exit_slots = [old, new]
+    state.exit_open_id = old
+    state.exit_move_timer = 1
+    position = dict(hpos=((12 * 16 - 4) << 7) | 1, vpos=encode_vpos_at_y(12 * 16))
+    if occupant == "a wall that is out":
+        state.mobs.create(new, tile=0, hpos=(12 * 16) << 7, vpos=encode_vpos_at_y(12 * 16),
+                          obj_type=int(MazeObjIds.WALL_RANDOM), state=3, link_into_chain=False)
+    elif occupant == "a ghost":
+        state.mobs.create(new, tile=0x2000, obj_type=int(MazeObjIds.MONST_GHOST), state=9, **position)
+    elif occupant == "the thief":
+        state.mobs.create(new, tile=0x1F00, obj_type=int(MazeObjIds.PLAYERSTART), state=4, **position)
+        state.thief_current_pos = state.thief_mob_slot = new
+        state.thief_mode = 0x01
+        state.thief_victim = 0
+        state.thief_tport_timer = -1
+        state.thief_item_carried = (500 << 6) | 0x30
+    for row in (4, 11, 13, 18):                              # a chain on both sides of the two cells
+        state.mobs.create(_cell(row, 3), tile=0x2000, hpos=((3 * 16 - 4) << 7) | 1,
+                          vpos=encode_vpos_at_y(row * 16), obj_type=int(MazeObjIds.KEY))
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    for address, value in ((0x904A08, 1), (0x904A0A, old), (0x904A06, 2), (0x910740, old), (0x910742, new),
+                           (0x9049EE, 0)):
+        machine.w16(address, value)
+    moved = machine.count_calls(0x528C2)
+    machine.call(0x5287C)
+    assert machine.halted and moved[0]
+    main_exit_move(state)
+    assert machine.r16(0x904A0A) == state.exit_open_id == new
+    assert {slot: rom for slot in range(0x20, 1024)
+            if (rom := (*machine.record(slot), machine.r16(rom_exec._LINK + 2 * slot) & 0x3FF,
+                        machine.r16(rom_exec._STATE + 2 * slot) & 0x3FF))
+            != (*_python_record(state, slot), state.mobs.link[slot] & 0x3FF,
+                state.mobs.state_link[slot] & 0x3FF)} == {}
 
 
 # --- crash reports --------------------------------------------------------------

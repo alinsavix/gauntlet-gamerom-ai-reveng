@@ -166,6 +166,12 @@ def test_thief_bounty_uses_shared_score_and_keeps_no_award_sentinel(player_index
     expected.special_bonus_score = 0
     expected.thief_item_carried = 0x7D30
     expected.thief_enter_time = -1
+    # With no thief out (thief_current_pos 0) the ROM still dissolves the cell it was given and
+    # removes slot 0's record (0x4F650, 0x4F65C); test_rom_execution runs that on the ROM.
+    from gauntpy.game.subsystems.shot_effects import tport_cycle_start
+
+    tport_cycle_start(expected, 0, player_index if player_index in (0, 3) else -1)
+    expected.mobs.unlink_and_clear(0)
     if player_index in (0, 3):
         player = expected.players[player_index]
         player.score = (player.score + 500 * player.bonusmult) & 0xFFFF_FFFF

@@ -79,6 +79,43 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-289 · 600 new seeds, and the five differences they found
+
+The standing flights replay 50 seeds. `check_all.py --new-seeds N --first-seed S` flies their 41 kinds of pilot and
+settings on seeds never flown, 30,000 frames each. Seeds 10000-10599 found eight flights that differed, from five
+causes, all gauntpy's:
+
+- **A creature with no target could not be repulsed** (10079, 10128, 10146). With every hero invisible or gone the ROM's
+  hero offset stays -1, and its Repulse test (0x4185C and four like it) reads 0x9048DF, the low byte of
+  `shot_owner_mob[11]`. When bit 1 of it is set, every creature but a lobber turns round. gauntpy took no target to
+  mean no Repulse; `monster_find_and_shoot` now reads the byte.
+- **A movable wall held by the maze's edge nudged the hero** (10073, 10143). A ray march stopped by the top or bottom
+  edge returns cell 0 (0x5E11A, 0x5E1E4); `_ray_march` returned the mover's own cell, and the wall arm, which asks
+  what side of the hero that cell is on, nudged. `rom_sweeps.py marches` had met the difference and was told to pass
+  over it. The pass is gone: 3,962 of its 20,000 cases differed before the fix, and none do now.
+- **A wall that was out blocked a Super Sorcerer's jump** (10119). A random or cyclic wall that is out has picture 0 and
+  keeps its type, and the ROM asks for the picture alone (0x5FE80). `MobTable.is_occupied` counted the type as well.
+  It now means a nonzero picture, as at 0x4FC40 and 0x52918.
+- **A start marker fought as the thief** (10463). On a level that keeps fake exits, unused start markers stay, and they
+  are type 0x0F, the thief's. A hero who fights one runs `thief_remove_and_drop_loot`, which pays the bounty,
+  dissolves the cell and removes the record at `thief_current_pos` with no test (0x4F650, 0x4F65C). With no thief out
+  that is slot 0, the top-left wall marker; the start marker stays, and each blow pays again. gauntpy skipped all of
+  it when no thief was out (`thief_current_pos or thief_mob_slot`), and now runs it as the ROM does.
+- **A floor redraw read the decoded maze** (10393). Taking a floor trigger redraws the cells round it, and the ROM
+  reads each one's type from its record (0x5E8BC). gauntpy read `state.maze.data`, the maze as decoded, which still
+  said EXIT for a cell whose exit was gone, and drew exit art without the floor's random draw. It reads the record now.
+
+Going through `is_occupied`'s callers found more in `_exit_relocate`, which no check had run with anything in the
+way. The ROM stores the new exit's link word whole (0x529DE) and writes neither exit's state word. When the exit
+lands on the thief, that cuts the chain below the cell until the thief's dissolve effect ends, 29 frames later; gauntpy
+kept the link. It now writes what the ROM writes. `thief_remove_and_drop_loot` also no longer clears a drop cell the
+ROM only writes over, and `_supersorc_relocate` has lost a guard nothing could reach.
+
+Each has a test against the ROM in `test_rom_execution.py`, and 23 of those cases fail on the code before.
+doc/04, doc/07, doc/08 and the book's appendix of bugs describe the findings; doc/04 also had the ray marches' "clear"
+and "blocked" results the wrong way round. All eight flights now fly clean. Nothing about these cases is in the 50
+standing flights, which still pass; seeds past 10599 have not been flown.
+
 ### S-288 · every hero move in the suite matches the ROM
 
 `tools/rom_xcheck_plugin.py` runs each `player_try_move` the suite makes on the ROM as well. Nine calls differed,

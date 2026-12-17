@@ -165,9 +165,16 @@ leave in that memory. Several different leftovers have been seen, the
 commonest reading as a target far below and to the right. Only the way
 the monster faces is affected.
 
-gauntpy does not follow the leftover memory exactly: it always uses
-the commonest one, which is the one place where it knowingly
-approximates the original.
+A second mistake follows from the first. Having chosen a target, the
+game asks whether that hero is repulsive, in which case most creatures
+turn and run. With no target it asks the question of the memory just
+before the first hero's powers, which holds the cell of a monster that
+threw a rock some time ago. Depending on where that monster stood, a
+whole crowd can turn its back on a hero who is not there.
+
+gauntpy reproduces the second mistake. It does not follow the leftover
+memory of the first one exactly: it always uses the commonest, which is
+the one place where it knowingly approximates the original.
 
 ## Landings that overlook a hero across the edge
 
@@ -237,6 +244,41 @@ The picture is MAME, playing level 329 of a scripted game. The Warrior
 stands just above the blue band, on the maze's bottom row; the band
 is the reserved line, drawn but not walls; the hooded thief stands
 just below it, on the top row, and stays there. gauntpy does the same.
+
+## A start marker that pays like a thief
+
+Most levels turn their unused hero start markers into floor, but on
+levels that keep fake exits the markers stay. To the routine that
+handles a hero bumping into things, a start marker looks exactly like
+the thief, and a hero who fights one is treated as having killed it:
+the hero is paid the thief's 500-point bounty, multiplied, and a puff
+of smoke rises from the marker. The marker itself stays, so the next
+blow pays again. With no thief in the maze, the routine also deletes
+the record for the wall at the maze's top-left corner, which nothing
+reads afterwards. This is what the original's code does when it is
+run on such a case; it has not been watched on a whole machine.
+
+gauntpy reproduces it.
+
+## An exit that lands on the thief
+
+On levels where the exit moves about, it can arrive on the very cell
+the thief is crossing. The game removes the thief, puts down the item
+it was carrying, and at once writes the exit over the item. Putting the
+item down also enters it in the list the game keeps of everything in
+the maze, ordered from top to bottom, and writing the exit over it
+wipes out the entry's pointer to whatever comes next.
+
+Everything lower in the maze than the exit is then cut off from that
+list. The game starts reading the list near the top of the screen, so
+with the exit in view, nothing below it should be drawn and the
+monsters there should stand still. It does not last. The next thing on
+the list is the puff of smoke the thief vanished in, and when that is
+cleared away, about half a second later, the list is joined up again.
+This follows from what the original's code leaves in memory when it is
+run on such a case; it has not been watched on a whole machine.
+
+gauntpy reproduces it.
 
 ## A hero lost where the thief stood
 
@@ -517,7 +559,17 @@ Three mistakes sit in code that ordinary play never drives into them.
   down-right corners bound the row at `0x20` (`0x53B42`, `0x53BEC`).
   Issue log S-228.
 - Aiming at nothing: `monster_find_and_shoot` skips the writes at
-  `0x417F2–0x41806` and reads its frame's locals from `0x41826`.
+  `0x417F2–0x41806` and reads its frame's locals from `0x41826`. The
+  repulsion test at `0x4185C` then reads `0x9048DF`, the low byte of the
+  fourth lobber channel's owner. Issue log S-289.
+- The start marker: `mob_collision_test`'s thief arm (`0x5227A`)
+  tests only the type, `0x0F`, and `thief_remove_and_drop_loot`
+  (`0x4F5C8`) pays at `0x4F5F4` and removes the record at
+  `thief_current_pos` (`0x904BA4`) at `0x4F65C`. Chapter 9 describes
+  the markers left on fake-exit levels. Issue log S-289.
+- The exit on the thief: `thief_remove_and_drop_loot` is called at
+  `0x5297E` and links the item through `mob_create` (`0x5DC58`); the
+  exit's link word is stored whole at `0x529DE`. Issue log S-289.
 - Landings: `nearby_mob_clearance_test` (`0x50D14`) skips neighbour
   cells at or below `0x20` or at or past `0x400`
   (`0x50DA0–0x50DAC`) and subtracts unwrapped words

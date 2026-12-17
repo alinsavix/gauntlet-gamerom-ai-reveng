@@ -548,7 +548,7 @@ def supersorc_place(state: GameState, slot: int, start: int | None = None) -> in
                 # 0x5FF48: it arrives facing back down the probe line, i.e. at
                 # the player it just materialised behind.
                 _supersorc_relocate(state, slot, dest, (direction + 4) & 0x07)
-                return dest if state.mobs.picture[dest] else slot
+                return dest
     return None                              # 0x5FF8C: nowhere to go
 
 
@@ -569,7 +569,7 @@ def _supersorc_candidate(state: GameState, slot: int, prow: int, pcol: int,
         if not 1 <= r <= 31:
             return None
         cell = (r << 5) | c
-        if cell != slot and _cell_blocked(state, cell):
+        if cell != slot and state.mobs.is_occupied(cell):          # 0x5FE80
             return None
         if not tile_on_screen_d4(state, cell):
             return None
@@ -619,11 +619,8 @@ def _supersorc_relocate(state: GameState, slot: int, dest: int,
     (0x410B0), so a Super Sorcerer whose chosen cell is its own still lands on
     that cell's grid position, four pixels left of the cell as every arrival is.
     """
-    if dest != slot:
-        if state.mobs.is_occupied(dest):
-            return
-        if state.monster_iter_ptr == slot:  # 0x410A6: keep the walk marker live
-            state.monster_iter_ptr = dest
+    if dest != slot and state.monster_iter_ptr == slot:     # 0x410A6: keep the walk marker live
+        state.monster_iter_ptr = dest
     # 0x5FF2C masks with 0x3F, deliberately clearing low-field bit 6.
     low_h = state.mobs.hpos[slot] & 0x3F
     low_v = state.mobs.vpos[slot] & 0x3F
@@ -640,9 +637,3 @@ def _supersorc_relocate(state: GameState, slot: int, dest: int,
 
 #: 0x44A76 -- ``attract_demo_init`` loads ``monster_generation_retry_timer``.
 GENERATOR_RETRY_RELOAD = 4
-
-
-# ROM: helper | Python MOB occupancy accessor used by the placement search.
-def _cell_blocked(state: GameState, slot: int) -> bool:
-    """True when a cell already holds a wall, object, or another MOB."""
-    return state.mobs.is_occupied(slot)

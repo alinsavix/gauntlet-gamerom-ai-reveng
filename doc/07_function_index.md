@@ -300,8 +300,8 @@ runtime, movement, collision, and path contracts.
 | 0x429D0 | `door_traverse_down` | Ray-march downward via ray_march_down |
 | 0x5E35E | `ray_march_right` | Scan rightward: 3 neighbors, distance test in X/Y |
 | 0x5E2A2 | `ray_march_left` | Mirror of ray_march_right but column-- |
-| 0x5E1D8 | `ray_march_up` | Scan upward: 3 neighbors (center/left/right) |
-| 0x5E10C | `ray_march_down` | Mirror of ray_march_up but row-- |
+| 0x5E1D8 | `ray_march_up` | Despite its name, the march down the screen: the cell in row + 1, then its left and right neighbours. At row 31 it blocks with D1 = 0 once V goes negative |
+| 0x5E10C | `ray_march_down` | Despite its name, the march up the screen: the same for row − 1. In rows 0 and 1 it blocks with D1 = 0 above V 0xF080 |
 | 0x414A4 | `monster_update_anim_tile` | Inline sub-function in `monsters_everything`: reads direction from high byte of `mob_anim[mob]`, masks to 6-bit counter+direction index, looks up tile from per-type animation table (via pointer at `0x40DB2`), writes to `mob_picture`. Reached only from particular branches, not after every move (`04_game_subsystems.md` §3.3). |
 | 0x427B4 | `failed_door_post` | Compute tile position and update MOB display after failed door traversal |
 | 0x5DE44 | `moblist_remove_and_clear_regs` | Register-state unlink-and-clear entry: repair both links, the global head, and bucket heads, then zero all five slot words |

@@ -5,6 +5,7 @@
     python tools/check_all.py --affected    # and the flights the working tree's changes can reach
     python tools/check_all.py --affected --game-only   # the same, a harness change set aside
     python tools/check_all.py --flights 50 --coverage   # recording what ROM code each runs
+    python tools/check_all.py --new-seeds 300 --first-seed 10000   # only flights, on seeds of their own
 
 ``--coverage`` flies each flight through ``rom_coverage.py fly``, which records its blocks, and
 runs the other checks with ``GAUNTPY_ROM_COVERAGE`` set, all into ``check_all_out/coverage``, so
@@ -12,6 +13,10 @@ runs the other checks with ``GAUNTPY_ROM_COVERAGE`` set, all into ``check_all_ou
 
 ``--affected REV`` asks ``affected.py`` which checks and standing flights run the ROM routines the
 changes since ``REV`` (HEAD by default) model, from the coverage ``rom_coverage.py`` recorded.
+
+``--new-seeds N`` flies the standing flights' pilots and settings in turn on N seeds counted from
+``--first-seed``, to look for a difference the standing seeds never meet. Give each search a first
+seed past the last one's; HANDOFF.md says which have been flown.
 
 It keeps at most ``--jobs`` processes busy (``GAUNTPY_JOBS``, a quarter of the logical
 CPUs unless set; see ``jobs.py``). The slowest tools get a share of that budget for their
@@ -130,6 +135,19 @@ def flight_name(flight: tuple[str, ...]) -> str:
     return "_".join(argument.lstrip("-") for argument in flight)
 
 
+def new_flights(count: int, first_seed: int) -> list[tuple[str, ...]]:
+    """``count`` flights: each kind of standing flight in turn, every one on a new seed."""
+    kinds = []
+    for flight in _FLIGHTS:
+        if "--seed" not in flight:             # attract without a pilot draws nothing from a seed
+            continue
+        at = flight.index("--seed")
+        kind = flight[:at] + flight[at + 2:]
+        if kind not in kinds:
+            kinds.append(kind)
+    return [(*kinds[index % len(kinds)], "--seed", str(first_seed + index)) for index in range(count)]
+
+
 def _checks(flights: list[int], coverage: Path | None = None) -> list[tuple[str, list[str]]]:
     checks = [
         ("level loads", ["level_load_check.py"]),
@@ -195,6 +213,9 @@ def main() -> int:
                         help="instead, the flights the changes since REV (HEAD) can reach")
     parser.add_argument("--game-only", action="store_true",
                         help="with --affected: set harness changes aside, for one known to leave flights as they were")
+    parser.add_argument("--new-seeds", type=int, default=0, metavar="N",
+                        help="instead, only N flights of the standing kinds, on new seeds")
+    parser.add_argument("--first-seed", type=int, default=10000, help="with --new-seeds: the first of them")
     parser.add_argument("--out", type=Path, default=_ROOT / "check_all_out")
     parser.add_argument("--coverage", action="store_true",
                         help="record the ROM code each flight and check runs, as rom_coverage.py all does")
@@ -207,7 +228,10 @@ def main() -> int:
     budget = _Budget(jobs)
     heavy_share = max(1, jobs // 2)
     flights = list(range(min(args.flights, len(_FLIGHTS))))
-    if args.affected is not None:
+    if args.new_seeds:
+        checks = [(f"flight {' '.join(flight)}", ["game_run.py", "--frames", "30000", *flight])
+                  for flight in new_flights(args.new_seeds, args.first_seed)]
+    elif args.affected is not None:
         import affected
 
         selection = affected.select(affected.changed_lines(args.affected), game_only=args.game_only)
