@@ -296,8 +296,29 @@ second pad. Fleeing back from it, the thief looked up the first pad's
 side, which was blank. The game does not check, and reads a number
 from just before its table of steps. The thief comes out five cells to
 the right of the first pad, if that cell is open, whatever lies
-between. This was seen with gauntpy and the original program run in
-step, and has not been watched on a whole machine.
+between. The same game replayed on MAME, which emulates the whole
+machine, puts the thief in that cell on the same frame; the cell was
+off the screen, so all the players saw was the thief vanishing beside
+the pad.
+
+gauntpy reproduces it.
+
+## A hero who leaves a copy behind
+
+A hero with the Transportability power can squeeze diagonally through
+the corner of a wall. Like a ride on a transporter, the squeeze is not
+instant: the hero fades out where it stands and appears at the other
+side about a third of a second later. In one game a hero went into an
+exit beside it during that pause. The game started it on its way out
+of the level, and then the squeeze finished anyway and put the hero
+back in the maze at the other side of the corner.
+
+When the hero's exit was over, the game removed the picture of the
+hero leaving, but not the one the squeeze had put down. That one
+stays for the rest of the level, a hero standing still with nobody
+playing it, while the real hero waits for the others outside. This
+was seen with gauntpy and the original program run in step, and has
+not been watched on a whole machine.
 
 gauntpy reproduces it.
 
@@ -599,7 +620,14 @@ Three mistakes sit in code that ordinary play never drives into them.
   before them, `5` and `0`, are the step for a blank nibble. The hero's
   jump writes the route at `0x4E684`, and only the thief's own trip
   fills the nibble, at `0x4E73A`. Reproduced by `game_run.py --pilot 3
-  --hoard --seed 10877` at frame 8927. Issue log S-290.
+  --hoard --seed 10877` at frame 8927, and on MAME by `mame_replay.py`
+  with the same flight `--from 8800 --frames 9200 --follow`, which
+  agrees for all 400 passes. Issue log S-290 and S-291.
+- The copy left behind: `tport_player_move` (`0x50662`) lands the hero
+  at `0x508BA–0x508D0` though its exit began at frame 5,070, and the end of the
+  exit removes slot `0x15` plus the player at `0x4A6B8–0x4A6C0`, not the
+  record `active_mob_ids` names. Reproduced by `game_run.py --pilot 4
+  --tricks --seed 11435`, frames 5,059–5,270. Issue log S-291.
 - Landings: `nearby_mob_clearance_test` (`0x50D14`) skips neighbour
   cells at or below `0x20` or at or past `0x400`
   (`0x50DA0–0x50DAC`) and subtracts unwrapped words

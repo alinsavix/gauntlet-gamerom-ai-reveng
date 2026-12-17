@@ -450,9 +450,11 @@ def _status8_complete(state: GameState, player_index: int) -> None:
     """
     player = state.players[player_index]
     player.status = int(PlayerStatus.ALIVE_NEXT)             # 0x4A6B2
-    if player.mob_slot:                                      # 0x4A6C0/0x4A6D2
-        state.mobs.depth_remove(player.mob_slot - 1)
-    player.mob_slot = 0
+    # 0x4A6B8-0x4A6C0 removes the exit animation's own slot, 0x15 + player, not whatever
+    # active_mob_ids names: a hero whose transport lands while it is leaving (0x508D0) has
+    # been put back in the maze, and that record stays behind (seed 11435).
+    state.mobs.depth_remove(0x14 + player_index)
+    player.mob_slot = 0                                      # 0x4A6D2
     if state.player_it == player_index:                      # 0x4A6D6
         state.player_it = 0xFFFF
         from .score import write_it_labels
@@ -486,13 +488,6 @@ def main_move_players(state: GameState) -> None:
        normal play writes): the door-idle threshold comparison and the escape
        timeout, so neither runs during the attract DEMO.
     """
-    # Secret-name entry runs during the TREAS_EXIT display hold (0x54FE8).
-    if 0 <= state.secret_player < NUM_PLAYERS and state.players[
-        state.secret_player
-    ].status == int(PlayerStatus.SECRET_NAME_ENTRY):
-        secret_name_entry_update(state)
-        return
-
     # ── Section 1: game-mode gate ─────────────────────────────────────────────
     # Attract family: only DEMO runs the player loop, so TITLE, SCORES and LEGEND skip it.
     if state.game_mode < 0 and state.game_mode != int(GameMode.DEMO):
@@ -516,7 +511,9 @@ def main_move_players(state: GameState) -> None:
         state.current_player = player_index      # 0x4A60A
         player = state.players[player_index]
 
-        # Status 0x20: secret winner name entry.
+        # Status 0x20: secret winner name entry (0x4A616-0x4A624), the only call of 0x54FE8. It
+        # runs in its hero's turn, and the other heroes are served too: one entering initials
+        # alongside it counts down as usual.
         if player.status == int(PlayerStatus.SECRET_NAME_ENTRY):
             secret_name_entry_update(state)
             continue

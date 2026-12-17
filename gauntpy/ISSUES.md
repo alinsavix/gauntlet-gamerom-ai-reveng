@@ -79,6 +79,44 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-291 · the thief's transporter on MAME, 600 more seeds, and four more differences
+
+**MAME.** `mame_replay.py --pilot 3 --hoard --seed 10877 --from 8800 --frames 9200 --follow` first differed at
+frame 8973, on the thief's next cell. `--dump` showed `thief_path_direction` (0x90404A) apart from pass 1: the
+image `--from` hands MAME rounded every range to whole words, so the first, which should end on that byte, stopped
+short of it (the word's low byte starts the sound queue, which is left out). The image now ends each range on its
+last byte, and `mame_replay.lua` writes an odd chunk's last byte alone. With that, gauntpy, the harness and MAME agree
+for all 400 passes, the thief's jump to five cells right of the pad (S-290) among them; MAME ran 32 of the passes
+late, which `--follow` takes in. The landing cell was off screen, so no screenshot shows it. The 6,000-frame replay of
+seed 142 still finds no differences. Each screen capture is tied to the image it was made from, so the change made
+every capture "of another flight": `screen_check.py capture --all` was run again on the Mac, and `compare --all` finds
+no differences in the 15. The Windows checkout's captures need the same before its `screens` check passes.
+
+**Seeds 11200-11799** passed 595 of 600. One, 11647 (`--pilot 1 --seam`, frame 14813), is the open entry for a thief
+squeezing down from row 31 (S-236, S-246). The other four were gauntpy's:
+
+- **The moving exit's sound came first** (11655, `--pilot 2 --coins 2 --rich`, frame 18966). `_exit_relocate` wrote
+  both descriptors and played 0x31 before dealing with the new cell's occupant. The ROM plays it last (0x52A4C),
+  after the occupant (0x52918-0x5297E), the new marker and its descriptor (0x529F6), and the old marker and its
+  descriptor (0x52A46), so a hero on the cell sounds its exit first. It now follows that order.
+- **An attract maze kept the last game's trick** (11752, `--pilot 2 --stall --powers --coins 2`, frame 26414). The
+  demo (0x44A06), the high scores (0x4A146) and the legend (0x4CD60) load their mazes through `maze_new_level_setup`,
+  whose 0x43916-0x4395C clears the trick and the winner and takes the maze's own byte. gauntpy's attract loads skipped
+  `secret_new_level_setup`; they now run it.
+- **A secret winner naming itself froze another hero's initials** (11259, `--pilot 2 --secret --warp --coins 2`,
+  frame 24614). `main_move_players` ran `secret_name_entry_update` and returned before its loop. The ROM's only call
+  is in the loop, in the winner's turn (0x4A616-0x4A624), and the other heroes are served as usual. The shortcut is
+  gone, and with it the two reviewed data-flow differences it caused (`DATA_FLOW_REVIEW.csv`, 160 now).
+- **The end of an exit removed the wrong record** (11435, `--pilot 4 --tricks`, frame 5270). The ROM removes slot
+  0x15 + player (0x4A6B8-0x4A6C0); `_status8_complete` removed what `mob_slot` named. They are the same record unless
+  the hero's transport lands while it leaves: here hero 3 squeezed through a corner at frame 5059, went into the exit
+  beside it at 5070, and the squeeze landed it at 0x183 at 5080 (0x508D0). The ROM leaves that record in the maze for
+  the rest of the level; the book's appendix of bugs has it.
+
+Each has a test against the ROM in `test_rom_execution.py`, and `test_mame_replay.py` one for the image; seven cases
+fail on the code before. doc/04 (§§4.1, 5.2, 12.2) and the book describe them. All four flights now fly clean; seeds
+past 11799 have not been flown.
+
 ### S-290 · 600 more seeds, and two more differences
 
 Seeds 10600-11199, flown with `check_all.py --new-seeds 600 --first-seed 10600`, passed 598 of 600. The two that
@@ -100,7 +138,7 @@ The other range tests in `thief_enter_tport` (route and destination IDs) are kep
 them, and what the ROM reads there is not modelled. Each fix has a test against the ROM in `test_rom_execution.py`,
 three of whose cases fail on the code before. doc/04, doc/05, doc/07, chapter 11 and the book's appendix of bugs
 describe both; while writing them up, a replay of seed 10877 showed the thief's chase skipping pad 1, not, as first
-drafted, a thief that arrived on the far side. Both flights now fly clean; seeds past 11199 have not been flown.
+drafted, a thief that arrived on the far side. Both flights now fly clean. S-291 flew the next 600.
 
 ### S-289 · 600 new seeds, and the five differences they found
 

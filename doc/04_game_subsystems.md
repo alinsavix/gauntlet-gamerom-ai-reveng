@@ -593,9 +593,9 @@ Processes all 4 player slots each frame. Four main sections:
 2. **Demo playback:** Reads 2-byte entries from per-player demo streams. Entry format: `[timer_byte, joystick_byte]`. Special values: `0xFF` = dialog-message command, `0xFE` = player switch/end-of-sequence.
 
 3. **Per-player loop:** For each player, dispatches on `player_status`:
-   - Status `0x20` (secret winner name entry): run `secret_name_entry_update`
+   - Status `0x20` (secret winner name entry): run `secret_name_entry_update` (0x4A616-0x4A624, its only call) in that hero's turn; the other heroes are served as usual, so one entering initials alongside it counts down (seed 11259 of `game_run.py --pilot 2 --secret --warp --coins 2`)
    - Status `0x04` (a ranked hero's initials dwell): run `player_death_sequence` (0x49DE6), which ends by clearing the status (0x4A0D8)
-   - Status `0x08` (exiting, written only by `player_exit_sequence` at 0x52C66): spin the facing word down to 4 on the idle pictures, one step per four frames (0x4A646-0x4A696), then step the exit dissolve (0x5870A); when the counter reaches 0x20, set status 2, release the exit-animation record, drop the IT label and count the hero off the level, running the end-of-level countdowns and the tally when it was the last (0x4A6AA-0x4A78C)
+   - Status `0x08` (exiting, written only by `player_exit_sequence` at 0x52C66): spin the facing word down to 4 on the idle pictures, one step per four frames (0x4A646-0x4A696), then step the exit dissolve (0x5870A); when the counter reaches 0x20, set status 2, release the exit-animation record, drop the IT label and count the hero off the level, running the end-of-level countdowns and the tally when it was the last (0x4A6AA-0x4A78C). The record released is slot 0x15 + player (`mob_depth_remove(0x14 + player)`, 0x4A6B8-0x4A6C0), whatever `active_mob_ids` names. A hero that steps into an exit while its own transport is in flight is landed by `tport_player_move` anyway (0x508D0), which recreates its record at the landing and points `active_mob_ids` there; that record is left in the maze, drawn and in the chain, with the hero's palette and state word, when the hero has gone (seed 11435 of `game_run.py --pilot 4 --tricks`, frames 5059-5270)
    - Active gameplay: update the 60-frame damage sample, power-up timers,
      input, movement, tile interactions, shooting, and the per-player ROM
      picture selection in §2.2. This happens for every active slot, not in a
@@ -1400,7 +1400,10 @@ Called when transitioning to a new level:
 3. At level 6, sets the treasure-room interval (`0x904B80`) to `getrandom(3)+3`
 4. Calls `slapstic_cmd_bitwise` to switch ROM banks
 5. Calls `maze_setupnew` with `ram.cur_maze_ptr`
-6. Sets up secret room state from maze byte 0
+6. Sets up secret room state from maze byte 0 (0x43916-0x4395C). The attract screens load their
+   mazes through this routine too, the demo (0x44A06), the high scores (0x4A146) and the legend
+   (0x4CD60), so a trick left from the last game is cleared there and the attract maze's own
+   byte taken (seed 11752 of `game_run.py --pilot 2 --stall --powers --coins 2`)
 7. Calls `maze_scan_objects(0xFFFF)` to choose `maze_player_start_slot` and process every PLAYERSTART loser
 8. Calls `scroll_to_slot` to center the view at level start
 9. Clears the transporter and exit position tables (`0x910700` and `ram.exit_pos_table` at `0x910740`)
@@ -2881,6 +2884,11 @@ band heads below. The next record is the thief's dissolve effect, which still na
 predecessor, so the chain is joined again when the effect is removed, 29 frames later. Running 0x5287C
 and then 0x4715E under Unicorn shows both (gauntpy S-289); no MAME capture covers it.
 
+The order is: the occupant (0x52918-0x5297E), the new marker's words (0x52984-0x529DE), its exit
+descriptor (0x529F6), the old marker's words zeroed (0x529FC-0x52A32), its floor descriptor
+(0x52A46), and only then sound 0x31 (0x52A4C). A hero on the new cell therefore sounds its exit
+(0x0E-0x11) before the exit's move is heard (seed 11655 of `game_run.py --pilot 2 --coins 2 --rich`).
+
 Ordinary EXIT rests as descriptor `(0x039E, 0x039F, 0x0006, 0x0006)` at
 0x5C8A0. EXITTO6 is visibly distinct:
 `(0x039E, 0x039F, 0x03A0, 0x03A1)` at 0x5C8A8.
@@ -3557,7 +3565,9 @@ never took reads nibble 0 as direction -1, and
 last word of the table at 0x5B640) and a row step of 0 (the column table's
 direction 8). The landing is five columns right of the far pad, wrapping in its row,
 and the thief goes there if that cell is open and clear of records (0x4FB9A,
-0x50D14). Seed 10877 of `game_run.py --pilot 3 --hoard` does it at frame 8927.
+0x50D14). Seed 10877 of `game_run.py --pilot 3 --hoard` does it at frame 8927, and
+`mame_replay.py --from 8800 --frames 9200 --follow` on the same flight shows MAME doing
+the same.
 
 `door_open_start(packed_door_slot, player_index, door_object_type)`
 populates that player's two words in `door_endpoint_pos`/`door_endpoint_dir`.

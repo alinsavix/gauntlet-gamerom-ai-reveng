@@ -1230,9 +1230,11 @@ def test_creatures_with_no_hero_in_sight_match_the_rom(seed, owner):
 
 # --- moving exits ---------------------------------------------------------------
 
-@pytest.mark.parametrize("occupant", ["nothing", "a wall that is out", "a ghost", "the thief"])
-def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant):
-    """0x52918-0x52A32: only a picture is in the way, and the marker's words are written over what is left."""
+@pytest.mark.parametrize("occupant", ["nothing", "a wall that is out", "a ghost", "the thief", "a hero"])
+def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant, monkeypatch):
+    """0x52918-0x52A32: only a picture is in the way, and the marker's words are written over what is left.
+    A hero on the cell starts to leave before the descriptors and the sound (0x52958, 0x52A4C): seed 11655."""
+    from gauntpy.game.subsystems import exits, level_transitions
     from gauntpy.game.subsystems.exits import main_exit_move
 
     old, new = _cell(6, 6), _cell(12, 12)
@@ -1259,6 +1261,10 @@ def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant):
         state.thief_victim = 0
         state.thief_tport_timer = -1
         state.thief_item_carried = (500 << 6) | 0x30
+    elif occupant == "a hero":
+        _hero(state, 1, new, coin_count=1)
+        state.mobs.hpos[new] |= 0x0D
+        state.level_players_active = 2
     for row in (4, 11, 13, 18):                              # a chain on both sides of the two cells
         state.mobs.create(_cell(row, 3), tile=0x2000, hpos=((3 * 16 - 4) << 7) | 1,
                           vpos=encode_vpos_at_y(row * 16), obj_type=int(MazeObjIds.KEY))
@@ -1267,11 +1273,108 @@ def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant):
                            (0x9049EE, 0)):
         machine.w16(address, value)
     moved = machine.count_calls(0x528C2)
+    rom_sounds, our_sounds = [], []
+    machine.hook_add(rom_exec.unicorn.UC_HOOK_CODE, lambda cpu, *_: rom_sounds.append(
+        cpu.mem_read(cpu.reg_read(rom_exec.registers.UC_M68K_REG_A7) + 7, 1)[0]), begin=0x4AD76, end=0x4AD76)
+    for module in (exits, level_transitions):
+        real = module.sound_play
+        monkeypatch.setattr(module, "sound_play",
+                            lambda st, code, real=real: (our_sounds.append(code & 0xFF), real(st, code)))
+    machine.install_slapstic()                  # a hero leaving looks up the next maze (0x52ECA)
     machine.call(0x5287C)
     assert machine.halted and moved[0]
     main_exit_move(state)
     assert machine.r16(0x904A0A) == state.exit_open_id == new
+    assert rom_sounds == our_sounds
     assert {slot: rom for slot in range(0x20, 1024)
+            if (rom := (*machine.record(slot), machine.r16(rom_exec._LINK + 2 * slot) & 0x3FF,
+                        machine.r16(rom_exec._STATE + 2 * slot) & 0x3FF))
+            != (*_python_record(state, slot), state.mobs.link[slot] & 0x3FF,
+                state.mobs.state_link[slot] & 0x3FF)} == {}
+
+
+@pytest.mark.parametrize("mode", [GameMode.SCORES, GameMode.LEGEND, GameMode.DEMO])
+def test_an_attract_maze_clears_the_last_games_trick_as_the_rom_does(mode):
+    """The high scores (0x4A146), the legend (0x4CD60) and the demo (0x44A06) load their mazes
+    through maze_new_level_setup (0x438AE), whose 0x43916-0x4395C clears the trick and the winner
+    and takes the attract maze's header byte. Seed 11752: a game ended on trick 0x11, and gauntpy
+    kept it into the high-score page."""
+    from gauntpy.game.subsystems.attract import start_attract_screen
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.secret_trick_id, state.secret_player = 0x11, 1
+    state.secret_possible_counter = 0
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.w8(0x904065, 0x11)
+    machine.w8(0x904063, 1)
+    machine.install_slapstic()
+    machine.call(0x44414, int(mode) & 0xFFFF)
+    assert machine.halted
+    start_attract_screen(state, int(mode))
+    assert (machine.r8(0x904065), machine.r8(0x904063)) == (
+        state.secret_trick_id & 0xFF, state.secret_player & 0xFF)
+    assert state.secret_trick_id != 0x11
+
+
+def test_initials_count_down_beside_a_secret_winner_naming_itself_as_in_the_rom():
+    """0x4A53A's loop serves every hero, and calls 0x54FE8 only in the turn of the hero whose status
+    is 0x20. Seed 11259: hero 0 was entering initials while hero 1, the secret room's winner, named
+    itself, and gauntpy ran only the winner's editor, so hero 0's countdowns stood still."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    initials, winner = state.players[0], state.players[1]
+    initials.status, winner.status = int(PlayerStatus.DYING), int(PlayerStatus.SECRET_NAME_ENTRY)
+    initials.state_timer, initials.name_entry_repeat_delay, initials.initials_cursor = 721, 3, 2
+    winner.state_timer, winner.name_entry_repeat_delay = 423, 160
+    state.secret_player = 1
+    state.player_input_raw = [0xFFFF] * 4
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.w8(0x904063, 1)
+    for i, player in enumerate(state.players[:2]):
+        machine.w16(0x904A26 + 2 * i, player.state_timer)
+        machine.w8(0x904A36 + i, player.name_entry_repeat_delay)
+        machine.w8(0x904A3A + 4 * i, player.initials_cursor)
+        for k, code in enumerate(player.initials):
+            machine.w8(0x904A3B + 4 * i + k, code)
+    machine.call(0x4A53A)
+    assert machine.halted
+    gp.main_move_players(state)
+    assert (machine.r16(0x904A26), machine.r8(0x904A36)) == (
+        initials.state_timer, initials.name_entry_repeat_delay) == (720, 2)
+
+
+@pytest.mark.parametrize("landed", [False, True])
+def test_the_end_of_an_exit_removes_the_animation_slot_as_the_rom_does(landed):
+    """0x4A6B8-0x4A6C0 remove slot 0x15 + player, the exit animation, whatever active_mob_ids
+    names. Seed 11435: hero 3's transport landed at 0x183 while it was leaving (0x508D0), and the
+    ROM left that record in the maze; gauntpy removed it instead of the animation."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    _hero(state, 0, _cell(4, 4), coin_count=1)
+    state.mobs.hpos[_cell(4, 4)] |= 0x0C
+    hero, anim, exit_cell, landing = state.players[3], 0x18, _cell(13, 1), _cell(12, 3)
+    state.mobs.create(exit_cell, tile=0x8001, hpos=(1 * 16) << 7, vpos=encode_vpos_at_y(13 * 16),
+                      obj_type=int(MazeObjIds.EXIT))
+    state.mobs.create(anim, tile=0x17A2, hpos=((1 * 16 - 4) << 7) | 0x0F, vpos=encode_vpos_at_y(13 * 16),
+                      obj_type=0, state=3, link_into_chain=False)
+    state.mobs.insert(anim, depth_key=exit_cell)
+    hero.status, hero.character, hero.direction, hero.anim_counter = int(PlayerStatus.EXITING), 3, 4, 0x1F
+    hero.mob_slot = anim
+    if landed:
+        state.mobs.create(landing, tile=0x17A2, hpos=((3 * 16 - 4) << 7) | 0x0F,
+                          vpos=encode_vpos_at_y(12 * 16), obj_type=0, state=3)
+        hero.mob_slot = landing
+    state.level_players_active = 2
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.w16(0x9048C8 + 2 * 3, hero.mob_slot)
+    machine.w8(0x9049A0 + 3, hero.status)
+    machine.w16(0x904928, 2)
+    machine.call(0x4A53A)
+    assert machine.halted
+    gp.main_move_players(state)
+    assert machine.r16(0x9048C8 + 2 * 3) == hero.mob_slot == 0
+    assert state.mobs.picture[landing] == (0x17A2 if landed else 0)
+    assert {slot: rom for slot in range(0, 1024)
             if (rom := (*machine.record(slot), machine.r16(rom_exec._LINK + 2 * slot) & 0x3FF,
                         machine.r16(rom_exec._STATE + 2 * slot) & 0x3FF))
             != (*_python_record(state, slot), state.mobs.link[slot] & 0x3FF,

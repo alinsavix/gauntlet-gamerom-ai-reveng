@@ -74,3 +74,29 @@ def test_the_image_carries_the_high_score_ladders_for_mames_own_tables():
     assert (address, length) == (0, 4 * 0x32)
     assert changed[-4 * 0x32:].startswith(b"\x01\x50\x17\x12\x34")
     assert changed[:-4 * 0x32] == image[:-4 * 0x32]
+
+
+def _chunks(image: bytes) -> dict[int, bytes]:
+    out, at = {}, 0
+    while at < len(image):
+        address, length = mame_replay.struct.unpack(">II", image[at:at + 8])
+        out[address] = image[at + 8:at + 8 + length]
+        at += 8 + length
+    return out
+
+
+def test_the_image_carries_the_thiefs_route_byte_but_not_the_sound_queue_beside_it():
+    """thief_path_direction (0x90404A) is the high byte of the word the sound queue starts in; the
+    image ends its first chunk on it, an odd length the replay writes as a lone byte. Without it, a
+    replay of seed 10877 from frame 8800 sent MAME's thief a different way after its escape."""
+    _, _, _, rom, _, _ = mame_replay.fly(_args(0, 30))
+    try:
+        rom.machine.cpu.mem_write(0x90404A, b"\x07\x55")
+        chunks = _chunks(mame_replay._image(rom.machine))
+    finally:
+        rom.close()
+    covering = [(address, data) for address, data in chunks.items()
+                if address and address <= 0x90404B < address + len(data)]
+    assert not covering
+    first = chunks[0x900000]
+    assert len(first) == 0x404B and first[-1] == 0x07

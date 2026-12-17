@@ -339,18 +339,12 @@ def _exit_relocate(state: GameState) -> None:
         data[(old_col, old_row)] = int(MazeObjIds.TILE_FLOOR)
         data[(new_col, new_row)] = int(MazeObjIds.EXIT)
     floorpattern = int(getattr(state.maze, "floorpattern", 0) or 0)
-    write_tile_descriptor(
-        state, old_slot, exit_descriptor(floorpattern, 0),
-    )
-    write_tile_descriptor(
-        state, new_slot, exit_descriptor(floorpattern, EXIT_ANIM_FRAMES),
-    )
-
-    sound_play(state, 0x31)                     # "exit moves", 0x52A4C
     if new_slot == old_slot:
         # Single-exit maze: the stride wraps straight back. maze_pick_one_exit
         # clears the ExitMoves flag in that case (0x43EDE) so the ROM never gets
         # here; guarded because nothing has actually moved.
+        write_tile_descriptor(state, new_slot, exit_descriptor(floorpattern, EXIT_ANIM_FRAMES))
+        sound_play(state, 0x31)
         return
 
     # A hero standing on the destination exits through it (0x5293C-0x52958), the hero its
@@ -369,10 +363,6 @@ def _exit_relocate(state: GameState) -> None:
         else:
             state.mobs.unlink_and_clear(new_slot)       # 0x5296E
 
-    # 0x529FC-0x52A32 zeroes four of the old marker's words; its state word stays.
-    for words in (state.mobs.link, state.mobs.vpos, state.mobs.hpos, state.mobs.picture):
-        words[old_slot] = 0
-
     # 0x52984-0x52A32 rebuilds the tile marker from the destination slot. Moving
     # the old record would preserve its old H/V words, making a later exit
     # dissolve appear where the exit used to be.
@@ -385,3 +375,13 @@ def _exit_relocate(state: GameState) -> None:
     # 0x529DE writes the whole link word, and nothing writes the state word. Where the thief has
     # just dropped its loot, that cuts the chain at this cell.
     state.mobs.link[new_slot] = int(MazeObjIds.EXIT) << 10
+    write_tile_descriptor(
+        state, new_slot, exit_descriptor(floorpattern, EXIT_ANIM_FRAMES),
+    )                                           # 0x529F6
+
+    # 0x529FC-0x52A32 zeroes four of the old marker's words; its state word stays.
+    for words in (state.mobs.link, state.mobs.vpos, state.mobs.hpos, state.mobs.picture):
+        words[old_slot] = 0
+    write_tile_descriptor(state, old_slot, exit_descriptor(floorpattern, 0))   # 0x52A46
+    # The sound comes last (0x52A4C), after a hero on the new cell has started to leave.
+    sound_play(state, 0x31)

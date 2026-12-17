@@ -52,7 +52,11 @@ local function load_image()
         at = at + 8
         if address == 0 then address = program:read_u32(0x904FFC) + 0x1E end
         for i = 0, length - 1, 2 do
-            program:write_u16(address + i, string.unpack(">I2", data, at + i))
+            if i + 1 < length then
+                program:write_u16(address + i, string.unpack(">I2", data, at + i))
+            else
+                program:write_u8(address + i, string.unpack(">I1", data, at + i))
+            end
         end
         at = at + length
     end

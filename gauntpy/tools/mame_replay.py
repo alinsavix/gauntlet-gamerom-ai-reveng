@@ -59,7 +59,9 @@ import ram_map  # noqa: E402
 _REPO = Path(__file__).resolve().parents[2]
 _LUA = Path(__file__).resolve().with_name("mame_replay.lua")
 # What the replay copies into MAME: playfield, records and game words up to the stack, the
-# alpha RAM with its trailing words, and color RAM, less the sound queue and handshake.
+# alpha RAM with its trailing words, and color RAM, less the sound queue and handshake. Each
+# range ends at its last byte, inclusive: the first ends with thief_path_direction, the high
+# byte of the word the sound queue starts in, which the image carries as a lone byte.
 _IMAGE = ((0x900000, 0x90404A), (0x904055, 0x9049ED), (0x9049F6, 0x904C01),
           (0x905000, 0x905FFF), (0x910000, 0x9107FF))
 _TABLES = (0x902000, 0x903800, 0x902800, 0x903000, 0x904066)   # picture, link, H, V, state
@@ -74,7 +76,7 @@ def _image(machine) -> bytes:
     out = bytearray()
     for start, end in _IMAGE:
         start &= ~1
-        length = ((end + 1) & ~1) - start
+        length = end + 1 - start
         out += struct.pack(">II", start, length) + bytes(machine.cpu.mem_read(start, length))
     offset, length = _SCORES
     out += struct.pack(">II", 0, length) + bytes(machine.cpu.mem_read(game_run._SCORE_TABLES + offset, length))
