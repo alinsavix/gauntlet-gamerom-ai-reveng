@@ -274,6 +274,34 @@ def test_a_shove_into_an_occupied_cell_matches_the_rom(obj_type, picture):
         assert rom == python, step
 
 
+@pytest.mark.parametrize("movement_type", [1, 2])
+@pytest.mark.parametrize("delta,row,col", [
+    (gin.JOY_RIGHT, 5, 6), (gin.JOY_LEFT, 5, 4), (gin.JOY_DOWN, 6, 5), (gin.JOY_UP, 4, 5)])
+def test_walking_into_a_record_in_the_movers_own_colour_matches_the_rom(delta, row, col, movement_type):
+    """0x41D88 and its siblings take the palette less 0xC as the hero hit, with no test that it is
+    not the mover: a thief whose record carries hero 0's palette is hero 0 to hero 0, which shoves
+    itself, reports the step and moves nowhere. Seeds 12437 and 12545."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    hero = _hero(state, 0, _cell(5, 5), coin_count=1)
+    state.mobs.hpos[hero.mob_slot] |= 0x0C
+    copy_cell = _cell(row, col)
+    state.mobs.create(copy_cell, tile=0x0E48, hpos=((col * 16 - 4) << 7) | 0x0C,
+                      vpos=encode_vpos_at_y(row * 16), obj_type=int(MazeObjIds.PLAYERSTART))
+    state.movement_type = movement_type
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.install_slapstic()
+    result = rom_exec.player_try_move(machine, state, 0, delta, movement_type)
+    assert machine.halted
+    ours = player_try_move(state, 0, delta, 0)
+    assert (result, machine.player_slot(0), machine.record(hero.mob_slot), machine.record(copy_cell),
+            machine.r16(0x904BF2)) == (
+        ours & 0xFFFF, hero.mob_slot, _python_record(state, hero.mob_slot), _python_record(state, copy_cell),
+        state.movement_type & 0xFFFF)
+    if movement_type == 2:                       # as main_move_players calls it: the step is reported
+        assert result & delta == 0
+
+
 # --- key piles and death drops -------------------------------------------------
 
 def _python_record(state: GameState, slot: int):

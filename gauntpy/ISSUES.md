@@ -79,6 +79,28 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-294 · 600 more seeds, and a hero who shoves itself
+
+Seeds 12400-12999 passed 598 of 600. Both that differed, 12437 (`--pilot 1 --seam`, frame 12748) and 12545
+(`--pilot 1 --thief`, frame 28560), had one cause: hero 0 walked into the thief, whose record carried hero 0's palette
+(0xC), and the ROM reported the step and lowered `movement_type` where gauntpy reported none. The hero-palette arm
+(0x41D80-0x41D8C and its three siblings) takes the palette less 0xC as the hero hit and never asks whether it is the
+mover, so the mover shoves itself: the recursive core (0x41E76) moves its own record against the same record, stops
+with `movement_type` lowered, and the outer call clears the step bit (0x41E7E). `_player_index_at` returned no hero
+for the mover's own palette and the probe was simply blocked. It now returns the mover too, and `_shove_player` starts
+the shoved hero's move from the record its slot names, as the recursive core does, not from the probed cell.
+
+How the thief came by the palette differs. On 12545 the hero's transport landing created its record on the cell the
+thief's own transport was arriving at (frame 28532), and the thief walked off with it, leaving the hero's slot on the
+cell. On 12437 the thief walked up past the top of a wrapping maze, through effect slot 1, and came back down at 0x155
+with H 0xA30C (frame 12747); where the nibble came from there was not traced further. Both are the ROM's, and the
+lockstep agreed on them until the walk.
+
+`test_walking_into_a_record_in_the_movers_own_colour_matches_the_rom` covers the four directions at both values of
+`movement_type`; the four at 2, as `main_move_players` calls it, fail on the code before. doc/04 and the book's appendix
+of bugs (with "The Warrior who turned grey", its converse) describe it. Both flights now fly clean; seeds past 12999
+have not been flown.
+
 ### S-293 · the seven-day package limit kept in the project
 
 `uv.lock` turned up modified on the Mac, without its `[options]` block (`exclude-newer-span = "P7D"`). The owner's
@@ -117,7 +139,7 @@ corrected and has the two frames, `book/img/appendix_copy_left_behind.png`.
   countdown showed it. The clears and their two review rows are gone (158 now).
 
 Each has a test against the ROM in `test_rom_execution.py`; three cases fail on the code before. doc/04 and doc/05
-describe both. All three flights now fly clean; seeds past 12399 have not been flown.
+describe both. All three flights now fly clean. S-294 flew the next 600.
 
 ### S-291 · the thief's transporter on MAME, 600 more seeds, and four more differences
 

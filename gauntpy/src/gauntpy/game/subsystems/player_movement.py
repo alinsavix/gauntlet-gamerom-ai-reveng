@@ -387,7 +387,7 @@ def _player_fight_collision(
     # current IT player can pass the curse by running into it, on a non-recursive movement
     # pass (0x41DAC-0x41DEC), and the hero it reaches is stunned for 0x40 frames.
     if (state.mobs.hpos[slot] & 0x0F) >= 0x0C:
-        target_index = _player_index_at(state, slot, player_index)
+        target_index = _player_index_at(state, slot)
         if target_index is None:
             return None
         if state.movement_type != 0 and state.player_it == player_index:
@@ -867,7 +867,7 @@ def _wall_collision_response(
             return True
         # A hero's record has type 0, which 0x52192 answers with zero (0x5286E). The
         # IT tag and the shove are the core's own arms, and a nudge never reaches them.
-        if _player_index_at(state, slot, player_index) is not None:
+        if _player_index_at(state, slot) is not None:
             return False
         collision = _player_fight_collision(state, player_index, slot)
         state.player_fight_contact |= collision == 1   # 0x52492: it counts here too
@@ -1016,19 +1016,20 @@ _OPPOSITE_DIRECTION = {
 
 
 # ROM: part game:0x41C30 | The hero test at 0x41D80-0x41D8C and its three siblings: the blocking record's H palette nibble, less 0x0C, is the other hero's index.
-def _player_index_at(
-    state: GameState, slot: int, mover_index: int,
-) -> int | None:
-    """The other hero whose record a blocked probe hit, if any.
+def _player_index_at(state: GameState, slot: int) -> int | None:
+    """The hero whose record a blocked probe hit, if any.
 
     The ROM reads a hero by the record's palette nibble, 0x0C-0x0F, not by whose slot it
     is: a thief that transports onto a hero's cell leaves its placeholder there, palette
-    0, and a hero walking into that meets an object, not a hero to shove.
+    0, and a hero walking into that meets an object, not a hero to shove. Nor does it ask
+    whether the hero is the mover (0x41D88): a copy of the mover's own record in the next
+    cell, which a transport landing during an exit or a shared lost record can leave, is
+    a hero to shove, and the mover shoves itself (seeds 12437 and 12545).
     """
     if not FIRST_PLAYABLE_SLOT <= slot < len(state.mobs.picture):
         return None
     palette = state.mobs.hpos[slot] & 0x0F
-    if palette < 0x0C or palette - 0x0C == mover_index:
+    if palette < 0x0C:
         return None
     return palette - 0x0C
 
@@ -1085,7 +1086,11 @@ def _shove_player(
             shove |= _JOY_RIGHT
 
     state.movement_type = (state.movement_type - 1) & 0xFFFF   # 0x424B8
-    origin = (target_slot, target_h, target_v)
+    # The recursive core (0x41E76) moves the record active_mob_ids names for the target, which
+    # is the probed one only when the target stands in it: a hero shoving its own copy moves
+    # its own record, and the slide above still reads the probed record's words (0x41E50).
+    target_record = target.mob_slot
+    origin = (target_record, state.mobs.hpos[target_record], state.mobs.vpos[target_record])
     player_try_move(
         state, target_index, shove, 0, speed_px=1, core_only=True,
         track_thief=False,
@@ -1094,7 +1099,7 @@ def _shove_player(
     # tells the thief only of a change of cell that stood (0x42526, 0x42576).
     entered = _player_record_cell(state, target_index)
     _, refused = resolve_entered_cell(state, target_index, origin)
-    if entered != target_slot and not refused:
+    if entered != target_record and not refused:
         _track_thief_victim_move(state, target_index, entered)
     return True
 
@@ -1219,7 +1224,7 @@ def player_try_move(
                 # an empty probe reports the left step.
                 moved_dirs &= ~_JOY_LEFT                        # 0x42086
         elif outcome is _PROBE_BLOCKED:
-            target_index = _player_index_at(state, result, player_index)
+            target_index = _player_index_at(state, result)
             if target_index is not None:
                 push = _JOY_RIGHT if requested_dx > 0 else _JOY_LEFT
                 if _shove_player(
@@ -1272,7 +1277,7 @@ def player_try_move(
             final_v = proposed_v
             moved_dirs &= ~(_JOY_UP if requested_dv > 0 else _JOY_DOWN)
         elif outcome is _PROBE_BLOCKED:
-            target_index = _player_index_at(state, result, player_index)
+            target_index = _player_index_at(state, result)
             if target_index is not None:
                 push = _JOY_UP if requested_dv > 0 else _JOY_DOWN
                 if _shove_player(

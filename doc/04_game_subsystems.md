@@ -864,6 +864,15 @@ Unicorn; the demo's timers are gated off, so no capture covers it.
 
 The nibble decides, not whose slot the cell is: only palettes 0x0C-0x0F are heroes, numbered by the nibble less 0x0C (0x41D80-0x41D8C), and lower palettes go to `mob_collision_test`, where type 0x0F is the thief's arm (0x5227A). The thief's transport placeholder (palette 0, type 0x0F) over a hero's cell is therefore the thief, not the hero, to someone walking into it.
 
+Nothing asks whether the hero the nibble names is the mover. A record in the mover's own palette is the mover: it
+shoves itself, the recursive call (0x41E76) moves its own record against the same record and, with `movement_type` now
+lower, stops, and the outer call reports the step (0x41E7E) without moving. The thief can come to carry a hero's
+palette. On seed 12545 of `game_run.py --pilot 1 --thief` the hero's transport landing created its record (picture
+0x1709, palette 0xC, 0x509C8) on the cell the thief's own transport was arriving at, frame 28532, and the thief walked
+off with that record, leaving the hero's `active_mob_ids` on the cell; on seed 12437 of `--pilot 1 --seam` the thief
+walked up into the reserved top row, through effect slot 1, and came back down at 0x155 with H 0xA30C (frame 12747).
+In both, hero 0 walking into the thief shoved itself rather than fighting it.
+
 A probe that stops on another hero (palette nibble 0xC-0xF) takes the
 player-contact arm instead (right 0x41D96, left 0x41F9E, down 0x421D2, up
 0x423E4). The mover's step on that axis is reverted. When `movement_type`

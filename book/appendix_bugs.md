@@ -535,6 +535,18 @@ entry shows it is still the red player.*
 
 gauntpy reproduces it.
 
+It can happen the other way round. If a hero's own transport sets it
+down on the cell where the thief is arriving, at the same moment, the
+two share the record the hero's landing made, and the thief walks off
+with it, still in the hero's colour. In another game the thief
+wandered up past the top of a maze that wraps, into the row the game
+keeps for effects, and came back down in the hero's colour. Either way, a thief in
+a hero's colour is that hero to the game. When the hero walks into it,
+the game does not start a fight; it takes the hero to be pushing
+itself, and nothing moves. Two of the reconstruction's scripted games
+found this, with gauntpy and the original program run in step; it has
+not been watched on a whole machine.
+
 ## Bugs no player can reach
 
 Three mistakes sit in code that ordinary play never drives into them.
@@ -703,7 +715,12 @@ Three mistakes sit in code that ordinary play never drives into them.
   `0x0C` or more at `0x4129E`. Reproduced by `game_run.py --pilot 3
   --shove --seed 923` from frame 17139, and on MAME by
   `mame_replay.py` with the same flight `--from 17100 --snaps ...`.
-  Issue log S-236, S-243 and S-248.
+  Issue log S-236, S-243 and S-248. The thief in a hero's colour:
+  `0x41D80–0x41D8C` take the hero from the palette with no test that
+  it is the mover, and the shove arm recurses at `0x41E76`; the
+  shared landing is `0x509C8` on the cell the thief arrives at.
+  `game_run.py --pilot 1 --thief --seed 12545` (frame 28,532 on) and
+  `--pilot 1 --seam --seed 12437` (frame 12,747 on). Issue log S-294.
 - The potion blast: the walk's zero link wraps to the head at
   `0x416F6`.
 - The memory test: `mem_test_short` (`0x0A2C`) in the OS ROM; the
