@@ -275,8 +275,9 @@ def show_level_end_bonus_screen(state: GameState) -> None:
         completed = secret_check_winner(state)        # 0x4D4B0
         sound_play(state, 0x3C)                       # 0x4D4BA theme fade
 
-    state.treasure_timer = 0
-    state.treasure_voice_set = 0
+    # Neither the treasure timer nor the fake-countdown voice is touched here: the timer is
+    # cleared only by the last hero's exit (0x52E88), and the voice only at ten seconds and
+    # when the countdown owns up (0x4D33C, 0x4D3CE), so a room left early keeps both (seed 12051).
     state.thief_enter_time = -1                       # 0x4D4C8: no thief arrives in a tally
     state.thief_current_pos = 0                       # 0x4D4D0
     # 0x4D4D6 parks the announcement delay on -1: no countdown speech can fire

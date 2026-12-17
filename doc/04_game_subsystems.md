@@ -595,7 +595,7 @@ Processes all 4 player slots each frame. Four main sections:
 3. **Per-player loop:** For each player, dispatches on `player_status`:
    - Status `0x20` (secret winner name entry): run `secret_name_entry_update` (0x4A616-0x4A624, its only call) in that hero's turn; the other heroes are served as usual, so one entering initials alongside it counts down (seed 11259 of `game_run.py --pilot 2 --secret --warp --coins 2`)
    - Status `0x04` (a ranked hero's initials dwell): run `player_death_sequence` (0x49DE6), which ends by clearing the status (0x4A0D8)
-   - Status `0x08` (exiting, written only by `player_exit_sequence` at 0x52C66): spin the facing word down to 4 on the idle pictures, one step per four frames (0x4A646-0x4A696), then step the exit dissolve (0x5870A); when the counter reaches 0x20, set status 2, release the exit-animation record, drop the IT label and count the hero off the level, running the end-of-level countdowns and the tally when it was the last (0x4A6AA-0x4A78C). The record released is slot 0x15 + player (`mob_depth_remove(0x14 + player)`, 0x4A6B8-0x4A6C0), whatever `active_mob_ids` names. A hero that steps into an exit while its own transport is in flight is landed by `tport_player_move` anyway (0x508D0), which recreates its record at the landing and points `active_mob_ids` there; that record is left in the maze, drawn and in the chain, with the hero's palette and state word, when the hero has gone (seed 11435 of `game_run.py --pilot 4 --tricks`, frames 5059-5270)
+   - Status `0x08` (exiting, written only by `player_exit_sequence` at 0x52C66): spin the facing word down to 4 on the idle pictures, one step per four frames (0x4A646-0x4A696), then step the exit dissolve (0x5870A); when the counter reaches 0x20, set status 2, release the exit-animation record, drop the IT label and count the hero off the level, running the end-of-level countdowns and the tally when it was the last (0x4A6AA-0x4A78C). The record released is slot 0x15 + player (`mob_depth_remove(0x14 + player)`, 0x4A6B8-0x4A6C0), whatever `active_mob_ids` names. A hero that steps into an exit while its own transport is in flight is landed by `tport_player_move` anyway (0x508D0), which recreates its record at the landing and points `active_mob_ids` there; the rest of the dissolve is drawn on that record (0x4A796 writes the picture through `active_mob_ids`), and it is left in the maze, drawn and in the chain on the dissolve's last picture, with the hero's palette and state word, when the hero has gone (seed 11435 of `game_run.py --pilot 4 --tricks`, frames 5059-5270; `mame_replay.py --from 5071` and `--from 5082` agree with MAME to frame 5400)
    - Active gameplay: update the 60-frame damage sample, power-up timers,
      input, movement, tile interactions, shooting, and the per-player ROM
      picture selection in §2.2. This happens for every active slot, not in a
@@ -717,7 +717,10 @@ stands here", and the lost hero is where they part:
 - by the cell its H and V words name: `player_try_move_core` ends at the cell test
   (0x424CA) on every call, moved or not, so a record whose words name another cell
   migrates there if it is empty. For a lost hero that is the bottom-left corner,
-  0x3E0, and a hero in a maze whose corner is open plays on from there.
+  0x3E0, and a hero in a maze whose corner is open plays on from there. The move
+  tells the thief like any step (`thief_track_victim_move`, 0x42526), with the stick
+  centred too: the victim's position becomes 0x3E0 and the trail gets an arrow from the
+  cell left (seeds 12001 and 12124 of `game_run.py --pilot 1 --seam`);
 A transport landing always creates the arriving hero's record with type 0 and that
 player's index as its state (0x50984-0x509C8). When a hero transports onto a lost
 hero's cell, the landing's tile scan removes the lost record, both heroes name the new
@@ -3173,7 +3176,7 @@ Handles the treasure room countdown. When the player enters a treasure room:
   visible digit begins at column 36 by design
 - `setup_infopanel` clears the ordinary dungeon logo and level field from the
   first seven status-panel rows and writes `TIME:` at column 34,row 1
-- At 10 seconds the countdown clears its announcement delay (0x904BC0) and voice set (0x904BC2) at 0x4D336–0x4D33C; neither treasure-room nor secret-room setup touches them, so they hold their last values until then.
+- At 10 seconds the countdown clears its announcement delay (0x904BC0) and voice set (0x904BC2) at 0x4D336–0x4D33C; neither treasure-room nor secret-room setup touches them, nor does the tally (`show_level_end_bonus_screen`, 0x4D476), so they hold their last values until then: a room left during a fake countdown keeps its voice set into the next treasure room, which clears it at ten seconds before reading it (seed 12051 of `game_run.py --pilot 3 --coins 2 --rich --warp`). The treasure timer (0x9049E8) is likewise cleared only when the last hero leaves through an exit (0x52E88).
 - At 10 seconds on levels above 30, a 1-in-16 gate may choose one of four fake spoken countdowns. The pointer table at 0x5ABE0 selects a five-number sequence at 0x5AB90–0x5ABDF for displayed seconds 10–6; at 6 it follows with JUST KIDDING or FOOLED YOU from 0x5ABF0
 - Without a fake countdown, displayed second 6 has a 1-in-4 chance to play one of four warning lines from 0x5AC08, with a parallel 1/2-second suppression count from 0x5AC18
 - At 0, selects a timeout line from 0x5ABF8 (settings bit 11 forces ZERO; otherwise random among ZERO, BETTER LUCK NEXT TIME, ZERO, and LOOKS LIKE YOU LOSE)

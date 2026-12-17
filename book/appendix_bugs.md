@@ -313,12 +313,22 @@ exit beside it during that pause. The game started it on its way out
 of the level, and then the squeeze finished anyway and put the hero
 back in the maze at the other side of the corner.
 
-When the hero's exit was over, the game removed the picture of the
-hero leaving, but not the one the squeeze had put down. That one
-stays for the rest of the level, a hero standing still with nobody
-playing it, while the real hero waits for the others outside. This
-was seen with gauntpy and the original program run in step, and has
-not been watched on a whole machine.
+From then on the game drew the hero's fade-out on the hero the
+squeeze had put down, at the far side of the corner rather than in the
+exit. When the fade was over, the game removed the picture it had set
+up for the exit, but not that one. It stays for the rest of the level,
+frozen on the last picture of the fade, a scrap of the hero a few
+pixels across, while the real hero waits for the others outside.
+
+![The Elf fading out beside the exit, and the scrap left a quarter of a second later](img/appendix_copy_left_behind.png)
+
+These are MAME frames from level 266 of a scripted game, a quarter of
+a second apart, the same corner of the screen enlarged; the camera has
+moved between them. On the left the Elf fades out at the far side of
+the corner it squeezed through, beside the exit it took; on the right
+its panel says it is out of the level, and the scrap stays. The game
+replayed on MAME and the two programs run in step agree on every frame
+from just before the squeeze lands to two seconds after the fade.
 
 gauntpy reproduces it.
 
@@ -627,7 +637,11 @@ Three mistakes sit in code that ordinary play never drives into them.
   at `0x508BA–0x508D0` though its exit began at frame 5,070, and the end of the
   exit removes slot `0x15` plus the player at `0x4A6B8–0x4A6C0`, not the
   record `active_mob_ids` names. Reproduced by `game_run.py --pilot 4
-  --tricks --seed 11435`, frames 5,059–5,270. Issue log S-291.
+  --tricks --seed 11435`, frames 5,059–5,270, and on MAME by
+  `mame_replay.py` with the same flight `--from 5071 --frames 5400
+  --follow` (10 passes, to the pilot's poke of the next level at frame
+  5,081) and `--from 5082` (318 passes), with `--snaps 5265,5280`.
+  Issue log S-291 and S-292.
 - Landings: `nearby_mob_clearance_test` (`0x50D14`) skips neighbour
   cells at or below `0x20` or at or past `0x400`
   (`0x50DA0–0x50DAC`) and subtracts unwrapped words

@@ -1381,6 +1381,54 @@ def test_the_end_of_an_exit_removes_the_animation_slot_as_the_rom_does(landed):
                 state.mobs.state_link[slot] & 0x3FF)} == {}
 
 
+@pytest.mark.parametrize("corner", [None, MazeObjIds.TREASURE])
+def test_a_hero_with_no_position_tells_the_thief_of_the_corner_as_the_rom_does(corner):
+    """With the stick centred the core still ends at the cell test (0x424CA): a record whose H and V
+    are 0 names the bottom-left corner, 0x3E0, and moving into it tells the thief (0x42526). Seeds
+    12001 and 12124: gauntpy moved the hero without telling it, and the thief's trail parted."""
+    from gauntpy.game.subsystems.thief import _path_grid_offset
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    cell = _cell(31, 26)
+    _hero(state, 0, cell, coin_count=1)
+    state.mobs.hpos[cell], state.mobs.vpos[cell] = 0, 0
+    state.level_players_active = 1
+    if corner is not None:
+        maze_place_object(state, 0x3E0, int(corner), 1)
+    state.thief_victim, state.thief_victim_pos = 0, cell
+    state.player_input_raw = [0xFFFF] * 4
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x4A53A)
+    assert machine.halted
+    gp.main_move_players(state)
+    assert machine.r16(0x9048C8) == state.players[0].mob_slot == 0x3E0
+    assert machine.r16(0x904B98) == state.thief_victim_pos == 0x3E0
+    offset = _path_grid_offset(cell)
+    assert machine.r8(0x905054 + offset) == state.path_direction_grid[offset] != 0
+
+
+def test_the_tally_leaves_the_treasure_timer_and_voice_as_the_rom_does():
+    """show_level_end_bonus_screen (0x4D476) writes neither 0x9049E8 nor 0x904BC2: only the last
+    hero's exit clears the timer (0x52E88), and the voice changes only at ten seconds and on owning
+    up (0x4D33C, 0x4D3CE). Seed 12051: a room left during a fake countdown kept voice 2."""
+    from gauntpy.game.subsystems.treasure_rooms import show_level_end_bonus_screen
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    _hero(state, 0, _cell(5, 5), coin_count=1)
+    state.mazenum_current, state.levelnum_current = 104, 209
+    state.treasure_timer, state.treasure_voice_set = 300, 2
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.w16(0x9049E8, 300)
+    machine.w16(0x904BC2, 2)
+    machine.install_slapstic()
+    machine.call(0x4D476)
+    assert machine.halted
+    show_level_end_bonus_screen(state)
+    assert (machine.r16(0x9049E8), machine.r16(0x904BC2)) == (
+        state.treasure_timer, state.treasure_voice_set) == (300, 2)
+
+
 # --- crash reports --------------------------------------------------------------
 
 def test_starting_unicorn_is_quiet_and_a_real_crash_is_not(tmp_path):

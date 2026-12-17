@@ -56,7 +56,7 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4474 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4477 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 24 checks
 ```
@@ -64,7 +64,7 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4474 tests
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4477 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 24 checks
 ```
@@ -187,10 +187,10 @@ What each comparison covers now:
 - **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into
   routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285).
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
-  `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 160 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+  `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 158 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
-- **New seeds.** 1,800 seeds past the standing ones (10000-11799) were flown; fifteen differed. Fourteen, from eleven
-  causes, are fixed and fly clean (S-289 to S-291); 11647 is the open row-31 thief squeeze (S-236).
+- **New seeds.** 2,400 seeds past the standing ones (10000-12399) were flown; eighteen differed. Seventeen, from
+  thirteen causes, are fixed and fly clean (S-289 to S-292); 11647 is the open row-31 thief squeeze (S-236).
 
 All 50 flights, the 24 checks (the screens among them) and the suite pass.
 
@@ -216,7 +216,7 @@ From `ISSUES.md`'s open issues and the last review:
    with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it
    when a field is added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game
    uses (S-278): regenerate the call graph first, since the data flow reads its references. The data
-   flow's 160 differences are reviewed, 46 of them reads (S-284, S-289, S-291); one, the EEPROM save timer's start
+   flow's 158 differences are reviewed, 46 of them reads (S-284, S-289, S-291, S-292); one, the EEPROM save timer's start
    (S-277), is kept on purpose (S-279). Not compared: RAM no field covers (the maze cells, the alpha screen),
    and the order of the branches inside a routine.
 5. **Known differences kept on purpose:**
@@ -229,8 +229,8 @@ From `ISSUES.md`'s open issues and the last review:
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
 7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.
    `check_all.py --new-seeds 300 --first-seed S` flies other seeds over the same pilots, about 12 minutes on the Mac.
-   Seeds 10000 to 11799 have been flown (S-289 to S-291), so start the next search at 11800. The three batches of 600
-   found eight, two and five differences. When one differs, run its line
+   Seeds 10000 to 12399 have been flown (S-289 to S-292), so start the next search at 12400. The four batches of 600
+   found eight, two, five and three differences. When one differs, run its line
    alone with `game_run.py --frames 30000 ...`, and leave a ROM test behind for the cause.
 8. **Housekeeping:** push only when asked, and leave pushing out of the next steps: the owner pushes when ready.
 

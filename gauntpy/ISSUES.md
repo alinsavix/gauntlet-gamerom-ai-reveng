@@ -79,6 +79,32 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-292 · the copy left behind on MAME, 600 more seeds, and two more differences
+
+**MAME.** The S-291 copy left behind holds on MAME. `--follow` stops at the pilot's pokes, and on seed 11435 it pokes
+the next level at frame 5070 and the next maze at 5081, so the check is two replays: `mame_replay.py --pilot 4
+--tricks --seed 11435 --from 5071 --frames 5400 --follow` agrees for its 10 passes, through the landing at 5080, and
+`--from 5082` for all 318 to frame 5400, past the end of the exit at about 5270. The screenshots showed what the
+first write-up missed: from the landing the exit's dissolve is drawn on the landed record (0x4A796 writes through
+`active_mob_ids`), and what stays is its last picture, a scrap of the hero a few pixels across. The book's entry is
+corrected and has the two frames, `book/img/appendix_copy_left_behind.png`.
+
+**Seeds 11800-12399** passed 597 of 600. The three that differed had two causes, both gauntpy's:
+
+- **A hero with no position and the stick centred did not tell the thief** (12001 and 12124, `--pilot 1 --seam`,
+  frames 14941 and 8459). Its record's words name the bottom-left corner, and the core's cell test moves it there
+  and calls `thief_track_victim_move` (0x42526). gauntpy's centred-stick branch moved it in silence, so
+  `thief_victim_pos` and the trail's arrow at the cell left parted. It now tells the thief as the walking branch does:
+  after a move into the cell, or a teleport the cell starts, unless the cell refuses the hero.
+- **The tally cleared the treasure timer and the fake countdown's voice** (12051, `--pilot 3 --coins 2 --rich --warp`,
+  frame 9699). `show_level_end_bonus_screen` writes neither; the timer is cleared only by the last hero's exit
+  (0x52E88) and the voice at the ten-second mark and on owning up (0x4D33C, 0x4D3CE). gauntpy cleared both, which
+  `DATA_FLOW_REVIEW.csv` had reviewed as harmless; the lockstep compares the voice, and a room left during a fake
+  countdown showed it. The clears and their two review rows are gone (158 now).
+
+Each has a test against the ROM in `test_rom_execution.py`; three cases fail on the code before. doc/04 and doc/05
+describe both. All three flights now fly clean; seeds past 12399 have not been flown.
+
 ### S-291 · the thief's transporter on MAME, 600 more seeds, and four more differences
 
 **MAME.** `mame_replay.py --pilot 3 --hoard --seed 10877 --from 8800 --frames 9200 --follow` first differed at
@@ -114,8 +140,8 @@ squeezing down from row 31 (S-236, S-246). The other four were gauntpy's:
   the rest of the level; the book's appendix of bugs has it.
 
 Each has a test against the ROM in `test_rom_execution.py`, and `test_mame_replay.py` one for the image; seven cases
-fail on the code before. doc/04 (§§4.1, 5.2, 12.2) and the book describe them. All four flights now fly clean; seeds
-past 11799 have not been flown.
+fail on the code before. doc/04 (§§4.1, 5.2, 12.2) and the book describe them. All four flights now fly clean. S-292 flew
+the next 600.
 
 ### S-290 · 600 more seeds, and two more differences
 

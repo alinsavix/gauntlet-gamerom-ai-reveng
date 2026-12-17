@@ -323,7 +323,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | Address | Size | Name | Description |
 |---------|------|------|-------------|
 | 0x904BC0 | 2 B | `treasure_announcement_delay` | Inter-announcement delay during the treasure-room countdown. The decrement is inside the full-second path, so its units are countdown seconds rather than frames; the warning lines load 1 or 2 from 0x5AC18. `-1` disables it on the continue screen. |
-| 0x904BC2 | 2 B | `treasure_voice_set` | Treasure-countdown voice-sequence selector (0 or 1–4), chosen at the ten-second mark. It selects one of four ROM sound-pointer rows for the remaining numbered announcements and is cleared after use. |
+| 0x904BC2 | 2 B | `treasure_voice_set` | Treasure-countdown voice-sequence selector (0 or 1–4), chosen at the ten-second mark. It selects one of four ROM sound-pointer rows for the remaining numbered announcements and is cleared when the fake countdown owns up (0x4D3CE); a room left before then keeps it until the next ten-second mark clears it (0x4D33C). |
 | 0x904BC4 | 2 B × 4 | `tport_saved_picture` | Per-player saved MOB picture words. `tport_restore_player_picture` indexes this array with `player × 2` and leaves the word saved after copying it back; exact range 0x904BC4–0x904BCB. |
 | 0x904BCC | 2 B | `tport_saved_mob_state` | Saved MOB state during transport (word) |
 | 0x904BCE | 2 B × 4 | `player_tport_phase` | Per-player transport phase/state words. `main_scroll_playfield` also treats a negative value as “player active/in maze”; exact range 0x904BCE–0x904BD5. |
