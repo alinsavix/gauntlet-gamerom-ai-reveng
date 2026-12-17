@@ -110,7 +110,8 @@ def _fixture_records_stand_on_their_cells(request, monkeypatch):
     Fixtures often set a picture alone. The game takes a record's position words as they are,
     and a record whose words are both zero overlaps nothing (it happens: a hero the thief has
     moved off). Here such a record stands at its cell's anchor instead, as ``rom_exec.load_state``
-    places it on the ROM's side. Mark a test ``real_positions`` to probe the words as they are.
+    places it on the ROM's side. Mark a test ``real_positions`` to probe the words as they are;
+    ``rom_xcheck_plugin`` then hands them to the ROM as they are too, a hero's palette included.
     """
     if request.node.get_closest_marker("real_positions"):
         return

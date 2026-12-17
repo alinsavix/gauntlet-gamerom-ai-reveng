@@ -60,9 +60,6 @@ None of these is a known difference in play the harness can see; each is a limit
   not worth it. A long pass also runs VBLANK more than once: level 1's load spans 28 fields on MAME, and the 27 extra
   VBLANKs step the playfield colour pulse (0x403C4) about 13 times with the frame counter standing still, so the
   pulsing colours run a phase apart from the harness's for the rest of the level (S-263). Only the pulse reads them.
-* **`tools/rom_xcheck_plugin.py` reports 596 of 605 `player_try_move` calls identical** (run with `-n 0`). The nine
-  others are the S-213 nine: seven tests whose RNG stub the harness cannot load, and two that move a hero without
-  moving its record to the matching slot, which the ROM re-files.
 * **Calls still in another order than the ROM's** (S-273, S-274, S-278, S-285). `tools/rom_callgraph.py --order` lists
   two routines, `mob_collision_test` (3) and `player_tile_interact` (2). Both make their calls in the ROM's order
   when they run; what is left is how the tool sees them. It takes the ROM's calls by address, and a fight's killing
@@ -81,6 +78,36 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-288 · every hero move in the suite matches the ROM
+
+`tools/rom_xcheck_plugin.py` runs each `player_try_move` the suite makes on the ROM as well. Nine calls differed,
+and the open issue explained them with S-213's reasons. Seven were as it said. The other two were not the two S-213
+saw: they came from tests written three and four weeks later, and the count had stayed at nine.
+
+- **Seven tests replaced the random generator with a stub**, which has no seed to give the ROM. Each makes one draw,
+  so each now uses the real `GameRandom` with a seed that draws what the test needs, and the ROM draws the same.
+- **Two tests set up records `rom_exec.load_state` then changed.** To help sparse fixtures, it gives a record with a
+  picture and no position its cell's position, and gives a hero's record the hero's palette. One test is about a hero
+  the thief left at (0, 0), the other about the thief's placeholder, with no hero palette, on a hero's cell. So the
+  ROM was moving a hero in a different state. `load_state(as_is=True)` leaves records alone, and the plugin uses it
+  for tests marked `real_positions`.
+
+That made all 679 calls it compared identical, but it had been missing most of them:
+
+- **The hero's own tick was never compared.** One architecture test failed under the plugin, since `players`
+  re-exports `player_try_move` and kept the plain function while the plugin replaced the original. The tick calls it
+  through `players`, with a keyword argument, and the plugin passed over any call with one. Both are fixed. The tick
+  leaves the end of the ROM's routine, meeting what stands in the cell entered (0x424EC-0x42588), to
+  `resolve_entered_cell`, so its moves are compared after that. 30,577 more moves are compared, and no test fails.
+- **A ROM run that crashed was taken for an answer.** 21 of the new moves took an exit, which reads the maze table
+  (0x52EF2) behind a Slapstic the plugin's machine lacked, and the result was whatever D0 held. `rom_try_move` now
+  fits the chip, and raises an error if the routine does not return.
+- **One test's hero stood in slot 30**, an effects slot no living hero has, with no picture or position. It now
+  stands in a real cell.
+
+gauntpy's own code did not change. All 31,256 moves are identical, the suite's 4,420 tests pass, and all 50 flights
+and 24 checks pass.
 
 ### S-287 · the test suite requires Unicorn and Capstone
 

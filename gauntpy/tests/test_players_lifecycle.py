@@ -4391,10 +4391,14 @@ class TestStunDelayGate:
 
     @staticmethod
     def _moving_state(stundelay: int = 0):
+        from gauntpy.game.coords import pack_slot
         from gauntpy.game.subsystems.input import JOY_IDLE, JOY_RIGHT
 
         state = _active_state()
-        p = _make_player_active(state, 0, health=1000)
+        slot = pack_slot(5, 5)
+        p = _make_player_active(state, 0, health=1000, mob_slot=slot)
+        state.mobs.create(slot, tile=1, hpos=((5 * 16) << 7) | 0xC,
+                          vpos=native_v(5 * 16) << 7, obj_type=0)
         p.stundelay = stundelay
         state.player_input_raw[0] = JOY_IDLE & ~JOY_RIGHT   # active low: held
         return state, p
@@ -4437,9 +4441,6 @@ class TestStunDelayGate:
 
         state, p = self._moving_state(stundelay=5)
         state.forcefield_color = 1
-        p.mob_slot = pack_slot(5, 5)
-        state.mobs.hpos[p.mob_slot] = (5 * 16) << 7
-        state.mobs.vpos[p.mob_slot] = native_v(5 * 16) << 7
         state.forcefield_segment_table = [0x8000 | (3 << 10) | pack_slot(5, 3)]
 
         gp.main_move_players(state)

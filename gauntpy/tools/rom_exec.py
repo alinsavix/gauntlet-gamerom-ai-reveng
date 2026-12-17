@@ -235,9 +235,9 @@ class RomMachine:
         return handle
 
     @classmethod
-    def from_state(cls, state, reuse: bool = False) -> "RomMachine":
+    def from_state(cls, state, reuse: bool = False, as_is: bool = False) -> "RomMachine":
         machine = cls(reuse=reuse)
-        machine.load_state(state)
+        machine.load_state(state, as_is)
         return machine
 
     def install_slapstic(self) -> Slapstic:
@@ -292,11 +292,16 @@ class RomMachine:
         self.w16(0x9049DE, mobs.depth_list_tail & 0xFFFF)
         self.write_words(0x905F80, mobs.slip_heads)
 
-    def load_state(self, state) -> None:
-        """Copy the fields movement, pickups and monsters read into RAM."""
+    def load_state(self, state, as_is: bool = False) -> None:
+        """Copy the fields movement, pickups and monsters read into RAM.
+
+        A fixture may leave out parts of a record: one with a picture and no position is given
+        its cell's, and a hero's is given the hero's palette. ``as_is`` loads every record as
+        it stands, for a state where those words are what is being tested.
+        """
         mobs = state.mobs
         hpos, vpos = list(mobs.hpos[:1024]), list(mobs.vpos[:1024])
-        for slot in range(32, 1024):
+        for slot in range(32, 1024) if not as_is else ():
             if mobs.picture[slot] and hpos[slot] == 0 and vpos[slot] == 0:
                 # Fixtures that set only a picture: give the record the position
                 # its cell implies, as a real maze record would carry.
@@ -313,7 +318,7 @@ class RomMachine:
         self.w16(0x904876, state.current_player)
         self.write_words(0x910780, state.forcefield_segment_table)
         for i, player in enumerate(state.players):
-            if player.active and player.mob_slot and (mobs.hpos[player.mob_slot] & 0xF) < 0xC:
+            if not as_is and player.active and player.mob_slot and (mobs.hpos[player.mob_slot] & 0xF) < 0xC:
                 # Fixture heroes without the palette nibble the ROM reads them by.
                 self.w16(_HPOS + 2 * player.mob_slot,
                          (mobs.hpos[player.mob_slot] & ~0xF) | (0xC + i))
@@ -496,9 +501,16 @@ def player_try_move(
     return machine.call(0x41BF0, player_index, speed, joystick, count=200_000) & 0xFFFF
 
 
-def rom_try_move(state, player_index: int, delta: int, movement_type: int = 2):
-    """One ROM step from ``state``: ``(result word, slot, H less palette, V)``."""
-    machine = RomMachine.from_state(state)
+def rom_try_move(state, player_index: int, delta: int, movement_type: int = 2, as_is: bool = False):
+    """One ROM step from ``state``: ``(result word, slot, H less palette, V)``.
+
+    Raises ``RuntimeError`` if the routine did not return: D0 then holds no result.
+    """
+    machine = RomMachine.from_state(state, as_is=as_is)
+    machine.install_slapstic()                    # an exit reads the maze table, 0x52EF2
     result = player_try_move(machine, state, player_index, delta, movement_type)
+    if not machine.halted:
+        where = f"faulted at {machine.fault_pc:#x}" if machine.fault_pc else "ran out of instructions"
+        raise RuntimeError(f"player_try_move {where}")
     slot = machine.player_slot(player_index)
     return result, slot, machine.hpos(slot) & ~0xF, machine.vpos(slot)

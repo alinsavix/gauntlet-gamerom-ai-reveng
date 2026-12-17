@@ -23,6 +23,7 @@ from gauntpy.game.constants import (
     PlayerStatus,
 )
 from gauntpy.game.coords import encode_vpos_at_y, hpos_x, native_v, vpos_y
+from gauntpy.game.rng import GameRandom
 from gauntpy.game.state import GameState, Player
 from gauntpy.game.subsystems import player_items, player_movement, player_transport
 from gauntpy.game.subsystems import players as gp
@@ -78,6 +79,12 @@ def _active_player_at(state: GameState, player_index: int, slot: int) -> Player:
     # player-offscreen flag. Dedicated tests below cover the screen gate.
     state.level_flags_4 |= 0x80
     return player
+
+
+def _rng_rolling(bound: int, roll: int) -> GameRandom:
+    """The game's generator, seeded so its next draw below ``bound`` is ``roll``."""
+    seed = next(seed for seed in range(0x10000) if GameRandom(seed).getrandom(bound) == roll)
+    return GameRandom(seed)
 
 
 def test_pushing_a_movable_wall_into_an_exit_wins_trick_ten():
@@ -413,6 +420,7 @@ class TestPlayerTryMoveWallCollision:
         assert [b - a for a, b in zip(player_x, player_x[1:])] == [0, 2, 0, 0, 2]
         assert [b - a for a, b in zip(wall_x, wall_x[1:])] == [1, 0, 1, 1, 0]
 
+    @pytest.mark.real_positions
     def test_a_thief_placeholder_over_a_hero_is_the_thief_not_the_hero(self):
         """0x41D80 reads a hero by palette nibble. A thief that transported onto hero 1's cell
         left its placeholder there (type 0x0F, palette 0); hero 0 walking into it meets the
@@ -742,9 +750,7 @@ class TestHandToHandGenerators:
         state, player, slot = self._state()
         state.movement_type = 2
         player_try_move(state, 0, gin.JOY_RIGHT, 0)  # arm fight
-        state.rng = type("ZeroRng", (), {
-            "getrandom": staticmethod(lambda _bound: 0),
-        })()
+        state.rng = _rng_rolling(4, 0)
         state.movement_type = 2
 
         player_try_move(state, 0, gin.JOY_RIGHT, 0)
@@ -969,9 +975,7 @@ class TestLockedTreasureCollision:
 
     def test_a_key_opens_the_chest_and_stuns_the_player(self):
         state, player, slot = self._state()
-        state.rng = type("FixedRng", (), {
-            "getrandom": staticmethod(lambda _bound: 0),
-        })()
+        state.rng = _rng_rolling(10, 0)
         state.movement_type = 2
 
         assert player_try_move(state, 0, gin.JOY_RIGHT, 0) == _NO_MOVE
@@ -988,9 +992,7 @@ class TestLockedTreasureCollision:
     ))
     def test_reward_table_matches_the_rom(self, roll, reward):
         state, _player, slot = self._state()
-        state.rng = type("FixedRng", (), {
-            "getrandom": staticmethod(lambda _bound: roll),
-        })()
+        state.rng = _rng_rolling(10, roll)
         state.movement_type = 2
 
         player_try_move(state, 0, gin.JOY_RIGHT, 0)
@@ -1000,9 +1002,7 @@ class TestLockedTreasureCollision:
     def test_demo_always_reveals_coins(self):
         state, _player, slot = self._state()
         state.game_mode = int(GameMode.DEMO)
-        state.rng = type("FixedRng", (), {
-            "getrandom": staticmethod(lambda _bound: 1),
-        })()
+        state.rng = _rng_rolling(10, 1)
         state.movement_type = 2
 
         player_try_move(state, 0, gin.JOY_RIGHT, 0)

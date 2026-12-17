@@ -630,9 +630,9 @@ implementation specification.
 6. To ask what a routine does in one exact situation, run it:
    `tools/rom_exec.py` executes original routines under Unicorn on a `GameState`,
    `tests/test_rom_execution.py` pins the results, and
-   `tools/rom_xcheck_plugin.py` compares every `player_try_move` in the suite (run it with
-   `-n 0`: parallel workers keep their records). Treat a mismatch as a lead, since it runs a
-   snapshot of RAM, not the machine.
+   `tools/rom_xcheck_plugin.py` compares every hero move the suite makes (run it with
+   `-n 0`: parallel workers keep their records). Every call should match (S-288). Treat a mismatch as a
+   lead, since it runs a snapshot of RAM, not the machine.
    `tools/rom_sweeps.py` runs every object type through movement and the arrival scan, transports
    onto exits by pad and by Transportability, transports bound for a cell another hero is arriving at,
    movable walls pushed into exits and transporters, the camera following parties across the seams,
