@@ -76,7 +76,8 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
 - **`uv.lock` and the seven-day limit:** `pyproject.toml` sets `[tool.uv] exclude-newer = "P7D"`, so uv locks only
   packages at least seven days old, and `uv.lock` keeps its `[options]` block, on every machine. The limit used to come
   from the Windows uv's own configuration alone, and the Mac's uv (0.12.1), which has none, rewrote the lock without
-  the block on any `uv run` or `uv sync` (S-293). `uv run` and `uv sync` are safe on both machines now; if `uv.lock`
+  the block on any `uv run` or `uv sync` (S-293). The Mac now has the same limit for every project, in
+  `~/.config/uv/uv.toml` (`exclude-newer = "P7D"`). `uv run` and `uv sync` are safe on both machines now; if `uv.lock`
   ever loses the block again, restore it with `git checkout -- uv.lock` rather than commit it.
 - **macOS has no `timeout` command.** Pass a timeout to the tool instead.
 - **The full run** takes 9 to 12.5 minutes on the Windows laptop, mostly at the process budget's floor; the laptop's
