@@ -2417,7 +2417,7 @@ class TestDeathAnimationSeed:
         assert p.pending_damage == 0
         assert p.cumulative_damage == 0
         assert p.damage_sample_timer == 60
-        assert p.hurt_cooldown == 0
+        assert p.hurt_cooldown == 9            # not in 0x48E62-0x48EDC: VBLANK runs it down
         assert state.forcefield_hurt_timer[0] == 0
         assert state.death_touch_timer[0] == 0
         assert state.secret_tricks_flags[0] == 0xFF

@@ -79,6 +79,26 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-295 · 600 more seeds, and two more differences
+
+Seeds 13000-13599 passed 598 of 600. Both that differed were gauntpy's:
+
+- **A thief fleeing over a route never learned** (13069, `--pilot 2 --tricks`, frame 5568). The thief's escape led over
+  pad 3, from which no hero had jumped, so its reverse route was 0. `thief_enter_tport` takes destination ID 0 with no
+  test and reads the word before `tport_pos_table`, 0x9106FE (0x4FB30), the last two bytes of
+  `cyclic_wall_assignments`; here 0, and with the far pad's nibble 0 too (direction -1, S-290) the thief landed at
+  cell 5, on the reserved top row, and `connect_if_empty` filled pad 3's forward nibble. gauntpy refused IDs outside
+  1 to the pad count, which S-290 had left because no flight had reached it. ID 0 now reads that word; IDs past the
+  count stay refused, since `tport_find_id` cannot give one for a pad.
+- **A hero placed while its hurt flash ran lost it** (13535, `--pilot 3 --warp`, frame 22782). `player_start_inner`'s
+  per-hero run (0x48E62-0x48EDC) clears the damage counters, the damage sample, the forcefield and Death timers and the
+  trick byte, but not `hurt_cooldown` (0x905F30). gauntpy zeroed it, which `DATA_FLOW_REVIEW.csv` had reviewed on the
+  grounds that it is always 0 by then; hero 2, hit three frames before it rejoined, showed otherwise. The clear and its
+  review row are gone (157 now), and `test_player_start_inner_clears_the_death_damage_counter` expects the flash kept.
+
+Each has a test against the ROM in `test_rom_execution.py`; three cases fail on the code before. doc/04, doc/05 and
+the book's appendix of bugs describe them. Both flights now fly clean; seeds past 13599 have not been flown.
+
 ### S-294 · 600 more seeds, and a hero who shoves itself
 
 Seeds 12400-12999 passed 598 of 600. Both that differed, 12437 (`--pilot 1 --seam`, frame 12748) and 12545
@@ -98,8 +118,8 @@ lockstep agreed on them until the walk.
 
 `test_walking_into_a_record_in_the_movers_own_colour_matches_the_rom` covers the four directions at both values of
 `movement_type`; the four at 2, as `main_move_players` calls it, fail on the code before. doc/04 and the book's appendix
-of bugs (with "The Warrior who turned grey", its converse) describe it. Both flights now fly clean; seeds past 12999
-have not been flown.
+of bugs (with "The Warrior who turned grey", its converse) describe it. Both flights now fly clean. S-295 flew the
+next 600.
 
 ### S-293 · the seven-day package limit kept in the project
 

@@ -827,6 +827,75 @@ def test_a_thief_fleeing_over_a_jump_it_never_took_matches_the_rom(nibble):
         _python_record(state, slot) for slot in range(1024)]
 
 
+@pytest.mark.parametrize("stray", [0x0000, 0x0145])
+def test_a_thief_fleeing_over_a_route_never_learned_matches_the_rom(stray):
+    """A pad whose escape route was never learned gives destination ID 0, and 0x4FB20-0x4FB30 take
+    the word before the pad table, the last two bytes of cyclic_wall_assignments (0x9106FE), as the
+    far pad. Seed 13069: with that word 0 the thief came out at cell 5, on the reserved top row."""
+    from gauntpy.game.coords import encode_hpos
+    from gauntpy.game.subsystems.thief import THIEF_ENTER_OK, THIEF_ESCAPE, thief_enter_tport
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    near, far, thief = _cell(4, 7), _cell(2, 13), _cell(4, 8)
+    _hero(state, 0, _cell(12, 12), coin_count=1)
+    state.mobs.hpos[_cell(12, 12)] |= 0x0C
+    state.level_players_active = 1
+    for pad in (far, near):
+        maze_place_object(state, pad, int(MazeObjIds.TRANSPORTER), 1)
+    state.mobs.create(
+        thief, tile=0x0EB4, hpos=encode_hpos(8 * 16 - 4), vpos=encode_vpos_at_y(4 * 16),
+        obj_type=int(MazeObjIds.PLAYERSTART),
+    )
+    state.thief_mob_slot = state.thief_current_pos = thief
+    state.thief_mode = THIEF_ESCAPE | THIEF_ENTER_OK | 0x04
+    state.thief_victim, state.thief_victim_pos = 0, _cell(12, 12)
+    state.thief_previous_pos, state.thief_next_pos = _cell(5, 7), near
+    state.thief_tport_timer = -1
+    state.cyclic_wall_assignments[0xFE], state.cyclic_wall_assignments[0xFF] = stray >> 8, stray & 0xFF
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.cpu.mem_write(0x9106FE, bytes([stray >> 8, stray & 0xFF]))
+    result = machine.call(0x4FAD4, near)
+    assert machine.halted
+    ours = thief_enter_tport(state, near)
+    assert ours == -1 and state.thief_tport_dest == ((stray & 0x3E0) + ((stray + 5) & 0x1F))
+    assert (
+        result & 0xFFFF, machine.r16(0x904BE0), machine.r16(0x904BA6), machine.r16(0x904BA2),
+        machine.r16(0x904BD6), machine.r16(0x905C54 + 2 * 2),
+    ) == (
+        ours & 0xFFFF, state.thief_tport_dest, state.thief_next_pos, state.thief_previous_pos,
+        state.thief_tport_timer & 0xFFFF, state.tport_route_forward[2],
+    )
+    assert [machine.record(slot) for slot in range(1024)] == [
+        _python_record(state, slot) for slot in range(1024)]
+
+
+def test_a_hero_starting_while_its_hurt_flash_runs_keeps_it_as_the_rom_does():
+    """player_start_inner's per-hero run (0x48E62-0x48EDC) clears the damage counters and timers but
+    not hurt_cooldown (0x905F30). Seed 13535: hero 2 joined three frames after a blow, and the ROM
+    went on counting its flash down where gauntpy had zeroed it."""
+    from gauntpy.game.subsystems.player_lifecycle import player_start_inner
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    _hero(state, 0, _cell(5, 5), coin_count=1)
+    state.mobs.hpos[_cell(5, 5)] |= 0x0C
+    state.level_players_active = 1
+    state.mobs.create(_cell(10, 10), tile=0, hpos=(10 * 16) << 7, vpos=encode_vpos_at_y(10 * 16),
+                      obj_type=int(MazeObjIds.PLAYERSTART))
+    joining = state.players[2]
+    joining.status, joining.health, joining.hurt_cooldown = int(PlayerStatus.ALIVE_NEXT), 750, 12
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    state.maze = object()                        # gauntpy places a hero only in a loaded maze
+    machine.w16(0x905F30 + 2 * 2, 12)
+    machine.install_slapstic()
+    machine.call(0x48BEC, 2)
+    assert machine.halted
+    player_start_inner(state, 2)
+    assert machine.r16(0x905F30 + 2 * 2) == joining.hurt_cooldown == 12
+    assert machine.r16(0x904AE6 + 2 * 2) == joining.damage_sample_timer == 60
+
+
 # --- taking a tile: player_tile_interact (0x511AC) ------------------------------
 
 _TAKEN = [

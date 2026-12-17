@@ -301,7 +301,15 @@ machine, puts the thief in that cell on the same frame; the cell was
 off the screen, so all the players saw was the thief vanishing beside
 the pad.
 
-gauntpy reproduces it.
+A pad the hero never jumped from is worse still. Fleeing over it, the
+thief looks up the far pad and finds no record of one, and the game
+reads a number belonging to the animated walls instead. In the game
+where this turned up, that number was zero, and the thief came out in
+the strip along the top of the maze that the game keeps for its
+effects, which is not part of the maze at all. This was seen only with
+gauntpy and the original program run in step.
+
+gauntpy reproduces both.
 
 ## A hero who leaves a copy behind
 
@@ -644,7 +652,10 @@ Three mistakes sit in code that ordinary play never drives into them.
   fills the nibble, at `0x4E73A`. Reproduced by `game_run.py --pilot 3
   --hoard --seed 10877` at frame 8927, and on MAME by `mame_replay.py`
   with the same flight `--from 8800 --frames 9200 --follow`, which
-  agrees for all 400 passes. Issue log S-290 and S-291.
+  agrees for all 400 passes. Issue log S-290 and S-291. A route never
+  learned: destination ID 0 makes `0x4FB30` read `0x9106FE`, the end of
+  `cyclic_wall_assignments`; `game_run.py --pilot 2 --tricks --seed
+  13069`, frame 5,568. Issue log S-295.
 - The copy left behind: `tport_player_move` (`0x50662`) lands the hero
   at `0x508BA–0x508D0` though its exit began at frame 5,070, and the end of the
   exit removes slot `0x15` plus the player at `0x4A6B8–0x4A6C0`, not the

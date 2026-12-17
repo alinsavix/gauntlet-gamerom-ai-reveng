@@ -3577,7 +3577,11 @@ never took reads nibble 0 as direction -1, and
 last word of the table at 0x5B640) and a row step of 0 (the column table's
 direction 8). The landing is five columns right of the far pad, wrapping in its row,
 and the thief goes there if that cell is open and clear of records (0x4FB9A,
-0x50D14). Seed 10877 of `game_run.py --pilot 3 --hoard` does it at frame 8927, and
+0x50D14). A route never learned is worse: its destination ID is 0, and 0x4FB30 reads the
+word before the pad table, the last two bytes of `cyclic_wall_assignments` (0x9106FE), as
+the far pad; with that word 0 and the nibble 0 the thief lands at cell 5, on the reserved
+top row (seed 13069 of `game_run.py --pilot 2 --tricks`, frame 5568). IDs past the
+level's pad count cannot come from `tport_find_id`. Seed 10877 of `game_run.py --pilot 3 --hoard` does the first at frame 8927, and
 `mame_replay.py --from 8800 --frames 9200 --follow` on the same flight shows MAME doing
 the same.
 

@@ -509,7 +509,8 @@ def player_start_inner(state: GameState, player_index: int) -> int:
         player.cumulative_damage = 0
         player.damage_sample_count = 0
         player.damage_sample_timer = 60
-        player.hurt_cooldown = 0
+        # hurt_cooldown (0x905F30) is not in this run (0x48E62-0x48EDC): a hero who starts while
+        # the hurt flash is still counting down keeps it, and VBLANK goes on lowering it (seed 13535).
         state.forcefield_hurt_timer[player_index] = 0
         state.death_touch_timer[player_index] = 0                 # 0x48E62-0x48EBE
         state.secret_tricks_flags[player_index] = 0xFF            # 0x48EDC

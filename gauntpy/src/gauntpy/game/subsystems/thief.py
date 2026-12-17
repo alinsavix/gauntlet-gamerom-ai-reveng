@@ -920,8 +920,15 @@ def thief_enter_tport(state: GameState, transporter_pos: int) -> int:
     )
     destination_id = (route >> 8) & 0xFF
     pads = _tport_positions(state)
-    if not 1 <= destination_id <= len(pads):
-        return 0
+    if destination_id == 0:
+        # 0x4FB20-0x4FB30: a route never learned reads ID 0 and takes the word before the pad
+        # table, the last two bytes of cyclic_wall_assignments (0x9106FE), as the far pad.
+        stray = state.cyclic_wall_assignments
+        destination_pad = (stray[0xFE] << 8) | stray[0xFF]
+    elif destination_id <= len(pads):
+        destination_pad = pads[destination_id - 1]
+    else:
+        return 0                     # past the level's pads: no route names one
     direction_route = (
         state.tport_route_reverse[destination_id]
         if state.thief_mode & THIEF_PURSUE
@@ -932,7 +939,6 @@ def thief_enter_tport(state: GameState, transporter_pos: int) -> int:
     # over a jump it never took reads 0, direction -1: the word before each delta table,
     # which lands it five columns right of the far pad.
     direction = (direction_route & 0x0F) - 1
-    destination_pad = pads[destination_id - 1]
     if direction < 0:
         landing = (
             (destination_pad & 0x3E0) + _UNSET_ROUTE_ROW_DELTA
