@@ -36,6 +36,12 @@ rom = ["gex>=0.1.0", "Pillow>=10.0.0"]
 # only needed for the graphical host.
 display = ["pygame-ce>=2.4.0"]
 
+# Lock only packages that have been on PyPI for at least seven days. Kept here, not in a
+# machine's uv config, so every machine locks the same way: a uv without it rewrites
+# uv.lock without the [options] block on its first `uv run` or `uv sync`.
+[tool.uv]
+exclude-newer = "P7D"
+
 # gex is the sibling package in this repository, not a PyPI release, so uv
 # resolves it from the local path. The editable install means edits to
 # ../python-gex are picked up without reinstalling.

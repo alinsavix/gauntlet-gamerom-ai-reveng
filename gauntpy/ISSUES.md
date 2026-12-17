@@ -79,6 +79,20 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-293 · the seven-day package limit kept in the project
+
+`uv.lock` turned up modified on the Mac, without its `[options]` block (`exclude-newer-span = "P7D"`). The owner's
+`uv run --script tools/mame_replay.py ...` at 11:17:10 on 17 December changed it to the second: `uv run` locks and syncs
+the project first, and the limit lived only in the Windows uv's own configuration. The Mac has none (no `uv.toml` at
+the project, user or system level, no `UV_` variable), so its uv 0.12.1 took the committed lock for out of date and
+wrote it again without the limit. Nothing was installed but gauntpy's own editable package, and no version changed.
+
+`pyproject.toml` now sets `[tool.uv] exclude-newer = "P7D"`. Tried on a copy first: without it `uv lock --check` calls
+the committed lock out of date, and with it the check passes and `uv lock` leaves the file byte for byte as committed.
+In the checkout, after `git checkout -- uv.lock`, `uv lock --check` passes and a `uv run` leaves the lock alone.
+HANDOFF's advice to avoid `uv run` on the Mac is replaced. On Windows the project setting is the same span the uv
+configuration there gives, so nothing changes.
+
 ### S-292 · the copy left behind on MAME, 600 more seeds, and two more differences
 
 **MAME.** The S-291 copy left behind holds on MAME. `--follow` stops at the pilot's pokes, and on seed 11435 it pokes

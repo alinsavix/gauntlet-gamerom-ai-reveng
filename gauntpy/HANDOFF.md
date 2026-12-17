@@ -73,11 +73,11 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   `GEX_ROM_DIR`, or the repository's `ROMs/` when it is unset, and stops before any test when a package, a chip or one
   of `row9.bin`, `row10.bin` and `row76.bin` is missing. Nothing skips for want of these, so don't add such a skip.
   The tools still need `GEX_ROM_DIR` set.
-- **`uv.lock` on the Mac:** the Mac's uv (0.12.1) rewrites `uv.lock` without the `[options]` block (`exclude-newer`)
-  that the Windows uv writes. `uv sync` and `uv run` both do this, so on the Mac run `.venv/bin/python` directly, or
-  pass `--frozen`. If `uv.lock` shows that change, restore it with `git checkout -- uv.lock` rather than commit it.
-  To change the dependencies on the Mac, lock with the Windows span, `uv lock --exclude-newer P7D`, which keeps the
-  block, then `uv sync --frozen --all-extras`.
+- **`uv.lock` and the seven-day limit:** `pyproject.toml` sets `[tool.uv] exclude-newer = "P7D"`, so uv locks only
+  packages at least seven days old, and `uv.lock` keeps its `[options]` block, on every machine. The limit used to come
+  from the Windows uv's own configuration alone, and the Mac's uv (0.12.1), which has none, rewrote the lock without
+  the block on any `uv run` or `uv sync` (S-293). `uv run` and `uv sync` are safe on both machines now; if `uv.lock`
+  ever loses the block again, restore it with `git checkout -- uv.lock` rather than commit it.
 - **macOS has no `timeout` command.** Pass a timeout to the tool instead.
 - **The full run** takes 9 to 12.5 minutes on the Windows laptop, mostly at the process budget's floor; the laptop's
   heat moves it by about 25%. On the Mac, with 8 processes, it takes a little over 4 minutes. Compare
