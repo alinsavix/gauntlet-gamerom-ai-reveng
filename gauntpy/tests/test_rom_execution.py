@@ -575,6 +575,32 @@ def test_hand_contact_matches_the_rom(obj_type, low, fighting, movement_type, se
         assert machine.r16(rom_exec._STATE + 2 * _TARGET) >> 10 == state.mobs.state(_TARGET)
 
 
+@pytest.mark.parametrize("named", [0, 1])
+@pytest.mark.parametrize("obj_type,low", [
+    (MazeObjIds.MONST_GHOST, None), (MazeObjIds.MONST_ACID, 0x21)])
+def test_walking_into_a_monster_charges_the_hero_the_record_names(obj_type, low, named, monkeypatch):
+    """0x52314 hands 0x495A6 the mover's record, and 0x495CA charges the hero its state word
+    names. Seed 11049: after two heroes shared a lost hero's record, hero 1 walked into a ghost
+    and hero 0 took the blow and the points."""
+    state = _contact_state(obj_type, low=low)
+    other = _cell(20, 20)
+    _hero(state, 1, other, coin_count=1)
+    state.mobs.hpos[other] |= 0x0D
+    state.level_players_active = 2
+    state.mobs.set_state(_HERO, named)
+    machine = _compare_contact(state, monkeypatch)
+    assert [
+        (machine.r32(0x904980 + 4 * i), machine.r32(0x904990 + 4 * i),
+         machine.r16(0x904AD6 + 2 * i), machine.r16(0x905F30 + 2 * i))
+        for i in (0, 1)
+    ] == [
+        (p.health, p.score, p.pending_damage, p.hurt_cooldown)
+        for p in state.players[:2]
+    ]
+    assert state.players[named].pending_damage
+    assert not state.players[1 - named].pending_damage
+
+
 def test_a_killed_generator_draws_nothing_for_its_floor(monkeypatch):
     """A real level has neighbours to restamp, and the ROM leaves the floor alone."""
     state = _contact_state(MazeObjIds.GEN_GHOST1, fighting=True, seed=0)
@@ -727,6 +753,50 @@ def test_fighting_a_start_marker_with_no_thief_out_matches_the_rom():
         _python_record(state, slot) for slot in range(0, 1024)]
     assert [machine.r16(rom_exec._LINK + 2 * slot) & 0x3FF for slot in range(1024)] == [
         state.mobs.link[slot] & 0x3FF for slot in range(1024)]
+
+
+@pytest.mark.parametrize("nibble", [0, 5])
+def test_a_thief_fleeing_over_a_jump_it_never_took_matches_the_rom(nibble):
+    """0x4FB5A-0x4FB8C take the far pad's forward nibble unchecked. Seed 10877: the hero's jump
+    filled the route but not the nibble, which only the thief's own trip fills (0x4E73A), so
+    the fleeing thief read direction -1 and came out five cells right of the far pad."""
+    from gauntpy.game.coords import encode_hpos
+    from gauntpy.game.subsystems.thief import THIEF_ENTER_OK, THIEF_ESCAPE, thief_enter_tport
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    near, far, thief = _cell(4, 7), _cell(2, 13), _cell(4, 8)
+    _hero(state, 0, _cell(12, 12), coin_count=1)
+    state.mobs.hpos[_cell(12, 12)] |= 0x0C
+    state.level_players_active = 1
+    for pad in (far, near):
+        maze_place_object(state, pad, int(MazeObjIds.TRANSPORTER), 1)
+    state.mobs.create(
+        thief, tile=0x0EB4, hpos=encode_hpos(8 * 16 - 4), vpos=encode_vpos_at_y(4 * 16),
+        obj_type=int(MazeObjIds.PLAYERSTART),
+    )
+    state.thief_mob_slot = state.thief_current_pos = thief
+    state.thief_mode = THIEF_ESCAPE | THIEF_ENTER_OK | 0x04
+    state.thief_victim, state.thief_victim_pos = 0, _cell(12, 12)
+    state.thief_previous_pos, state.thief_next_pos = _cell(5, 7), near
+    state.thief_tport_timer = -1
+    state.tport_route_forward[1] = 0x200 | nibble     # far -> near; the thief never went
+    state.tport_route_reverse[2] = 0x104              # near -> far, as the hero's jump left it
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    result = machine.call(0x4FAD4, near)
+    assert machine.halted
+    ours = thief_enter_tport(state, near)
+    landing = far + 5 if nibble == 0 else _cell(3, 13)
+    assert state.thief_tport_dest == landing
+    assert (
+        result & 0xFFFF, machine.r16(0x904BE0), machine.r16(0x904BA6), machine.r16(0x904BA2),
+        machine.r16(0x904BD6), machine.r16(0x904BBE), machine.r16(0x905C54 + 2 * 2),
+    ) == (
+        ours & 0xFFFF, state.thief_tport_dest, state.thief_next_pos, state.thief_previous_pos,
+        state.thief_tport_timer & 0xFFFF, state.thief_tport_active, state.tport_route_forward[2],
+    )
+    assert [machine.record(slot) for slot in range(1024)] == [
+        _python_record(state, slot) for slot in range(1024)]
 
 
 # --- taking a tile: player_tile_interact (0x511AC) ------------------------------

@@ -63,6 +63,11 @@ _THIEF_DIRECTION_STEP_SIZE = (0x70, 0x60, 0xE0, 0xA0, 0xB0, 0x90, 0xD0, 0x50, 0x
 # Packed-route direction 0=N, 2=E, 4=S, 6=W.
 _ROUTE_COLUMN_DELTAS = (0, 1, 1, 1, 0, -1, -1, -1, 0)
 _ROUTE_ROW_DELTAS = (-0x20, -0x20, 0, 0x20, 0x20, 0x20, 0, -0x20, 0)
+# The words just before each table (0x5B648, 0x5B65A), which a route nibble of 0 reads as
+# direction -1: the column step is the last word of the table before, the row step is the
+# column table's direction 8.
+_UNSET_ROUTE_COLUMN_DELTA = 5
+_UNSET_ROUTE_ROW_DELTA = 0
 _PATH_GRID_COLUMNS = 44
 _PATH_GRID_ROW_STRIDE = 0x80
 # The thief can head off the bottom row, and 0x5103E reads what lies past it: row 23 of
@@ -922,11 +927,19 @@ def thief_enter_tport(state: GameState, transporter_pos: int) -> int:
         if state.thief_mode & THIEF_PURSUE
         else state.tport_route_forward[destination_id]
     )
+    # 0x4FB5A-0x4FB8C: no test of the nibble. The far pad's forward nibble is filled only
+    # when the thief itself goes through that pad (0x4E73A below), so a thief fleeing back
+    # over a jump it never took reads 0, direction -1: the word before each delta table,
+    # which lands it five columns right of the far pad.
     direction = (direction_route & 0x0F) - 1
-    if not 0 <= direction <= 7:
-        return 0
     destination_pad = pads[destination_id - 1]
-    landing = _advance_route_cell(destination_pad, direction) & 0x3FF
+    if direction < 0:
+        landing = (
+            (destination_pad & 0x3E0) + _UNSET_ROUTE_ROW_DELTA
+            + ((destination_pad + _UNSET_ROUTE_COLUMN_DELTA) & 0x1F)
+        ) & 0x3FF
+    else:
+        landing = _advance_route_cell(destination_pad, direction) & 0x3FF
     if (state.mobs.hpos[landing] & 0x0F) >= 0x0C:
         return 0
     from .player_transport import nearby_mob_clearance_test

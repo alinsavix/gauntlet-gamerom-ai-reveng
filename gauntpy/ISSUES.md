@@ -79,6 +79,29 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-290 · 600 more seeds, and two more differences
+
+Seeds 10600-11199, flown with `check_all.py --new-seeds 600 --first-seed 10600`, passed 598 of 600. The two that
+differed had a cause each, both gauntpy's:
+
+- **A thief fleeing over a jump it never took** (10877, `--pilot 3 --hoard`, frame 8927). `thief_enter_tport` takes the
+  far pad's step-off nibble with no test (0x4FB5A). A hero's jump writes the route (0x4E684), but the nibble is filled
+  only by the thief's own trip through that pad (0x4E73A), and here the hero had jumped from pad 1 to pad 2 long
+  before the thief came out, and the thief's chase used pad 2 alone. Fleeing back from pad 2, it read 0 as direction
+  -1, which reads the words before the delta tables at 0x5B64A and 0x5B65C, 5 and 0, and came out five columns right
+  of pad 1. gauntpy refused the move for a direction outside 0-7; it now takes the same step.
+- **A hero walking into a ghost charged the wrong hero** (11049, `--pilot 2 --warp --lose`, frame 9549). For a ghost,
+  acid or IT, `mob_collision_test` hands `monster_playerhit` the mover's record (0x52314), and the player charged is
+  that record's state word (0x495CA). After the two heroes had traded records round a lost hero, hero 1's record
+  named hero 0, who took the damage and the ten points. gauntpy passed the mover's index; it now reads the state word,
+  as the creature side (`_march_hit_player`) already did.
+
+The other range tests in `thief_enter_tport` (route and destination IDs) are kept: no flight has reached
+them, and what the ROM reads there is not modelled. Each fix has a test against the ROM in `test_rom_execution.py`,
+three of whose cases fail on the code before. doc/04, doc/05, doc/07, chapter 11 and the book's appendix of bugs
+describe both; while writing them up, a replay of seed 10877 showed the thief's chase skipping pad 1, not, as first
+drafted, a thief that arrived on the far side. Both flights now fly clean; seeds past 11199 have not been flown.
+
 ### S-289 · 600 new seeds, and the five differences they found
 
 The standing flights replay 50 seeds. `check_all.py --new-seeds N --first-seed S` flies their 41 kinds of pilot and
@@ -114,7 +137,7 @@ ROM only writes over, and `_supersorc_relocate` has lost a guard nothing could r
 Each has a test against the ROM in `test_rom_execution.py`, and 23 of those cases fail on the code before.
 doc/04, doc/07, doc/08 and the book's appendix of bugs describe the findings; doc/04 also had the ray marches' "clear"
 and "blocked" results the wrong way round. All eight flights now fly clean. Nothing about these cases is in the 50
-standing flights, which still pass; seeds past 10599 have not been flown.
+standing flights, which still pass. S-290 flew the next 600.
 
 ### S-288 · every hero move in the suite matches the ROM
 

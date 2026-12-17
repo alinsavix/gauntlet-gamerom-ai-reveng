@@ -708,7 +708,12 @@ stands here", and the lost hero is where they part:
   table (0x4F8EA), and lets a corner squeeze pass on (0x4FFB6 on). Only the thief's
   records carry 0x0F, and a hero can be left driving one: the grey Warrior's, after
   the thief's transport placeholder takes its record, still has the thief's type;
-- by the record's state word, which names the player a blow is charged to (0x495CA);
+- by the record's state word, which names the player a blow is charged to (0x495CA).
+  That holds from both sides: a creature's blow (0x413B0) and a hero walking into a
+  ghost, acid or IT, where `mob_collision_test` hands `monster_playerhit` the mover's
+  record from `active_mob_ids` (0x52314), not the mover's index. After two heroes have
+  traded records, the hero who walks into a ghost leaves the other with the damage and
+  the points (seed 11049 of `game_run.py --pilot 2 --warp --lose`, frame 9549);
 - by the cell its H and V words name: `player_try_move_core` ends at the cell test
   (0x424CA) on every call, moved or not, so a record whose words name another cell
   migrates there if it is empty. For a lost hero that is the bottom-left corner,
@@ -3539,6 +3544,20 @@ row bits as row 31 before the `& 0x3FF` at 0x50088. A first step down from row
 `thief_current_pos`, pointing back to `thief_previous_pos` (0x4FCA2-0x4FCD4).
 It first replaces whatever holds the destination with its placeholder (picture
 0x1709, type 0x0F, palette 0, or 1 for a mugger), a hero's record included.
+
+`thief_enter_tport` (0x4FAD4) takes the route from the pad the thief is entering,
+forward while pursuing and reverse while escaping, and the step-off direction from
+the far pad's word in the other table, with no test of either. A hero's jump writes
+the forward word's destination and the reverse word's step-off (0x4E684), but the
+forward word's step-off nibble is filled only by the thief's own trip through that
+pad (0x4E73A, called here). The reverse word names the pad the hero last jumped from,
+whether or not the thief's chase went that way, so a thief fleeing back over a jump it
+never took reads nibble 0 as direction -1, and
+0x4FB66/0x4FB7A read the words before the two delta tables: a column step of 5 (the
+last word of the table at 0x5B640) and a row step of 0 (the column table's
+direction 8). The landing is five columns right of the far pad, wrapping in its row,
+and the thief goes there if that cell is open and clear of records (0x4FB9A,
+0x50D14). Seed 10877 of `game_run.py --pilot 3 --hoard` does it at frame 8927.
 
 `door_open_start(packed_door_slot, player_index, door_object_type)`
 populates that player's two words in `door_endpoint_pos`/`door_endpoint_dir`.

@@ -280,6 +280,27 @@ run on such a case; it has not been watched on a whole machine.
 
 gauntpy reproduces it.
 
+## A thief that comes out of a transporter in the wrong place
+
+When the thief's victim takes a transporter, the game notes the jump:
+which pad leads to which, and on which side of the far pad the hero
+stepped off. The side to step off at the near pad, for the way back,
+is noted only when the thief itself goes through that pad on the
+chase.
+
+The heroes may jump about before the thief comes, and a fleeing thief
+can be sent back over a jump that was not on its own chase. In the
+game where this turned up, the hero had jumped from one pad to another
+long before the thief appeared, and the thief's chase used only the
+second pad. Fleeing back from it, the thief looked up the first pad's
+side, which was blank. The game does not check, and reads a number
+from just before its table of steps. The thief comes out five cells to
+the right of the first pad, if that cell is open, whatever lies
+between. This was seen with gauntpy and the original program run in
+step, and has not been watched on a whole machine.
+
+gauntpy reproduces it.
+
 ## A hero lost where the thief stood
 
 A hero who transports can land on the cell the thief has just walked
@@ -327,7 +348,9 @@ arrival's there, and both heroes then name that one record. In the
 scripted game they traded places more than once: one was left lost in
 the cell while the other walked on in a record still marked as the
 lost one's, so the blows the walker took were charged to the hero who
-could not move.
+could not move. The same holds when the walker is the one who runs
+into a ghost or a puddle of acid: the hero left in the lost cell takes
+the damage, and the ghost's points too.
 
 ![The Warrior before the landing, and the same room afterwards](img/appendix_thief_lost_hero.png)
 
@@ -570,6 +593,13 @@ Three mistakes sit in code that ordinary play never drives into them.
 - The exit on the thief: `thief_remove_and_drop_loot` is called at
   `0x5297E` and links the item through `mob_create` (`0x5DC58`); the
   exit's link word is stored whole at `0x529DE`. Issue log S-289.
+- The thief out of a transporter: `thief_enter_tport` (`0x4FAD4`)
+  reads the step-off nibble at `0x4FB5A` with no test and indexes the
+  delta tables at `0x5B64A` and `0x5B65C` with it less one; the words
+  before them, `5` and `0`, are the step for a blank nibble. The hero's
+  jump writes the route at `0x4E684`, and only the thief's own trip
+  fills the nibble, at `0x4E73A`. Reproduced by `game_run.py --pilot 3
+  --hoard --seed 10877` at frame 8927. Issue log S-290.
 - Landings: `nearby_mob_clearance_test` (`0x50D14`) skips neighbour
   cells at or below `0x20` or at or past `0x400`
   (`0x50DA0–0x50DAC`) and subtracts unwrapped words
@@ -596,6 +626,10 @@ Three mistakes sit in code that ordinary play never drives into them.
   (`0x407B6`). With the pilot's forced exit and feeding turned off, the
   escape clock reaches `0x5208` at frame 26,171 (`0x4AD0C`), the walls
   become exits, and the hero leaves at frame 26,172. Issue log S-253, S-254 and S-255.
+  A hero walking into a ghost or acid: `mob_collision_test` passes the
+  mover's record at `0x52314`, and `monster_playerhit` reads the player
+  from its state word at `0x495CA`; `game_run.py --pilot 2 --warp
+  --lose --seed 11049`, frame 9549. Issue log S-290.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
   `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table

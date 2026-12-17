@@ -444,7 +444,13 @@ def _player_fight_collision(
     ):
         from .monster_contact import monster_playerhit
 
-        monster_playerhit(state, player_index, slot)
+        # 0x52314 passes the mover's record, not its index, and 0x495CA charges the hero that
+        # record's state word names: after two heroes have shared a lost hero's record, the
+        # other hero takes the blow and the points (as in _march_hit_player).
+        victim = state.mobs.state(player.mob_slot)
+        if victim >= len(state.players):
+            raise RuntimeError(f"hero {player_index}'s record names player {victim}")
+        monster_playerhit(state, victim, slot)
         return -1
 
     if (obj_type == int(MazeObjIds.MONST_SORC)

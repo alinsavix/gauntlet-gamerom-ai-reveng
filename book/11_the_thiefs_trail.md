@@ -266,6 +266,10 @@ is not permission to overlap an obstructing occupant.
 Its approach supplies another piece of information. The thief came to P
 from C, so the return-side step-off points west from P. On escape it can
 reach Q from D, use the reverse pad connection to P, and emerge toward C.
+That step-off side at P is written only by the thief's own trip through
+P. A thief whose own chase did not go through P is sent there all the
+same, and the original then misreads the blank side; the
+[appendix of bugs](appendix_bugs.md) tells where it comes out.
 The high-nibble arrows then take it north to B and west to A. The arrow at
 C is the last one the outbound thief writes, at the moment it leaves C for
 the pad, pointing back the way it came; the pad itself gets none.
