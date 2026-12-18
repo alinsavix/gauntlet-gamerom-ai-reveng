@@ -2066,8 +2066,8 @@ class TestPlayerTport:
     def test_arms_the_transition_instead_of_moving(self):
         """0x504F2-0x5052A: the producer picks the cell and hands over.
 
-        The hero does not move on the pickup frame -- WP-14's loop 2 runs the
-        dissolve, this file relocates at the move milestone, and loop 2 re-forms
+        The hero does not move on the pickup frame -- WP-14's part 2 runs the
+        dissolve, this file relocates at the move milestone, and part 2 re-forms
         the hero at the far end.
         """
         state, source = self._world()
@@ -3543,7 +3543,7 @@ class TestTimedPowerSemantics:
 
 class TestTransportTransition:
     """players.py produces (pad, landing cell, phase, animation MOB) and WP-14's
-    ``main_score_update`` loop 2 consumes: dissolve at step 5, move at 0x0B,
+    ``main_score_update`` part 2 consumes: dissolve at step 5, move at 0x0B,
     re-form at 0x10, retire past 0x16.  Nothing commits immediately."""
 
     _HERO_PICTURE = 0x1E0D
@@ -3597,7 +3597,7 @@ class TestTransportTransition:
         player_transport.player_tport(state, 0, source)
         assert state.player_tport_phase[0] == 0
         self._frame(state)
-        assert state.player_tport_phase[0] == 1, "loop 2 owns the counter"
+        assert state.player_tport_phase[0] == 1, "part 2 owns the counter"
 
     def test_the_hero_dissolves_then_moves_then_re_forms(self):
         state, _, source = self._world()

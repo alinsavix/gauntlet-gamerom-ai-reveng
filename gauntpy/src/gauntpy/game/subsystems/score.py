@@ -99,9 +99,9 @@ def _remove_effect(state: GameState, channel: int) -> None:
     state.mobs.picture[0x0D + channel] = 0
 
 
-# ROM: part game:0x4715E | Extracted per-channel effect-aging third loop of main_score_update.
+# ROM: part game:0x4715E | Extracted per-channel effect-aging part of main_score_update.
 def _advance_effect(state: GameState, channel: int) -> None:
-    """Loop 3 of 0x4715E -- age one occupied shared effect channel."""
+    """Part 3 of 0x4715E -- age one occupied shared effect channel."""
     slot = 0x0D + channel
     picture = state.mobs.picture[slot]
     if picture == 0:
@@ -1149,7 +1149,7 @@ def main_msgbox_countdown(state: GameState) -> None:
 
 
 #: Fixed MOB slots the two transition passes drive (constants.SLOT_TPORT_ANIMS
-#: is 25-29). Loop 2 animates 25-28, one per player; loop 1b animates the
+#: is 25-29). Part 2 animates 25-28, one per player; part 1b animates the
 #: shared slot 29.
 _TPORT_ANIM_SLOT = 0x19          # + player index
 _THIEF_ANIM_SLOT = 0x1D
@@ -1177,7 +1177,7 @@ def _transition_picture(step: int) -> int | None:
 
 # ROM: part game:0x4715E | Extracted thief transition pass inside main_score_update; transporter/path calls are ordinary callees and not additional body correspondences.
 def _advance_thief_transition(state: GameState) -> None:
-    """Loop 1b (0x471BA-0x472C6) -- the thief's transporter dissolve.
+    """Part 1b (0x471BA-0x472C6) -- the thief's transporter dissolve.
 
     Gated on the shared animation MOB (slot 0x1D) having a picture. The counter
     at 0x904BD6 advances every frame; milestones act on even counts only.
@@ -1239,9 +1239,9 @@ def _advance_thief_transition(state: GameState) -> None:
 # ROM: part game:0x4715E | Extracted per-player transporter milestone loop from main_score_update.
 # ROM: merged game:0x50616,game:0x50B88 | Inlines tport_player_flash's save/0x1709 replacement and tport_restore_player_picture's restore; Python also clears the saved slot. Legacy state.py restore owner does not exist.
 def _advance_player_transition(state: GameState, player_index: int) -> None:
-    """Loop 2 (0x472CA-0x473C0) -- one player's transporter transition.
+    """Part 2 (0x472CA-0x473C0) -- one player's transporter transition.
 
-    Identical milestone machine to loop 1b, per player, on the animation MOB at
+    Identical milestone machine to part 1b, per player, on the animation MOB at
     slot 25+i and the phase counter ``player_tport_phase[i]`` (0x904BCE). The
     ROM's three helpers are the save (0x50616), the move (0x50662) and the
     restore (``tport_restore_player_picture`` 0x50B88).
@@ -1285,39 +1285,31 @@ def _advance_player_transition(state: GameState, player_index: int) -> None:
 
 # ROM: direct game:0x4715E | Main popup/effect/transport update boundary; individual loops are extracted and transporter save/restore bodies live in _advance_player_transition.
 def main_score_update(state: GameState) -> None:
-    """0x4715E -- three indexed loops plus the thief/effect transition pass.
+    """0x4715E -- one indexed loop, with the thief's transition inside its first pass.
+
+    The parts are numbered 1 (popup), 1b (thief), 2 (hero) and 3 (effect), as in doc/04 section 25.
 
     Popup timers, the shared thief transition, per-player transition MOBs, and
     the four ``mob_effect_anim_counter`` bytes. Projectile movement is **not**
     here; it is ``main_handle_shots``, an independent top-level call.
     """
-    # ------------------------------------------------------------------
-    # Loop 1: temporary popup timers (0x90493A[i*2]).
-    # Each slot maps to a floating score popup channel (slots 17-20 in the
-    # MOB table).  Decrement the timer; when it reaches zero, clear the
-    # picture at slot 0x11+i and drop that same slot from the depth chain --
-    # the ROM's mob_depth_remove(0x10+i) resolves to 0x11+i, see
-    # MobTable.depth_remove.
-    # ------------------------------------------------------------------
+    # One pass over the four indices (0x47174-0x474E8). Each ages its score popup, then its
+    # hero's transporter MOB, then its effect MOB. So a popup that a hero's landing on a
+    # treasure bag raises is aged in the same frame when its channel comes after the hero's
+    # index (59 frames left), and not when the channel has already been passed (60).
     for i in range(4):
         if state.score_display_timer[i] > 0:
             state.score_display_timer[i] -= 1
             if state.score_display_timer[i] == 0:
+                # 0x471A4: mob_depth_remove(0x10 + i) drops the popup's own slot, 0x11 + i;
+                # see MobTable.depth_remove.
                 state.mobs.picture[0x11 + i] = 0
                 state.mobs.depth_remove(0x10 + i)
-
-    # Loop 1b: the shared thief/effect transition. The ROM runs it inside the
-    # first pass of loop 1 only (0x471B4 tests the loop index), so it runs once
-    # per frame, not four times.
-    _advance_thief_transition(state)
-
-    # One pass over the four indices: a hero's transporter or transition MOB, then
-    # the shared effect MOB of the same index. The byte counter wraps, advances
-    # pictures only on even values, and releases the channel at the end of its ROM
-    # picture sequence. A hero's landing can start an effect in a channel this pass
-    # has already aged, so that effect sits out the frame.
-    for i in range(4):
+        if i == 0:
+            _advance_thief_transition(state)            # 0x471B4: the first index only
         _advance_player_transition(state, i)
+        # The effect's byte counter wraps, advances pictures only on even values, and
+        # releases the channel at the end of its ROM picture sequence.
         _advance_effect(state, i)
 
 

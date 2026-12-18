@@ -102,7 +102,7 @@ def test_msgbox_countdown_sequential_decrement() -> None:
 
 
 # ---------------------------------------------------------------------------
-# main_score_update -- Loop 1: popup timers
+# main_score_update -- Part 1: popup timers
 # ---------------------------------------------------------------------------
 
 def test_score_update_popup_timer_decrements() -> None:
@@ -174,7 +174,7 @@ def test_score_update_timer_zero_removes_the_popups_own_depth_entry() -> None:
 
 
 # ---------------------------------------------------------------------------
-# main_score_update -- Loop 3: effect animation counters
+# main_score_update -- Part 3: effect animation counters
 # ---------------------------------------------------------------------------
 
 def test_score_update_empty_effect_channels_do_not_age() -> None:
@@ -919,7 +919,7 @@ def test_thief_transition_cleanup_reprograms_the_route() -> None:
 
 
 def test_the_thief_pass_runs_once_per_frame_not_four_times() -> None:
-    """0x471B4 gates loop 1b on the loop index being zero."""
+    """0x471B4 gates part 1b on the loop index being zero."""
     state = _normal_state()
     state.mobs.picture[_THIEF_ANIM] = 0x1DCF
     state.thief_tport_timer = 0
@@ -930,7 +930,7 @@ def test_the_thief_pass_runs_once_per_frame_not_four_times() -> None:
 
 
 def test_transition_loops_do_not_disturb_effect_aging() -> None:
-    """Loop 3 still owns the four shared effect channels."""
+    """Part 3 still owns the four shared effect channels."""
     state = _normal_state()
     slot = 0x0D
     state.mobs.picture[slot] = 0x0EFC
@@ -994,7 +994,7 @@ def test_the_shot_cooldown_floors_at_zero_across_frames() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Effect picture tables -- ROM 0x576B6 / 0x576D2 / 0x576DA (§25 loop 3).
+# Effect picture tables -- ROM 0x576B6 / 0x576D2 / 0x576DA (§25 part 3).
 # ---------------------------------------------------------------------------
 
 def test_effect_picture_tables_match_their_rom_shapes() -> None:

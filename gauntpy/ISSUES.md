@@ -49,10 +49,11 @@ None of these is a known difference in play the harness can see; each is a limit
   on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. (The H words that test reads for cells
   0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
   reaches it at frame 27261. The column decides which words go: cell 0x400 + c files its link at 0x904000 + 2c and
-  its state at 0x904866 + 2c. Four of the 4,800 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
-  frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and three at cell 0x400, whose
+  its state at 0x904866 + 2c. Five of the 5,400 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
+  frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and four at cell 0x400, whose
   link word is `mazenum_current` (0x904000), so the maze number becomes 15360: 13746 (`--pilot 4 --thief`, frame 29765),
-  14336 (`--pilot 3 --warp --pricing 0`, frame 4725) and 14631 (`--pilot 2 --thief`, frame 6204) (S-296, S-297).
+  14336 (`--pilot 3 --warp --pricing 0`, frame 4725), 14631 (`--pilot 2 --thief`, frame 6204) and 15233
+  (`--pilot 4 --thief`, frame 5481) (S-296 to S-298).
   This is a bug in the original game, left unmodelled on purpose: reproducing it would
   mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
   (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
@@ -84,6 +85,21 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-298 · 600 more seeds, and the order inside main_score_update
+
+Seeds 14800-15399 passed 598 of 600. 15233 (`--pilot 4 --thief`, frame 5481) is the open row-31 thief squeeze (S-236):
+the thief at 0x3E0 goes to cell 0x400 and the maze number becomes 15360. The other was gauntpy's:
+
+- **A popup raised by a landing** (15354, `--pilot 2 --thief`, frame 5930). Hero 0's transporter landed it on a treasure
+  bag, whose score popup took channel 1. `main_score_update` (0x4715E) is one loop over four indices: it ages popup i,
+  then moves hero i, then ages effect i. So channel 1 was aged after the popup was raised, and the ROM's timer read 59
+  where gauntpy's read 60. gauntpy aged all four popups first; it now runs the ROM's single loop. The same order decides
+  which channel a popup takes when a later one is about to run out.
+
+`test_a_popup_raised_by_a_landing_is_aged_in_the_same_pass_as_the_rom_does` runs five cases against the ROM; the two
+where the order matters fail on the code before, and the other three hold on both. 15354 now flies 30,000 frames clean.
+doc/04 section 25 described three loops run one after another; it now describes one. Seeds past 15399 have not been flown.
+
 ### S-297 · two thief entries on MAME, 600 more seeds, and a crash in the treasure countdown
 
 **MAME.** Both newer thief entries hold, each on every pass under `--follow`, and MAME's own trace shows the event itself:
@@ -111,8 +127,7 @@ set is always cleared at ten seconds before it is read. That holds only after a 
 voice silent until then; doc/04 and doc/05 are corrected.
 
 `test_a_leftover_fake_countdown_speaks_the_bytes_the_rom_does` compares the sounds for every second from 6 to 26 but 10,
-for each of the four sets, and fails on the code before for all four. 14328 now flies clean; seeds past 14799 have not
-been flown.
+for each of the four sets, and fails on the code before for all four. 14328 now flies clean; S-298 flew the next 600.
 
 ### S-296 · 600 more seeds, and the thief off the bottom row again
 

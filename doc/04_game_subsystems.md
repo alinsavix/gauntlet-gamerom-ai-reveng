@@ -1803,7 +1803,7 @@ channels for transporter arrivals and dissolving movable walls; the separate
 pad-animation block is slots 25–29 —
 initializes its picture to 0x924, copies the source MOB's tile-aligned position,
 inserts it into the depth list, and initializes one of the four byte animation
-counters at 0x90497C–0x90497F to 0xFF.  Loop 3 of `main_score_update`
+counters at 0x90497C–0x90497F to 0xFF.  Part 3 of `main_score_update`
 (0x4715E), not a separate function at 0x47DAE, increments those counters every
 frame; on even counter values it indexes `score_star_picture_cycle` (0x576B6)
 and removes the effect after counter/2 reaches 0x0E.  Address 0x47DAE is the
@@ -2471,7 +2471,8 @@ coin poll.
 `playfield_showscore(uint16 source_mob_slot, uint16 popup_type_index) -> void`
 scans `ram.score_display_timer` (`0x90493A`, 4 slots) for a free slot. It
 copies the source MOB position, selects a picture from the 15-longword table
-at 0x579F2, offsets the popup by type, and places it for 60 frames. If all
+at 0x579F2, offsets the popup by type, and places it for 60 frames (59 when a transporter landing raises it in a channel
+`main_score_update` has yet to age in that call, section 25). If all
 four popup channels are occupied it returns without replacing one.
 The adaptive food path calls it with the parallel byte table at 0x5B774; the
 special score-bag path derives the popup index from the value at 0x904B56.
@@ -3740,16 +3741,24 @@ for an empty destination and can insert a second time.
 
 **Confidence: Verified** for loop partitions, timers, and effect transitions.
 
-Three indexed loops run per frame, with an additional inline transition pass
-between the first and second loops:
+One loop (0x47174–0x474E8) runs over the four indices `d4` each frame. Each pass
+does all of its index's work, in the order below, before the next index starts;
+part 1b runs only in the first pass (0x471B4).
 
-**Loop 1 (temporary popup timers):** Decrements timers at `0x90493A[d4*2]`. When zero, clears the picture for physical animation slot `d4+0x11` and removes its depth entry via `mob_depth_remove(d4+0x10)`.
+**Part 1 (temporary popup timers):** Decrements timers at `0x90493A[d4*2]`. When zero, clears the picture for physical animation slot `d4+0x11` and removes its depth entry via `mob_depth_remove(d4+0x10)`.
 
-**Loop 1b (shared thief/effect transition):** Animates the shared effect MOB at `0x902000[0x3A]`. At counter 5 it saves and unlinks the thief; at 0x0B it creates the temporary effect through 0x47CFE; at 0x10 it restores the thief; and at 0x17 or later it cleans up.
+**Part 1b (shared thief/effect transition):** Animates the shared effect MOB at `0x902000[0x3A]`. At counter 5 it saves and unlinks the thief; at 0x0B it creates the temporary effect through 0x47CFE; at 0x10 it restores the thief; and at 0x17 or later it cleans up.
 
-**Loop 2 (per-player transitions):** Uses the same milestone structure for per-player transporter/transition MOBs through helpers 0x50616, 0x50662, and 0x50B88.
+**Part 2 (per-player transitions):** Uses the same milestone structure for per-player transporter/transition MOBs through helpers 0x50616, 0x50662, and 0x50B88.
 
-**Loop 3 (effect MOB animations):** Updates the four `mob_effect_anim_counter` bytes at `0x90497C` and selects pictures from tables at 0x576B6, 0x576D2, and 0x576DA according to each counter's range. An effect that has run its course is unlinked with `mob_depth_remove` (0x4741A) and only its picture word is cleared (0x4742A); its H and V words stay, and the thief reads them as cells 0x40D–0x410 from past row 31.
+**Part 3 (effect MOB animations):** Updates the four `mob_effect_anim_counter` bytes at `0x90497C` and selects pictures from tables at 0x576B6, 0x576D2, and 0x576DA according to each counter's range. An effect that has run its course is unlinked with `mob_depth_remove` (0x4741A) and only its picture word is cleared (0x4742A); its H and V words stay, and the thief reads them as cells 0x40D–0x410 from past row 31.
+
+The order shows when part 2 lands a hero on a tile that starts something. A
+treasure bag raises a score popup in the first free channel: a channel after the
+hero's own index is aged later in the same call, so its popup starts at 59
+frames, while one at or before it starts at 60. An effect
+the landing starts is aged in that call too if its channel is the hero's own index
+or later, since part 3 follows part 2.
 
 Projectile movement is separate: `main_handle_shots` (0x474F6) is an
 independent top-level main-loop call, not a `main_score_update` sub-function.

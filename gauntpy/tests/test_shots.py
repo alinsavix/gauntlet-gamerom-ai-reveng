@@ -2278,7 +2278,7 @@ class TestHudLatches:
 
 
 class TestScoreEffectAnimationInterop:
-    """The impact/dissolve MOBs WP-7 spawns must age under WP-14's loop 3."""
+    """The impact/dissolve MOBs WP-7 spawns must age under WP-14's part 3."""
 
     def test_an_impact_effect_ages_and_expires(self):
         from gauntpy.game.subsystems.score import main_score_update

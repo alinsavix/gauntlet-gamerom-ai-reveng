@@ -263,7 +263,7 @@ def player_tport(state: GameState, player_index: int,
     Port note: the ROM hands the motion to the per-frame transition machine and
     so does this port.  ``player_tport`` is purely the producer -- it picks the
     pad and the landing cell, arms the phase, and returns.  WP-14's
-    ``main_score_update`` loop 2 then runs the milestones and this file's
+    ``main_score_update`` part 2 then runs the milestones and this file's
     ``tport_player_move`` performs the relocation at step 0x0B.
     """
     from .player_movement import (
@@ -342,8 +342,8 @@ def player_tport(state: GameState, player_index: int,
     landing = _landing_cell(state, destination)
 
     # 0x504F2-0x5052A / 0x50606: arm the transition and hand over.  The hero
-    # does not move on this frame -- loop 2 dissolves it, this file's
-    # tport_player_move relocates it at the move milestone, and loop 2 re-forms
+    # does not move on this frame -- part 2 dissolves it, this file's
+    # tport_player_move relocates it at the move milestone, and part 2 re-forms
     # it at the destination.
     tport_transition_arm(state, player_index, destination, landing)
     return -2                                                     # 0x5060A
@@ -541,16 +541,16 @@ def tport_transition_arm(state: GameState, player_index: int,
         ``player_tile_or_tport_dest``) -- the *cell the hero lands on*, which
         ``tport_player_move`` reads and which ``main_scroll_playfield`` pans the
         camera towards while the hero is in flight;
-      * ``player_tport_phase[p]`` (0x904BCE) -- 0, which both starts loop 2's
+      * ``player_tport_phase[p]`` (0x904BCE) -- 0, which both starts part 2's
         milestone counter and, being non-negative, freezes this player's
         gameplay at 0x4A7E8 until the transition retires;
 
     plus ``handle_tport`` for the per-player animation MOB at slot 25+p, whose
-    picture is loop 2's own gate (``main_score_update`` 0x472CA).
+    picture is part 2's own gate (``main_score_update`` 0x472CA).
 
     **Nothing moves here.**  The save, the move, the restore and the teardown
     are milestones 5, 0x0B, 0x10 and >0x16 of that counter, one every other
-    frame, and WP-14's loop 2 drives all four.
+    frame, and WP-14's part 2 drives all four.
     """
     state.player_tport_type[player_index] = destination_pad      # 0x5051A
     state.player_tile_or_tport_dest[player_index] = landing_cell           # 0x50606
@@ -562,7 +562,7 @@ def tport_transition_arm(state: GameState, player_index: int,
 def tport_player_move(state: GameState, player_index: int) -> None:
     """0x50662 -- the move milestone of the transition (step 0x0B).
 
-    Loop 2 reaches this step at 0x47324, between the picture save at 0x50616
+    Part 2 reaches this step at 0x47324, between the picture save at 0x50616
     and the restore at 0x50B88, so the hero is invisible for exactly the frames
     it is being relocated.  WP-14 owns the counter and the two picture helpers;
     the *position* is this file's, so the milestone is watched here rather than

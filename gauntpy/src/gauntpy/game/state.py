@@ -606,10 +606,10 @@ class GameState:
     # below the box (0x4CCDC-0x4CD02).
     dialog_pos_ptr: int = 0
     # 0x904BD6 ``thief_tport_timer``: the shared thief/effect transition
-    # counter main_score_update's loop 1b advances. 0xFFFF/-1 = idle. Its two
+    # counter main_score_update's part 1b advances. 0xFFFF/-1 = idle. Its two
     # companions are 0x904BCC (the thief picture saved across the dissolve) and
     # 0x904BE0 (the slot the thief re-emerges in). WP-14 owns them because
-    # loop 1b is their only reader; WP-10 arms them when a thief teleports.
+    # part 1b is their only reader; WP-10 arms them when a thief teleports.
     # It boots 0 and is parked at -1 only when a thief is deployed (0x4DFA2), leaves (0x4F6A2)
     # or ends a transport (0x4725A); a thief's transport starts it at 0 (0x4FC24).
     thief_tport_timer: int = 0
@@ -620,7 +620,7 @@ class GameState:
     tport_route_forward: list[int] = field(default_factory=lambda: [0] * 33)
     tport_route_reverse: list[int] = field(default_factory=lambda: [0] * 33)
     # 0x904BC4 ``tport_saved_picture``: one word per player, the hero's MOB
-    # picture parked across a transporter transition by loop 2's save milestone
+    # picture parked across a transporter transition by part 2's save milestone
     # and put back by ``tport_restore_player_picture`` (0x50B88).
     player_tport_saved_picture: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS

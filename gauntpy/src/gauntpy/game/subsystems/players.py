@@ -253,7 +253,7 @@ def _advance_player_sprite(state: GameState, player_index: int, *,
         state.player_shooting[player_index] = 0
 
 #: ``player_tport_phase`` value at which the transition's move milestone lands.
-#: WP-14's loop 2 counts the phase up one per frame and acts on ``phase >> 1``
+#: WP-14's part 2 counts the phase up one per frame and acts on ``phase >> 1``
 #: when the phase is even, so step 0x0B -- ``tport_player_move`` at 0x47324 --
 #: is phase 0x16.  Its idle sentinel is negative (the ROM stores 0xFFFF).
 _TRANSITION_MOVE_PHASE = 0x0B * 2
@@ -571,11 +571,11 @@ def main_move_players(state: GameState) -> None:
             # 60-frame damage sample window (§4.3 / 0x50E34).
             player_damage_sample_update(state, player_index)
 
-            # 0x4A7E2-0x4A7EC: a non-negative transport phase means WP-14's loop 2
+            # 0x4A7E2-0x4A7EC: a non-negative transport phase means WP-14's part 2
             # is running this player's dissolve/move/re-form, so everything below --
             # power timers, forcefield, movement, pickups, shooting, animation --
             # is skipped until the transition retires and the phase goes negative
-            # again. Loop 2 calls ``tport_player_move`` at the move milestone.
+            # again. Part 2 calls ``tport_player_move`` at the move milestone.
             if state.player_tport_phase[player_index] >= 0:
                 continue
 

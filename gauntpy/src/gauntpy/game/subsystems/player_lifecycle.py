@@ -192,8 +192,8 @@ def player_inv_update(state: GameState, player_index: int) -> None:
 
     Every pickup that changes ``keysnum``, ``potionsnum`` or ``powers`` calls
     it (0x515E4-0x51E0E), ``setup_infopanel`` calls it as part of the panel
-    rebuild (0x45522), and loop 3 of ``main_score_update`` calls it every frame
-    (0x470BA).  It is a pure draw: the ROM never touches ``player_redraw`` here,
+    rebuild (0x45522), and ``main_handle_potions`` calls it when a potion
+    is drunk (0x470BA).  It is a pure draw: the ROM never touches ``player_redraw`` here,
     because it is not asking for a redraw later -- it is doing one now. It does
     not draw the health or multiplier field; producers of those raise
     ``player_redraw`` bit 1 for ``main_score_display``.

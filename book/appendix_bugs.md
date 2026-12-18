@@ -216,9 +216,9 @@ it was watched, with the wrong number in place and the thief stuck in
 its impossible cell.
 
 This is rare: it needs the thief's route, the maze and the empty word
-to line up. Five of the reconstruction's scripted games have found
-it, four of them among 4,800 flown to look for differences; in three
-of those four, what was overwritten was the maze number.
+to line up. Six of the reconstruction's scripted games have found
+it, five of them among 5,400 flown to look for differences; in four
+of those five, what was overwritten was the maze number.
 
 gauntpy reproduces the thief heading down. It does not reproduce the
 marker filed outside the maze: it keeps that cell inside the maze, and

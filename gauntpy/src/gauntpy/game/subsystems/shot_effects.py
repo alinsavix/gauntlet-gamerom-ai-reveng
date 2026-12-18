@@ -137,7 +137,7 @@ def tport_cycle_start(state: GameState, slot: int,
     """0x47C0E -- start a transporter-cycle dissolve effect on ``slot``.
 
     The ROM always claims a channel, replacing ``animation_channel`` when all
-    four are occupied, then seeds the counter with 0xFF so loop 3 of
+    four are occupied, then seeds the counter with 0xFF so part 3 of
     ``main_score_update`` begins at frame zero on its next tick.
     """
     effect_slot = _claim_effect_slot(

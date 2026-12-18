@@ -896,6 +896,49 @@ def test_a_hero_starting_while_its_hurt_flash_runs_keeps_it_as_the_rom_does():
     assert machine.r16(0x904AE6 + 2 * 2) == joining.damage_sample_timer == 60
 
 
+@pytest.mark.parametrize("hero,timers,after", [
+    (0, [0, 0, 0, 0], [60, 0, 0, 0]), (0, [23, 0, 0, 0], [22, 59, 0, 0]),
+    (0, [23, 1, 0, 0], [22, 0, 59, 0]), (1, [23, 0, 0, 0], [22, 60, 0, 0]),
+    (1, [23, 1, 0, 0], [22, 60, 0, 0]),
+])
+def test_a_popup_raised_by_a_landing_is_aged_in_the_same_pass_as_the_rom_does(hero, timers, after):
+    """0x47174-0x474E8 is one loop: index i ages popup i, then moves hero i. A popup that hero i's
+    landing on a treasure bag raises in a later channel loses a frame at once, and a later channel
+    about to run out is still taken. Seed 15354: gauntpy aged all four popups before any hero."""
+    from gauntpy.game.subsystems.score import main_score_update
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    start, landing = _cell(6, 6), _cell(6, 8)
+    _hero(state, hero, start, coin_count=1)
+    state.mobs.hpos[start] |= 0x0C + hero
+    state.level_players_active = 1
+    maze_place_object(state, landing, int(MazeObjIds.TREASURE_BAG), 1)
+    state.special_bonus_score = 100
+    state.score_display_timer = list(timers)
+    for channel, timer in enumerate(timers):
+        if timer:
+            state.mobs.create(0x11 + channel, tile=0x1C88, hpos=state.mobs.hpos[landing],
+                              vpos=state.mobs.vpos[landing], obj_type=0, link_into_chain=False)
+            state.mobs.insert(0x11 + channel, depth_key=landing)
+    state.mobs.create(0x19 + hero, tile=0x17A2, hpos=state.mobs.hpos[landing],
+                      vpos=state.mobs.vpos[landing], obj_type=0, link_into_chain=False)
+    state.mobs.insert(0x19 + hero, depth_key=landing)
+    state.player_tport_type[hero], state.player_tile_or_tport_dest[hero] = 0, landing
+    state.player_tport_phase[hero] = 2 * 0x0B - 1
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.install_slapstic()
+    for i in range(4):
+        machine.w16(0x90493A + 2 * i, timers[i])
+        machine.w16(0x904BCE + 2 * i, state.player_tport_phase[i] & 0xFFFF)
+    machine.w16(0x904B56, 100)
+    machine.call(0x4715E)
+    assert machine.halted
+    main_score_update(state)
+    assert machine.player_slot(hero) == state.players[hero].mob_slot == landing
+    assert [machine.r16(0x90493A + 2 * i) for i in range(4)] == state.score_display_timer == after
+    assert [machine.picture(0x11 + i) for i in range(4)] == state.mobs.picture[0x11:0x15]
+
+
 # --- taking a tile: player_tile_interact (0x511AC) ------------------------------
 
 _TAKEN = [
