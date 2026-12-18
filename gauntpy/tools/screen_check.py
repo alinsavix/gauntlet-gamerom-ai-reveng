@@ -106,6 +106,9 @@ SCREENS: dict[str, tuple[tuple[str, ...], int, tuple[int, ...]]] = {
     # A secret room's task done: 5,000 a coin to its winner, and the winner's name entry after it.
     "secret-bonus-316": (("--pilot", "4", "--secret", "--warp", "--seed", "316"), 15640,
                          _every(40, 16440, 15680)),
+    # A thief's transport leaves a Death with picture 0 (6105), drawn as tile 0, and a ghost stepping
+    # onto it locks the game up at 6114 (S-300).
+    "blank-death-16227": (("--pilot", "1", "--thief", "--seed", "16227"), 6000, _every(4, 6112, 6072)),
 }
 
 

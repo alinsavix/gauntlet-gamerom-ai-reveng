@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from ..constants import GameMode, MazeObjIds
+from ..mob import EndlessWalk
 from ..state import GameState
 from .display import ALPHA_PALETTE_INIT
 from .monster_state import _ANIM_ACID_IDLE, monster_update_anim_tile
@@ -326,7 +327,7 @@ def _potion_scan_order(state: GameState, start_slot: int) -> Iterator[int]:
         # 0x4170E: one more entry, then stop at whatever follows it.
         end = mobs.next_slot(slot) or mobs.depth_list_head
         finish = True
-    raise RuntimeError("cycle detected in the potion scan")
+    raise EndlessWalk("cycle detected in the potion scan")
 
 
 # ROM: part game:0x40E6A | Extracts per-target potion matrix, reveal, destruction and generator-demotion branches.

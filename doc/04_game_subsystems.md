@@ -3680,6 +3680,20 @@ The chain routines keep both in step:
   band down that was empty or named the record to its successor. A managed slot is
   row 0 to the first two, so a further entry it headed keeps naming it.
 
+None of the walks is bounded, and the guard in `moblist_insert` reads only the
+picture: 0 or 0x8000 means the slot is free. A record that is linked but has
+picture 0 is therefore linked again. Its walk stops after the record itself, so the
+record becomes its own predecessor and its own successor, and unless the mover was
+the next record in the chain (whose removal repairs the link) any later walk past it
+never ends. The thief's transport can make such a record: 0x471F6 saves the picture
+of `thief_current_pos`, which is 0 if the thief has lost its record, and 0x4723A
+writes it to the destination eleven steps later, whatever is there by then. Seed
+16227 of `game_run.py --pilot 1 --thief` does it to a Death at cell 0xD7 at frame
+6105, and a ghost steps there at 6114. The ROM then stays in 0x5DCFE–0x5DD2E until
+VBLANK has counted 0x40 unanswered frames (0x401BE) and jumps to the watchdog abort
+at 0x40146. MAME stops on the same pass and resets 1.2 seconds later. Until then the
+Death is drawn as tiles 0-8, since the MOB hardware does not test the picture.
+
 Every MOB ID indexes five parallel word arrays. The low ten bits of the two
 link/state words make the shared chain doubly linked; the global head and all
 64 vertical-band heads enter that same ordered chain at different positions.
@@ -3714,6 +3728,15 @@ The 32 words at 0x904940 are `mob_depth_key` values for the managed low MOB
 slots. They break ordering ties and record the explicit key supplied to the
 0x5DF5A–0x5DF9C placement wrappers; they are not a second backward-link table.
 The former description was **Contradicted**.
+
+Only the placement and removal routines write the keys. Loading a level clears the
+band entries (0x5FD14) but not the keys, so a shot still in flight as a level ends
+leaves its key in its slot. It matters when something else is put in that slot: a
+thief on the top row stands in a shot's slot (cells 1-12), `main_handle_shots`
+takes its record for a shot off the screen and removes it with `mob_depth_remove`, and the
+walk down the band entries starts from the old key (seed 16395 of `game_run.py
+--pilot 1 --shoot`, frame 18419). Entries 0-2 then go on naming the removed record, and
+`main_move_monsters` takes its first record from them (0x49094-0x490AA).
 
 The removal APIs intentionally differ:
 

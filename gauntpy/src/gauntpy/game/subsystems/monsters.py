@@ -59,7 +59,7 @@ from ..constants import (
     MazeObjIds,
 )
 from ..coords import POS_SHIFT
-from ..mob import LINK_MASK, UPPER_MASK, UPPER_SHIFT
+from ..mob import LINK_MASK, UPPER_MASK, UPPER_SHIFT, EndlessWalk
 from ..state import GameState
 from .sound import sound_play as _sound_play
 
@@ -281,7 +281,7 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
         # 0x414DE-0x414FA: take the marker as well, then stop at the record after it.
         state.monster_iter_ptr = mobs.next_slot(slot) or mobs.depth_list_head
         state.monster_walk_finish = True
-    raise RuntimeError("cycle detected in the monster walk")
+    raise EndlessWalk("cycle detected in the monster walk")
 
 
 # The types the walk acts on: everything else leaves 0x40FB4 for the next record.

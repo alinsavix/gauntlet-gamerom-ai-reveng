@@ -681,6 +681,12 @@ class TestSizedBlockContract:
         with pytest.raises(AssetError, match="No known sprite"):
             store.sprite(0x0001, kind="wizard")
 
+    def test_picture_zero_with_a_size_is_the_block_at_tile_zero(self):
+        """Not gex's blank item: MAME shows tiles 0-8 for a 3x3 record with picture 0 (S-300)."""
+        stamp = AssetStore().sprite(0, size=(3, 3))
+        assert (stamp.width, len(stamp.data)) == (3, 9)
+        assert any(any(row) for tile in stamp.data for row in tile)
+
     def test_a_marker_word_still_errors_even_with_a_size(self):
         """Markers are checked first: a wall is drawn by the playfield layer,
         and a size does not turn one into a sprite."""

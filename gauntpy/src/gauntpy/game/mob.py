@@ -83,6 +83,12 @@ def _s16(value: int) -> int:
 LINKABLE_PICTURES = (0, 0x8000)
 
 
+class EndlessWalk(RuntimeError):
+    """A walk of the depth chain that can never finish. The ROM has no such guard: it reads on
+    until the VBLANKs it leaves unanswered reach 0x40 (0x401BE), and the board resets. Play can
+    reach it: a monster stepping onto a linked record whose picture is 0 links it twice (S-300)."""
+
+
 class MobTable:
     """The 1024 MOB slots plus the depth chain that orders them."""
 
@@ -222,7 +228,7 @@ class MobTable:
             slot = self.next_slot(slot)
             seen += 1
             if seen > NUM_MOB_SLOTS:
-                raise RuntimeError("cycle detected in MOB depth chain")
+                raise EndlessWalk("cycle detected in MOB depth chain")
 
     # ROM: helper | Python iterator convenience entering through a cumulative SLIP bookmark.
     def iter_from_band(self, band: int) -> Iterator[int]:
@@ -267,7 +273,7 @@ class MobTable:
                 break
             prev, nxt = nxt, link[nxt] & LINK_MASK
         else:
-            raise RuntimeError("cycle detected in MOB depth chain")
+            raise EndlessWalk("cycle detected in MOB depth chain")
         if not sorted_by_key:
             link[slot], state_link[slot] = nxt, prev                  # 0x5DD30-0x5DD34
         if nxt:

@@ -1765,7 +1765,11 @@ def reset_and_load_level(
         decoded = decode_maze(mazenum)
     except MazeError:
         return False
+    # No level load clears the 32 depth keys (0x904940): a shot in flight as the level ends leaves
+    # its key, and a record put in that slot by hand is later removed by it (0x5E0CA).
+    depth_key = state.mobs.depth_key
     state.mobs = MobTable()
+    state.mobs.depth_key[:] = depth_key
     state.level_players_active = 0
     _setup_decoded_level(state, level_number, mazenum, decoded)
     return True

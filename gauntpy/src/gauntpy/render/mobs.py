@@ -259,10 +259,10 @@ def iter_visible_mobs(
     that cell, so the walk has to start (and stop) far enough out that no
     partly-visible MOB is skipped before the bounding box gets to judge it.
 
-    Yields only MOBs that are occupied, have a nonzero picture (picture 0 is
-    "nothing to draw" -- also what the fixed-slot placeholders and the
-    chain's own null terminator use), and whose bounding box intersects the
-    viewport. Horizontally off-screen MOBs are skipped but the walk
+    Yields every linked MOB whose bounding box intersects the viewport. The
+    hardware does not test the picture: a linked record with picture 0 shows
+    tile 0, as the Death a thief's transport blanked does on MAME (S-300).
+    Horizontally off-screen MOBs are skipped but the walk
     continues (the chain is band-sorted, not x-sorted, so an out-of-band-y
     MOB can still be anywhere in x).
     """
@@ -286,11 +286,7 @@ def iter_visible_mobs(
         band = mobs.band_of(slot)
         if not wrapped_y and band > last_band:
             break
-        if not mobs.is_occupied(slot):
-            continue
         picture = mobs.picture[slot]
-        if picture & 0x7FFF == 0:
-            continue
 
         x, _, palette = decode_hpos(mobs.hpos[slot])
         v_anchor, width_tiles, height_tiles = decode_vpos(mobs.vpos[slot])

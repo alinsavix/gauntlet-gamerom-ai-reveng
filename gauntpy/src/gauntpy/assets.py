@@ -729,7 +729,9 @@ class AssetStore:
             tiles = tuple(range(masked, masked + entity.xsize * entity.ysize))
             return self.stamp(tiles, entity.xsize, entity.ptype, pal_num)
         # Placed maze objects: treasure, keys, potions, food, power-ups, etc.
-        item = item_stamp_for_picture(picture)
+        # gex lists picture 0 as a blank 2x2 item; the hardware draws tiles 0 up at the
+        # record's own size, which is not blank (S-300).
+        item = item_stamp_for_picture(picture) if masked or size is None else None
         if item is not None:
             return item
         # Named by nothing -- but a caller holding the MOB record still knows

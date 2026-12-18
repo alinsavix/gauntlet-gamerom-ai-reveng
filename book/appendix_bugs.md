@@ -216,9 +216,9 @@ it was watched, with the wrong number in place and the thief stuck in
 its impossible cell.
 
 This is rare: it needs the thief's route, the maze and the empty word
-to line up. Six of the reconstruction's scripted games have found
-it, five of them among 6,000 flown to look for differences; in four
-of those five, what was overwritten was the maze number.
+to line up. Seven of the reconstruction's scripted games have found
+it, six of them among 6,600 flown to look for differences; in five
+of those six, what was overwritten was the maze number.
 
 gauntpy reproduces the thief heading down. It does not reproduce the
 marker filed outside the maze: it keeps that cell inside the maze, and
@@ -417,6 +417,48 @@ open corner and the tangle come from games of two heroes flown in step
 with the original program and replayed on MAME, where all three agree
 for 700 and 2,600 frames. The hero who walks out and waits was seen
 only in step with the original program, not on MAME.
+
+## The blank Death that stops the game
+
+Very rarely, the original freezes solid. The picture stops, and about
+a second later the screen goes black and the cabinet restarts, taking
+the game and every hero with it.
+
+It is the end of a chain of the accidents above. In the scripted game
+that found it, the thief transports onto the spot where the Warrior is
+standing, and its marker takes the Warrior's record. The Warrior then
+transports away and takes the record along, so the thief has no
+position of its own, and wanders off as a thief that is not anywhere.
+It transports once more, again onto the Warrior's spot. As it
+dissolves the game saves its picture, to put back when it arrives, and
+a thief that is not anywhere has picture number zero. By the time it
+arrives the Warrior has gone and Death has stepped there, and the game
+puts picture zero on Death.
+
+![Death beside the ghosts, and a blue and grey block in its place](img/appendix_blank_death.png)
+
+*From MAME, level 208, eight frames apart. The Warrior is in the ring
+of sparks, transporting. On the left, Death is the black figure across
+the wall from it. On the right Death is the blue and grey block: the
+first scraps in the graphics chips, which is what picture zero looks
+like. Two frames later the game stops.*
+
+To the rest of the program, picture zero means an empty square. So a
+ghost steps onto Death's square, and the game adds that square to its
+list of things to draw, where it already is. The list now leads from
+that square back to itself, and the next time the game follows it past
+there, it goes round for ever.
+
+The original has a safeguard for this. The screen refresh goes on
+interrupting the stuck program sixty times a second, and when it has
+counted sixty-four refreshes with no answer it stops on purpose, so
+that the cabinet's watchdog circuit restarts the machine.
+
+MAME does exactly this, on the same frame. gauntpy draws the same
+block and reaches the same endless list on the same frame, but stops
+with an error instead of restarting. This was one game in 6,600 flown
+to look for differences, and those games seek out transporters and the
+thief far more than people do.
 
 ## Looking past the edges of the maze
 
@@ -756,6 +798,14 @@ Three mistakes sit in code that ordinary play never drives into them.
   mover's record at `0x52314`, and `monster_playerhit` reads the player
   from its state word at `0x495CA`; `game_run.py --pilot 2 --warp
   --lose --seed 11049`, frame 9549. Issue log S-290.
+- The blank Death: the thief's transport saves the picture at
+  `0x471F6`, with no thief there, and restores it at `0x4723A`;
+  `moblist_insert` tests only the picture (`0x5DCBC`), and its walk
+  never leaves `0x5DCFE–0x5DD2E`. VBLANK gives up at 64 unanswered
+  frames (`0x401BE`, to `0x40146`). `game_run.py --pilot 1 --thief
+  --seed 16227`, frames 6,024, 6,042, 6,072, 6,083, 6,105 and 6,114;
+  on MAME the reset comes 1.2 seconds after the last pass. The
+  pictures are frames 6,104 and 6,112. Issue log S-300.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
   `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table

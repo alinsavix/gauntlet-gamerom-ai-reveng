@@ -38,6 +38,7 @@ import rom_exec  # noqa: E402
 from rom_exec import registers  # noqa: E402
 from gauntpy.game.constants import MONSTER_TYPES, GameMode, MazeObjIds, PlayerStatus  # noqa: E402
 from gauntpy.game.mainloop import tick  # noqa: E402
+from gauntpy.game.mob import EndlessWalk  # noqa: E402
 from gauntpy.game.subsystems import sound  # noqa: E402
 from gauntpy.game.subsystems.level_transitions import maze_checknum, player_exit_sequence  # noqa: E402
 from gauntpy.game.subsystems.eeprom import encode_initials  # noqa: E402
@@ -190,6 +191,10 @@ def _ram_differences(ram: bytes, state) -> list[str]:
                 out.append(f"ram {field}[{index}] {address + index * stride:#x}: ROM {rom:#x} PY {value:#x}")
                 break
     return out
+
+
+class LockUp(Exception):
+    """The ROM's pass never ends and gauntpy's walk of the same chain is endless too."""
 
 
 class Lockstep:
@@ -416,6 +421,12 @@ class Lockstep:
         cpu.emu_start(0x42A86, 0x42B66, count=120_000_000)
         pc = cpu.reg_read(registers.UC_M68K_REG_PC)
         if pc != 0x42B66:
+            # The original can lock up: a walk of a depth chain that loops never ends (S-300).
+            # gauntpy agrees when it finds the same frame's walk endless too.
+            try:
+                tick(state)
+            except EndlessWalk as walk:
+                raise LockUp(f"frame {self.frame}: the ROM never leaves {pc:#x}; gauntpy: {walk}") from walk
             raise RuntimeError(f"frame {self.frame}: ROM stopped at {pc:#x}")
         tick(state)
         # A level setup overruns its frame on the real machine (0x42B4E), and gauntpy models
@@ -622,6 +633,12 @@ class Lockstep:
             band = next(b for b in range(64) if slips[b] != state.mobs.slip_heads[b] & 0xFFFF)
             out.append(f"slip head [{band}] {0x905F80 + 2 * band:#x}: ROM {slips[band]:#x} "
                        f"PY {state.mobs.slip_heads[band] & 0xFFFF:#x}")
+        # The managed slots' depth keys (0x904940), but the words other variables share: key 0 is the
+        # last popup timer, and keys 30 and 31 are the effect counters.
+        keys = struct.unpack_from(">30H", ram, 0x940)
+        if self.ram_compared:
+            out += [f"depth key of slot {slot:#x}: ROM {keys[slot]:#x} PY {state.mobs.depth_key[slot] & 0xFFFF:#x}"
+                    for slot in range(1, 30) if keys[slot] != state.mobs.depth_key[slot] & 0xFFFF]
         # mob_depth_list_head (0x9049DE), the chain's tail.
         if self.ram_compared and r16(0x9049DE) != state.mobs.depth_list_tail & 0xFFFF:
             out.append(f"chain tail 0x9049de: ROM {r16(0x9049DE):#x} PY {state.mobs.depth_list_tail:#x}")
@@ -1393,10 +1410,14 @@ def main() -> int:
                         help="mazes with two or more IT monsters, and heroes walking into them")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    frame, found = run(args.frames, bool(args.play), args.seed, args.pilot, args.warp, args.coins, args.rich,
-                       args.settings, args.pricing, args.dragon, args.secret, args.stall, args.powers,
-                       args.walls, args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
-                       args.rooms, args.edges, args.seam, args.lose, args.it)
+    try:
+        frame, found = run(args.frames, bool(args.play), args.seed, args.pilot, args.warp, args.coins, args.rich,
+                           args.settings, args.pricing, args.dragon, args.secret, args.stall, args.powers,
+                           args.walls, args.thief, args.potions, args.shoot, args.tricks, args.hoard, args.shove,
+                           args.rooms, args.edges, args.seam, args.lose, args.it)
+    except LockUp as lockup:
+        print(f"both lock up, with no differences before it: {lockup}")
+        return 0
     if found:
         print(f"first difference at frame {frame}:")
         print(*found[:14], sep="\n")

@@ -939,6 +939,72 @@ def test_a_popup_raised_by_a_landing_is_aged_in_the_same_pass_as_the_rom_does(he
     assert [machine.picture(0x11 + i) for i in range(4)] == state.mobs.picture[0x11:0x15]
 
 
+def test_a_level_load_keeps_the_depth_keys_as_the_rom_does():
+    """Nothing in the load clears 0x904940: a shot in flight as the level ends leaves its key.
+    Seed 16395: the thief stood on the top row, in shot slot 9, two levels later."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    state.rng.seed = 0x1234
+    state.levelnum_current = 7
+    state.mobs.depth_key[9], state.mobs.depth_key[0x0C] = 0xDE, 0xFE
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.install_slapstic()
+    machine.w16(0x904000, 20)
+    machine.w16(0x904004, 7)
+    machine.call(0x40D4E, 20, count=100_000)
+    machine.call(0x436FE, int.from_bytes(bytes(machine.cpu.mem_read(0x904B88, 4)), "big"), count=2_000_000)
+    machine.call(0x438AE, count=50_000_000)
+    assert machine.halted
+    assert reset_and_load_level(state, 7, maze_number=20)
+    keys = [machine.r16(0x904940 + 2 * slot) for slot in range(1, 30)]
+    assert keys == state.mobs.depth_key[1:30]
+    assert (keys[8], keys[11]) == (0xDE, 0xFE)
+
+
+@pytest.mark.parametrize("key", [0, 0xDE])
+def test_the_thief_in_a_shot_slot_is_removed_by_the_slots_old_key_as_the_rom_does(key):
+    """0x5E0CA walks the band entries from the slot's key, whatever the record in it: from a key
+    further down, the entries that name the record keep naming it, and the monster walk starts
+    from them (0x49094)."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    for slot in (9, 0x22, 0x84):
+        state.mobs.create(slot, tile=0xE6C, hpos=0x4200, vpos=0xF812, obj_type=int(MazeObjIds.MONST_GHOST))
+    state.mobs.depth_key[9] = key
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x5E064, 8)
+    assert machine.halted
+    state.mobs.depth_remove(8)
+    heads = [machine.r16(0x905F80 + 2 * entry) for entry in range(64)]
+    assert heads == state.mobs.slip_heads
+    assert heads[0] == (9 if key else 0x22)
+
+
+def test_a_monster_stepping_onto_an_invisible_record_locks_the_game_up_as_the_rom_does():
+    """The insert's guard reads only the picture (0x5DCBC), so a linked record whose picture is 0 is
+    linked again, to itself, and the next walk past it never ends (0x5DCFE-0x5DD2E). Seed 16227: the
+    thief's transport put its saved picture, 0, on the Death in its way, and a ghost stepped there."""
+    from gauntpy.game.mob import EndlessWalk
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    # The ghost comes from the row below: from the next cell, with nothing between them in the
+    # chain, its own removal would mend the loop. In the flight the thief's sparkle was between.
+    death, ghost, behind = 0xD7, 0xF7, 0xF9
+    for slot, kind in ((death, MazeObjIds.MONST_DEATH), (ghost, MazeObjIds.MONST_GHOST),
+                       (behind, MazeObjIds.MONST_GHOST), (0xD9, MazeObjIds.MONST_GHOST)):
+        state.mobs.create(slot, tile=0x8F3, hpos=0xB600, vpos=0xC812, obj_type=int(kind))
+    state.mobs.picture[death] = 0
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.call(0x5DD72, ghost, death)
+    assert machine.halted
+    state.mobs.move_slot(ghost, death)
+    assert machine.r16(rom_exec._LINK + 2 * death) == state.mobs.link[death]
+    assert state.mobs.link[death] & 0x3FF == death
+    machine.call(0x5DD72, behind, 0xD8, count=200_000)
+    assert not machine.halted and machine.fault_pc is None
+    assert 0x5DCFE <= machine.cpu.reg_read(rom_exec.registers.UC_M68K_REG_PC) <= 0x5DD2E
+    with pytest.raises(EndlessWalk):
+        state.mobs.move_slot(behind, 0xD8)
+
+
 # --- taking a tile: player_tile_interact (0x511AC) ------------------------------
 
 _TAKEN = [

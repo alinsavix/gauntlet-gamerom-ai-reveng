@@ -325,10 +325,9 @@ class TestMobDrawOrder:
 
         assert [info.slot for info in infos] == [slot]
 
-    def test_zero_picture_slot_is_never_drawn(self):
-        """Picture 0 is 'nothing to draw' -- also what the chain's own null
-        terminator and unpainted placeholder slots use.
-        """
+    def test_a_linked_record_with_picture_zero_is_drawn(self):
+        """The hardware does not test the picture: a linked record shows tiles 0 up at its own
+        size, as MAME does with the Death that seed 16227's thief blanks (S-300)."""
         state = GameState()
         slot = coords.pack_slot(5, 5)
         x, y = coords.slot_to_pixels(slot)
@@ -336,7 +335,7 @@ class TestMobDrawOrder:
 
         infos = list(iter_visible_mobs(state, 0, 0, 240, 240))
 
-        assert infos == []
+        assert [(info.slot, info.picture, info.size_tiles) for info in infos] == [(slot, 0, (3, 3))]
 
     def test_later_chain_entry_draws_on_top(self):
         """End-to-end confirmation (still ROM-free, via _FakeAssets): two
@@ -407,8 +406,6 @@ class TestVisibleMobsCoverEverythingOnScreen:
         viewport_w, viewport_h = cls.VIEWPORT
         found = []
         for slot in state.mobs.iter_chain():
-            if not state.mobs.is_occupied(slot) or state.mobs.picture[slot] & 0x7FFF == 0:
-                continue
             x, _flags, _pal = coords.decode_hpos(state.mobs.hpos[slot])
             v, width, height = coords.decode_vpos(state.mobs.vpos[slot])
             y = coords.sprite_top_y(v, height * 8)

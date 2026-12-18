@@ -56,7 +56,7 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4497 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4502 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 24 checks
 ```
@@ -64,7 +64,7 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4497 tests
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4502 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 24 checks
 ```
@@ -103,7 +103,7 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   - macOS: Homebrew's `mame` on PATH, ROMs in `~/git/MAME_ROMS` (`gaunt2.zip` and its parent `gauntlet.zip`;
     `mame -verifyroms` passes).
 
-  `tools/screen_check.py capture --all` replays the fifteen screen flights on MAME once per machine and keeps the
+  `tools/screen_check.py capture --all` replays the sixteen screen flights on MAME once per machine and keeps the
   screenshots under `traces/mame/screens/` (not committed); `compare --all` then needs no MAME, and takes about
   10 s. A capture is tied to the RAM image `mame_replay.py` hands MAME, so a change to that image (S-291) means
   capturing again on each machine; the Mac's were redone in S-291, the Windows checkout's were not. `--snaps F` shows the state after pass F-1 (`mame_replay.py`'s help says exactly what).
@@ -181,30 +181,30 @@ The port is essentially finished: nothing in `ISSUES.md`'s open issues is a diff
 What each comparison covers now:
 - **Play.** 50 flights, one of 60,000 frames and the rest of 30,000, match the ROM on every record, the chain, the
   band table, the mapped RAM words, the playfield, the alpha layer, colour RAM and the sounds (S-259 to S-269).
-- **The screen.** 247 frames of fifteen flights match MAME's screenshots, with MAME's timing allowed for (S-270,
+- **The screen.** 258 frames of sixteen flights match MAME's screenshots, with MAME's timing allowed for (S-270,
   S-271, S-282, S-283). Both machines have screen captures, and `check_all.py` runs the check where they exist. The
-  Mac has all fifteen; Windows had the first thirteen, with the same result, and needs the two of S-283.
+  Mac has all sixteen; Windows had the first thirteen, with the same result, and needs them all again (S-291).
 - **Every reachable ROM block** runs against the ROM, in a check, a flight or a test (S-280, S-281).
 - **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into
   routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285).
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
   `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 157 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
-- **New seeds.** 6,000 seeds past the standing ones (10000-15999) were flown; twenty-eight differed. Twenty-three, from
-  eighteen causes, are fixed and fly clean (S-289 to S-299); 11647, 13746, 14336, 14631 and 15233 are the open row-31
-  thief squeeze (S-236).
+- **New seeds.** 6,600 seeds past the standing ones (10000-16599) were flown; thirty-one differed or stopped. Twenty-four, from
+  nineteen causes, are fixed and fly clean (S-289 to S-300); 11647, 13746, 14336, 14631, 15233 and 16283 are the open
+  row-31 thief squeeze (S-236); and 16227 locks up, in the ROM, on MAME and in gauntpy alike (S-300).
 
 All 50 flights, the 24 checks (the screens among them) and the suite pass.
 
 ## What's left
 
 From `ISSUES.md`'s open issues and the last review:
-1. **The screen against MAME (S-271, S-282, S-283).** `screen_check.py` compares 247 frames of fifteen flights pixel
-   for pixel: 147 match exactly, 88 with MAME's timing allowed for and named, and 12 are skipped. One of the 88 keeps
+1. **The screen against MAME (S-271, S-282, S-283).** `screen_check.py` compares 258 frames of sixteen flights pixel
+   for pixel: 158 match exactly, 88 with MAME's timing allowed for and named, and 12 are skipped. One of the 88 keeps
    a single pixel the check cannot model, explained in S-272 and held in `KNOWN`. The attract demo, name entry in
    play and at game over, the level-end tally, secret-room tallies with and without the bonus, a treasure tally that
    pays three heroes, and the splashes after them are compared (S-282, S-283); not reached: most of any crowded
-   level. On Windows, capture `treasure-bonus-316` and `secret-bonus-316`; otherwise recapture a flight
+   level. On Windows, capture them all again (S-291), with `blank-death-16227` new in S-300; otherwise recapture a flight
    (`screen_check.py capture NAME`) only when its route changes.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
    EEPROM driver, coin handling. The operator-only maintenance screens (self-test, the operator menus, the
@@ -231,8 +231,9 @@ From `ISSUES.md`'s open issues and the last review:
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
 7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.
    `check_all.py --new-seeds 300 --first-seed S` flies other seeds over the same pilots, about 12 minutes on the Mac.
-   Seeds 10000 to 15999 have been flown (S-289 to S-299), so start the next search at 16000. The ten batches of 600
-   found eight, two, five, three, two, two, one, three, two and no differences. When one differs, run its line
+   Seeds 10000 to 16599 have been flown (S-289 to S-300), so start the next search at 16600. The eleven batches of
+   600 found eight, two, five, three, two, two, one, three, two, none and three. The harness compares the depth keys
+   only since S-300. A flight that ends "both lock up" counts as passing. When one differs, run its line
    alone with `game_run.py --frames 30000 ...`, and leave a ROM test behind for the cause.
 8. **Housekeeping:** push only when asked, and leave pushing out of the next steps: the owner pushes when ready.
 

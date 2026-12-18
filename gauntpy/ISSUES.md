@@ -49,11 +49,11 @@ None of these is a known difference in play the harness can see; each is a limit
   on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. (The H words that test reads for cells
   0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
   reaches it at frame 27261. The column decides which words go: cell 0x400 + c files its link at 0x904000 + 2c and
-  its state at 0x904866 + 2c. Five of the 6,000 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
-  frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and four at cell 0x400, whose
+  its state at 0x904866 + 2c. Six of the 6,600 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
+  frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and five at cell 0x400, whose
   link word is `mazenum_current` (0x904000), so the maze number becomes 15360: 13746 (`--pilot 4 --thief`, frame 29765),
-  14336 (`--pilot 3 --warp --pricing 0`, frame 4725), 14631 (`--pilot 2 --thief`, frame 6204) and 15233
-  (`--pilot 4 --thief`, frame 5481) (S-296 to S-298).
+  14336 (`--pilot 3 --warp --pricing 0`, frame 4725), 14631 (`--pilot 2 --thief`, frame 6204), 15233
+  (`--pilot 4 --thief`, frame 5481) and 16283 (`--pilot 1 --seam`, frame 29982) (S-296 to S-300).
   This is a bug in the original game, left unmodelled on purpose: reproducing it would
   mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
   (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
@@ -85,6 +85,42 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-300 · 600 more seeds, a lock-up in the original, and depth keys kept across levels
+
+Seeds 16000-16599 passed 597 of 600. 16283 (`--pilot 1 --seam`, frame 29982) is the open row-31 thief squeeze (S-236).
+
+**The original locks up** (16227, `--pilot 1 --thief`, frame 6114). The ROM never left `moblist_insert`'s walk (0x5DD04):
+
+- 6024: the thief transports to cell 0x95, where hero 0 stands, and its placeholder takes the hero's record. 6042: the
+  hero transports on to 0xD7 and its record goes with it, so the thief's picture is put back on an empty cell.
+- 6072: the thief, with no position, moves to cell 1 and leaves nothing there. 6074: it transports to 0xD7, again onto
+  the hero. 6083: its picture is saved, and cell 1's is 0.
+- By 6102 the hero has left 0xD7 and a Death has stepped in. 6105: the restore (0x4723A) writes 0 to the Death's picture.
+- 6114: a ghost steps from 0xD8 to 0xD7. The insert takes picture 0 for a free cell and links the record to itself; the
+  thief's sparkle (slot 0x1D) lies between the two in the chain, so the ghost's removal does not mend it. The next insert
+  never returns.
+
+MAME, started from the harness's RAM at frame 6000, agrees on all 113 passes, stops at the same PC in pass 114, and
+resets 1.2 seconds later: 64 unanswered VBLANKs (0x401BE), then the watchdog. gauntpy raised "cycle detected" on the same
+frame, so nothing in its game code changed, but the error is now its own class, `EndlessWalk`, and `game_run.py` reports
+"both lock up" and passes when the ROM's pass and gauntpy's walk are both endless on one frame. gauntpy stops with the
+error where the cabinet would restart.
+
+**The blank Death is drawn.** MAME shows it as a blue and grey block, tiles 0-8. gauntpy's renderer skipped records with
+picture 0, and gex's item table would have given it a blank 2x2. Both are fixed: every linked record is drawn at its own
+size. `screen_check.py` has a new flight, `blank-death-16227`; two of its eleven screens differed before, and all are exact
+now, with the other fifteen flights as they were.
+
+**Depth keys outlive the level** (16395, `--pilot 1 --shoot`, frame 18419). The thief stood at cell 9 on the top row, which
+is shot slot 9, and `main_handle_shots` removed it as a shot off the screen. The ROM walks the band entries from the slot's
+depth key, and that was still 0xDE, left by a shot in flight when a level ended at frame 15387. gauntpy's level load makes a
+new table and had cleared it, so the entries, and the cell the monster walk starts from, parted. `reset_and_load_level` now
+keeps the keys, and the harness compares keys 1-29 every frame; all 50 flights agree.
+
+Tests: the ROM and gauntpy keep the same keys over a level load (fails on the code before), remove a record by an old key,
+and both walk for ever after a step onto a record with picture 0; the last two held before, but for the error's new class.
+16395 flies 30,000 frames clean. Seeds past 16599 have not been flown.
+
 ### S-299 · the leftover countdown on MAME, and 600 seeds with no difference
 
 **MAME.** The fake countdown a finished game leaves behind (S-297) holds on MAME. Seed 14328 (`--pilot 3 --coins 2 --rich
@@ -102,8 +138,7 @@ The replay starts from the harness's RAM, so the second piece was handed the sta
 set is what the first piece shows. The frames between, which the pilot's warps break up, were not replayed. The board was
 sent the numbers; nobody listened to it. The book has a picture (`appendix_leftover_countdown.png`, frame 25785).
 
-**Seeds 15400-15999** all passed, the first batch of 600 to find nothing. gauntpy's code did not change. Seeds past 15999
-have not been flown.
+**Seeds 15400-15999** all passed, the first batch of 600 to find nothing. gauntpy's code did not change. S-300 flew the next 600.
 
 ### S-298 · 600 more seeds, and the order inside main_score_update
 
