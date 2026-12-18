@@ -216,8 +216,9 @@ it was watched, with the wrong number in place and the thief stuck in
 its impossible cell.
 
 This is rare: it needs the thief's route, the maze and the empty word
-to line up. Three of the reconstruction's scripted games have found
-it, two of them among 4,200 flown to look for differences.
+to line up. Five of the reconstruction's scripted games have found
+it, four of them among 4,800 flown to look for differences; in three
+of those four, what was overwritten was the maze number.
 
 gauntpy reproduces the thief heading down. It does not reproduce the
 marker filed outside the maze: it keeps that cell inside the maze, and
@@ -309,10 +310,16 @@ the pad.
 A pad the hero never jumped from is worse still. Fleeing over it, the
 thief looks up the far pad and finds no record of one, and the game
 reads a number belonging to the animated walls instead. In the game
-where this turned up, that number was zero, and the thief came out in
+where this turned up, that number was zero, and the mugger came out in
 the strip along the top of the maze that the game keeps for its
-effects, which is not part of the maze at all. This was seen only with
-gauntpy and the original program run in step.
+effects, which is not part of the maze at all. It did not stay there:
+it walked down out of the strip and carried on.
+
+![The mugger vanishing in a ring of sparks, and stepping out of the strip at the top of the maze](img/appendix_thief_top_strip.png)
+
+*From MAME, level 362. Left: the ring of sparks where the mugger was.
+Right: two-thirds of a second later it has come down out of the
+green strip, beside the heroes.*
 
 gauntpy reproduces both.
 
@@ -438,6 +445,30 @@ lies there.
 gauntpy reproduces all three: it reads the same unrelated memory the
 original does.
 
+## A countdown left over from the last game
+
+Deep in the dungeon, the voice that counts down the last ten seconds
+of a treasure room sometimes lies: it calls the numbers from ten to
+six in the wrong order, and then owns up with JUST KIDDING or FOOLED
+YOU. The game remembers which of its four wrong orders it is using,
+and forgets it when it owns up.
+
+If the last hero dies in the room before that, the game is over with
+the trick half played, and nothing clears it. The next game begins as
+usual, on level 1. But in its first treasure room the voice starts on
+the old trick at once, with the whole time still to run, where it
+should be silent until ten seconds are left. Each list holds only five
+numbers, and the game does not check, so it reads on through the other
+lists. In the scripted game that showed this, the voice would have
+begun FOUR, FIVE, SIX, SEVEN, EIGHT, NINE with twenty-five seconds on
+the clock. With some of the lists it can run beyond them all, and call
+up lines that are not numbers. At ten seconds the trick is cleared
+and the real countdown begins.
+
+This was seen with gauntpy and the original program run in step, and
+has not been heard on a whole machine. It made gauntpy stop with an
+error, until it was taught to read past the list as well.
+
 ## The IT label that disappears
 
 When the IT monster touches a hero, the curse passes to that hero and
@@ -549,16 +580,30 @@ entry shows it is still the red player.*
 gauntpy reproduces it.
 
 It can happen the other way round. If a hero's own transport sets it
-down on the cell where the thief is arriving, at the same moment, the
-two share the record the hero's landing made, and the thief walks off
-with it, still in the hero's colour. In another game the thief
-wandered up past the top of a maze that wraps, into the row the game
-keeps for effects, and came back down in the hero's colour. Either way, a thief in
-a hero's colour is that hero to the game. When the hero walks into it,
-the game does not start a fight; it takes the hero to be pushing
-itself, and nothing moves. Two of the reconstruction's scripted games
-found this, with gauntpy and the original program run in step; it has
-not been watched on a whole machine.
+down on the cell where the thief has just arrived, before the thief
+has stepped away, the two share the record the hero's landing made,
+and the thief walks off with it, still in the hero's colour.
+
+![The Warrior, then the thief arriving in the Warrior's red, then the red thief walking off alone](img/appendix_thief_hero_colour.png)
+
+*From MAME, level 242, over one second. The Warrior lands where the
+thief has just arrived; the thief takes on the Warrior's red; and it walks
+away, leaving no Warrior behind.*
+
+The hero is left with no record of its own. In the game shown, a ghost
+stepped into the empty cell a moment later, and for five frames the
+Warrior was drawn over the ghost and moved it about. When that ghost
+was gone the Warrior had no position at all, and was lost in the way
+described under "A hero lost where the thief stood".
+
+In another game the thief wandered up past the top of a maze that
+wraps, into the row the game keeps for effects, and came back down in
+the hero's colour. Either way, a thief in a hero's colour is that hero
+to the game. When the hero walks into it, the game does not start a
+fight; it takes the hero to be pushing itself, and nothing moves. Two of the reconstruction's scripted games
+found this. The one in the pictures was replayed on MAME, which agrees
+with gauntpy on every frame for five seconds; the other was seen only
+with gauntpy and the original program run in step.
 
 ## Bugs no player can reach
 
@@ -660,7 +705,9 @@ Three mistakes sit in code that ordinary play never drives into them.
   agrees for all 400 passes. Issue log S-290 and S-291. A route never
   learned: destination ID 0 makes `0x4FB30` read `0x9106FE`, the end of
   `cyclic_wall_assignments`; `game_run.py --pilot 2 --tricks --seed
-  13069`, frame 5,568. Issue log S-295.
+  13069`, frame 5,568, and on MAME by `mame_replay.py` with the same
+  flight `--from 5500 --frames 5900 --follow`, with `--snaps
+  5580,5620`. Issue log S-295 and S-297.
 - The copy left behind: `tport_player_move` (`0x50662`) lands the hero
   at `0x508BA–0x508D0` though its exit began at frame 5,070, and the end of the
   exit removes slot `0x15` plus the player at `0x4A6B8–0x4A6C0`, not the
@@ -707,6 +754,12 @@ Three mistakes sit in code that ordinary play never drives into them.
   `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table
   read for cell `0x400` and on lands at `0x904000`, with the colour
   pointers set at `0x44BB0–0x44BEC`. Issue log S-234, S-236 and S-252.
+- The leftover countdown: `0x4D378–0x4D3A0` index the list
+  `treasure_voice_set` (`0x904BC2`) picks by the seconds less six, with
+  no upper limit. The tally parks the announcement delay at
+  `0x4D4D6`, which holds the voice off until ten seconds; a game over
+  has no tally. `game_run.py --pilot 3 --coins 2 --rich --warp --seed
+  14328`, frames 9,915, 10,019 and 25,603. Issue log S-297.
 - The IT label: `0x4967A–0x496C2`, with `player_it_label_set`
   returning early at `0x45872–0x4587A`. `game_run.py --pilot 4 --it
   --seed 1603` runs both against the ROM in lockstep, on the mazes with
@@ -736,9 +789,11 @@ Three mistakes sit in code that ordinary play never drives into them.
   Issue log S-236, S-243 and S-248. The thief in a hero's colour:
   `0x41D80–0x41D8C` take the hero from the palette with no test that
   it is the mover, and the shove arm recurses at `0x41E76`; the
-  shared landing is `0x509C8` on the cell the thief arrives at.
+  shared landing is `0x509C8` on the cell the thief has just reached.
   `game_run.py --pilot 1 --thief --seed 12545` (frame 28,532 on) and
-  `--pilot 1 --seam --seed 12437` (frame 12,747 on). Issue log S-294.
+  `--pilot 1 --seam --seed 12437` (frame 12,747 on). On MAME: the first
+  with `mame_replay.py --from 28480 --frames 28800 --follow --snaps
+  28500,28545,28562`. Issue log S-294 and S-297.
 - The potion blast: the walk's zero link wraps to the head at
   `0x416F6`.
 - The memory test: `mem_test_short` (`0x0A2C`) in the OS ROM; the

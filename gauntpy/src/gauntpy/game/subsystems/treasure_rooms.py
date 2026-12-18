@@ -40,6 +40,15 @@ _TREASURE_FAKE_COUNTDOWN_SEQUENCES = [
     [0x4B, 0x4C, 0x4D, 0x51, 0x52],  # TWO THREE FOUR EIGHT NINE
     [0x51, 0x50, 0x4F, 0x4E, 0x4D],  # EIGHT SEVEN SIX FIVE FOUR
 ]
+# What 0x4D382-0x4D39E reads from 0x5AB90 on: the sequences, then, for a voice set left over from
+# an abandoned room and read with more than ten seconds to go, the low bytes (all that sound_play
+# takes) of the longs after them: the four sequence pointers (0x5ABE0), the fakeout, timeout and
+# warning speech, and the first two warning delays (0x5AC18). The longest countdown first speaks at
+# 26 seconds, so voice set 4 reaches the last of these 36.
+_TREASURE_FAKE_COUNTDOWN_READ = (
+    *(number for sequence in _TREASURE_FAKE_COUNTDOWN_SEQUENCES for number in sequence),
+    0x90, 0xA4, 0xB8, 0xCC, 0xA5, 0xA6, 0x54, 0xA0, 0x54, 0xA7, 0xA1, 0xA2, 0xA3, 0xA4, 0x02, 0x02,
+)
 # treasure_fakeout_speech, ROM 0x5ABF0 -- played once the fake countdown reaches
 # displayed second 6 (0x4D3AA-0x4D3C0).
 _TREASURE_FAKEOUT_SPEECH = [0xA5, 0xA6]          # JUST KIDDING / FOOLED YOU
@@ -87,8 +96,10 @@ def _countdown_speech(state: GameState, seconds_remaining: int) -> None:
         return
 
     if state.treasure_voice_set != 0 and seconds_remaining >= 6:   # 0x4D378
-        sequence = _TREASURE_FAKE_COUNTDOWN_SEQUENCES[state.treasure_voice_set - 1]
-        sound_play(state, sequence[seconds_remaining - 6])
+        # No upper limit on the seconds: a game that ends during a fake countdown leaves the voice
+        # set, and the next treasure room reads past its sequence from the start (seed 14328).
+        sound_play(state, _TREASURE_FAKE_COUNTDOWN_READ[
+            (state.treasure_voice_set - 1) * 5 + seconds_remaining - 6])
         if seconds_remaining == 6:                       # 0x4D3A6: own up
             sound_play(state, _TREASURE_FAKEOUT_SPEECH[state.getrandom(2)])
             state.treasure_announcement_delay = 1

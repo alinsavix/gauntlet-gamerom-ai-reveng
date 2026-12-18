@@ -1526,6 +1526,38 @@ def test_the_tally_leaves_the_treasure_timer_and_voice_as_the_rom_does():
         state.treasure_timer, state.treasure_voice_set) == (300, 2)
 
 
+@pytest.mark.parametrize("voice", [1, 2, 3, 4])
+def test_a_leftover_fake_countdown_speaks_the_bytes_the_rom_does(voice, monkeypatch):
+    """0x4D378-0x4D3A0 test only that six seconds or more are left. A voice set left by a game that
+    ended during a fake countdown is read from the start of the next treasure room, past its five
+    numbers and the table. Seed 14328: gauntpy stopped with an IndexError at 25 seconds."""
+    from gauntpy.game.subsystems import treasure_rooms
+
+    for seconds in range(6, 27):
+        if seconds == 10:
+            continue                             # 0x4D330 rolls a new voice set here
+        state = GameState(game_mode=GameMode.NORMAL)
+        state.rng.seed = 0x1234
+        _hero(state, 0, _cell(5, 5), coin_count=1)
+        state.mobs.hpos[_cell(5, 5)] |= 0x0C
+        state.level_players_active = 1
+        state.mazenum_current, state.levelnum_current = 104, 53
+        state.treasure_timer, state.treasure_voice_set = seconds * 60 + 1, voice
+        machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+        for address, value in ((0x904000, 104), (0x904004, 53), (0x9049E8, seconds * 60 + 1),
+                               (0x904BC2, voice), (0x904BC0, 0), (0x904A4E, 0), (0x904928, 1)):
+            machine.w16(address, value)
+        rom_sounds, our_sounds = [], []
+        machine.hook_add(rom_exec.unicorn.UC_HOOK_CODE, lambda cpu, *_, out=rom_sounds: out.append(
+            cpu.mem_read(cpu.reg_read(rom_exec.registers.UC_M68K_REG_A7) + 7, 1)[0]), begin=0x4AD76, end=0x4AD76)
+        monkeypatch.setattr(treasure_rooms, "sound_play", lambda st, code, out=our_sounds: out.append(code & 0xFF))
+        machine.call(0x4D29E)
+        assert machine.halted
+        treasure_rooms.main_treasure_timer(state)
+        assert rom_sounds and rom_sounds == our_sounds, (seconds, rom_sounds, our_sounds)
+        assert machine.r16(0x904BC2) == state.treasure_voice_set
+
+
 # --- crash reports --------------------------------------------------------------
 
 def test_starting_unicorn_is_quiet_and_a_real_crash_is_not(tmp_path):

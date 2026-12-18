@@ -868,10 +868,13 @@ Nothing asks whether the hero the nibble names is the mover. A record in the mov
 shoves itself, the recursive call (0x41E76) moves its own record against the same record and, with `movement_type` now
 lower, stops, and the outer call reports the step (0x41E7E) without moving. The thief can come to carry a hero's
 palette. On seed 12545 of `game_run.py --pilot 1 --thief` the hero's transport landing created its record (picture
-0x1709, palette 0xC, 0x509C8) on the cell the thief's own transport was arriving at, frame 28532, and the thief walked
+0x1709, palette 0xC, 0x509C8) at frame 28532 on the cell the thief's own transport had reached at 28527, and the thief walked
 off with that record, leaving the hero's `active_mob_ids` on the cell; on seed 12437 of `--pilot 1 --seam` the thief
 walked up into the reserved top row, through effect slot 1, and came back down at 0x155 with H 0xA30C (frame 12747).
-In both, hero 0 walking into the thief shoved itself rather than fighting it.
+In both, hero 0 walking into the thief shoved itself rather than fighting it. On 12545 the cell the hero's slot names
+is empty once the thief leaves (28551); a ghost moves into it and the hero draws and moves the ghost's record
+(28555-28559); when that record is removed the hero has H and V 0, a lost hero. MAME agrees
+(`mame_replay.py --from 28480 --frames 28800 --follow`).
 
 A probe that stops on another hero (palette nibble 0xC-0xF) takes the
 player-contact arm instead (right 0x41D96, left 0x41F9E, down 0x421D2, up
@@ -3185,7 +3188,7 @@ Handles the treasure room countdown. When the player enters a treasure room:
   visible digit begins at column 36 by design
 - `setup_infopanel` clears the ordinary dungeon logo and level field from the
   first seven status-panel rows and writes `TIME:` at column 34,row 1
-- At 10 seconds the countdown clears its announcement delay (0x904BC0) and voice set (0x904BC2) at 0x4D336–0x4D33C; neither treasure-room nor secret-room setup touches them, nor does the tally (`show_level_end_bonus_screen`, 0x4D476), so they hold their last values until then: a room left during a fake countdown keeps its voice set into the next treasure room, which clears it at ten seconds before reading it (seed 12051 of `game_run.py --pilot 3 --coins 2 --rich --warp`). The treasure timer (0x9049E8) is likewise cleared only when the last hero leaves through an exit (0x52E88).
+- At 10 seconds the countdown clears its announcement delay (0x904BC0) and voice set (0x904BC2) at 0x4D336–0x4D33C; neither treasure-room nor secret-room setup touches them, nor does the tally (`show_level_end_bonus_screen`, 0x4D476), so they hold their last values until then: a room left during a fake countdown keeps its voice set into the next treasure room. If the room ended in a tally, the delay the tally parks at 0xFFFF (0x4D4D6) holds off all speech until the ten-second mark clears both (seed 12051 of `game_run.py --pilot 3 --coins 2 --rich --warp`). If the last hero died there is no tally, and the next game's first treasure room reads the stale set from its first second: 0x4D378-0x4D3A0 test only for six seconds or more, so the index `seconds - 6` runs past the five numbers into the other sequences, their pointers (0x5ABE0) and the speech tables after them, up to the long at 0x5AC1C for set 4 at 26 seconds (seed 14328 of the same pilot: set at frame 9915, the last hero dead at 10019, read at 25603). The treasure timer (0x9049E8) is likewise cleared only when the last hero leaves through an exit (0x52E88).
 - At 10 seconds on levels above 30, a 1-in-16 gate may choose one of four fake spoken countdowns. The pointer table at 0x5ABE0 selects a five-number sequence at 0x5AB90–0x5ABDF for displayed seconds 10–6; at 6 it follows with JUST KIDDING or FOOLED YOU from 0x5ABF0
 - Without a fake countdown, displayed second 6 has a 1-in-4 chance to play one of four warning lines from 0x5AC08, with a parallel 1/2-second suppression count from 0x5AC18
 - At 0, selects a timeout line from 0x5ABF8 (settings bit 11 forces ZERO; otherwise random among ZERO, BETTER LUCK NEXT TIME, ZERO, and LOOKS LIKE YOU LOSE)
@@ -3584,7 +3587,8 @@ and the thief goes there if that cell is open and clear of records (0x4FB9A,
 0x50D14). A route never learned is worse: its destination ID is 0, and 0x4FB30 reads the
 word before the pad table, the last two bytes of `cyclic_wall_assignments` (0x9106FE), as
 the far pad; with that word 0 and the nibble 0 the thief lands at cell 5, on the reserved
-top row (seed 13069 of `game_run.py --pilot 2 --tricks`, frame 5568). IDs past the
+top row (seed 13069 of `game_run.py --pilot 2 --tricks`, frame 5568), and walks down
+to cell 0x26 by frame 5616; MAME agrees (`mame_replay.py --from 5500 --frames 5900 --follow`). IDs past the
 level's pad count cannot come from `tport_find_id`. Seed 10877 of `game_run.py --pilot 3 --hoard` does the first at frame 8927, and
 `mame_replay.py --from 8800 --frames 9200 --follow` on the same flight shows MAME doing
 the same.

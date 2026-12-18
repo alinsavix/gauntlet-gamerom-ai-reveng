@@ -49,9 +49,10 @@ None of these is a known difference in play the harness can see; each is a limit
   on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. (The H words that test reads for cells
   0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
   reaches it at frame 27261. The column decides which words go: cell 0x400 + c files its link at 0x904000 + 2c and
-  its state at 0x904866 + 2c. Two of the 4,200 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
-  frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and 13746 (`--pilot 4 --thief`,
-  frame 29765) at cell 0x400, whose link word is `mazenum_current` (0x904000), so maze 9 became 15360 (S-296).
+  its state at 0x904866 + 2c. Four of the 4,800 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
+  frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and three at cell 0x400, whose
+  link word is `mazenum_current` (0x904000), so the maze number becomes 15360: 13746 (`--pilot 4 --thief`, frame 29765),
+  14336 (`--pilot 3 --warp --pricing 0`, frame 4725) and 14631 (`--pilot 2 --thief`, frame 6204) (S-296, S-297).
   This is a bug in the original game, left unmodelled on purpose: reproducing it would
   mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
   (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
@@ -83,6 +84,36 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-297 · two thief entries on MAME, 600 more seeds, and a crash in the treasure countdown
+
+**MAME.** Both newer thief entries hold, each on every pass under `--follow`, and MAME's own trace shows the event itself:
+
+- Seed 13069 (S-295), `mame_replay.py --pilot 2 --tricks --from 5500 --frames 5900`: 400 passes. The mugger's placeholder
+  is filed at cell 5 at frame 5568, the mugger is drawn there at 5614, and it has walked down to cell 0x26 by 5616.
+- Seed 12545 (S-294), `mame_replay.py --pilot 1 --thief --from 28480 --frames 28800`: 320 passes. The thief reaches cell
+  0x12C at 28527, the hero lands on it at 28532, and the thief leaves at 28551 in the hero's palette. The hero's slot is
+  left on an empty cell; a ghost steps in, the hero draws and moves the ghost's record (28555-28559), and when that goes
+  the hero has no position. S-294 had the two arriving together; they are five frames apart.
+
+The book has pictures of both (`appendix_thief_top_strip.png`, `appendix_thief_hero_colour.png`).
+
+**Seeds 14200-14799** passed 597 of 600. 14336 and 14631 are the open row-31 thief squeeze (S-236). The third crashed
+gauntpy:
+
+- **A fake countdown left by the last game** (14328, `--pilot 3 --coins 2 --rich --warp`, frame 25603, `IndexError`). The
+  voice set was rolled at frame 9915, and the last hero died at 10019 with eight seconds left, so the game ended with no
+  tally. The next game's first treasure room read the set at 25 seconds. The ROM tests only that six or more are left
+  (0x4D378-0x4D3A0) and reads on past the five numbers; gauntpy's list ended there. It now holds the 36 bytes that the
+  longest countdown, 26 seconds, can reach.
+
+The crash was not new: the code before S-292 stops on the same frame. But doc/04, as S-292 left it, said that a stale
+set is always cleared at ten seconds before it is read. That holds only after a tally, whose parked delay keeps the
+voice silent until then; doc/04 and doc/05 are corrected.
+
+`test_a_leftover_fake_countdown_speaks_the_bytes_the_rom_does` compares the sounds for every second from 6 to 26 but 10,
+for each of the four sets, and fails on the code before for all four. 14328 now flies clean; seeds past 14799 have not
+been flown.
+
 ### S-296 · 600 more seeds, and the thief off the bottom row again
 
 Seeds 13600-14199 passed 599 of 600. The one that differed, 13746 (`--pilot 4 --thief`, frame 29765), is the open entry
@@ -93,7 +124,7 @@ row, squeezed down-left to cell 0x400, whose H-table word was 0. Its placeholder
 The ROM was then run on alone for 3,000 frames with the sticks centred. It did not stop. The maze number stayed wrong
 (15364 from frame 29774, when the thief arrived), and the thief stayed at cell 0x400 throughout. What the number does
 at the end of the level was not run. The open entry, doc/04 and the book's appendix now say that the column decides
-which variables are overwritten. Seeds past 14199 have not been flown.
+which variables are overwritten. S-297 flew the next 600.
 
 ### S-295 · 600 more seeds, and two more differences
 
@@ -127,7 +158,7 @@ for the mover's own palette and the probe was simply blocked. It now returns the
 the shoved hero's move from the record its slot names, as the recursive core does, not from the probed cell.
 
 How the thief came by the palette differs. On 12545 the hero's transport landing created its record on the cell the
-thief's own transport was arriving at (frame 28532), and the thief walked off with it, leaving the hero's slot on the
+thief's own transport had reached five frames before (frames 28527 and 28532), and the thief walked off with it, leaving the hero's slot on the
 cell. On 12437 the thief walked up past the top of a wrapping maze, through effect slot 1, and came back down at 0x155
 with H 0xA30C (frame 12747); where the nibble came from there was not traced further. Both are the ROM's, and the
 lockstep agreed on them until the walk.
