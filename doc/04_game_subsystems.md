@@ -3558,6 +3558,10 @@ leaves its first step unmasked too (0x5001C-0x50044): a word below zero fails
 the signed `< 0x20` test, and the second step, built from that word, reads its
 row bits as row 31 before the `& 0x3FF` at 0x50088. A first step down from row
 31 is cell 0x400-0x41F, whose picture read is the H-position table at 0x902800.
+If that word is 0 the placeholder is filed there, its link word at 0x904000 + 2c and
+its state word at 0x904866 + 2c for cell 0x400 + c: at column 0 the link word is
+`mazenum_current`, which seed 13746 of `game_run.py --pilot 4 --thief` turns from 9
+into 15360 at frame 29765.
 
 `thief_start_tport_anim` (0x4FBFC) ends, when `thief_previous_pos` differs from
 `thief_current_pos`, by writing the escape nibble of the cell the thief leaves,

@@ -194,10 +194,10 @@ gauntpy reproduces it.
 
 ## The thief that falls off the bottom of the maze
 
-On a maze that does not wrap vertically, a thief escaping along the
-bottom row can end up heading off it. The routine that tells the thief
+On a maze that does not wrap vertically, a thief on the bottom row,
+chasing or escaping, can end up heading off it. The routine that tells the thief
 which way to go keeps columns inside the maze but not rows, so a thief
-whose escape route points below the bottom row is told to go down,
+whose route points below the bottom row is told to go down,
 toward a row that does not exist.
 
 From there it can try to squeeze round a corner downward, one row
@@ -205,14 +205,19 @@ below the last. The game works out that cell without folding it back
 into the maze, and if the memory it reads there happens to be empty,
 it files the thief's transport marker in a cell that does not exist.
 Every part of the thief's record then lands one table further along
-than intended: an unrelated sprite takes the thief's picture and
-position, the number that picks the next treasure room is overwritten,
-and so are the flags that remember which first-time messages have
-already been shown. The thief then carries on from that impossible
-cell.
+than intended. An unrelated sprite takes the thief's picture and
+position, and two of the game's own variables are overwritten. Which
+two depends on the column. In the first game that showed this, they
+were the number that picks the next treasure room and the flags that
+remember which first-time messages have been shown. In another, at the
+left edge, one was the number of the maze being played: maze 9 became
+maze 15,360. The original carried on regardless for the fifty seconds
+it was watched, with the wrong number in place and the thief stuck in
+its impossible cell.
 
-This is rare: it needs the escape route, the maze and the empty word
-to line up. One of the reconstruction's scripted games found it.
+This is rare: it needs the thief's route, the maze and the empty word
+to line up. Three of the reconstruction's scripted games have found
+it, two of them among 4,200 flown to look for differences.
 
 gauntpy reproduces the thief heading down. It does not reproduce the
 marker filed outside the maze: it keeps that cell inside the maze, and
@@ -676,7 +681,9 @@ Three mistakes sit in code that ordinary play never drives into them.
   (`dialog_once_flags`). Reproduced by `game_run.py --pilot 2 --tricks
   --seed 815` at frame 27261; see the
   [reconstruction's issue log](../gauntpy/ISSUES.md), S-236, S-237 and
-  S-246.
+  S-246. The maze number (`0x904000`) goes in `--pilot 4 --thief
+  --seed 13746` at frame 29765, after which the original program was
+  run on alone for 3,000 frames. S-296.
 - The thief over the top: `migrate_player_record` will not move a
   hero into the low slots (`0x424EC`), so its trail goes from row 1 to
   row 31; `calc_direction` (`0x510FC`) reads that as up, and

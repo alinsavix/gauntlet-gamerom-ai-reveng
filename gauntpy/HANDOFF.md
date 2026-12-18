@@ -190,8 +190,8 @@ What each comparison covers now:
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
   `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 157 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
-- **New seeds.** 3,600 seeds past the standing ones (10000-13599) were flown; twenty-two differed. Twenty-one, from
-  sixteen causes, are fixed and fly clean (S-289 to S-295); 11647 is the open row-31 thief squeeze (S-236).
+- **New seeds.** 4,200 seeds past the standing ones (10000-14199) were flown; twenty-three differed. Twenty-one, from
+  sixteen causes, are fixed and fly clean (S-289 to S-295); 11647 and 13746 are the open row-31 thief squeeze (S-236).
 
 All 50 flights, the 24 checks (the screens among them) and the suite pass.
 
@@ -230,8 +230,8 @@ From `ISSUES.md`'s open issues and the last review:
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
 7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.
    `check_all.py --new-seeds 300 --first-seed S` flies other seeds over the same pilots, about 12 minutes on the Mac.
-   Seeds 10000 to 13599 have been flown (S-289 to S-295), so start the next search at 13600. The six batches of 600
-   found eight, two, five, three, two and two differences. When one differs, run its line
+   Seeds 10000 to 14199 have been flown (S-289 to S-296), so start the next search at 14200. The seven batches of 600
+   found eight, two, five, three, two, two and one differences, the last a known one. When one differs, run its line
    alone with `game_run.py --frames 30000 ...`, and leave a ROM test behind for the cause.
 8. **Housekeeping:** push only when asked, and leave pushing out of the next steps: the owner pushes when ready.
 

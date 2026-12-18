@@ -48,7 +48,11 @@ None of these is a known difference in play the harness can see; each is a limit
   and H, `treas_mazerand_num` (0x904018) its link and `dialog_once_flags` (0x90487E) its state, and the thief goes
   on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. (The H words that test reads for cells
   0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
-  reaches it at frame 27261. This is a bug in the original game, left unmodelled on purpose: reproducing it would
+  reaches it at frame 27261. The column decides which words go: cell 0x400 + c files its link at 0x904000 + 2c and
+  its state at 0x904866 + 2c. Two of the 4,200 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
+  frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and 13746 (`--pilot 4 --thief`,
+  frame 29765) at cell 0x400, whose link word is `mazenum_current` (0x904000), so maze 9 became 15360 (S-296).
+  This is a bug in the original game, left unmodelled on purpose: reproducing it would
   mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
   (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
 * **`ptr_maze_data` (0x904B88) is 0x3E4B7 in the harness and 0x384B7 on MAME**, the same offset in another
@@ -79,6 +83,18 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-296 · 600 more seeds, and the thief off the bottom row again
+
+Seeds 13600-14199 passed 599 of 600. The one that differed, 13746 (`--pilot 4 --thief`, frame 29765), is the open entry
+for a thief squeezing down from row 31 (S-236, S-246), so nothing in gauntpy changed. The thief, at 0x3E1 on the bottom
+row, squeezed down-left to cell 0x400, whose H-table word was 0. Its placeholder's link word landed on
+`mazenum_current` (0x904000), and the maze number went from 9 to 15360.
+
+The ROM was then run on alone for 3,000 frames with the sticks centred. It did not stop. The maze number stayed wrong
+(15364 from frame 29774, when the thief arrived), and the thief stayed at cell 0x400 throughout. What the number does
+at the end of the level was not run. The open entry, doc/04 and the book's appendix now say that the column decides
+which variables are overwritten. Seeds past 14199 have not been flown.
+
 ### S-295 · 600 more seeds, and two more differences
 
 Seeds 13000-13599 passed 598 of 600. Both that differed were gauntpy's:
@@ -97,7 +113,7 @@ Seeds 13000-13599 passed 598 of 600. Both that differed were gauntpy's:
   review row are gone (157 now), and `test_player_start_inner_clears_the_death_damage_counter` expects the flash kept.
 
 Each has a test against the ROM in `test_rom_execution.py`; three cases fail on the code before. doc/04, doc/05 and
-the book's appendix of bugs describe them. Both flights now fly clean; seeds past 13599 have not been flown.
+the book's appendix of bugs describe them. Both flights now fly clean. S-296 flew the next 600.
 
 ### S-294 · 600 more seeds, and a hero who shoves itself
 
