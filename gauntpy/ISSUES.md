@@ -49,7 +49,7 @@ None of these is a known difference in play the harness can see; each is a limit
   on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. (The H words that test reads for cells
   0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
   reaches it at frame 27261. The column decides which words go: cell 0x400 + c files its link at 0x904000 + 2c and
-  its state at 0x904866 + 2c. Five of the 5,400 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
+  its state at 0x904866 + 2c. Five of the 6,000 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
   frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and four at cell 0x400, whose
   link word is `mazenum_current` (0x904000), so the maze number becomes 15360: 13746 (`--pilot 4 --thief`, frame 29765),
   14336 (`--pilot 3 --warp --pricing 0`, frame 4725), 14631 (`--pilot 2 --thief`, frame 6204) and 15233
@@ -85,6 +85,26 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-299 · the leftover countdown on MAME, and 600 seeds with no difference
+
+**MAME.** The fake countdown a finished game leaves behind (S-297) holds on MAME. Seed 14328 (`--pilot 3 --coins 2 --rich
+--warp`) was replayed with `mame_replay.py --follow` in two pieces, with a scratch copy of the Lua that also logged the
+writes to the sound latch (0x803170) and the voice set (0x904BC2) after each pass. Every pass agrees.
+
+- Frames 9850-10120, 270 passes: the set becomes 1 at frame 9915, and is still 1 when the last hero has died (10019)
+  and the game is over.
+- Frames 25430-26560, 1,130 passes, 8 of them late: from frame 25603, with 25 seconds left, MAME's game sends the board
+  0x4D-0x52, 0x51, 0x4D, 0x4C, 0x4B, 0x50, 0x4F, 0x4E, 0x4D, 0x4C (FOUR to NINE, EIGHT, FOUR, THREE, TWO, SEVEN, SIX, FIVE,
+  FOUR, THREE), one a second, on the same frames as the harness. At ten seconds (26503) it sends TEN (0x53) and the set is
+  cleared.
+
+The replay starts from the harness's RAM, so the second piece was handed the stale set; that MAME's own game leaves it
+set is what the first piece shows. The frames between, which the pilot's warps break up, were not replayed. The board was
+sent the numbers; nobody listened to it. The book has a picture (`appendix_leftover_countdown.png`, frame 25785).
+
+**Seeds 15400-15999** all passed, the first batch of 600 to find nothing. gauntpy's code did not change. Seeds past 15999
+have not been flown.
+
 ### S-298 · 600 more seeds, and the order inside main_score_update
 
 Seeds 14800-15399 passed 598 of 600. 15233 (`--pilot 4 --thief`, frame 5481) is the open row-31 thief squeeze (S-236):
@@ -98,7 +118,7 @@ the thief at 0x3E0 goes to cell 0x400 and the maze number becomes 15360. The oth
 
 `test_a_popup_raised_by_a_landing_is_aged_in_the_same_pass_as_the_rom_does` runs five cases against the ROM; the two
 where the order matters fail on the code before, and the other three hold on both. 15354 now flies 30,000 frames clean.
-doc/04 section 25 described three loops run one after another; it now describes one. Seeds past 15399 have not been flown.
+doc/04 section 25 described three loops run one after another; it now describes one. S-299 flew the next 600.
 
 ### S-297 · two thief entries on MAME, 600 more seeds, and a crash in the treasure countdown
 

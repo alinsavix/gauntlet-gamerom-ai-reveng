@@ -217,7 +217,7 @@ its impossible cell.
 
 This is rare: it needs the thief's route, the maze and the empty word
 to line up. Six of the reconstruction's scripted games have found
-it, five of them among 5,400 flown to look for differences; in four
+it, five of them among 6,000 flown to look for differences; in four
 of those five, what was overwritten was the maze number.
 
 gauntpy reproduces the thief heading down. It does not reproduce the
@@ -459,15 +459,22 @@ usual, on level 1. But in its first treasure room the voice starts on
 the old trick at once, with the whole time still to run, where it
 should be silent until ten seconds are left. Each list holds only five
 numbers, and the game does not check, so it reads on through the other
-lists. In the scripted game that showed this, the voice would have
-begun FOUR, FIVE, SIX, SEVEN, EIGHT, NINE with twenty-five seconds on
-the clock. With some of the lists it can run beyond them all, and call
-up lines that are not numbers. At ten seconds the trick is cleared
-and the real countdown begins.
+lists. In the scripted game that showed this, the voice begins FOUR,
+FIVE, SIX, SEVEN, EIGHT, NINE with twenty-five seconds on the clock,
+and calls a number every second until the clock reaches eleven. With
+some of the lists it can run beyond them all, and call up lines that
+are not numbers. At ten seconds the trick is cleared and the real
+countdown begins, with TEN.
 
-This was seen with gauntpy and the original program run in step, and
-has not been heard on a whole machine. It made gauntpy stop with an
-error, until it was taught to read past the list as well.
+![A treasure room with 22 seconds on the clock](img/appendix_leftover_countdown.png)
+
+*From MAME, level 53. The clock says 22, and the program has just told
+the sound board to say SEVEN.*
+
+MAME agrees with the original program at both ends: the trick is still
+set when the last hero dies, and in the next game's treasure room the
+sound board is sent these numbers, one a second. It made gauntpy stop
+with an error, until it was taught to read past the list as well.
 
 ## The IT label that disappears
 
@@ -759,7 +766,10 @@ Three mistakes sit in code that ordinary play never drives into them.
   no upper limit. The tally parks the announcement delay at
   `0x4D4D6`, which holds the voice off until ten seconds; a game over
   has no tally. `game_run.py --pilot 3 --coins 2 --rich --warp --seed
-  14328`, frames 9,915, 10,019 and 25,603. Issue log S-297.
+  14328`, frames 9,915, 10,019 and 25,603. MAME capture: the same
+  flight under `mame_replay.py --follow`, frames 9,850–10,120 and
+  25,430–26,560, with the writes to the sound latch (`0x803170`)
+  logged; the picture is frame 25,785. Issue log S-297 and S-299.
 - The IT label: `0x4967A–0x496C2`, with `player_it_label_set`
   returning early at `0x45872–0x4587A`. `game_run.py --pilot 4 --it
   --seed 1603` runs both against the ROM in lockstep, on the mazes with
