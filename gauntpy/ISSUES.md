@@ -85,6 +85,27 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-301 · a lock-up stops gauntpy with an error that explains itself
+
+The owner decided it: where the original locks up and the watchdog restarts the cabinet (S-300), gauntpy stops with an
+error and does not act out the restart.
+
+- `EndlessWalk` now says which search never ends and which records the list leads back through, or that the record the
+  search stops at has left the list. A note says what the arcade program does and where the book explains it.
+- The player (`host/application.py`) closes the window, adds the level, maze and frame, saves the state as F4 does, and
+  lets the error go on, so Python prints the traceback and the notes. `game_run.py` still reports "both lock up".
+- The renderer stops at a record it has already drawn, as MAME does. It used to raise the error itself, which would have
+  stopped a game over a loop that the game's own searches had not run into.
+
+Checked in the player: a state saved at frame 6112 of seed 16227 and loaded with `--load-state` stops at frame 6114 with
+the error, and the state it saves loads again.
+
+**Where it starts.** The thief squeezes through corners here; S-300 and the book said it transported. The test that should
+keep it off a hero's cell is off by one (0x501A2, `blt` for `ble`) and misses the first player's hero, both times. With
+that branch patched in the ROM and the same change in gauntpy, 16227 flies 30,000 frames with no differences. gauntpy
+keeps the original's test. The book's entry is now a full account, with a picture of the frozen screen, on which the
+ghosts past the loop are gone; doc/04 §24 has the addresses.
+
 ### S-300 · 600 more seeds, a lock-up in the original, and depth keys kept across levels
 
 Seeds 16000-16599 passed 597 of 600. 16283 (`--pilot 1 --seam`, frame 29982) is the open row-31 thief squeeze (S-236).
@@ -104,7 +125,7 @@ MAME, started from the harness's RAM at frame 6000, agrees on all 113 passes, st
 resets 1.2 seconds later: 64 unanswered VBLANKs (0x401BE), then the watchdog. gauntpy raised "cycle detected" on the same
 frame, so nothing in its game code changed, but the error is now its own class, `EndlessWalk`, and `game_run.py` reports
 "both lock up" and passes when the ROM's pass and gauntpy's walk are both endless on one frame. gauntpy stops with the
-error where the cabinet would restart.
+error where the cabinet would restart (S-301).
 
 **The blank Death is drawn.** MAME shows it as a blue and grey block, tiles 0-8. gauntpy's renderer skipped records with
 picture 0, and gex's item table would have given it a blank 2x2. Both are fixed: every linked record is drawn at its own

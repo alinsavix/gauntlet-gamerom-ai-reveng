@@ -259,6 +259,11 @@ terminal. Resume one of those files without rerunning boot or level setup:
 uv run --all-extras gauntpy-play --load-state traces/state-dumps/state-frame-....json
 ```
 
+If the game reaches the one state in which the original locks up, the player stops
+with an error that says so, and saves the state in the same place. The arcade
+machine restarts itself there; see "The blank Death that stops the game" in
+[the book's appendix](../book/appendix_bugs.md).
+
 Saved states are versioned, exact runtime snapshots. Original schema-1 captures
 are migrated for the handful of fields added since F4 shipped; an otherwise
 incompatible schema or `GameState` shape is rejected rather than partially

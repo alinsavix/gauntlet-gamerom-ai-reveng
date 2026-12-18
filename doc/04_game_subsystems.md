@@ -3691,8 +3691,19 @@ writes it to the destination eleven steps later, whatever is there by then. Seed
 16227 of `game_run.py --pilot 1 --thief` does it to a Death at cell 0xD7 at frame
 6105, and a ghost steps there at 6114. The ROM then stays in 0x5DCFE–0x5DD2E until
 VBLANK has counted 0x40 unanswered frames (0x401BE) and jumps to the watchdog abort
-at 0x40146. MAME stops on the same pass and resets 1.2 seconds later. Until then the
-Death is drawn as tiles 0-8, since the MOB hardware does not test the picture.
+at 0x40146. The watchdog alone would not do: VBLANK itself services it (0x40182).
+MAME stops on the same pass and resets 1.2 seconds later. Until the ghost steps in,
+the Death is drawn as tiles 0-8, since the MOB hardware does not test the picture; on
+the frozen screen MAME draws the looped ghost and none of the records after it.
+
+The way there starts with an off-by-one test. `corner_squeeze_geometry`'s thief arm
+refuses a probed cell with a hero's palette, 0x0C or more (0x4FFC4-0x4FFC8, `ble`), but a
+landing cell only above 0x0C (0x5019E-0x501A2, `blt`), so the first player's hero does not
+stop it; the heroes' arm has the same test at 0x500CC-0x500D0. The thief's placeholder then
+takes that hero's record, and a hero already in a squeeze carries it off, which leaves the
+thief at a cell with no record (seed 16227, frames 6024-6042; the thief's second squeeze,
+6074-6088, repeats it). With 0x501A2 patched to `ble` and gauntpy changed to match, the
+flight runs 30,000 frames with no differences.
 
 Every MOB ID indexes five parallel word arrays. The low ten bits of the two
 link/state words make the shared chain doubly linked; the global head and all

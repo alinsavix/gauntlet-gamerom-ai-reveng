@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 
 from ..game.constants import Character, MazeObjIds
 from ..game.mainloop import tick
+from ..game.mob import EndlessWalk
 from ..performance_workloads import (
     WORKLOADS,
     build_workload_state as _build_workload_state,
@@ -437,8 +438,27 @@ def _run_loop(
                     benchmark.reset_recording()
     except SystemExit:
         pass
+    except EndlessWalk as lock_up:
+        _add_lock_up_notes(lock_up, state)
+        raise
     finally:
         host.close()
+
+
+# ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
+def _add_lock_up_notes(lock_up: EndlessWalk, state: GameState) -> None:
+    """Say where the game locked up, and save the state it left, for the error Python prints."""
+    from .state_dump import dump_game_state
+
+    lock_up.add_note(
+        f"Level {state.levelnum_current}, maze {state.mazenum_current}, frame {state.frame_counter}."
+    )
+    try:
+        path = dump_game_state(state)
+    except OSError as exc:
+        lock_up.add_note(f"The state could not be saved: {exc}")
+    else:
+        lock_up.add_note(f"The state, as the search left it part-way through the frame: {path}")
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.

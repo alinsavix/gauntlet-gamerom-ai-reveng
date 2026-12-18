@@ -86,7 +86,40 @@ LINKABLE_PICTURES = (0, 0x8000)
 class EndlessWalk(RuntimeError):
     """A walk of the depth chain that can never finish. The ROM has no such guard: it reads on
     until the VBLANKs it leaves unanswered reach 0x40 (0x401BE), and the board resets. Play can
-    reach it: a monster stepping onto a linked record whose picture is 0 links it twice (S-300)."""
+    reach it: a monster stepping onto a linked record whose picture is 0 links it twice (S-300).
+    gauntpy stops with this error, and a note, by the owner's decision (S-301)."""
+
+    # ROM: infrastructure | Wording of the host's lock-up error; the ROM has no counterpart.
+    def __init__(self, mobs: MobTable, slot: int, walk: str) -> None:
+        """``walk`` names the search, and ``slot`` is the record it had reached."""
+        seen: list[int] = []
+        while slot != NULL_SLOT and slot not in seen:
+            seen.append(slot)
+            slot = mobs.next_slot(slot)
+        if slot == NULL_SLOT:
+            why = "the record it stops at is no longer in the list"
+        else:
+            loop = seen[seen.index(slot):]
+            names = [_describe(mobs, record) for record in loop[:4]]
+            if len(loop) > 4:
+                names.append(f"{len(loop) - 4} more")
+            why = f"the list leads back to {names[0]}"
+            if len(loop) > 1:
+                why += ", by way of " + ", then ".join(names[1:])
+        super().__init__(f"the game has locked up: {walk} never ends, because {why}")
+        self.add_note(
+            "The arcade program has no way out of this search either. It freezes here, and about a second\n"
+            "later its watchdog restarts the cabinet. gauntpy stops instead.\n"
+            'The one known cause is in book/appendix_bugs.md, "The blank Death that stops the game". If that\n'
+            "is not what happened, it may be a fault in gauntpy."
+        )
+
+
+# ROM: infrastructure | Names a record for the lock-up error; the ROM has no counterpart.
+def _describe(mobs: MobTable, slot: int) -> str:
+    kind = MazeObjIds(mobs.obj_type(slot)).name
+    place = f"row {slot >> 5}, column {slot & 0x1F}" if slot >= NUM_DEPTH_KEYS else "an effect"
+    return f"slot {slot:#x} ({place}; {kind}, picture {mobs.picture[slot]:#x})"
 
 
 class MobTable:
@@ -228,7 +261,7 @@ class MobTable:
             slot = self.next_slot(slot)
             seen += 1
             if seen > NUM_MOB_SLOTS:
-                raise EndlessWalk("cycle detected in MOB depth chain")
+                raise EndlessWalk(self, slot, "reading through the list of objects")
 
     # ROM: helper | Python iterator convenience entering through a cumulative SLIP bookmark.
     def iter_from_band(self, band: int) -> Iterator[int]:
@@ -273,7 +306,8 @@ class MobTable:
                 break
             prev, nxt = nxt, link[nxt] & LINK_MASK
         else:
-            raise EndlessWalk("cycle detected in MOB depth chain")
+            walk = "insert_mob_depth_sorted, 0x5DFA6" if sorted_by_key else "moblist_insert, 0x5DCBC"
+            raise EndlessWalk(self, nxt, f"adding slot {slot:#x} to the list of objects ({walk})")
         if not sorted_by_key:
             link[slot], state_link[slot] = nxt, prev                  # 0x5DD30-0x5DD34
         if nxt:

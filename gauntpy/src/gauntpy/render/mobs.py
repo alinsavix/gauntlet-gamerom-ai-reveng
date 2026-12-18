@@ -282,7 +282,11 @@ def iter_visible_mobs(
         iterator = (slot for slot in range(len(mobs.picture)) if mobs.picture[slot])
     else:
         iterator = mobs.iter_chain() if wrapped_y else mobs.iter_from_band(first_band)
+    drawn: set[int] = set()
     for slot in iterator:
+        if slot in drawn:
+            break                    # a chain that loops ends the picture, not the game (S-301)
+        drawn.add(slot)
         band = mobs.band_of(slot)
         if not wrapped_y and band > last_band:
             break

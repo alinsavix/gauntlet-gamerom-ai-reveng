@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from gauntpy.game import coords
 from gauntpy.game.constants import NULL_SLOT, MazeObjIds
-from gauntpy.game.mob import MobTable
+from gauntpy.game.mob import EndlessWalk, MobTable
 
 
 def place(mobs: MobTable, row: int, col: int, obj_type=MazeObjIds.MONST_GHOST) -> int:
@@ -376,3 +378,29 @@ def test_moblist_remove_walks_the_raw_slots_band_and_mob_depth_remove_the_keys()
             mobs.depth_remove(0x0D - 1)
         assert mobs.slip_heads[entry] == expected, remove
         assert mobs.depth_list_head == 0
+
+
+def test_the_lock_up_error_names_the_loop_and_says_what_to_do():
+    """S-301: the player sees this text, so it names the search, the records and where to read more."""
+    mobs = MobTable()
+    for slot in (0x45, 0x46, 0x47):
+        mobs.create(slot, tile=0x800, hpos=0, vpos=0, obj_type=int(MazeObjIds.MONST_GHOST))
+    mobs.set_next(0x47, 0x46)
+
+    with pytest.raises(EndlessWalk) as caught:
+        list(mobs.iter_chain())
+
+    text = str(caught.value)
+    assert text.startswith("the game has locked up: reading through the list of objects never ends, because the list leads back to slot 0x")
+    assert "slot 0x46 (row 2, column 6; MONST_GHOST, picture 0x800)" in text
+    assert "by way of slot 0x47" in text or "by way of slot 0x46" in text
+    assert "0x45" not in text
+    assert "watchdog" in caught.value.__notes__[0] and "appendix_bugs.md" in caught.value.__notes__[0]
+
+
+def test_the_lock_up_error_when_the_list_itself_is_whole():
+    """The monster walk and the potion's search stop at a record, and never do if it has left the list."""
+    mobs = MobTable()
+    mobs.create(0x45, tile=0x800, hpos=0, vpos=0, obj_type=int(MazeObjIds.MONST_GHOST))
+    assert str(EndlessWalk(mobs, 0x45, "a search")) == (
+        "the game has locked up: a search never ends, because the record it stops at is no longer in the list")

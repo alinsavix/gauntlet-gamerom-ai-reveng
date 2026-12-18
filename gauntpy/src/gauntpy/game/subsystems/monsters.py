@@ -281,7 +281,7 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
         # 0x414DE-0x414FA: take the marker as well, then stop at the record after it.
         state.monster_iter_ptr = mobs.next_slot(slot) or mobs.depth_list_head
         state.monster_walk_finish = True
-    raise EndlessWalk("cycle detected in the monster walk")
+    raise EndlessWalk(mobs, slot, "the monsters' walk of the list of objects (0x40E6A)")
 
 
 # The types the walk acts on: everything else leaves 0x40FB4 for the next record.

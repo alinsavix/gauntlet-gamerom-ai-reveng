@@ -7,11 +7,12 @@ from collections import deque
 import pytest
 
 from gauntpy import performance
-from gauntpy.host import application, shell
+from gauntpy.host import application, shell, state_dump
 from gauntpy.host.eeprom import PersistencePolicy
 from gauntpy.host.run_policy import BenchmarkRun, RunPolicy, StressRun
 from gauntpy.host.session import HostSession
 from gauntpy.performance_workloads import WORKLOADS
+from gauntpy.game.mob import EndlessWalk
 from gauntpy.game.state import GameState
 
 
@@ -460,3 +461,28 @@ def test_invariant_failure_closes_host_without_presentation(monkeypatch):
     assert harness.events[-3:] == ["checkpoint", "clock", "close"]
     assert not harness.presented
     assert harness.closed
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_a_lock_up_stops_the_player_with_a_note_and_a_saved_state(monkeypatch, tmp_path, saved):
+    """The owner's choice: an error that explains itself, not the cabinet's restart (S-301)."""
+    harness = LoopHarness(monkeypatch, [{}, {}])
+
+    def lock_up(state, **_kwargs):
+        state.levelnum_current, state.mazenum_current, state.frame_counter = 208, 73, 6114
+        raise EndlessWalk(state.mobs, 0, "a search")
+
+    def dump(state):
+        if not saved:
+            raise OSError("disk full")
+        return tmp_path / "state.json"
+
+    monkeypatch.setattr(application, "tick", lock_up)
+    monkeypatch.setattr(state_dump, "dump_game_state", dump)
+    with pytest.raises(EndlessWalk) as caught:
+        application.run(scale=1)
+
+    assert harness.closed
+    assert harness.presented == []
+    assert caught.value.__notes__[1] == "Level 208, maze 73, frame 6114."
+    assert (str(tmp_path / "state.json") if saved else "disk full") in caught.value.__notes__[2]

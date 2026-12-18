@@ -327,7 +327,7 @@ def _potion_scan_order(state: GameState, start_slot: int) -> Iterator[int]:
         # 0x4170E: one more entry, then stop at whatever follows it.
         end = mobs.next_slot(slot) or mobs.depth_list_head
         finish = True
-    raise EndlessWalk("cycle detected in the potion scan")
+    raise EndlessWalk(mobs, slot, "the potion's search of the list of objects (0x41532)")
 
 
 # ROM: part game:0x40E6A | Extracts per-target potion matrix, reveal, destruction and generator-demotion branches.

@@ -193,6 +193,7 @@ What each comparison covers now:
 - **New seeds.** 6,600 seeds past the standing ones (10000-16599) were flown; thirty-one differed or stopped. Twenty-four, from
   nineteen causes, are fixed and fly clean (S-289 to S-300); 11647, 13746, 14336, 14631, 15233 and 16283 are the open
   row-31 thief squeeze (S-236); and 16227 locks up, in the ROM, on MAME and in gauntpy alike (S-300).
+  gauntpy stops there with an error that explains itself, and saves the state (S-301).
 
 All 50 flights, the 24 checks (the screens among them) and the suite pass.
 
@@ -226,7 +227,8 @@ From `ISSUES.md`'s open issues and the last review:
    - the Slapstic bank pointer `ptr_maze_data`;
    - late frames on crowded levels not modelled (rule 110), so the colour pulse runs a phase apart after long loads;
    - the EEPROM save timer starting at 0, so gauntpy's first save check comes on its first frame, not ten minutes
-     after boot (S-277, S-279).
+     after boot (S-277, S-279);
+   - where the original locks up and its watchdog restarts it, gauntpy stops with an error instead (S-300, S-301).
 6. **Coverage:** every reachable ROM block runs against the ROM, the 57 that flights miss in tests that write the
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
 7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.

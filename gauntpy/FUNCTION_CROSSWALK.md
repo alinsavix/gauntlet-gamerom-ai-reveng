@@ -7,7 +7,7 @@ comments at Python definitions, not these generated lists.
 
 This inventory contains **591 documented ROM callable entries**
 (322 game and 269 OS)
-and **1047 named Python definitions** under `src/gauntpy`.
+and **1050 named Python definitions** under `src/gauntpy`.
 The ROM inputs are `../doc/generated/callable_contract_coverage.csv`
 (game) and `../doc/generated/os_all_function_contracts.csv` (OS).
 OS API veneer targets come from `os_callable_contracts.csv`.
@@ -49,7 +49,7 @@ The CSVs are the machine-readable views:
 | many-to-many | 353 | 125 |
 | adapted-or-partial | 14 | 14 |
 | python-only | 161 | 0 |
-| infrastructure | 289 | 0 |
+| infrastructure | 292 | 0 |
 | unresolved | 0 | 0 |
 | rom-only | 0 | 300 |
 
@@ -235,17 +235,17 @@ mapped parts do not prove that every branch of the ROM is covered.
 | [`gauntpy.game.maze._clear_managed_slot_pictures`](src/gauntpy/game/maze.py#L1737) | many-to-many (part) | `game:0x438AE` `maze_new_level_setup` | Final managed-slot picture clear at 0x43D16-0x43D7E. |
 | [`gauntpy.game.maze.reset_and_load_level`](src/gauntpy/game/maze.py#L1749) | many-to-many (adapter) | `game:0x438AE` `maze_new_level_setup`; `game:0x44AC2` `maze_setupnew` | Atomic acquisition-before-reset bridge with fresh MobTable and boolean failure result; preserves old Python state on missing ROMs rather than adding a ROM callable. |
 | [`gauntpy.game.mob.band_entry`](src/gauntpy/game/mob.py#L71) | many-to-many (part) | `game:0x5DCBC` `moblist_insert`; `game:0x5DFA6` `insert_mob_depth_sorted`; `game:0x5DED4` `moblist_unlink_regs`; `game:0x5E064` `mob_depth_remove` | The band-entry index each chain routine takes from a key at 0x5DCD6, 0x5DFC2, 0x5DF20 and 0x5E0CA. |
-| [`gauntpy.game.mob.MobTable.sort_key`](src/gauntpy/game/mob.py#L162) | many-to-many (part) | `game:0x5DCBC` `moblist_insert`; `game:0x5DFA6` `insert_mob_depth_sorted` | Extracted dynamic-slot versus managed-depth-key rule; 0x5DCFE and 0x5DFE6 in the docstring are interior sites, not entries. |
-| [`gauntpy.game.mob.MobTable.band_of`](src/gauntpy/game/mob.py#L176) | many-to-many (part) | `game:0x5DCBC` `moblist_insert`; `game:0x5DFA6` `insert_mob_depth_sorted` | The band entry a record is filed under, from its ordering key's row. |
-| [`gauntpy.game.mob.MobTable.insert`](src/gauntpy/game/mob.py#L241) | many-to-many (merged) | `game:0x5DCBC` `moblist_insert`; `game:0x5DFA6` `insert_mob_depth_sorted` | The shared body of moblist_insert (from 0x5DCCA) and insert_mob_depth_sorted, the two routines' differences kept: the managed-slot bound, the depth key store, whole-word links. |
-| [`gauntpy.game.mob.MobTable.moblist_insert`](src/gauntpy/game/mob.py#L291) | many-to-many (adapter) | `game:0x5DCBC` `moblist_insert` | The existing-picture guard (0x5DCC0-0x5DCC6) before the shared insert body; adds a boolean result. |
-| [`gauntpy.game.mob.MobTable._remove`](src/gauntpy/game/mob.py#L308) | many-to-many (part) | `game:0x5DED4` `moblist_unlink_regs`; `game:0x5DE44` `moblist_remove_and_clear_regs`; `game:0x5E064` `mob_depth_remove` | The shared removal body of moblist_remove, moblist_remove_and_clear and mob_depth_remove: neighbours, tail word and band entries. |
-| [`gauntpy.game.mob.MobTable.unlink`](src/gauntpy/game/mob.py#L330) | many-to-many (adapter) | `game:0x5DDA8` `moblist_remove`; `game:0x5DED4` `moblist_unlink_regs` | The stack wrapper and its register body: removal keyed by the raw slot, the low ten bits of both words then cleared. |
-| [`gauntpy.game.mob.MobTable.clear_marker`](src/gauntpy/game/mob.py#L344) | many-to-many (part) | `game:0x5F31E` `pf_replace` | pf_replace's marker branch at 0x5F37E-0x5F384, shared by the level setup's own removals. |
-| [`gauntpy.game.mob.MobTable.unlink_and_clear`](src/gauntpy/game/mob.py#L356) | many-to-many (adapter) | `game:0x5DDDA` `moblist_remove_and_clear`; `game:0x5DE44` `moblist_remove_and_clear_regs` | The stack wrapper and its register body: removal keyed by the raw slot, then all five words zeroed. |
-| [`gauntpy.game.mob.MobTable.depth_remove`](src/gauntpy/game/mob.py#L366) | many-to-many (direct) | `game:0x5E064` `mob_depth_remove` | Managed-slot removal keyed by the slot's depth key; its depth key, link and state words cleared, picture/H/V kept. |
-| [`gauntpy.game.mob.MobTable.move_slot`](src/gauntpy/game/mob.py#L381) | many-to-one (adapter) | `game:0x5DE0A` `move_mob_slot`; `game:0x5DD72` `moblist_replace` | Relocation body and its normal-stack wrapper, falling into moblist_remove_and_clear (0x5DE44) for the source. |
-| [`gauntpy.game.mob.MobTable.create`](src/gauntpy/game/mob.py#L403) | adapted-or-partial (adapter) | `game:0x5DC58` `mob_create` | Record construction: moblist_insert, then the five words, the link and state words keeping their low ten bits; an optional unlinked marker path and a Python slot return. |
+| [`gauntpy.game.mob.MobTable.sort_key`](src/gauntpy/game/mob.py#L195) | many-to-many (part) | `game:0x5DCBC` `moblist_insert`; `game:0x5DFA6` `insert_mob_depth_sorted` | Extracted dynamic-slot versus managed-depth-key rule; 0x5DCFE and 0x5DFE6 in the docstring are interior sites, not entries. |
+| [`gauntpy.game.mob.MobTable.band_of`](src/gauntpy/game/mob.py#L209) | many-to-many (part) | `game:0x5DCBC` `moblist_insert`; `game:0x5DFA6` `insert_mob_depth_sorted` | The band entry a record is filed under, from its ordering key's row. |
+| [`gauntpy.game.mob.MobTable.insert`](src/gauntpy/game/mob.py#L274) | many-to-many (merged) | `game:0x5DCBC` `moblist_insert`; `game:0x5DFA6` `insert_mob_depth_sorted` | The shared body of moblist_insert (from 0x5DCCA) and insert_mob_depth_sorted, the two routines' differences kept: the managed-slot bound, the depth key store, whole-word links. |
+| [`gauntpy.game.mob.MobTable.moblist_insert`](src/gauntpy/game/mob.py#L325) | many-to-many (adapter) | `game:0x5DCBC` `moblist_insert` | The existing-picture guard (0x5DCC0-0x5DCC6) before the shared insert body; adds a boolean result. |
+| [`gauntpy.game.mob.MobTable._remove`](src/gauntpy/game/mob.py#L342) | many-to-many (part) | `game:0x5DED4` `moblist_unlink_regs`; `game:0x5DE44` `moblist_remove_and_clear_regs`; `game:0x5E064` `mob_depth_remove` | The shared removal body of moblist_remove, moblist_remove_and_clear and mob_depth_remove: neighbours, tail word and band entries. |
+| [`gauntpy.game.mob.MobTable.unlink`](src/gauntpy/game/mob.py#L364) | many-to-many (adapter) | `game:0x5DDA8` `moblist_remove`; `game:0x5DED4` `moblist_unlink_regs` | The stack wrapper and its register body: removal keyed by the raw slot, the low ten bits of both words then cleared. |
+| [`gauntpy.game.mob.MobTable.clear_marker`](src/gauntpy/game/mob.py#L378) | many-to-many (part) | `game:0x5F31E` `pf_replace` | pf_replace's marker branch at 0x5F37E-0x5F384, shared by the level setup's own removals. |
+| [`gauntpy.game.mob.MobTable.unlink_and_clear`](src/gauntpy/game/mob.py#L390) | many-to-many (adapter) | `game:0x5DDDA` `moblist_remove_and_clear`; `game:0x5DE44` `moblist_remove_and_clear_regs` | The stack wrapper and its register body: removal keyed by the raw slot, then all five words zeroed. |
+| [`gauntpy.game.mob.MobTable.depth_remove`](src/gauntpy/game/mob.py#L400) | many-to-many (direct) | `game:0x5E064` `mob_depth_remove` | Managed-slot removal keyed by the slot's depth key; its depth key, link and state words cleared, picture/H/V kept. |
+| [`gauntpy.game.mob.MobTable.move_slot`](src/gauntpy/game/mob.py#L415) | many-to-one (adapter) | `game:0x5DE0A` `move_mob_slot`; `game:0x5DD72` `moblist_replace` | Relocation body and its normal-stack wrapper, falling into moblist_remove_and_clear (0x5DE44) for the source. |
+| [`gauntpy.game.mob.MobTable.create`](src/gauntpy/game/mob.py#L437) | adapted-or-partial (adapter) | `game:0x5DC58` `mob_create` | Record construction: moblist_insert, then the five words, the link and state words keeping their low ten bits; an optional unlinked marker path and a Python slot return. |
 | [`gauntpy.game.playfield.pf_replace`](src/gauntpy/game/playfield.py#L15) | many-to-many (direct, adapter) | `game:0x5F31E` `pf_replace`; `game:0x5F310` `mob_place_tile` | Logical/MOB/playfield replacement boundary with extracted placement and refresh helpers; no independent behavioral-fidelity proof is implied. mob_place_tile is the alternate register wrapper to this shared replacement body, not a currently defined maze.py function. |
 | [`gauntpy.game.playfield_vram.descriptor_indices`](src/gauntpy/game/playfield_vram.py#L51) | many-to-many (part) | `game:0x5E542` `pf_stamp_update_regs` | Extracted packed-cell to four quadrant-address calculation; returns Python word indices instead of byte addresses. |
 | [`gauntpy.game.playfield_vram.write_tile_descriptor`](src/gauntpy/game/playfield_vram.py#L72) | many-to-many (direct, part) | `game:0x5E536` `pf_stamp_update`; `game:0x5E542` `pf_stamp_update_regs` | Normal-stack pf_stamp_update boundary represented by a Python iterable; changed-result/cache generation and descriptor-length validation are port additions. Legacy pf_stamp_update Python name is stale. Contains the shared register body's four additive word stores, with address calculation extracted to descriptor_indices. |
@@ -757,22 +757,22 @@ to change gameplay. Known extracted portions of specific entries use
 | [`gauntpy.game.maze._join_flags`](src/gauntpy/game/maze.py#L1471) | python-only (helper) | - | Python four-byte to flags-word representation conversion. |
 | [`gauntpy.game.maze._level_maze_number`](src/gauntpy/game/maze.py#L1593) | python-only (helper) | - | Python explicit-maze override and fixed-opening-level selection for loading APIs. |
 | [`gauntpy.game.mob._s16`](src/gauntpy/game/mob.py#L77) | python-only (helper) | - | Signed-word view for the managed-slot key comparison (ble at 0x5DD1E / 0x5E006). |
-| [`gauntpy.game.mob.MobTable.__init__`](src/gauntpy/game/mob.py#L101) | python-only (helper) | - | Allocates the five record tables, the band entries, the depth keys and the tail word. |
-| [`gauntpy.game.mob.MobTable.obj_type`](src/gauntpy/game/mob.py#L121) | python-only (helper) | - | Packed upper-link object-type accessor; no separately identified ROM callable. |
-| [`gauntpy.game.mob.MobTable.set_obj_type`](src/gauntpy/game/mob.py#L125) | python-only (helper) | - | Packed object-type setter preserving the next-slot bits. |
-| [`gauntpy.game.mob.MobTable.next_slot`](src/gauntpy/game/mob.py#L129) | python-only (helper) | - | Python accessor for the packed next-slot field. |
-| [`gauntpy.game.mob.MobTable.set_next`](src/gauntpy/game/mob.py#L133) | python-only (helper) | - | Python next-slot setter preserving upper type bits. |
-| [`gauntpy.game.mob.MobTable.state`](src/gauntpy/game/mob.py#L137) | python-only (helper) | - | Python accessor for the packed object-state field. |
-| [`gauntpy.game.mob.MobTable.set_state`](src/gauntpy/game/mob.py#L141) | python-only (helper) | - | Python object-state setter preserving previous-slot bits. |
-| [`gauntpy.game.mob.MobTable.prev_slot`](src/gauntpy/game/mob.py#L147) | python-only (helper) | - | Python accessor for the packed previous-slot field. |
-| [`gauntpy.game.mob.MobTable.set_prev`](src/gauntpy/game/mob.py#L151) | python-only (helper) | - | Python previous-slot setter preserving upper state bits. |
-| [`gauntpy.game.mob.MobTable.position`](src/gauntpy/game/mob.py#L157) | python-only (helper) | - | Convenience conversion of native MOB words to downward-screen pixel coordinates. |
-| [`gauntpy.game.mob.MobTable.depth_list_head`](src/gauntpy/game/mob.py#L187) | python-only (helper) | - | The chain's first record: band entry 0 (0x905F80), where the ROM keeps it. |
-| [`gauntpy.game.mob.MobTable.is_occupied`](src/gauntpy/game/mob.py#L191) | python-only (helper) | - | Python slot-occupancy predicate over the parallel arrays. |
-| [`gauntpy.game.mob.MobTable.is_linked`](src/gauntpy/game/mob.py#L202) | python-only (helper) | - | Python head/next/previous membership test used for synthetic-marker safety; not a ROM entry. |
-| [`gauntpy.game.mob.MobTable.iter_chain`](src/gauntpy/game/mob.py#L218) | python-only (helper) | - | Python forward iterator with cycle detection, entering at band entry 0 by default. |
-| [`gauntpy.game.mob.MobTable.iter_from_band`](src/gauntpy/game/mob.py#L234) | python-only (helper) | - | Python iterator convenience entering through a cumulative SLIP bookmark. |
-| [`gauntpy.game.mob.MobTable.__len__`](src/gauntpy/game/mob.py#L440) | python-only (helper) | - | Python collection length computed through the guarded iterator. |
+| [`gauntpy.game.mob.MobTable.__init__`](src/gauntpy/game/mob.py#L134) | python-only (helper) | - | Allocates the five record tables, the band entries, the depth keys and the tail word. |
+| [`gauntpy.game.mob.MobTable.obj_type`](src/gauntpy/game/mob.py#L154) | python-only (helper) | - | Packed upper-link object-type accessor; no separately identified ROM callable. |
+| [`gauntpy.game.mob.MobTable.set_obj_type`](src/gauntpy/game/mob.py#L158) | python-only (helper) | - | Packed object-type setter preserving the next-slot bits. |
+| [`gauntpy.game.mob.MobTable.next_slot`](src/gauntpy/game/mob.py#L162) | python-only (helper) | - | Python accessor for the packed next-slot field. |
+| [`gauntpy.game.mob.MobTable.set_next`](src/gauntpy/game/mob.py#L166) | python-only (helper) | - | Python next-slot setter preserving upper type bits. |
+| [`gauntpy.game.mob.MobTable.state`](src/gauntpy/game/mob.py#L170) | python-only (helper) | - | Python accessor for the packed object-state field. |
+| [`gauntpy.game.mob.MobTable.set_state`](src/gauntpy/game/mob.py#L174) | python-only (helper) | - | Python object-state setter preserving previous-slot bits. |
+| [`gauntpy.game.mob.MobTable.prev_slot`](src/gauntpy/game/mob.py#L180) | python-only (helper) | - | Python accessor for the packed previous-slot field. |
+| [`gauntpy.game.mob.MobTable.set_prev`](src/gauntpy/game/mob.py#L184) | python-only (helper) | - | Python previous-slot setter preserving upper state bits. |
+| [`gauntpy.game.mob.MobTable.position`](src/gauntpy/game/mob.py#L190) | python-only (helper) | - | Convenience conversion of native MOB words to downward-screen pixel coordinates. |
+| [`gauntpy.game.mob.MobTable.depth_list_head`](src/gauntpy/game/mob.py#L220) | python-only (helper) | - | The chain's first record: band entry 0 (0x905F80), where the ROM keeps it. |
+| [`gauntpy.game.mob.MobTable.is_occupied`](src/gauntpy/game/mob.py#L224) | python-only (helper) | - | Python slot-occupancy predicate over the parallel arrays. |
+| [`gauntpy.game.mob.MobTable.is_linked`](src/gauntpy/game/mob.py#L235) | python-only (helper) | - | Python head/next/previous membership test used for synthetic-marker safety; not a ROM entry. |
+| [`gauntpy.game.mob.MobTable.iter_chain`](src/gauntpy/game/mob.py#L251) | python-only (helper) | - | Python forward iterator with cycle detection, entering at band entry 0 by default. |
+| [`gauntpy.game.mob.MobTable.iter_from_band`](src/gauntpy/game/mob.py#L267) | python-only (helper) | - | Python iterator convenience entering through a cumulative SLIP bookmark. |
+| [`gauntpy.game.mob.MobTable.__len__`](src/gauntpy/game/mob.py#L474) | python-only (helper) | - | Python collection length computed through the guarded iterator. |
 | [`gauntpy.game.playfield_vram.playfield_index`](src/gauntpy/game/playfield_vram.py#L45) | python-only (helper) | - | Generic masked column-first tile index used by several Python display paths. |
 | [`gauntpy.game.playfield_vram.read_tile_descriptor`](src/gauntpy/game/playfield_vram.py#L66) | python-only (helper) | - | Python descriptor readback convenience over modeled VRAM. |
 | [`gauntpy.game.playfield_vram.write_playfield_color`](src/gauntpy/game/playfield_vram.py#L95) | python-only (helper) | - | Modeled color-RAM write with bounds checking and cache invalidation; 0x910500 names RAM, not a ROM service. |
@@ -954,6 +954,8 @@ must preserve the intended simulation and observation boundaries.
 | [`gauntpy.game.eeprom_device.MemoryEepromStorage.read`](src/gauntpy/game/eeprom_device.py#L45) | infrastructure (infrastructure) | - | Reads the isolated Python device image; no OS block decoding, hardware access or asynchronous read implementation. |
 | [`gauntpy.game.eeprom_device.MemoryEepromStorage.write`](src/gauntpy/game/eeprom_device.py#L49) | infrastructure (infrastructure) | - | Replaces the isolated Python device image; no OS byte-write state machine, unlock register or EEPROM queue implementation. |
 | [`gauntpy.game.maze.load_attract_fixed_palette`](src/gauntpy/game/maze.py#L135) | infrastructure (infrastructure) | - | Acquires and unpacks the fixed TITLE palette asset; 0x5AC5E is data, not a callable, and this does not implement init_display. |
+| [`gauntpy.game.mob.EndlessWalk.__init__`](src/gauntpy/game/mob.py#L93) | infrastructure (infrastructure) | - | Wording of the host's lock-up error; the ROM has no counterpart. |
+| [`gauntpy.game.mob._describe`](src/gauntpy/game/mob.py#L119) | infrastructure (infrastructure) | - | Names a record for the lock-up error; the ROM has no counterpart. |
 | [`gauntpy.game.subsystems.camera.viewport_scroll`](src/gauntpy/game/subsystems/camera.py#L216) | infrastructure (infrastructure) | - | Host-renderer interpretation of modeled scroll registers, with compatibility viewport arguments ignored. |
 | [`gauntpy.game.subsystems.display.mob_palette_words`](src/gauntpy/game/subsystems/display.py#L428) | infrastructure (infrastructure) | - | Reads modeled MOB color RAM for host rendering; no game/OS callable is implemented. |
 | [`gauntpy.game.subsystems.display.mob_palette_rgba`](src/gauntpy/game/subsystems/display.py#L435) | infrastructure (infrastructure) | - | Host renderer conversion of a modeled MOB palette to RGBA. |
@@ -961,23 +963,24 @@ must preserve the intended simulation and observation boundaries.
 | [`gauntpy.game.subsystems.display.alpha_palette_rgba`](src/gauntpy/game/subsystems/display.py#L530) | infrastructure (infrastructure) | - | Host-renderer RGBA conversion of an alpha palette. |
 | [`gauntpy.game.subsystems.display.alpha_color_rgba`](src/gauntpy/game/subsystems/display.py#L535) | infrastructure (infrastructure) | - | Host-renderer pixel-color lookup; no ROM callable boundary. |
 | [`gauntpy.game.subsystems.display._irgb_rgba`](src/gauntpy/game/subsystems/display.py#L751) | infrastructure (infrastructure) | - | MAME-style host rasterizer IRGB-to-RGBA conversion; not game/OS ROM logic. |
-| [`gauntpy.host.application._positive_level`](src/gauntpy/host/application.py#L69) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._maze_number`](src/gauntpy/host/application.py#L77) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._positive_scale`](src/gauntpy/host/application.py#L87) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._inventory_count`](src/gauntpy/host/application.py#L95) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._positive_frame_count`](src/gauntpy/host/application.py#L103) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._positive_seconds`](src/gauntpy/host/application.py#L111) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._ensure_rom_dir`](src/gauntpy/host/application.py#L119) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._sound_dir`](src/gauntpy/host/application.py#L129) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._enabled_sound_dir`](src/gauntpy/host/application.py#L137) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._apply_operator_overrides`](src/gauntpy/host/application.py#L153) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._seed_value`](src/gauntpy/host/application.py#L161) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._build_stress_state`](src/gauntpy/host/application.py#L182) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application.run`](src/gauntpy/host/application.py#L192) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._restore_requested_level`](src/gauntpy/host/application.py#L334) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._run_loop`](src/gauntpy/host/application.py#L353) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application._main`](src/gauntpy/host/application.py#L445) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.application.main`](src/gauntpy/host/application.py#L621) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._positive_level`](src/gauntpy/host/application.py#L70) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._maze_number`](src/gauntpy/host/application.py#L78) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._positive_scale`](src/gauntpy/host/application.py#L88) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._inventory_count`](src/gauntpy/host/application.py#L96) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._positive_frame_count`](src/gauntpy/host/application.py#L104) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._positive_seconds`](src/gauntpy/host/application.py#L112) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._ensure_rom_dir`](src/gauntpy/host/application.py#L120) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._sound_dir`](src/gauntpy/host/application.py#L130) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._enabled_sound_dir`](src/gauntpy/host/application.py#L138) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._apply_operator_overrides`](src/gauntpy/host/application.py#L154) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._seed_value`](src/gauntpy/host/application.py#L162) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._build_stress_state`](src/gauntpy/host/application.py#L183) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application.run`](src/gauntpy/host/application.py#L193) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._restore_requested_level`](src/gauntpy/host/application.py#L335) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._run_loop`](src/gauntpy/host/application.py#L354) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._add_lock_up_notes`](src/gauntpy/host/application.py#L449) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application._main`](src/gauntpy/host/application.py#L465) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.application.main`](src/gauntpy/host/application.py#L641) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.audio._speech_priority`](src/gauntpy/host/audio.py#L125) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.audio.StaticSoundPlayer.__init__`](src/gauntpy/host/audio.py#L142) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.audio.StaticSoundPlayer.command_descriptions`](src/gauntpy/host/audio.py#L163) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
@@ -1152,7 +1155,7 @@ must preserve the intended simulation and observation boundaries.
 | [`gauntpy.render.mobs.sprite_kind`](src/gauntpy/render/mobs.py#L185) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |
 | [`gauntpy.render.mobs._chain_band_window`](src/gauntpy/render/mobs.py#L217) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |
 | [`gauntpy.render.mobs.iter_visible_mobs`](src/gauntpy/render/mobs.py#L248) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |
-| [`gauntpy.render.mobs.draw_mob_layer`](src/gauntpy/render/mobs.py#L328) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |
+| [`gauntpy.render.mobs.draw_mob_layer`](src/gauntpy/render/mobs.py#L332) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |
 | [`gauntpy.render.playfield.irgb_to_shadow`](src/gauntpy/render/playfield.py#L30) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |
 | [`gauntpy.render.playfield._vram_palette`](src/gauntpy/render/playfield.py#L52) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |
 | [`gauntpy.render.playfield._build_vram_indices`](src/gauntpy/render/playfield.py#L62) | infrastructure (infrastructure) | - | Host rasterization/presentation infrastructure; not a game-side video-memory writer. |

@@ -420,45 +420,214 @@ only in step with the original program, not on MAME.
 
 ## The blank Death that stops the game
 
-Very rarely, the original freezes solid. The picture stops, and about
-a second later the screen goes black and the cabinet restarts, taking
-the game and every hero with it.
+Very rarely, the original freezes solid. The picture stops, about a
+second later the screen goes black, and the machine restarts, taking
+the dungeon and every hero with it.
 
-It is the end of a chain of the accidents above. In the scripted game
-that found it, the thief transports onto the spot where the Warrior is
-standing, and its marker takes the Warrior's record. The Warrior then
-transports away and takes the record along, so the thief has no
-position of its own, and wanders off as a thief that is not anywhere.
-It transports once more, again onto the Warrior's spot. As it
-dissolves the game saves its picture, to put back when it arrives, and
-a thief that is not anywhere has picture number zero. By the time it
-arrives the Warrior has gone and Death has stepped there, and the game
-puts picture zero on Death.
+It takes a long chain of steps to get there, and no single step is
+dangerous. Each leaves something slightly untrue in memory, and the
+next one trusts it. It was found in a scripted game, on level 208, with
+one Warrior at the first player's controls. What follows is that game,
+frame by frame, up to the freeze.
+
+### What the game trusts
+
+Chapter 6 describes the two structures involved. Everything in the maze
+has a record, and the record's number is its cell: row times 32, plus
+column. So the game never has to search for what is in a cell. It looks
+at that cell's record, and if the picture number there is zero, the
+cell is empty.
+
+The records are also strung into one list, from the top of the maze to
+the bottom. Each names the next and the one before. The display follows
+the list to draw the screen, and the monsters are moved by following it
+too.
+
+The two agree as long as one thing stays true: every record on the list
+has a picture. Nothing in the program checks that it does.
+
+### The thief lands on the Warrior
+
+The Warrior has Transportability, and is squeezing diagonally through
+the corners of walls. The thief is close behind and follows the same
+way, which it can do without any power.
+
+A squeeze takes about three-quarters of a second from the first spark
+to the last, and is done in stages:
+
+1. The thief puts a marker in the cell where it will land.
+2. A sixth of a second later it saves the number of its own picture,
+   takes itself out of the old cell, and counts the new cell as its own.
+3. About a third of a second after that, when the sparks have moved to
+   the new cell, it puts the saved picture back there.
+
+Before the first stage the game looks for a hero in the landing cell.
+It knows a hero by its colour number: 12 for the first player's, up to
+15 for the fourth's. But this test turns the thief away only if the
+number is *more than* 12. The first player's hero does not count. The
+test just before it, on the cell the thief is passing, gets the same
+question right.
+
+So at frame 6,024 the thief sets off for cell 149, where the Warrior is
+standing, and its marker takes the place of the Warrior's record. That
+alone is the bug in "The Warrior who turned grey". This time the
+Warrior is already leaving. At frame 6,042 its own squeeze lands it in
+cell 215, and it takes the record along, marker and all. The thief now
+counts cell 149 as its own, and nothing is there. The third stage puts
+the thief's picture in the empty cell, but a picture is all it has: no
+position, and no place on the list.
+
+### The thief that is not anywhere
+
+A position of zero is the bottom left corner of the maze, so that is
+where the thief starts walking from. It steps down off the bottom
+edge, and, because positions wrap round, into the top row.
+
+The top row is not really maze. Its 32 cells have the same numbers as
+the records the game keeps for shots, sparks and other effects, and the
+thief has walked into record 1, which belongs to the first player's
+shot. The routine that moves the shots sees a picture there, takes it
+for a shot that is finished, and clears it away. The thief draws
+itself again, and is cleared away again.
+
+At frame 6,074 it draws itself for the last time, because it starts to
+squeeze through a corner once more. Where a squeeze lands is worked out from the route
+the thief is following, not from where the thief is, so this one is
+aimed at cell 215. The Warrior is standing there, and once again is not
+noticed. One frame later the shot routine clears record 1 for the last
+time.
+
+At frame 6,083 the thief reaches its second stage and saves its own
+picture number. Its record is blank. It saves zero.
+
+### Death takes the blame
+
+The Warrior is squeezing away again too. It lands in cell 213 at frame
+6,088 and takes its record along as before, which leaves cell 215
+empty. By frame 6,097 Death has stepped in.
+
+At frame 6,105 the thief's third stage puts the saved picture back in
+cell 215. It does not ask who is there. Death's picture number becomes
+zero.
 
 ![Death beside the ghosts, and a blue and grey block in its place](img/appendix_blank_death.png)
 
-*From MAME, level 208, eight frames apart. The Warrior is in the ring
-of sparks, transporting. On the left, Death is the black figure across
-the wall from it. On the right Death is the blue and grey block: the
-first scraps in the graphics chips, which is what picture zero looks
-like. Two frames later the game stops.*
+*From MAME, eight frames apart. The Warrior is in the ring of sparks,
+squeezing. On the left, Death is the black figure across the wall from
+it. On the right Death is the blue and grey block: the first scraps in
+the graphics chips, which is what picture zero looks like.*
 
-To the rest of the program, picture zero means an empty square. So a
-ghost steps onto Death's square, and the game adds that square to its
-list of things to draw, where it already is. The list now leads from
-that square back to itself, and the next time the game follows it past
-there, it goes round for ever.
+Death is still there. It has a type, a position and a place on the
+list, and the display draws it, as scraps. But any routine that asks
+whether cell 215 is empty is now told that it is.
 
-The original has a safeguard for this. The screen refresh goes on
-interrupting the stuck program sixty times a second, and when it has
-counted sixty-four refreshes with no answer it stops on purpose, so
-that the cabinet's watchdog circuit restarts the machine.
+### A list that leads back to itself
 
-MAME does exactly this, on the same frame. gauntpy draws the same
-block and reaches the same endless list on the same frame, but stops
-with an error instead of restarting. This was one game in 6,600 flown
-to look for differences, and those games seek out transporters and the
-thief far more than people do.
+Ghosts are queueing behind Death, in cells 216, 217 and on. Between
+Death and the first of them, the list has the sparks of the thief's
+squeeze, which are record 29:
+
+```text
+... --> 215 --> 29 --> 216 --> 217 --> ...
+       Death  sparks  ghost   ghost
+```
+
+At frame 6,114 the first ghost steps forward. Cell 215 looks empty, so
+it may. To move a record, the game first adds the new cell to the list.
+The routine that does so has a guard against adding a cell twice: if
+the cell has a picture, it must be on the list already. Cell 215 has no
+picture, so in it goes, a second time.
+
+The routine looks for the two records the new one belongs between. It
+passes every record up to 215, and 215 itself, and stops at the sparks.
+The new record therefore goes between 215 and 29. It writes:
+
+- record 215: the next is 29, the one before is 215;
+- record 29: the one before is 215;
+- record 215, as the one before: the next is 215.
+
+The last line undoes the first. Record 215 now names itself as the
+next, and the rest of the list can be reached only from further down.
+
+```text
+... --> 215 --.        29 --> 217 --> ...
+         ^    |
+         '----'
+```
+
+The ghost takes over Death's record, and Death is gone. Then the
+ghost's old cell, 216, is taken off the list, quite correctly. If the
+sparks had not been there, that would have saved the game: 215 would
+have been the record before 216, and taking 216 away would have pointed
+215 at 217 and mended the list. The sparks hid the damage from the one
+step that would have repaired it.
+
+Then the second ghost moves up into 216. The game looks for the place
+where 216 belongs. It comes to 215, which is too early, and asks for the
+next. That is 215, which is too early. The program never gets past this
+point.
+
+![The ghosts queueing behind the block, and one ghost with nothing behind it](img/appendix_blank_death_frozen.png)
+
+*From MAME. Left: two frames before the freeze. Right: the picture it
+froze on. The block is gone, and the first ghost has its place. The
+queue behind that ghost has vanished.*
+
+The frozen picture shows the fault itself. The display follows the same
+list, reaches the ghost in cell 215, and is sent back to it, so the
+ghosts after it on that row are never drawn. Most things lower in the
+maze are still there, because the display has a way into the list for
+each strip of the maze, and theirs come in below the loop.
+
+### Why the machine restarts
+
+The cabinet has a watchdog: a circuit that resets the machine unless
+the program writes to it several times a second. By itself it would not
+have helped. That write is made by the interrupt that comes with every
+new picture, sixty times a second, and interrupts still get through
+while the main program goes round its loop. An alarm that is kept quiet
+by one part of a program says nothing about the rest.
+
+The program has a second safeguard for that. The interrupt also counts
+pictures, and the main program sets the count back to zero whenever it
+starts another round. When the count gets to 64, a little over a
+second, the interrupt concludes that the main program is never coming
+back. It jumps to a part of memory where there is no program, nothing
+writes to the watchdog any more, and an eighth of a second later the
+watchdog does its work. On MAME the restart comes 1.2 seconds after the
+last frame.
+
+### How much it takes
+
+Nearly every step is a place where the program trusted something it
+could have checked:
+
+- The landing test overlooks the first player's hero, twice.
+- The thief saves its picture without asking whether it has one.
+- The thief puts the picture back without asking who is in the cell.
+- The list takes "no picture" to mean "not on the list".
+- The search has no limit on how far it will go.
+
+The first is the root. It is one comparison, "more than" where "at
+least" was meant. With that one instruction changed in the original
+program, and the same change made in gauntpy, the same scripted game
+plays on for all 30,000 of its frames.
+
+It also takes luck. The thief has to be chasing a hero who plays from
+the first position and has Transportability, and catch it twice in
+mid-squeeze. Death then has to step into one particular cell in the
+quarter of a second that counts, and a ghost has to be waiting behind it
+before the sparks die down. It happened once in 6,600 scripted games,
+about nine hundred hours of play, and those games seek out corners,
+transporters and the thief far more than people do. Nobody may ever
+have seen it on a real machine. Anyone who did would have seen a frozen
+screen and a restart, and might well have blamed the power supply.
+
+MAME follows the original program frame for frame to the freeze.
+gauntpy does too, and then differs on purpose. It does not act out the
+restart: it stops with an error that says the game has locked up, names
+the record the list leads back to, and saves the state of the game for
+anyone who wants to look.
 
 ## Looking past the edges of the maze
 
@@ -604,6 +773,11 @@ of the hero's own record. The hero carries on, and the game goes on
 animating its picture, but the record now carries the marker's colour,
 palette 0, and the marker's type. Nothing puts the hero's own back
 until the hero transports or leaves the level.
+
+The game does look for a hero before it lets the thief squeeze through
+a corner to a cell, but the test is off by one and overlooks the first
+player's. "The blank Death that stops the game" tells what else comes
+of that.
 
 ![The Warrior before and after the thief's marker took its record](img/appendix_thief_marker_warrior.png)
 
@@ -798,14 +972,22 @@ Three mistakes sit in code that ordinary play never drives into them.
   mover's record at `0x52314`, and `monster_playerhit` reads the player
   from its state word at `0x495CA`; `game_run.py --pilot 2 --warp
   --lose --seed 11049`, frame 9549. Issue log S-290.
-- The blank Death: the thief's transport saves the picture at
-  `0x471F6`, with no thief there, and restores it at `0x4723A`;
-  `moblist_insert` tests only the picture (`0x5DCBC`), and its walk
-  never leaves `0x5DCFE–0x5DD2E`. VBLANK gives up at 64 unanswered
-  frames (`0x401BE`, to `0x40146`). `game_run.py --pilot 1 --thief
-  --seed 16227`, frames 6,024, 6,042, 6,072, 6,083, 6,105 and 6,114;
-  on MAME the reset comes 1.2 seconds after the last pass. The
-  pictures are frames 6,104 and 6,112. Issue log S-300.
+- The blank Death: `corner_squeeze_geometry`'s thief arm tests the
+  cell it passes at `0x4FFC4–0x4FFC8` (12 or more is a hero) and the
+  landing at `0x5019E–0x501A2` (more than 12). The marker is made at
+  `0x4FBFC`; the picture is saved at `0x471F6` and restored at
+  `0x4723A`, 22 frames later. `resolve_shot_hit` clears record 1 at
+  `0x4B6E8`. `moblist_insert` tests only the picture
+  (`0x5DCBC–0x5DCC6`), writes the new record's links at
+  `0x5DD30–0x5DD34` and the neighbours' at `0x5DD3E–0x5DD5A`, and its
+  walk never leaves `0x5DCFE–0x5DD2E`. VBLANK services the watchdog at
+  `0x40182` and gives up at 64 unanswered frames (`0x401BE`, to
+  `0x40146`). `game_run.py --pilot 1 --thief --seed 16227`, frames
+  6,024, 6,042, 6,072–6,075, 6,083, 6,088, 6,097, 6,105 and 6,114. The
+  first two pictures are frames 6,104 and 6,112; the second pair is
+  6,112 and the last picture before the reset. The change that avoids
+  it is `blt` to `ble` at `0x501A2`. The hours are 6,600 games of
+  30,000 frames at 60 a second. Issue log S-300 and S-301.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
   `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table

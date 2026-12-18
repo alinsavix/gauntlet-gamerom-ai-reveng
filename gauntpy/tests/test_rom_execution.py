@@ -1001,7 +1001,7 @@ def test_a_monster_stepping_onto_an_invisible_record_locks_the_game_up_as_the_ro
     machine.call(0x5DD72, behind, 0xD8, count=200_000)
     assert not machine.halted and machine.fault_pc is None
     assert 0x5DCFE <= machine.cpu.reg_read(rom_exec.registers.UC_M68K_REG_PC) <= 0x5DD2E
-    with pytest.raises(EndlessWalk):
+    with pytest.raises(EndlessWalk, match=r"moblist_insert, 0x5DCBC.*leads back to slot 0xd7 \(row 6, column 23; MONST_GHOST"):
         state.mobs.move_slot(behind, 0xD8)
 
 
