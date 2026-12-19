@@ -87,6 +87,12 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-307 · The sixteen screen flights match on Windows too
+
+The owner's comparison on the Windows checkout gives "16 flights compared, no differences". Its captures had been out of
+date since S-291 changed every flight's fingerprint, and it had only the first thirteen. Both machines now have all
+sixteen, `blank-death-16227` among them. No code changed.
+
 ### S-306 · The last 1,000 seeds, with no differences
 
 Seeds 19000-19999, the final batch by the owner's decision: all 1,000 flew 30,000 frames with no differences, and none

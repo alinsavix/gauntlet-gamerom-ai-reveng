@@ -106,7 +106,7 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   `tools/screen_check.py capture --all` replays the sixteen screen flights on MAME once per machine and keeps the
   screenshots under `traces/mame/screens/` (not committed); `compare --all` then needs no MAME, and takes about
   10 s. A capture is tied to the RAM image `mame_replay.py` hands MAME, so a change to that image (S-291) means
-  capturing again on each machine; the Mac's were redone in S-291, the Windows checkout's were not. `--snaps F` shows the state after pass F-1 (`mame_replay.py`'s help says exactly what).
+  capturing again on each machine; the Mac's were redone in S-291, the Windows checkout's in S-307. `--snaps F` shows the state after pass F-1 (`mame_replay.py`'s help says exactly what).
 
   `mame_replay.py` and `demo_compare.py capture` copy the repository's `cfg/` and `nvram/` (MAME's settings and
   EEPROM, untracked) for each run. Both checkouts have them; the Mac's are copies of the Windows ones. On the Mac the
@@ -183,7 +183,7 @@ What each comparison covers now:
   band table, the mapped RAM words, the playfield, the alpha layer, colour RAM and the sounds (S-259 to S-269).
 - **The screen.** 258 frames of sixteen flights match MAME's screenshots, with MAME's timing allowed for (S-270,
   S-271, S-282, S-283). Both machines have screen captures, and `check_all.py` runs the check where they exist. The
-  Mac has all sixteen; Windows had the first thirteen, with the same result, and needs them all again (S-291).
+  Mac and Windows both have all sixteen, with no differences on either (S-307).
 - **Every reachable ROM block** runs against the ROM, in a check, a flight or a test (S-280, S-281).
 - **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into
   routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285).
@@ -206,8 +206,8 @@ From `ISSUES.md`'s open issues and the last review:
    a single pixel the check cannot model, explained in S-272 and held in `KNOWN`. The attract demo, name entry in
    play and at game over, the level-end tally, secret-room tallies with and without the bonus, a treasure tally that
    pays three heroes, and the splashes after them are compared (S-282, S-283); not reached: most of any crowded
-   level. On Windows, capture them all again (S-291), with `blank-death-16227` new in S-300; otherwise recapture a flight
-   (`screen_check.py capture NAME`) only when its route changes.
+   level. Both machines' captures are current (S-307): recapture a flight (`screen_check.py capture NAME`) only when its
+   route changes.
 2. **The OS ROM.** 254 of its 269 routines have no gauntpy counterpart: self-test, operator menus, bookkeeping, the
    EEPROM driver, coin handling. The operator-only maintenance screens (self-test, the operator menus, the
    settings-change screen `eeprom_load_config` shows) stay out of the port by the owner's decision (S-278).
