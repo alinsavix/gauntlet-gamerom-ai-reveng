@@ -196,7 +196,8 @@ What each comparison covers now:
   gauntpy stops there with an error that explains itself, and saves the state (S-301). All thirty-six were flown again
   on the final code and came out so (S-306).
 
-All 50 flights, the 24 checks (the screens among them) and the suite pass.
+All 50 flights, the 24 checks (the screens among them) and the suite pass. The suite and the screens pass on Windows
+too (S-307, S-308).
 
 ## What's left
 

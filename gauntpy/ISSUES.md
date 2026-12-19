@@ -92,7 +92,8 @@ None of these is a known difference in play the harness can see; each is a limit
 On Windows one test of the suite failed: `test_clear_actionable_error_when_env_unset` unsets `GEX_ROM_DIR` and expects an
 error, but gex then looks for `ROMs` in the current directory, and the test took it that there is none. Started from the
 repository root, or from any directory with a `ROMs` in it, the suite failed the same way on the Mac. The test now stands
-in an empty directory. All 4,515 tests pass from `gauntpy/` and from the repository root. Only the test was at fault.
+in an empty directory. All 4,515 tests pass from `gauntpy/` and from the repository root, and
+the owner reports that they all pass on Windows with the fix. Only the test was at fault.
 
 ### S-307 · The sixteen screen flights match on Windows too
 
