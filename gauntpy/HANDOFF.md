@@ -190,10 +190,11 @@ What each comparison covers now:
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
   `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 157 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
-- **New seeds.** 9,000 seeds past the standing ones (10000-18999) were flown; thirty-six differed or stopped. Twenty-four, from
+- **New seeds.** 10,000 seeds past the standing ones (10000-19999) were flown; thirty-six differed or stopped. Twenty-four, from
   nineteen causes, are fixed and fly clean (S-289 to S-300); 11647, 13746, 14336, 14631, 15233, 16283, 17606, 17821,
   17822 and 17944 are the open row-31 thief squeeze (S-236); and 16227 and 16663 lock up, in the ROM, on MAME and in gauntpy alike (S-300, S-302).
-  gauntpy stops there with an error that explains itself, and saves the state (S-301).
+  gauntpy stops there with an error that explains itself, and saves the state (S-301). All thirty-six were flown again
+  on the final code and came out so (S-306).
 
 All 50 flights, the 24 checks (the screens among them) and the suite pass.
 
@@ -233,8 +234,9 @@ From `ISSUES.md`'s open issues and the last review:
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
 7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.
    `check_all.py --new-seeds 300 --first-seed S` flies other seeds over the same pilots, about 12 minutes on the Mac.
-   Seeds 10000 to 18999 have been flown (S-289 to S-305), so start the next search at 19000. The fifteen batches of
-   600 found eight, two, five, three, two, two, one, three, two, none, three, one, one, three and none. The harness compares the depth keys
+   The search is done: the owner called the batch to 19999 the final one. Seeds 10000 to 19999 have been flown (S-289 to
+   S-306); should a change to the game code call for more, start at 20000. The fifteen batches of 600 found eight, two,
+   five, three, two, two, one, three, two, none, three, one, one, three and none, and the last 1,000 none. The harness compares the depth keys
    only since S-300. A flight that ends "both lock up" counts as passing. When one differs, run its line
    alone with `game_run.py --frames 30000 ...`, and leave a ROM test behind for the cause.
 8. **Housekeeping:** push only when asked, and leave pushing out of the next steps: the owner pushes when ready.

@@ -257,7 +257,7 @@ three seconds on.
 
 All this is rare: it needs the thief's route, the maze and the empty
 word to line up. Eleven of the reconstruction's scripted games have
-found it, ten of them among 9,000 flown to look for differences.
+found it, ten of them among 10,000 flown to look for differences.
 
 gauntpy reproduces the thief heading down. It does not reproduce the
 marker filed outside the maze, or the freeze. Where the memory is not
@@ -693,8 +693,8 @@ particular cell in the quarter of a second that counts, and a ghost had
 to be waiting behind it before the sparks died down. In the second, the
 Warrior had to start its squeeze in the last sixth of a second before
 the thief walked on, and a Grunt had to take its cell. It happened
-twice in 9,000 scripted games, well over a thousand hours of play, and
-those games seek out corners, transporters and the thief far more than
+twice in 10,000 scripted games, nearly fourteen hundred hours of play,
+and those games seek out corners, transporters and the thief far more than
 people do. Nobody may ever have seen it on a real machine. Anyone who
 did would have seen a frozen screen and a restart, and might well have
 blamed the power supply.
@@ -1075,7 +1075,7 @@ Three mistakes sit in code that ordinary play never drives into them.
   6,024, 6,042, 6,072–6,075, 6,083, 6,088, 6,097, 6,105 and 6,114. The
   first two pictures are frames 6,104 and 6,112; the second pair is
   6,112 and the last picture before the reset. The change that avoids
-  it is `blt` to `ble` at `0x501A2`. The hours are 9,000 games of
+  it is `blt` to `ble` at `0x501A2`. The hours are 10,000 games of
   30,000 frames at 60 a second. The other way there is `--pilot 1
   --thief --seed 16663`, frames 23,731, 23,740, 23,771, 23,778, 23,780,
   23,792, 23,802, 23,814 and 23,815, replayed on MAME with
