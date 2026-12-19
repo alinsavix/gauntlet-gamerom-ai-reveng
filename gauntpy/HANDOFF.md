@@ -56,7 +56,7 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4502 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4515 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 24 checks
 ```
@@ -64,7 +64,7 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4502 tests
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4515 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 24 checks
 ```

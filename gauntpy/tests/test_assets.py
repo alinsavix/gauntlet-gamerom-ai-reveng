@@ -1039,10 +1039,6 @@ class TestKindSelectsThePaletteBank:
 # ---------------------------------------------------------------------------
 
 class TestMissingRoms:
-    # Deliberately avoids the ``tmp_path`` fixture: this suite runs in a
-    # shared tree alongside other concurrent work, and pytest's basetemp
-    # creation under a shared TEMP root is not reliably writable here. A
-    # plain nonexistent relative path is enough to exercise the failure path.
     _BOGUS_DIR = "gauntpy-test-assets-nonexistent-rom-dir"
 
     def test_clear_actionable_error_when_roms_missing(self, monkeypatch):
@@ -1053,10 +1049,10 @@ class TestMissingRoms:
         assert "GEX_ROM_DIR" in message
         assert "python-gex/README.md" in message
 
-    def test_clear_actionable_error_when_env_unset(self, monkeypatch):
-        # cwd while running "pytest tests" from gauntpy/ has no ./ROMs
-        # subdirectory of its own, so the unset-env fallback path is already
-        # exercised without needing to chdir anywhere.
+    def test_clear_actionable_error_when_env_unset(self, monkeypatch, tmp_path):
+        # Unset, gex looks for ./ROMs. The directory pytest was started from may have one (the
+        # repository root does), so this stands in an empty directory.
+        monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("GEX_ROM_DIR", raising=False)
         with pytest.raises(AssetError) as excinfo:
             AssetStore()
