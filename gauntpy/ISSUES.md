@@ -49,7 +49,7 @@ None of these is a known difference in play the harness can see; each is a limit
   on from cell 0x40C. gauntpy takes the second step instead, to row 1, as the ROM does for any other H word (S-303). (The H words that test reads for cells
   0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
   reaches it at frame 27261. The column decides which words go: cell 0x400 + c files its link at 0x904000 + 2c and
-  its state at 0x904866 + 2c. Ten of the 8,400 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
+  its state at 0x904866 + 2c. Ten of the 9,000 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
   frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and six at cell 0x400, whose
   link word is `mazenum_current` (0x904000), so the maze number becomes 15360: 13746 (`--pilot 4 --thief`, frame 29765),
   14336 (`--pilot 3 --warp --pricing 0`, frame 4725), 14631 (`--pilot 2 --thief`, frame 6204), 15233
@@ -87,6 +87,11 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-305 · 600 more seeds, with no differences
+
+Seeds 18400-18999: all 600 flew 30,000 frames with no differences, and none locked up. Nothing changed but the totals.
+Seeds past 18999 have not been flown.
+
 ### S-304 · 600 more seeds: three more row-31 squeezes, and how column 0 locks up
 
 Seeds 17800-18399: 597 of 600 flew 30,000 frames with no differences. The other three are the open row-31 thief squeeze
@@ -105,7 +110,6 @@ its list too, at 6253, and a monster's step (0x5DEB4) brought it back at 6451. W
 freeze on MAME, from four start points: the level overruns there and the game goes another way.
 
 gauntpy alone flies on 3,000 frames past the squeeze in all three. The book's entry and doc/04 are brought up to date.
-Seeds past 18399 have not been flown.
 
 ### S-303 · 600 more seeds, and what the row-31 squeeze does next
 
