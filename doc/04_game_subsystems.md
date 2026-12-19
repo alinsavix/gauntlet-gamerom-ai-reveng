@@ -3571,13 +3571,22 @@ make the next VBLANK reset the board (0x401BE) if the main loop did not clear it
 Such a record can lock the game up. The list keeps ten bits of a slot, so 0x400 + c is
 read as slot c. Seed 11647 (`--pilot 1 --seam`) files one at 0x40A on frame 14813; slot
 0x0A is a monster's shot further up the chain, so the chain loops, and the monster walk
-(0x40E6A) never ends on frame 14833. In seeds 815 (`--pilot 2 --tricks`, cell 0x40C, frames
-27261 and 27308) and 17606 (`--pilot 1 --seam`, cell 0x401, frames 14445 and 14492) the thief
-steps from that cell to cell c; removing the old record leaves the first band entry 0, and
-the walk never meets its end marker. MAME freezes on the same frames and resets. Seed 15233
-(`--pilot 4 --thief`, cell 0x400) locks up in the ROM alone, on frame 5662 with the pilot's
-input. At 0x400 the stray number reads as 0, the end of the chain, and seeds 13746, 14336,
-14631 and 16283 ran on for 4,000 frames.
+(0x40E6A) never ends on frame 14833. Seed 17822 (`--pilot 1 --thief`, cell 0x40C, frames
+29449 and 29451) loops through slot 0x0C the same way. In seeds 815 (`--pilot 2 --tricks`,
+cell 0x40C, frames 27261 and 27308), 17606 (`--pilot 1 --seam`, cell 0x401, frames 14445 and
+14492) and 17821 (`--pilot 2 --thief`, cell 0x40C, frames 17582 and 17629) the thief steps
+from that cell to cell c; removing the old record leaves the first band entry 0, and the walk
+never meets its end marker. MAME freezes on the same frames and resets.
+
+At 0x400 the stray number reads as 0, the end of the chain. If the thief then goes round to
+cell 0, unlinking it leaves the first band entry 0 (0x5DD68) and the whole chain is lost. The
+walk copes with that: its start and its end are both 0 (0x40FA2-0x40FAC, 0x414C0-0x414D4).
+The next insert into the empty chain gives the walk a start but not its end marker, and it
+never ends: in seed 17944 (`--pilot 2 --thief`, squeeze at frame 5610, chain lost at 5659) a
+Lobber's shot in slot 0x0B at 5697, on MAME too; in 15233 (`--pilot 4 --thief`, 5481, lost at
+5569) slot 0x0E at 5662, in the ROM alone, with the pilot's input. In 14631 the chain was lost
+at 6253 and a monster's step (0x5DEB4) put a first entry back at 6451, with the old chain
+behind it. 13746, 14336, 14631 and 16283 ran on for 4,000 frames.
 
 `thief_start_tport_anim` (0x4FBFC) ends, when `thief_previous_pos` differs from
 `thief_current_pos`, by writing the escape nibble of the cell the thief leaves,

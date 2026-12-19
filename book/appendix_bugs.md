@@ -213,40 +213,51 @@ remember which first-time messages have been shown. In others, at the
 left edge, one was the number of the maze being played: maze 9 became
 maze 15,360.
 
-What happens next depends on the column as well. In four games, all at
-the left edge, the original carried on regardless for the minute or so
-it was watched. In four others it froze, and restarted itself in the
-way told under "The blank Death that stops the game". There are two
-ways it can come to that, both through the list that strings all the
-game's records together:
+What happens next varies. Of the eleven games that have shown this, the
+original carried on regardless in four, all at the left edge, for the
+minute or so it was watched. In the other seven it froze, and restarted
+itself in the way told under "The blank Death that stops the game".
+There are two ways it can come to that, both through the list that
+strings all the game's records together:
 
 - **The list leads back to itself.** The impossible cell goes on the
   end of the list, but the list has room for only ten bits of a cell's
   number, and this one needs eleven. Cell 1,034 is read as 10, and
   record 10 is a monster's shot. With that shot in the air, in the
-  middle of the list, the end of the list leads back to the middle. In
-  the game that did this the freeze came a third of a second after the
-  thief set off.
+  middle of the list, the end of the list leads back to the middle. Two
+  games did this. One froze a third of a second after the thief set
+  off, the other after two frames.
 - **The list is lost.** When the thief has landed it walks back over
   the edge, into a cell of the reserved row at the top. Taking the
   impossible cell off the list leaves the game believing that the list
   has nothing on it. The search that moves the monsters is then
-  looking for a place to stop that it can never reach. In two games
+  looking for a place to stop that it can never reach. In three games
   this came four-fifths of a second after the thief set off.
 
-In one of those two, the overwritten variable was the very count of
-screen refreshes that the game uses to notice that it is stuck. The
-marker wrote 15,360 there, where 64 is enough for a restart. The main
-program happened to set the count back to zero before the next refresh
-looked at it, so the restart had to wait for the real freeze.
+At the left edge the list can be lost in a quieter way. The cell the
+thief walks back into there is cell 0, and 0 is how the list marks its
+own end, so the whole list goes at once. The search copes with a list
+that has nothing on it, and the game plays on. It freezes when the next
+record is put on the list, because the search now has somewhere to
+start but still nowhere to stop. Two games froze this way. In one, the
+record was a Lobber's shot, two-thirds of a second after the list was
+lost. In a third game a monster taking a step happened to bring the old
+list back with it, after more than three seconds, and nothing froze.
 
-MAME freezes on the same frame as the original program in three of the
-four. The fourth froze only with the original program run on its own,
+In one of the games that lost the list in the first way, the
+overwritten variable was the very count of screen refreshes that the
+game uses to notice that it is stuck. The marker wrote 15,360 there,
+where 64 is enough for a restart. The main program happened to set the
+count back to zero before the next refresh looked at it, so the restart
+had to wait for the real freeze.
+
+MAME freezes on the same frame as the original program in six of the
+seven. The seventh froze only with the original program run on its own,
 three seconds on.
 
 All this is rare: it needs the thief's route, the maze and the empty
-word to line up. Eight of the reconstruction's scripted games have
-found it, seven of them among 7,800 flown to look for differences.
+word to line up. Eleven of the reconstruction's scripted games have
+found it, ten of them among 8,400 flown to look for differences.
 
 gauntpy reproduces the thief heading down. It does not reproduce the
 marker filed outside the maze, or the freeze. Where the memory is not
@@ -682,7 +693,7 @@ particular cell in the quarter of a second that counts, and a ghost had
 to be waiting behind it before the sparks died down. In the second, the
 Warrior had to start its squeeze in the last sixth of a second before
 the thief walked on, and a Grunt had to take its cell. It happened
-twice in 7,800 scripted games, about a thousand hours of play, and
+twice in 8,400 scripted games, well over a thousand hours of play, and
 those games seek out corners, transporters and the thief far more than
 people do. Nobody may ever have seen it on a real machine. Anyone who
 did would have seen a frozen screen and a restart, and might well have
@@ -1022,10 +1033,15 @@ Three mistakes sit in code that ordinary play never drives into them.
   `--pilot 1 --seam --seed 11647` (frames 14,813 and 14,833, cell
   `0x40A`), `--pilot 2 --tricks --seed 815` (27,261 and 27,308, cell
   `0x40C`) and `--pilot 1 --seam --seed 17606` (14,445 and 14,492, cell
-  `0x401`, whose link word is the VBLANK count at `0x904002`), all three
-  on MAME too, and in `--pilot 4 --thief --seed 15233` (5,481 and 5,662)
-  without it. Seeds 13746, 14336, 14631 and 16283 ran on for 4,000
-  frames. Issue log S-303.
+  `0x401`, whose link word is the VBLANK count at `0x904002`), and, with
+  `--pilot 1 --thief --seed 17822` (29,449 and 29,451, cell `0x40C`),
+  `--pilot 2 --thief --seed 17821` (17,582 and 17,629, cell `0x40C`)
+  and `--pilot 2 --thief --seed 17944` (5,610 and 5,697, cell `0x400`),
+  all six on MAME too, and in `--pilot 4 --thief --seed 15233` (5,481
+  and 5,662, cell `0x400`) without it. Seeds 13746, 14336, 14631 and
+  16283 ran on for 4,000 frames. The list is lost at frame 5,659 in
+  17944, 5,569 in 15233 and 6,253 in 14631, which gets it back at
+  6,451. Issue log S-303 and S-304.
 - The thief over the top: `migrate_player_record` will not move a
   hero into the low slots (`0x424EC`), so its trail goes from row 1 to
   row 31; `calc_direction` (`0x510FC`) reads that as up, and
@@ -1059,7 +1075,7 @@ Three mistakes sit in code that ordinary play never drives into them.
   6,024, 6,042, 6,072–6,075, 6,083, 6,088, 6,097, 6,105 and 6,114. The
   first two pictures are frames 6,104 and 6,112; the second pair is
   6,112 and the last picture before the reset. The change that avoids
-  it is `blt` to `ble` at `0x501A2`. The hours are 7,800 games of
+  it is `blt` to `ble` at `0x501A2`. The hours are 8,400 games of
   30,000 frames at 60 a second. The other way there is `--pilot 1
   --thief --seed 16663`, frames 23,731, 23,740, 23,771, 23,778, 23,780,
   23,792, 23,802, 23,814 and 23,815, replayed on MAME with
