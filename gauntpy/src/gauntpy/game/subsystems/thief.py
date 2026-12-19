@@ -846,14 +846,14 @@ def _thief_corner_squeeze_geometry(
     """
     target = _advance_route_cell(state.thief_previous_pos, direction)
     signed = target - 0x10000 if target & 0x8000 else target
-    if signed < FIRST_PLAYABLE_SLOT or _picture_word(state, target):
+    if signed < FIRST_PLAYABLE_SLOT or target >= 0x400 or _picture_word(state, target):
+        # A step down from row 31 is cell 0x400-0x41F, whose picture word is an H position. When
+        # that is 0 the ROM files a thief record there, past its tables, and may lock up later.
+        # gauntpy does not model that: it takes the second step, as the ROM does for any other
+        # H word. Folding the cell back to 0x00-0x1F broke the list of objects (S-303).
         target = _advance_route_cell(target, direction) & 0x3FF
         if target < FIRST_PLAYABLE_SLOT:
             return 0
-    elif target >= 0x400:
-        # A step down from row 31 onto an empty H-position word: the ROM goes on to file a
-        # thief record past the picture table, which gauntpy does not model.
-        target &= 0x3FF
     if (state.mobs.hpos[target] & 0x0F) > 0x0C:
         return 0
 

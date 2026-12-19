@@ -46,15 +46,16 @@ None of these is a known difference in play the harness can see; each is a limit
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
   and H, `treas_mazerand_num` (0x904018) its link and `dialog_once_flags` (0x90487E) its state, and the thief goes
-  on from cell 0x40C. gauntpy masks the cell back to 0x0C instead. (The H words that test reads for cells
+  on from cell 0x40C. gauntpy takes the second step instead, to row 1, as the ROM does for any other H word (S-303). (The H words that test reads for cells
   0x40D-0x410, the effect records', now hold what the ROM's do, S-261.) `game_run.py --pilot 2 --tricks --seed 815`
   reaches it at frame 27261. The column decides which words go: cell 0x400 + c files its link at 0x904000 + 2c and
-  its state at 0x904866 + 2c. Six of the 6,600 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
+  its state at 0x904866 + 2c. Seven of the 7,800 new seeds flown since S-289 reach it too: 11647 (`--pilot 1 --seam`,
   frame 14813) at cell 0x40A, whose state word is `secret_possible_start` (0x90487A), and five at cell 0x400, whose
   link word is `mazenum_current` (0x904000), so the maze number becomes 15360: 13746 (`--pilot 4 --thief`, frame 29765),
   14336 (`--pilot 3 --warp --pricing 0`, frame 4725), 14631 (`--pilot 2 --thief`, frame 6204), 15233
-  (`--pilot 4 --thief`, frame 5481) and 16283 (`--pilot 1 --seam`, frame 29982) (S-296 to S-300).
-  This is a bug in the original game, left unmodelled on purpose: reproducing it would
+  (`--pilot 4 --thief`, frame 5481) and 16283 (`--pilot 1 --seam`, frame 29982) (S-296 to S-300); and 17606
+  (`--pilot 1 --seam`, frame 14445) at cell 0x401, whose link word is the VBLANK count (0x904002). The ROM locks up
+  soon after in 815, 11647, 15233 and 17606 (S-303). This is a bug in the original game, left unmodelled on purpose: reproducing it would
   mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
   (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
 * **`ptr_maze_data` (0x904B88) is 0x3E4B7 in the harness and 0x384B7 on MAME**, the same offset in another
@@ -84,6 +85,28 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-303 · 600 more seeds, and what the row-31 squeeze does next
+
+Seeds 17200-17799: 599 of 600 flew 30,000 frames with no differences. 17606 (`--pilot 1 --seam`, frame 14445) is the open
+row-31 thief squeeze (S-236), at a new column: cell 0x401, whose link word is the VBLANK count. No seed locked up before it
+differed.
+
+**The original can lock up after it.** A flight stops at its first difference, so nothing had looked further, except for
+13746 (S-296). Run on past the squeeze, the ROM never leaves the monster walk in four of the eight games: 11647 (20 frames
+on), 815 (47), 17606 (47) and 15233 (181, with the pilot's input). MAME freezes on the same frame in the first three and
+resets (17606 from four start points, 815 from two, 11647 from one). 15233's level overruns at once on MAME, which played another game and did not freeze.
+In 11647 cell 0x40A reads as slot 0x0A, a shot in flight, and the list loops; in 815 and 17606 the thief walks back to row 0
+and the list's first entry is left 0. 13746, 14336, 14631 and 16283 ran on for 4,000 frames.
+
+**gauntpy broke where the original went on.** It folded cell 0x400 + c back to c. At column 0 that is record 0, the end of
+the list, so the whole list vanished, and 22 frames later the monster walk raised `EndlessWalk`, which since S-301 says the
+arcade program would have frozen too: wrong in 13746, 14336 and 16283. It now takes the second step, to row 1, which is
+what the ROM does whenever the H word is not 0, and flies on past the squeeze in all of them. The spill itself stays
+unmodelled, by the owner's decision (S-236), so these flights still differ from the ROM at the squeeze.
+
+Test: a squeeze down from row 31 at columns 0, 1 and 10 leaves the list whole; the three cases with an empty H word fail on
+the code before. The book's entry and doc/04 tell what follows. Seeds past 17799 have not been flown.
 
 ### S-302 · 600 more seeds: a second way to the lock-up, and the display enters the list at every band
 

@@ -1523,3 +1523,28 @@ class TestRouteEdgesAsTheRomComputesThem:
 
         assert _thief_corner_squeeze_geometry(state, 1) == -2   # up and right
         assert state.thief_previous_pos == pack_slot(30, 13)
+
+
+@pytest.mark.parametrize("column", [0, 1, 10])
+@pytest.mark.parametrize("h_word", [0, 0x0800])
+def test_a_squeeze_down_from_row_31_leaves_the_list_of_objects_whole(column, h_word):
+    """The ROM's first step is cell 0x400 + column, whose picture word is an H position. When that is
+    0 it files the thief there, past its tables, and can lock up; gauntpy takes the second step, as
+    the ROM does for any other H word. It used to file the thief in row 0, which at column 0 is the
+    end of the list: the list vanished and the monster walk never ended (S-303)."""
+    from gauntpy.game.subsystems.thief import _thief_corner_squeeze_geometry
+
+    state = GameState()
+    start, ghost = 0x3E0 + column, 0x145
+    for slot in (ghost, start):
+        state.mobs.create(slot, tile=0x8F3, hpos=0x4200, vpos=0x1012, obj_type=int(MazeObjIds.MONST_GHOST))
+    state.mobs.hpos[column] = h_word
+    state.thief_current_pos = state.thief_previous_pos = start
+
+    assert _thief_corner_squeeze_geometry(state, 4) == -2
+
+    landing = 0x20 + column
+    assert state.thief_tport_dest == landing
+    assert state.mobs.depth_list_head == landing
+    assert {landing, ghost, start} <= set(state.mobs.iter_chain())
+    assert state.mobs.picture[column] == 0

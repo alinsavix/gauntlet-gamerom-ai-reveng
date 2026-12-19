@@ -3565,7 +3565,19 @@ row bits as row 31 before the `& 0x3FF` at 0x50088. A first step down from row
 If that word is 0 the placeholder is filed there, its link word at 0x904000 + 2c and
 its state word at 0x904866 + 2c for cell 0x400 + c: at column 0 the link word is
 `mazenum_current`, which seed 13746 of `game_run.py --pilot 4 --thief` turns from 9
-into 15360 at frame 29765.
+into 15360 at frame 29765. At column 1 it is the VBLANK semaphore 0x904002, which would
+make the next VBLANK reset the board (0x401BE) if the main loop did not clear it first.
+
+Such a record can lock the game up. The list keeps ten bits of a slot, so 0x400 + c is
+read as slot c. Seed 11647 (`--pilot 1 --seam`) files one at 0x40A on frame 14813; slot
+0x0A is a monster's shot further up the chain, so the chain loops, and the monster walk
+(0x40E6A) never ends on frame 14833. In seeds 815 (`--pilot 2 --tricks`, cell 0x40C, frames
+27261 and 27308) and 17606 (`--pilot 1 --seam`, cell 0x401, frames 14445 and 14492) the thief
+steps from that cell to cell c; removing the old record leaves the first band entry 0, and
+the walk never meets its end marker. MAME freezes on the same frames and resets. Seed 15233
+(`--pilot 4 --thief`, cell 0x400) locks up in the ROM alone, on frame 5662 with the pilot's
+input. At 0x400 the stray number reads as 0, the end of the chain, and seeds 13746, 14336,
+14631 and 16283 ran on for 4,000 frames.
 
 `thief_start_tport_anim` (0x4FBFC) ends, when `thief_previous_pos` differs from
 `thief_current_pos`, by writing the escape nibble of the cell the thief leaves,
