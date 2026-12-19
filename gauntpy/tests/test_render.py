@@ -337,16 +337,19 @@ class TestMobDrawOrder:
 
         assert [(info.slot, info.picture, info.size_tiles) for info in infos] == [(slot, 0, (3, 3))]
 
-    def test_a_chain_that_loops_ends_the_picture_and_not_the_game(self):
-        """The display stops where the list leads back on itself, as MAME's does, and leaves the
-        error to the game's own searches: MAME draws the looped ghost and nothing after it (S-301)."""
+    @pytest.mark.parametrize("after", ["itself", "nothing"])
+    def test_a_broken_chain_loses_only_the_rest_of_its_row(self, after):
+        """The hardware enters the chain again at every band, so a list that loops or is cut short
+        hides what lies before the next entry and no more, as on MAME's frozen screen (S-302). The
+        error is left to the game's own searches (S-301)."""
         state = GameState()
         slots = [_place(state.mobs, 5, col, picture=0x100 + col) for col in (4, 6, 8)]
-        state.mobs.set_next(slots[1], slots[1])
+        below = [_place(state.mobs, 12, col, picture=0x200 + col) for col in (3, 7)]
+        state.mobs.set_next(slots[1], slots[1] if after == "itself" else 0)
 
         infos = list(iter_visible_mobs(state, 0, 0, 240, 240))
 
-        assert [info.slot for info in infos] == slots[:2]
+        assert [info.slot for info in infos] == [*slots[:2], *below]
 
     def test_later_chain_entry_draws_on_top(self):
         """End-to-end confirmation (still ROM-free, via _FakeAssets): two

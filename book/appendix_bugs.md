@@ -276,9 +276,11 @@ the maze, ordered from top to bottom, and writing the exit over it
 wipes out the entry's pointer to whatever comes next.
 
 Everything lower in the maze than the exit is then cut off from that
-list. The game starts reading the list near the top of the screen, so
-with the exit in view, nothing below it should be drawn and the
-monsters there should stand still. It does not last. The next thing on
+list. The game starts moving the monsters near the top of the screen,
+so with the exit in view, the ones below it should stand still. They
+are still drawn, because the display has its own way into the list for
+each strip of the maze; only things further along the exit's own row
+should vanish. It does not last. The next thing on
 the list is the puff of smoke the thief vanished in, and when that is
 cleared away, about half a second later, the list is joined up again.
 This follows from what the original's code leaves in memory when it is
@@ -579,6 +581,36 @@ ghosts after it on that row are never drawn. Most things lower in the
 maze are still there, because the display has a way into the list for
 each strip of the maze, and theirs come in below the loop.
 
+### The other way there
+
+Death does not have to be the one. In another scripted game, on level
+191, it was the Warrior itself, again the first player's.
+
+There the thief squeezes through to cell 576, where the Warrior is
+standing still, and is not turned away. Its marker takes the Warrior's
+record, and when it arrives the two of them share that one record. Then
+the Warrior starts a squeeze of its own. A hero's goes through the same
+stages as the thief's: save the picture, move, put the picture back.
+Seven frames in, the thief is ready to walk on, and takes the shared
+record with it. Two frames after that, the Warrior saves its picture
+from a cell with nothing in it.
+
+It lands in cell 670 as usual, with the sparks round it, and a third of
+a second after saving a zero it puts the zero back, on itself.
+
+![The Warrior's ring of sparks, and a block of colour in its place](img/appendix_blank_warrior.png)
+
+*From MAME, level 191, eight frames apart. On the left, the Warrior is
+in the ring of sparks, landing. On the right, the pink and brown block
+under the last of the sparks is the Warrior: picture zero again, in the
+Warrior's own colours.*
+
+Twelve frames later a Grunt steps up from the row below into what looks
+like an empty cell, and the list leads back to itself. This time the
+search that never ends is the one that moves the monsters. On the next
+frame it comes to the Grunt, moves it, asks for the next record, and
+gets the Grunt.
+
 ### Why the machine restarts
 
 The cabinet has a watchdog: a circuit that resets the machine unless
@@ -595,31 +627,33 @@ second, the interrupt concludes that the main program is never coming
 back. It jumps to a part of memory where there is no program, nothing
 writes to the watchdog any more, and an eighth of a second later the
 watchdog does its work. On MAME the restart comes 1.2 seconds after the
-last frame.
+last frame, in both games.
 
 ### How much it takes
 
 Nearly every step is a place where the program trusted something it
 could have checked:
 
-- The landing test overlooks the first player's hero, twice.
-- The thief saves its picture without asking whether it has one.
+- The landing test overlooks the first player's hero.
+- A squeeze saves a picture without asking whether there is one.
 - The thief puts the picture back without asking who is in the cell.
 - The list takes "no picture" to mean "not on the list".
 - The search has no limit on how far it will go.
 
 The first is the root. It is one comparison, "more than" where "at
 least" was meant. With that one instruction changed in the original
-program, and the same change made in gauntpy, the same scripted game
-plays on for all 30,000 of its frames.
+program, and the same change made in gauntpy, both scripted games play
+on for all 30,000 of their frames.
 
 It also takes luck. The thief has to be chasing a hero who plays from
-the first position and has Transportability, and catch it twice in
-mid-squeeze. Death then has to step into one particular cell in the
-quarter of a second that counts, and a ghost has to be waiting behind it
-before the sparks die down. It happened once in 6,600 scripted games,
-about nine hundred hours of play, and those games seek out corners,
-transporters and the thief far more than people do. Nobody may ever
+the first position and has Transportability. In the first game it had
+to catch the Warrior twice in mid-squeeze, Death had to step into one
+particular cell in the quarter of a second that counts, and a ghost had
+to be waiting behind it before the sparks died down. In the second, the
+Warrior had to start its squeeze in the last sixth of a second before
+the thief walked on, and a Grunt had to take its cell. It happened twice in 7,200
+scripted games, about a thousand hours of play, and those games seek
+out corners, transporters and the thief far more than people do. Nobody may ever
 have seen it on a real machine. Anyone who did would have seen a frozen
 screen and a restart, and might well have blamed the power supply.
 
@@ -982,12 +1016,17 @@ Three mistakes sit in code that ordinary play never drives into them.
   `0x5DD30–0x5DD34` and the neighbours' at `0x5DD3E–0x5DD5A`, and its
   walk never leaves `0x5DCFE–0x5DD2E`. VBLANK services the watchdog at
   `0x40182` and gives up at 64 unanswered frames (`0x401BE`, to
-  `0x40146`). `game_run.py --pilot 1 --thief --seed 16227`, frames
+  `0x40146`). A hero's squeeze saves its picture at `0x50642` and
+  restores it at `0x50BAE`. `game_run.py --pilot 1 --thief --seed 16227`, frames
   6,024, 6,042, 6,072–6,075, 6,083, 6,088, 6,097, 6,105 and 6,114. The
   first two pictures are frames 6,104 and 6,112; the second pair is
   6,112 and the last picture before the reset. The change that avoids
-  it is `blt` to `ble` at `0x501A2`. The hours are 6,600 games of
-  30,000 frames at 60 a second. Issue log S-300 and S-301.
+  it is `blt` to `ble` at `0x501A2`. The hours are 7,200 games of
+  30,000 frames at 60 a second. The other way there is `--pilot 1
+  --thief --seed 16663`, frames 23,731, 23,740, 23,771, 23,778, 23,780,
+  23,792, 23,802, 23,814 and 23,815, replayed on MAME with
+  `mame_replay.py --from 23600 --follow`; its pictures are frames 23,798
+  and 23,806. Issue log S-300 to S-302.
 - Reads past the edges: the dragon's probe at `0x53FEC` and `0x54000`;
   the thief's look-ahead at `0x4E860–0x4E886`, read through
   `0x5103E`; the thief's corner test at `0x4FA5C`, whose link-table

@@ -3705,6 +3705,16 @@ thief at a cell with no record (seed 16227, frames 6024-6042; the thief's second
 6074-6088, repeats it). With 0x501A2 patched to `ble` and gauntpy changed to match, the
 flight runs 30,000 frames with no differences.
 
+A hero can be blanked the same way. `tport_player_flash` saves its picture from its cell
+(0x50642) and `tport_restore_player_picture` writes it back where it landed (0x50BAE),
+with no test of either. In seed 16663 (`--pilot 1 --thief`) the thief squeezes onto the
+standing Warrior at 0x240 (frame 23731) and they share the placeholder's record; the
+Warrior starts a squeeze (23771), the thief walks off with the record (23778), and the
+Warrior saves 0 (23780), lands at 0x29E (23792) and restores 0 (23802). A Grunt steps up
+from 0x2BE at 23814, and the next pass's monster walk (0x40E6A) goes round the Grunt's
+record for ever. MAME agrees on frames 23600-23814 and resets 1.2 seconds later. The
+same patch at 0x501A2 lets this flight run 30,000 frames too.
+
 Every MOB ID indexes five parallel word arrays. The low ten bits of the two
 link/state words make the shared chain doubly linked; the global head and all
 64 vertical-band heads enter that same ordered chain at different positions.

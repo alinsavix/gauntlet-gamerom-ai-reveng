@@ -431,7 +431,9 @@ One screen pixel is therefore 0x80 field units, which is what makes
   later records over earlier ones (`atarimo` with `gauntlet.cpp`'s configuration:
   linked, split, 8-pixel SLIPs, offset 1, not reversed). Drawing gauntpy's frames
   that way gave the same pixels as drawing the chain once from its head, on every
-  frame compared (S-270). **Confidence: Verified** by MAME's
+  frame compared (S-270). They part only when the chain is broken: after a lock-up
+  (doc/04 §24) the screen loses the records between the loop and the next band's
+  entry, and nothing lower (S-302). **Confidence: Verified** by MAME's
   [schematic-backed Gauntlet motion-object configuration](https://github.com/mamedev/mame/blob/master/src/mame/atari/gauntlet.cpp#L2668-L2707),
   which marks entries linked, selects the fourth word's 10-bit link field, and
   uses one 8-pixel SLIP head per band.

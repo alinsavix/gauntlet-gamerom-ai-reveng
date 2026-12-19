@@ -1005,6 +1005,43 @@ def test_a_monster_stepping_onto_an_invisible_record_locks_the_game_up_as_the_ro
         state.mobs.move_slot(behind, 0xD8)
 
 
+def test_a_hero_whose_record_the_thief_took_lands_blank_and_can_lock_the_game_up_as_the_rom_does():
+    """A squeezing hero saves its picture from its cell (0x50642) without asking whether the cell still
+    holds it, and puts it back where it lands (0x50BAE). Seed 16663: the thief had walked off with the
+    record the two shared, the Warrior became a linked record with picture 0, and a Grunt stepped there."""
+    from gauntpy.game.subsystems.score import main_score_update
+
+    state = GameState(game_mode=GameMode.NORMAL)
+    start, landing, grunt = _cell(6, 6), _cell(8, 8), _cell(9, 8)
+    _hero(state, 0, start, coin_count=1)
+    state.mobs.hpos[start] |= 0x0C
+    state.level_players_active = 1
+    state.mobs.create(0x19, tile=0x17A2, hpos=state.mobs.hpos[start], vpos=state.mobs.vpos[start], obj_type=0,
+                      link_into_chain=False)
+    state.mobs.insert(0x19, depth_key=start)
+    state.mobs.create(grunt, tile=0xA63, hpos=0x4204, vpos=0xA812, obj_type=int(MazeObjIds.MONST_GRUNT))
+    state.mobs.unlink_and_clear(start)                              # the thief took it
+    state.player_tport_type[0], state.player_tile_or_tport_dest[0] = 0, landing
+    state.player_tport_phase[0] = 2 * 5 - 1
+    machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
+    machine.install_slapstic()
+    for i in range(4):
+        machine.w16(0x904BCE + 2 * i, state.player_tport_phase[i] & 0xFFFF)
+    for phase in range(2 * 5, 2 * 0x10 + 1):
+        machine.call(0x4715E)
+        assert machine.halted
+        main_score_update(state)
+        assert machine.r16(0x904BCE) == state.player_tport_phase[0] == phase
+        assert machine.player_slot(0) == state.players[0].mob_slot == (start if phase < 2 * 0x0B else landing)
+        cell = state.players[0].mob_slot
+        assert machine.picture(cell) == state.mobs.picture[cell] == (0x1709 if phase < 2 * 0x10 else 0)
+    assert state.mobs.is_linked(landing)
+    machine.call(0x5DD72, grunt, landing)
+    state.mobs.move_slot(grunt, landing)
+    assert machine.r16(rom_exec._LINK + 2 * landing) == state.mobs.link[landing]
+    assert state.mobs.link[landing] & 0x3FF == landing
+
+
 # --- taking a tile: player_tile_interact (0x511AC) ------------------------------
 
 _TAKEN = [

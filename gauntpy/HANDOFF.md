@@ -190,9 +190,9 @@ What each comparison covers now:
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
   `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 157 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
-- **New seeds.** 6,600 seeds past the standing ones (10000-16599) were flown; thirty-one differed or stopped. Twenty-four, from
+- **New seeds.** 7,200 seeds past the standing ones (10000-17199) were flown; thirty-two differed or stopped. Twenty-four, from
   nineteen causes, are fixed and fly clean (S-289 to S-300); 11647, 13746, 14336, 14631, 15233 and 16283 are the open
-  row-31 thief squeeze (S-236); and 16227 locks up, in the ROM, on MAME and in gauntpy alike (S-300).
+  row-31 thief squeeze (S-236); and 16227 and 16663 lock up, in the ROM, on MAME and in gauntpy alike (S-300, S-302).
   gauntpy stops there with an error that explains itself, and saves the state (S-301).
 
 All 50 flights, the 24 checks (the screens among them) and the suite pass.
@@ -233,8 +233,8 @@ From `ISSUES.md`'s open issues and the last review:
    situation into RAM (S-281). New rare paths are cheapest to check that way, with `rom_exec.RomMachine.from_state`.
 7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.
    `check_all.py --new-seeds 300 --first-seed S` flies other seeds over the same pilots, about 12 minutes on the Mac.
-   Seeds 10000 to 16599 have been flown (S-289 to S-300), so start the next search at 16600. The eleven batches of
-   600 found eight, two, five, three, two, two, one, three, two, none and three. The harness compares the depth keys
+   Seeds 10000 to 17199 have been flown (S-289 to S-302), so start the next search at 17200. The twelve batches of
+   600 found eight, two, five, three, two, two, one, three, two, none, three and one. The harness compares the depth keys
    only since S-300. A flight that ends "both lock up" counts as passing. When one differs, run its line
    alone with `game_run.py --frames 30000 ...`, and leave a ROM test behind for the cause.
 8. **Housekeeping:** push only when asked, and leave pushing out of the next steps: the owner pushes when ready.

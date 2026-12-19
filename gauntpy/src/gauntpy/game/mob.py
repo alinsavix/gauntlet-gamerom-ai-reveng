@@ -87,6 +87,7 @@ class EndlessWalk(RuntimeError):
     """A walk of the depth chain that can never finish. The ROM has no such guard: it reads on
     until the VBLANKs it leaves unanswered reach 0x40 (0x401BE), and the board resets. Play can
     reach it: a monster stepping onto a linked record whose picture is 0 links it twice (S-300).
+    The thief's transport can blank a record that way, and so can a hero's (S-302).
     gauntpy stops with this error, and a note, by the owner's decision (S-301)."""
 
     # ROM: infrastructure | Wording of the host's lock-up error; the ROM has no counterpart.
@@ -110,8 +111,8 @@ class EndlessWalk(RuntimeError):
         self.add_note(
             "The arcade program has no way out of this search either. It freezes here, and about a second\n"
             "later its watchdog restarts the cabinet. gauntpy stops instead.\n"
-            'The one known cause is in book/appendix_bugs.md, "The blank Death that stops the game". If that\n'
-            "is not what happened, it may be a fault in gauntpy."
+            'The known causes are in book/appendix_bugs.md, "The blank Death that stops the game". If neither\n'
+            "of those is what happened, it may be a fault in gauntpy."
         )
 
 

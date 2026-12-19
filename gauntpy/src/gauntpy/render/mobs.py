@@ -29,6 +29,7 @@ from typing import Iterator, NamedTuple, Protocol
 
 from ..assets import HERO_NAMES, AssetError
 from ..game.constants import (
+    NULL_SLOT,
     NUM_SLIP_BANDS,
     SLIP_BAND_PIXELS,
     SLOT_DEMON_SHOTS,
@@ -245,6 +246,24 @@ def _chain_band_window(state: GameState, scroll_y: int, viewport_h: int) -> tupl
 
 
 # ROM: infrastructure | Host rasterization/presentation infrastructure; not a game-side video-memory writer.
+def _records_by_band(mobs, first_band: int) -> Iterator[int]:
+    """The records the hardware reaches from ``first_band`` down, each once, in chain order.
+
+    The hardware enters the chain afresh at every band's entry. A sound chain is all reached from
+    the first. One that is cut short or loops loses only what lies before the next band's entry,
+    as MAME's picture of the locked-up game shows (S-302). The hardware draws a record only within
+    the bands that reach it; here it is drawn whole.
+    """
+    reached: set[int] = set()
+    for band in range(first_band, NUM_SLIP_BANDS):
+        slot = mobs.slip_heads[band]
+        while slot != NULL_SLOT and slot not in reached:
+            reached.add(slot)
+            yield slot
+            slot = mobs.next_slot(slot)
+
+
+# ROM: infrastructure | Host rasterization/presentation infrastructure; not a game-side video-memory writer.
 def iter_visible_mobs(
     state: GameState, scroll_x: int, scroll_y: int, viewport_w: int, viewport_h: int
 ) -> Iterator[MobDrawInfo]:
@@ -281,12 +300,8 @@ def iter_visible_mobs(
         wrapped_y = True
         iterator = (slot for slot in range(len(mobs.picture)) if mobs.picture[slot])
     else:
-        iterator = mobs.iter_chain() if wrapped_y else mobs.iter_from_band(first_band)
-    drawn: set[int] = set()
+        iterator = _records_by_band(mobs, 0 if wrapped_y else first_band)
     for slot in iterator:
-        if slot in drawn:
-            break                    # a chain that loops ends the picture, not the game (S-301)
-        drawn.add(slot)
         band = mobs.band_of(slot)
         if not wrapped_y and band > last_band:
             break

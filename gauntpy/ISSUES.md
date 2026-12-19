@@ -85,6 +85,32 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-302 · 600 more seeds: a second way to the lock-up, and the display enters the list at every band
+
+Seeds 16600-17199: 599 of 600 flew 30,000 frames with no differences, and 16663 (`--pilot 1 --thief`) locks up in both
+programs at frame 23815, in the monster walk (0x40E6A) and not in an insert as 16227 did.
+
+**The Warrior blanks itself.** 23731: the thief squeezes onto the Warrior, standing at 0x240, past the same off-by-one
+test (0x501A2), and from 23740 the two share the placeholder's record. 23771: the Warrior starts a squeeze. 23778: the
+thief walks off with the record. 23780: the Warrior's picture is saved from the empty cell (0x50642), 0. 23792: it lands
+at 0x29E; 23802: the 0 is put back on it (0x50BAE). 23814: a Grunt steps on and the list loops; the next pass never ends.
+MAME agrees on all 214 passes from 23600 under its own timing, stops in the same pass and resets 1.2 seconds later. With
+0x501A2 patched, and gauntpy to match, 16663 flies 30,000 frames with no differences.
+
+Nothing in the game code changed. The lock-up error no longer says there is one known cause.
+
+**The renderer.** S-301 had it stop at a loop, which lost everything lower on the screen. The hardware enters the list
+again at every 8-line band (doc/01 §8.4), and MAME's frozen screens show everything past the next entry. gauntpy now
+enters at every band too, which also covers a list that is cut short (the exit that lands on the thief). A record the
+hardware would draw in some of its bands only is drawn whole. The sixteen screen flights match as before. 16663's level
+overruns too often on MAME for `screen_check.py`, which wants passes on time, so it is not one of them; compared under
+MAME's timing in a one-off, the blank Warrior's block looks the same in both, and the frozen screen differs in 2,287
+pixels: the clipped row, and monsters MAME went on moving while it was stuck.
+
+The book's entry tells the second case, with a picture, and "An exit that lands on the thief" no longer says that nothing
+below the exit is drawn. Test: the ROM and gauntpy take a hero without a record through a whole squeeze to the same loop
+(gauntpy already did). Seeds past 17199 have not been flown.
+
 ### S-301 · a lock-up stops gauntpy with an error that explains itself
 
 The owner decided it: where the original locks up and the watchdog restarts the cabinet (S-300), gauntpy stops with an
