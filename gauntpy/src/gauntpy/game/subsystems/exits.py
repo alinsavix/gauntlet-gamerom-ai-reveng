@@ -230,21 +230,12 @@ def _exit_relocate(state: GameState) -> None:
     state.exit_anim_frame = 0                   # opening/closing scripts frame 0
 
     count = len(state.exit_slots)
-    if count == 0:
-        return
     index = exit_get_id(state, old_slot) + _EXIT_ROTATION_OFFSET_BY_COUNT[count]  # 0x528D8
     if index >= count:                          # 0x528EC-0x528F4
         index -= count
     new_slot = state.exit_slots[index]
     state.exit_open_id = new_slot               # 0x52908
     floorpattern = state.playfield_floorpattern
-    if new_slot == old_slot:
-        # Single-exit maze: the stride wraps straight back. maze_scan_objects
-        # clears the ExitMoves flag in that case (0x43EDE) so the ROM never gets
-        # here; guarded because nothing has actually moved.
-        write_tile_descriptor(state, new_slot, exit_descriptor(floorpattern, EXIT_ANIM_FRAMES))
-        sound_play(state, 0x31)
-        return
 
     # A hero standing on the destination exits through it (0x5293C-0x52958), the hero its
     # palette names (0x52936: 0x0C-0x0F, then & 3); anything else in the way is removed

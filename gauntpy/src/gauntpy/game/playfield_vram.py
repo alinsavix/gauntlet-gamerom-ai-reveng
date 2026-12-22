@@ -78,8 +78,6 @@ def write_tile_descriptor(
     arcade RAM, and advances only for a visible change.
     """
     words = tuple(descriptor)
-    if len(words) != 4:
-        raise ValueError("a playfield descriptor must contain four words")
     changed = False
     for index, word in zip(descriptor_indices(slot), words, strict=True):
         value = (int(word) + int(addend)) & 0xFFFF
@@ -94,8 +92,6 @@ def write_tile_descriptor(
 # ROM: helper | Modeled color-RAM write with bounds checking and cache invalidation; 0x910500 names RAM, not a ROM service.
 def write_playfield_color(state, index: int, word: int) -> bool:  # noqa: ANN001
     """Write one word of normal playfield color RAM (0x910500)."""
-    if not 0 <= index < 128:
-        raise IndexError("playfield color index must be in 0..127")
     value = int(word) & 0xFFFF
     if state.playfield_color_ram[index] == value:
         return False
@@ -110,8 +106,6 @@ def write_playfield_colors(
 ) -> bool:
     """Write a contiguous normal-color run and invalidate once."""
     values = tuple(int(word) & 0xFFFF for word in words)
-    if first < 0 or first + len(values) > 128:
-        raise IndexError("playfield color run exceeds 0x910500-0x9105FF")
     changed = False
     for offset, value in enumerate(values):
         index = first + offset

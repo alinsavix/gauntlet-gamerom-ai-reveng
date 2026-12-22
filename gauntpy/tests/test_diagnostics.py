@@ -396,7 +396,7 @@ def test_event_log_is_derived_from_snapshots_without_game_instrumentation():
 def test_corrupt_depth_chain_is_reported_without_crashing_the_host():
     state = _diagnostic_state()
     state.mobs.slip_heads[0] = 1                 # band entry 0 is the chain's head
-    state.mobs.set_next(1, 1)
+    state.mobs.link[1] = (state.mobs.link[1] & ~0x3FF) | 1
 
     snapshot = capture_debug_snapshot(state)
     display_rows = dict(debug_page_lines(

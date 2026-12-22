@@ -155,11 +155,6 @@ def _shot_cell(state: GameState, slot: int) -> int:
     return shot_cell(state, slot)
 
 
-# ROM: helper | Python unsigned-longword arithmetic primitive.
-def _u32(value: int) -> int:
-    return value & 0xFFFF_FFFF
-
-
 # ROM: part game:0x474F6 | Extracts class-specific projectile picture table selection at 0x47622-0x47716 for reuse by creators.
 def shot_picture(state: GameState, shooter_id: int, counter: int) -> int:
     """The projectile picture channel ``shooter_id`` shows at ``counter``.

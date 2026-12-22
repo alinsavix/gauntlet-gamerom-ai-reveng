@@ -15,8 +15,8 @@ joystick in D7; here they are ``slot``, ``h``, ``v``, ``player_index``, ``speed`
 
 from __future__ import annotations
 
-from ..constants import FIRST_PLAYABLE_SLOT, GENERATOR_TYPES, GameMode, MazeObjIds, PlayerPower, PlayerStatus
-from ..coords import POS_SHIFT, encode_hpos, encode_vpos_at_y, mob_cell_of, replace_position
+from ..constants import GENERATOR_TYPES, GameMode, MazeObjIds, PlayerPower, PlayerStatus
+from ..coords import POS_SHIFT, mob_cell_of
 from ..state import GameState
 from .mob_probes import NO_OVERLAP, mob_probe_candidate as tile_lookup_core
 from .sound import sound_play as _sound_play
@@ -877,73 +877,54 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
 def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
     """Commit the transporter move milestone, including landing replacement.
 
-    Returns 0 when the destination is refused, 2 when resolving the landing
-    occupant started an exit (0x50940-0x50968: the saved picture goes back on
-    the slot and the milestone ends), and 1 when the hero has landed.
+    Returns 2 when resolving the landing occupant started an exit (0x50940-0x50968:
+    the saved picture goes back on the slot and the milestone ends), and 1 when the
+    hero has landed. ``tport_player_move`` has already refused a cell the hero cannot
+    take, and its own cell (0x50824).
     """
     from .player_transport import (
         resolve_move_tile_interaction as resolve_move_tile_interaction,
-        tport_check_dest as tport_check_dest,
     )
 
     player = state.players[player_index]
     source = player.mob_slot
-    if slot < FIRST_PLAYABLE_SLOT:
-        state.player_tile_or_tport_dest[player_index] = source
-        return 0
-
-    if slot != source and tport_check_dest(state, slot, player_index):
-        state.player_tile_or_tport_dest[player_index] = source
-        return 0
-
-    old_h = state.mobs.hpos[source]
-    old_v = state.mobs.vpos[source]
-    x = ((slot & 0x1F) << 4) - 4
-    y = (slot >> 5) << 4
-
-    if slot != source:
-        # 0x508BA-0x508D0 removes the old hero record and names the landing
-        # cell before resolving whatever occupies it.
-        state.mobs.unlink_and_clear(source)
-        player.mob_slot = slot
-        if state.mobs.picture[slot] != 0:                         # 0x508DE
-            occupant = state.mobs.obj_type(slot)
-            trick = state.secret_trick_id
-            if (
-                (trick == 1 and occupant == int(MazeObjIds.MONST_ACID))
-                or (trick == 2 and occupant == int(MazeObjIds.MONST_DEATH))
-                or (trick == 3 and occupant == int(MazeObjIds.EXIT))
-            ):
-                state.secret_player = player_index               # 0x508FA-0x50922
-            if (
-                resolve_move_tile_interaction(state, slot, player_index)
-                and player.status == int(PlayerStatus.EXITING)
-            ):                                                    # 0x50934-0x5094E
-                state.mobs.picture[slot] = state.player_tport_saved_picture[
-                    player_index
-                ]                                                 # 0x50950-0x50962
-                return 2
-        if state.mobs.obj_type(slot) != int(MazeObjIds.EXIT):    # 0x5097E
-            # 0x50984-0x509C8 write the picture and position words afresh rather than
-            # copy the old ones: this hero's palette, and the sprite size bits 0x12.
-            # The old record is not always the hero's own: a thief arriving on the
-            # hero's cell overwrites it with its placeholder, palette 0, and two heroes
-            # can share one record after a lost hero's is taken over. So the type is
-            # 0 and the state the arriving player's index (0x5098A, 0x50984), whatever
-            # the old record held.
-            state.mobs.create(
-                slot,
-                tile=_TPORT_PLACEHOLDER_PICTURE,                  # 0x509BE
-                hpos=(((slot << 11) - 0x200 + 0x0C + player_index) & 0xFFFF),
-                vpos=((((slot & 0x3E0) ^ 0x3E0) << 6) + 0x12) & 0xFFFF,
-                obj_type=0,
-                state=player_index,
-            )                                                     # 0x509C8
-    else:
-        state.mobs.hpos[source] = replace_position(old_h, encode_hpos(x))
-        state.mobs.vpos[source] = replace_position(
-            old_v, encode_vpos_at_y(y),
-        )
+    # 0x508BA-0x508D0 removes the old hero record and names the landing
+    # cell before resolving whatever occupies it.
+    state.mobs.unlink_and_clear(source)
+    player.mob_slot = slot
+    if state.mobs.picture[slot] != 0:                         # 0x508DE
+        occupant = state.mobs.obj_type(slot)
+        trick = state.secret_trick_id
+        if (
+            (trick == 1 and occupant == int(MazeObjIds.MONST_ACID))
+            or (trick == 2 and occupant == int(MazeObjIds.MONST_DEATH))
+            or (trick == 3 and occupant == int(MazeObjIds.EXIT))
+        ):
+            state.secret_player = player_index               # 0x508FA-0x50922
+        if (
+            resolve_move_tile_interaction(state, slot, player_index)
+            and player.status == int(PlayerStatus.EXITING)
+        ):                                                    # 0x50934-0x5094E
+            state.mobs.picture[slot] = state.player_tport_saved_picture[
+                player_index
+            ]                                                 # 0x50950-0x50962
+            return 2
+    if state.mobs.obj_type(slot) != int(MazeObjIds.EXIT):    # 0x5097E
+        # 0x50984-0x509C8 write the picture and position words afresh rather than
+        # copy the old ones: this hero's palette, and the sprite size bits 0x12.
+        # The old record is not always the hero's own: a thief arriving on the
+        # hero's cell overwrites it with its placeholder, palette 0, and two heroes
+        # can share one record after a lost hero's is taken over. So the type is
+        # 0 and the state the arriving player's index (0x5098A, 0x50984), whatever
+        # the old record held.
+        state.mobs.create(
+            slot,
+            tile=_TPORT_PLACEHOLDER_PICTURE,                  # 0x509BE
+            hpos=(((slot << 11) - 0x200 + 0x0C + player_index) & 0xFFFF),
+            vpos=((((slot & 0x3E0) ^ 0x3E0) << 6) + 0x12) & 0xFFFF,
+            obj_type=0,
+            state=player_index,
+        )                                                     # 0x509C8
 
     state.player_tile_or_tport_dest[player_index] = slot
     return 1

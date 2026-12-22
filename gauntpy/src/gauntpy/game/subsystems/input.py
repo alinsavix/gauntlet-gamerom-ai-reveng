@@ -96,28 +96,7 @@ def magic_press_edge(state: GameState, player: int) -> bool:
     return (state.debounce_shift_magic[player] & PRESS_MASK) == PRESS_PATTERN
 
 
-# ROM: helper | Active-low raw Magic accessor; no specific extracted ROM body established.
-def magic_held(state: GameState, player: int) -> bool:
-    """Magic held right now (active low: bit clear means pressed)."""
-    return not (state.player_input_raw[player] & JOY_MAGIC_BIT)
-
-
 # ROM: part game:0x4A53A | Extracted raw Fire predicate documented at main_move_players interior site 0x4A9DE; that callsite is not an entry.
 def fire_held(state: GameState, player: int) -> bool:
     """Fire is gated on the raw bit, not the settled pattern (0x4A9DE)."""
     return not (state.player_input_raw[player] & JOY_FIRE_BIT)
-
-
-# ROM: helper | Python representation conversion from active-low hardware bits to active-high direction bits.
-def direction_bits(state: GameState, player: int) -> int:
-    """Pressed direction bits, normalized to active *high* for our callers.
-
-    Movement code downstream is far easier to read with 1 = pressed, so the
-    inversion happens once, here, rather than in every consumer.
-    """
-    return ~state.player_input_raw[player] & JOY_DIRECTIONS
-
-
-# ROM: helper | Boolean wrapper over the Python normalized direction representation.
-def any_direction(state: GameState, player: int) -> bool:
-    return bool(direction_bits(state, player))

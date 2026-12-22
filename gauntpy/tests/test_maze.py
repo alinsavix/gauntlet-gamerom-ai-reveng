@@ -12,10 +12,11 @@ import pytest
 
 from gauntpy.game import maze as gm
 from gauntpy.game.constants import FIRST_PLAYABLE_SLOT, GameMode, MazeObjIds
-from gauntpy.game.coords import POS_SHIFT, decode_hpos, decode_vpos_at_y, pack_slot
+from gauntpy.game.coords import POS_SHIFT, decode_hpos, pack_slot
 from gauntpy.game.playfield import pf_replace
 from gauntpy.game.state import GameState
 
+from screen_coords import decode_vpos_at_y
 from gex.constants import LFLAG3_EXIT_MOVES, MAX_MAZE_NUM
 from gex.mazedecode import maze_decompress
 from gex.roms import slapstic_read_maze
@@ -245,7 +246,7 @@ class TestDeferredThiefPickups:
         state.rng = _FixedRNG(0)
         state.mugger_item_nextlevel = int(MazeObjIds.FOOD_INVULN)
 
-        assert gm.place_deferred_thief_pickups(state) == []
+        assert gm.maze_addrandompickups(state, True) == []
         assert not any(state.mobs.picture)
 
 

@@ -11,7 +11,7 @@ from ..game.constants import GameMode, MazeObjIds, PlayerStatus
 from ..game.coords import encode_hpos, encode_vpos_at_y, pack_slot, slot_to_pixels
 from ..game.rng import GameRandom
 from ..game.state import GameState
-from ..game.subsystems.camera import snap_camera
+from ..game.subsystems.camera import scroll_to_slot
 from ..game.subsystems.player_animation import update_player_sprite
 from ..game.subsystems.player_lifecycle import player_join
 from ..game.subsystems.session import configured_start_health
@@ -68,7 +68,7 @@ def spawn_player(state: GameState, character: int) -> int:
         state.player_tile_or_tport_dest[0] = start
 
     update_player_sprite(state, 0)
-    snap_camera(state)                      # frame the hero immediately
+    scroll_to_slot(state, p.mob_slot)       # frame the hero immediately
     return p.mob_slot
 
 

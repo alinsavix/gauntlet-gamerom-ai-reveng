@@ -8,7 +8,7 @@ Player panel rebuilding remains a call to the lifecycle/HUD owner.
 from __future__ import annotations
 
 from ..constants import PlayerStatus
-from ..state import NUM_PLAYERS, GameState
+from ..state import GameState
 
 
 # player_state_timer reload values for the two status-0x04 dwells:
@@ -52,9 +52,7 @@ def _secret_crc16(name: list[int]) -> int:
     """Port secret_code_build's table-driven CRC-CCITT update."""
     crc = 0
     for code in name:
-        if code in (0, 0x20):
-            if code == 0:
-                break
+        if code == 0x20:
             continue
         index = (code ^ (crc & 0xFF)) & 0xFF
         table = index << 8
@@ -105,8 +103,6 @@ def secret_code_build(state: GameState) -> str:
 def secret_getname(state: GameState) -> None:
     """Port secret_getname 0x54EC6, including its alpha-RAM setup."""
     winner = state.secret_player
-    if not 0 <= winner < NUM_PLAYERS:
-        return
     player = state.players[winner]
     if not (state.game_settings & 0x2000):
         state.global_delay_timer = 0x0385
@@ -128,11 +124,7 @@ def secret_getname(state: GameState) -> None:
 def secret_name_entry_update(state: GameState) -> None:
     """Port the 29-character secret winner editor at 0x54FE8."""
     winner = state.secret_player
-    if not 0 <= winner < NUM_PLAYERS:
-        return
     player = state.players[winner]
-    if player.status != int(PlayerStatus.SECRET_NAME_ENTRY):
-        return
 
     cursor = player.initials_cursor
     dirs = (~(state.player_input_raw[winner] >> 4)) & 0x0F
@@ -236,7 +228,8 @@ def highscore_check(state: GameState, player_index: int) -> None:
         player.initials_cursor = 0                           # 0x49D9C
         # The initials stay as this slot last left them: only boot sets them (0x49CEE).
         player.status = int(PlayerStatus.DYING)              # 0x49DA6
-        state.games_played_counter = min(state.games_played_counter, 0x708)   # 0x49DAC-0x49DB6
+        if 0x708 < state.games_played_counter < 0x8000:      # 0x49DAC-0x49DB6, signed
+            state.games_played_counter = 0x708
     else:
         player.state_timer = _GAME_OVER_TIMEOUT              # 0x49DCA
 

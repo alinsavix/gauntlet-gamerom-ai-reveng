@@ -1166,6 +1166,9 @@ player in 0x9049DC. When the IT monster tags the hero who already holds IT
 once (0x45872-0x4587A), so the holder is left with no label until IT passes.
 Both need a second IT monster on the level, since the one that tags is
 removed: mazes 18, 50 and 69 have two or more, most of them behind doors.
+When a hero who is IT dies, 0x469C4-0x469D2 sets 0x9049DC to 0xFFFF and clears
+that hero's label; at the end of an exit (0x4A6D6-0x4A6E6) only the variable is
+reset.
 
 The IT player variable is at `0x9049DC` (0xFFFF = nobody is IT).
 

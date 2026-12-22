@@ -132,21 +132,9 @@ def test_bounce_never_registers_a_press():
 def test_held_readers_use_the_raw_word():
     state = GameState()
     assert not gin.fire_held(state, 0)
-    assert not gin.magic_held(state, 0)
 
     state.player_input_raw[0] = press(gin.JOY_FIRE_BIT)
     assert gin.fire_held(state, 0)
-    assert not gin.magic_held(state, 0)
-
-
-def test_direction_bits_are_normalized_to_active_high():
-    state = GameState()
-    assert gin.direction_bits(state, 0) == 0
-    assert not gin.any_direction(state, 0)
-
-    state.player_input_raw[0] = press(gin.JOY_UP, gin.JOY_LEFT, gin.JOY_MAGIC_BIT)
-    assert gin.direction_bits(state, 0) == gin.JOY_UP | gin.JOY_LEFT
-    assert gin.any_direction(state, 0)
 
 
 def test_the_main_loop_actually_calls_it():

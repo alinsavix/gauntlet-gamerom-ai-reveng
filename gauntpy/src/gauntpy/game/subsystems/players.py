@@ -21,7 +21,6 @@ from __future__ import annotations
 from ..constants import (
     SLOT_PLAYER_SHOTS,
     GameMode,
-    MazeObjIds,
     PlayerPower,
     PlayerStatus,
 )
@@ -35,7 +34,6 @@ from .player_animation import (
     _PLAYER_EXIT_PICTURE,
     _FIGHTING_ANIM_END,
     update_player_sprite as update_player_sprite,
-    update_player_sprites as update_player_sprites,
 )
 from .player_names import (
     secret_code_for as secret_code_for,
@@ -189,8 +187,6 @@ def _player_shooting_input_update_one(state: GameState,
     # 0x474FE/0x477D0: the input arm is the ``else`` branch of the live-shot
     # handler. A player cannot restart the throw while their fixed channel is
     # still occupied.
-    if state.mobs.picture[player_index + SLOT_PLAYER_SHOTS.start]:
-        return
     if (state.player_shooting[player_index]
             and (player.anim_counter & 0xFFFF)
             <= _FIGHTING_ANIM_END[player_index]):
@@ -202,20 +198,6 @@ def _player_shooting_input_update_one(state: GameState,
     state.player_walking[player_index] = 0
 
 
-# ROM: part game:0x474F6 | Extracted four-player Fire arming pass at 0x47B72-0x47BF6; that span is inside main_handle_shots, not a callable boundary.
-def player_shooting_input_update(state: GameState) -> None:
-    """0x47B72-0x47BF6 -- arm held-Fire shooting actions for all players.
-
-    The ROM reaches this gate inside ``main_handle_shots``'s channel loop, at each
-    free player channel's turn (0x4754A -> 0x47B1A); ``main_handle_shots`` calls the
-    per-player half there. This all-players form serves callers that drive the
-    gate on its own. The operation is idempotent while the current four-count
-    throw is still underway.
-    """
-    for player_index in range(NUM_PLAYERS):
-        _player_shooting_input_update_one(state, player_index)
-
-
 # ROM: part game:0x4A53A | Counter/action half of the player animation tail at 0x4AB08-0x4AC0E; picture selection and shot creation are delegated.
 def _advance_player_sprite(state: GameState, player_index: int, *,
                            walking: bool, fire_held: bool) -> None:
@@ -225,10 +207,6 @@ def _advance_player_sprite(state: GameState, player_index: int, *,
     # exit animation's record: 0x4AB18 reads the slot afresh.
     # Nor does a transport that starts inside this hero's own move stop the tail
     # (0x4A7EC tests the phase once, before the move).
-    if (not (player.active or player.status == int(PlayerStatus.EXITING))
-            or not player.mob_slot):
-        return
-
     state.player_walking[player_index] = int(walking)
     update_player_sprite(state, player_index, walking=walking, moving=True)
 
@@ -271,19 +249,6 @@ _DIZZY_DIRECTION_REMAP = (
 )
 
 
-# ROM: adapter game:0x52B40 | Legacy optional-argument adapter to the actual level_transitions.player_exit_sequence body.
-def player_exit_sequence(state: GameState, player_index: int,
-                         exit_mob_slot: int = 0,
-                         exit_type: int = int(MazeObjIds.EXIT)) -> None:
-    """Legacy default-argument adapter for the exit routine (0x52B40).
-
-    Game callers import ``level_transitions.player_exit_sequence`` directly;
-    this adapter retains the older optional exit-slot/type arguments.
-    """
-    from .level_transitions import player_exit_sequence as _exit_sequence
-    _exit_sequence(state, player_index, exit_mob_slot, exit_type)
-
-
 # ROM: direct game:0x53666 | Fixed player-channel shot spawn, picture/position, depth placement, sound and supershot-charge boundary; host velocity shadow setup is additional.
 def player_create_shot(state: GameState, player_index: int) -> None:
     """0x53666 -- spawn a player shot in the player's fixed channel (§26, N-02).
@@ -308,8 +273,6 @@ def player_create_shot(state: GameState, player_index: int) -> None:
     """
     player = state.players[player_index]
     shot_slot = player_index + SLOT_PLAYER_SHOTS.start   # slots 1-4
-    if shot_slot not in SLOT_PLAYER_SHOTS:
-        return
     if state.mobs.picture[shot_slot] != 0:               # channel busy: one at a time
         return
 
@@ -451,8 +414,6 @@ def _status8_complete(state: GameState, player_index: int) -> None:
     player.mob_slot = 0                                      # 0x4A6D2
     if state.player_it == player_index:                      # 0x4A6D6
         state.player_it = 0xFFFF
-        from .score import write_it_labels
-        write_it_labels(state)
     state.level_players_active = max(0, state.level_players_active - 1)
     if state.level_players_active == 0:                      # 0x4A6E6
         from .level_transitions import advance_level_countdowns
@@ -552,10 +513,6 @@ def main_move_players(state: GameState) -> None:
         # laid out after the whole body, where the word that paces low health is GAME OVER's
         # dwell, and the panel goes back to asking for coins when it runs out.
         if player.mob_slot:
-            # All other inactive statuses (REMOVED 0x00, ALIVE_NEXT 0x02, etc.).
-            if not player.active:
-                continue
-
             # ── Active gameplay ───────────────────────────────────────────────────
             # Neither frame local is written here: the ROM counts a processed player
             # at 0x4A8B4 (after the transport and power-timer work, and only in

@@ -26,7 +26,7 @@ from gauntpy.game.subsystems.session import (
 # ---------------------------------------------------------------------------
 
 def _make_magic_edge(state: GameState, player_index: int) -> None:
-    """Set debounce_shift_magic[player_index] so _magic_press_edge returns True.
+    """Set debounce_shift_magic[player_index] so magic_press_edge returns True.
 
     0x1C == 0b11100: bits 4-2 released (1s), bits 1-0 held (0s).
     """
@@ -127,18 +127,6 @@ def test_coincheck_zero_health_player_enters_selecting():
     assert state.players[1].character == Character.VALKYRIE, (
         "coin joins preserve player_resetall's per-slot default character"
     )
-
-
-def test_coincheck_zero_health_decrements_credits():
-    """A coin used to join debits one credit (when credits > 0)."""
-    state = GameState()
-    state.game_mode = GameMode.NORMAL
-    state.credits = 3
-
-    _coin_for_player(state, 2)
-    coincheck(state)
-
-    assert state.credits == 2
 
 
 def test_coincheck_zero_health_increments_coin_count():

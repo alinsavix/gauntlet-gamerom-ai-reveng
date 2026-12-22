@@ -5,7 +5,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -145,7 +144,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -285,7 +283,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -425,7 +422,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -565,7 +561,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -705,7 +700,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -845,7 +839,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -985,7 +978,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -1125,7 +1117,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -1265,7 +1256,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -1405,7 +1395,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -1545,7 +1534,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -1685,7 +1673,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -1825,7 +1812,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -1965,7 +1951,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -2105,7 +2090,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -2245,7 +2229,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -2385,7 +2368,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -2525,7 +2507,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -2665,7 +2646,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -2805,7 +2785,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -2945,7 +2924,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -3085,7 +3063,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -3225,7 +3202,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -3365,7 +3341,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -3505,7 +3480,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -3645,7 +3619,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -3785,7 +3758,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -3925,7 +3897,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [
@@ -4065,7 +4036,6 @@
     "frame_overflow": 0,
     "game_mode": 0,
     "dialog_timer": 0,
-    "credits": 0,
     "rng_seed": 44257,
     "mob_chain": [],
     "slip_heads": [

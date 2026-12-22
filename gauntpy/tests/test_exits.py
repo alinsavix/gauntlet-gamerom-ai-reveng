@@ -448,15 +448,15 @@ class TestTreasureScheduling:
         assert state.level_next_potion == 1
         assert state.secret_possible_counter == 19
 
-    def test_zero_countdown_enters_the_room_without_a_pre_room_tally(self):
-        """An already-zero direct state preserves the live 1 -> 0 outcome."""
+    def test_a_countdown_already_out_shows_the_tally(self):
+        """0x4A77A-0x4A780: a zero counter goes to the tally at 0x4A78C, not on to 0x4A782."""
         state = GameState()
         state.levelnum_current = 16
         state.mazenum_current = 15
         state.level_next = 17
         state.level_next_treasure = 0
 
-        assert not advance_level_countdowns(state)
+        assert advance_level_countdowns(state)
         assert state.level_next_treasure == 0
 
     def test_countdown_is_not_ticked_in_a_bonus_room(self):
@@ -789,14 +789,6 @@ class TestExitMove:
         expected_h, expected_v = placement_geometry(int(MazeObjIds.EXIT), 200)
         assert state.mobs.hpos[200] == expected_h
         assert state.mobs.vpos[200] == expected_v
-
-    def test_single_exit_maze_does_not_lose_its_exit(self):
-        state = _exit_moves_state(timer=1, exits=(100,))
-        state.exit_open_id = 100                 # 0x43EDE would have disarmed it
-        state.level_flags_3 = LFLAG3_EXIT_MOVES
-        main_exit_move(state)
-        assert state.exit_open_id == 100
-        assert state.mobs.obj_type(100) == int(MazeObjIds.EXIT)
 
     def test_a_player_standing_on_the_destination_exits(self):
         """0x5293C-0x52958: the exit lands on a hero and takes them with it."""

@@ -8,7 +8,7 @@ RNG draw all show up as a loud, specific diff instead of silent drift.
 
 Every subsystem is implemented now, so the digest is a genuine cross-section
 of the whole simulation: ``digest_frame`` below reads the mob chain, the SLIP
-heads, player health/position/score, credits and the RNG seed alongside the
+heads, player health/position/score and the RNG seed alongside the
 frame and input-debounce bookkeeping. The scripted run itself is deliberately
 narrow -- a bare ``GameState`` with no maze loaded -- so most of those fields
 stay still and the trace stays readable on a diff; what it pins down is the
@@ -73,7 +73,6 @@ def digest_frame(state: GameState) -> dict[str, Any]:
         "frame_overflow": state.frame_overflow,          # 0x904916
         "game_mode": int(state.game_mode),               # 0x904918
         "dialog_timer": state.dialog_timer,              # 0x904A9E
-        "credits": state.credits,
         "rng_seed": state.rng.seed,                      # 0x904BFC
         "mob_chain": list(state.mobs.iter_chain()),       # depth_list_head walk
         "slip_heads": list(state.mobs.slip_heads),        # 0x905F80

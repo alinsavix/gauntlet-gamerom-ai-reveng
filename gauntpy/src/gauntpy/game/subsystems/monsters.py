@@ -226,8 +226,7 @@ def _frame_word(state: GameState, slowmo: bool) -> int:
 
 # ROM: direct game:0x40E6A | Represents the monster-walk entry; setup, alternate potion processing and family bodies are split across helpers.
 # ROM: part game:0x40FAE | Retains the shared core's iteration and continuation behavior; not a second independent Python callable.
-def monsters_everything(state: GameState, frame_word: int | None = None,
-                        start_slot: int | None = None) -> None:
+def monsters_everything(state: GameState, frame_word: int, start_slot: int) -> None:
     """0x40E6A -- walk the on-screen arc of the depth chain.
 
     The walk enters at ``start_slot`` and runs forward -- wrapping from the end
@@ -247,15 +246,9 @@ def monsters_everything(state: GameState, frame_word: int | None = None,
     marker, which it does when the band heads either side of the screen name
     the same record.
     """
-    if frame_word is None:
-        frame_word = _frame_word(state, state.monster_slowmo_timer > 0)
-
     if state.mobs.depth_list_head == 0:
         state.monster_iter_ptr = 0
         return
-    if start_slot is None:
-        start_slot = _walk_band_head(state, _WALK_START)
-
     mobs = state.mobs
     link = mobs.link
     state.monster_walk_finish = True                # 0x40E96: the flag starts set
@@ -292,7 +285,7 @@ _WALKED_TYPES = frozenset({_TREASURE, *GENERATOR_TYPES, *MONSTER_TYPES})
 
 # ROM: part game:0x40FAE | Extracts core type decode, culling and family routing at 0x40FB4-0x4105E.
 def _dispatch_chain_entry(state: GameState, slot: int, frame_word: int) -> None:
-    """0x40FB4-0x4105E -- type decode, culling, then the family dispatch."""
+    """0x40FB4-0x4105E -- culling, then the family dispatch, for one of ``_WALKED_TYPES``."""
     obj_type = state.mobs.obj_type(slot)
     if obj_type == _TREASURE:
         # 0x40FBA-0x40FE2: treasure in the walked arc shimmers through its
@@ -303,8 +296,6 @@ def _dispatch_chain_entry(state: GameState, slot: int, frame_word: int) -> None:
         if picture >= _TREASURE_SHIMMER_END:
             picture = _TREASURE_SHIMMER_FIRST
         state.mobs.picture[slot] = picture
-        return
-    if obj_type not in GENERATOR_TYPES and obj_type not in MONSTER_TYPES:
         return
     if not _in_cull_rect(state, slot):
         return

@@ -370,9 +370,7 @@ def _next_door_slot(slot: int, direction: int) -> int | None:
     if direction == 2:
         candidate = slot + 0x20
         return candidate if candidate < NUM_MOB_SLOTS else None
-    if direction == 3:
-        return (slot & 0x3E0) | ((slot - 1) & 0x1F) if slot >= 0x20 else None
-    return None
+    return (slot & 0x3E0) | ((slot - 1) & 0x1F) if slot >= 0x20 else None
 
 
 # ROM: direct game:0x45C00 | Eight-front door animation consumer; step and picture decisions are extracted, and idle-timer ownership remains outside this routine.
@@ -425,20 +423,17 @@ def open_timed_doors(state: GameState) -> None:
 # Cyclic walls and their shared color-spare setup
 # ---------------------------------------------------------------------------
 
-# ROM: direct game:0x52FBE | Consumes type-7/8/9 markers and returns their 1/2/3 code; adds logical-shadow updates and unlinked-slot safety.
+# ROM: direct game:0x52FBE | Consumes type-7/8/9 markers and returns their 1/2/3 code; clears the record.
 def consume_forcefield_code(state: GameState, marker_slot: int) -> int:
     """0x52FBE -- consume a type-7/8/9 marker and return its 1/2/3 code."""
     object_type = state.mobs.obj_type(marker_slot)
     if not int(MazeObjIds.WALL_TRAPCYC1) <= object_type <= int(MazeObjIds.WALL_TRAPCYC3):
         return 0
-    if _slot_is_linked(state, marker_slot):
-        state.mobs.unlink_and_clear(marker_slot)
-    else:
-        state.mobs.picture[marker_slot] = 0
-        state.mobs.hpos[marker_slot] = 0
-        state.mobs.vpos[marker_slot] = 0
-        state.mobs.link[marker_slot] = 0
-        state.mobs.state_link[marker_slot] = 0
+    state.mobs.picture[marker_slot] = 0
+    state.mobs.hpos[marker_slot] = 0
+    state.mobs.vpos[marker_slot] = 0
+    state.mobs.link[marker_slot] = 0
+    state.mobs.state_link[marker_slot] = 0
     return object_type - int(MazeObjIds.WALL_TRAPCYC1) + 1
 
 

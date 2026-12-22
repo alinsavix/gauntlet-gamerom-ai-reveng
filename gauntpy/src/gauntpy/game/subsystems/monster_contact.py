@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..constants import MONSTER_TYPES, MazeObjIds, PlayerPower
+from ..constants import MazeObjIds, PlayerPower
 from ..state import GameState
 from .secret_rooms import TRICK_NOUSEINVUL, secret_trick_progress, secret_trick_set
 from .score import dialog_first_encounter, player_add_score_with_mult
@@ -143,9 +143,6 @@ def monster_playerhit(state: GameState, player_index: int,
     splash resolves.
     """
     obj_type = state.mobs.obj_type(monster_slot)
-    if obj_type not in MONSTER_TYPES:
-        return
-
     tier = state.mobs.hpos[monster_slot] & 0x0F
     row = tier - _MAZEOBJ_HSIZE_TIER_TBL.get(obj_type, 0) + 2
 

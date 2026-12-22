@@ -47,7 +47,7 @@ def _place(state: GameState, slot: int, obj_type: int, tier: int = 4) -> None:
 
 
 def _camera_on(state: GameState, slot: int) -> None:
-    """Point the camera at ``slot``, the way ``camera.snap_camera`` would.
+    """Point the camera at ``slot``, the way ``camera.scroll_to_slot`` would.
 
     A potion only clears what is on screen (0x41560-0x41584), and the origins
     it culls against are derived from the camera, so a blast test has to say

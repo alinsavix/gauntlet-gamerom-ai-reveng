@@ -19,13 +19,13 @@ from __future__ import annotations
 
 import pytest
 
-from gauntpy.game.coords import native_v
+from gauntpy.game.coords import native_v, pack_slot
 from gauntpy.game.constants import GameMode, PlayerStatus
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.camera import (
     main_scroll_playfield,
     scroll_to_slot,
-    snap_camera,
+    scroll_to_slot,
     viewport_scroll,
 )
 
@@ -397,20 +397,17 @@ class TestViewportConversion:
 
     def test_mid_maze_player_centres_exactly(self):
         state = _gameplay_state()
-        _active_player(state, 0, slot=500, px=256, py=256)
-        snap_camera(state)
+        scroll_to_slot(state, pack_slot(16, 16))          # a hero stands at x 252, y 256 there
         vx, vy = viewport_scroll(_vblank(state), 240, 240)
-        assert (vx, vy) == (152, 140)
-        assert (256 - vx, 256 - vy) == (104, 116)
+        assert (252 - vx, 256 - vy) == (104, 116)
 
     def test_viewport_is_a_wrapped_hardware_origin(self):
-        for px, py in [(0, 0), (512, 512), (256, 0), (0, 256), (448, 448)]:
+        for row, col in [(0, 0), (31, 31), (0, 16), (16, 0), (28, 28)]:
             state = _gameplay_state()
-            _active_player(state, 0, slot=500, px=px, py=py)
-            snap_camera(state)
+            scroll_to_slot(state, pack_slot(row, col))
             vx, vy = viewport_scroll(_vblank(state), 240, 240)
-            assert 0 <= vx < 512, (px, py, vx)
-            assert 0 <= vy < 512, (px, py, vy)
+            assert 0 <= vx < 512, (row, col, vx)
+            assert 0 <= vy < 512, (row, col, vy)
 
     def test_nonwrapping_horizontal_view_never_exposes_the_opposite_edge(self):
         state = _gameplay_state()
@@ -431,22 +428,19 @@ class TestViewportConversion:
         """The upward V register used to push a low player off-screen (the
         bug behind the runner's old _center_camera workaround)."""
         state = _gameplay_state()
-        _active_player(state, 0, slot=500, px=256, py=448)
-        snap_camera(state)
+        scroll_to_slot(state, pack_slot(28, 16))
         vx, vy = viewport_scroll(_vblank(state), 240, 240)
         assert 0 <= 448 - vy < 240                     # hero row is within the viewport
 
     def test_low_player_uses_rom_maximum_scroll(self):
         state = _gameplay_state()
-        _active_player(state, 0, slot=500, px=256, py=448)
-        snap_camera(state)
+        scroll_to_slot(state, pack_slot(28, 16))
         assert state.scroll_y == 0x118
         assert viewport_scroll(_vblank(state), 240, 240)[1] == 0x118
 
     def test_top_player_uses_rom_minimum_scroll(self):
         state = _gameplay_state()
-        _active_player(state, 0, slot=500, px=256, py=0)
-        snap_camera(state)
+        scroll_to_slot(state, pack_slot(0, 16))
         assert state.scroll_y == 1
 
     def test_the_screen_scrolls_by_the_registers_not_the_shadows(self):
@@ -465,24 +459,6 @@ class TestViewportConversion:
         tick(state)
         assert state.vblank_hscroll_word == 0x123
         assert state.vblank_scroll_word == 0x45 << 7
-
-
-class TestSnapCamera:
-    def test_snap_jumps_straight_to_target(self):
-        """snap_camera writes the target with no 2px smoothing."""
-        state = _gameplay_state()
-        _active_player(state, 0, slot=10, px=200, py=200)
-        state.scroll_x = 0
-        state.scroll_y = 0
-        snap_camera(state)
-        # Converted ROM target: x = 200 - 0x68; y = 200 - 0x74.
-        assert (state.scroll_x, state.scroll_y) == (96, 84)
-
-    def test_snap_is_a_noop_without_tracked_players(self):
-        state = _gameplay_state()
-        state.scroll_x, state.scroll_y = 42, 24
-        snap_camera(state)
-        assert (state.scroll_x, state.scroll_y) == (42, 24)
 
 
 class TestSeamWraparound:

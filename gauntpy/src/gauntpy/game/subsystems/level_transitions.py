@@ -189,19 +189,6 @@ def _players_still_here(state: GameState) -> bool:
     return any(p.status == int(PlayerStatus.ALIVE_HERE) for p in state.players)
 
 
-# ROM: helper | Python convenience query over next-level/exit-animation statuses; status-producer instruction addresses do not establish this as their bodies.
-def _players_exiting(state: GameState) -> bool:
-    """True once at least one player has left the level through an exit.
-
-    Status 8 is the animation still running (0x52C66), status 2 the hero that
-    finished it (0x4A6B2); both are "on their way to the next level".
-    """
-    return any(
-        p.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.EXITING))
-        for p in state.players
-    )
-
-
 # ROM: direct game:0x52B40 | Player exit commitment and animation setup with secret qualification/rotation extracted; ordinary sprite removal here is not remove_dying_player_sprites at 0x489B8.
 # ROM: part game:0x5DF80 | Inlines exit_create_player_anim's channel-to-physical-slot bias before delegating depth insertion; legacy exits.py exit_create_player_anim FunctionDef no longer exists.
 def player_exit_sequence(state: GameState, player_index: int,
@@ -306,12 +293,8 @@ def advance_level_countdowns(state: GameState) -> bool:
         return False
     if state.level_next_potion:                          # 0x4A76C
         state.level_next_potion -= 1
-    if not state.level_next_treasure:
-        # The live schedule enters the room on the transition that decrements
-        # 1 -> 0. Direct starts and historical snapshots can expose an
-        # already-zero ordinary state; preserve the reachable arcade outcome
-        # rather than showing an otherwise unreachable pre-room tally.
-        return False
+    if not state.level_next_treasure:                    # 0x4A77A: already out, so the tally shows
+        return True
     state.level_next_treasure -= 1
     return False
 

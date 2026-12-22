@@ -247,7 +247,6 @@ def test_cold_boot_binds_host_storage_before_game_initialization(monkeypatch, re
 def test_isolated_cold_boot_starts_with_an_unprogrammed_device(monkeypatch):
     from gauntpy.game.eeprom_device import MemoryEepromStorage
     from gauntpy.host.eeprom import FileEepromStorage, PersistencePolicy
-    from gauntpy.game.subsystems.eeprom import game_difficulty
 
     def forbidden(*_args):
         pytest.fail("isolated cold boot accessed an external EEPROM image")
@@ -257,4 +256,4 @@ def test_isolated_cold_boot_starts_with_an_unprogrammed_device(monkeypatch):
     assert isinstance(state.eeprom_storage, MemoryEepromStorage)
     assert state.game_settings == 0x6090
     assert state.eeprom_settings_cache == 0x6090
-    assert game_difficulty(state) == 4
+    assert (state.game_settings & 0xE0) >> 5 == 4             # difficulty

@@ -28,9 +28,9 @@ def test_packed_fields_roundtrip():
 
     assert slot == 404, "slot number is the packed cell address"
     assert mobs.obj_type(slot) == MazeObjIds.MONST_GRUNT
-    assert mobs.position(slot) == (320, 192)
+    assert (coords.hpos_x(mobs.hpos[slot]), coords.vpos_y(mobs.vpos[slot])) == (320, 192)
     assert coords.decode_hpos(mobs.hpos[slot])[2] == 3     # palette
-    assert coords.decode_vpos_at_y(mobs.vpos[slot])[1:] == (3, 3)  # width, height
+    assert coords.decode_vpos(mobs.vpos[slot])[1:] == (3, 3)  # width, height
 
 
 def test_type_and_link_share_one_word():
@@ -38,7 +38,7 @@ def test_type_and_link_share_one_word():
     mobs = MobTable()
     slot = place(mobs, 5, 5, MazeObjIds.MONST_DEMON)
 
-    mobs.set_next(slot, 0x3FF)
+    mobs.link[slot] |= 0x3FF
     assert mobs.obj_type(slot) == MazeObjIds.MONST_DEMON, "type survived a link write"
     assert mobs.next_slot(slot) == 0x3FF
 
@@ -51,7 +51,7 @@ def test_state_and_backlink_share_one_word():
     slot = place(mobs, 6, 6)
 
     mobs.set_state(slot, 0x2A)
-    mobs.set_prev(slot, 300)
+    mobs.state_link[slot] |= 300
     assert mobs.state(slot) == 0x2A
     assert mobs.prev_slot(slot) == 300
 
@@ -159,8 +159,8 @@ def test_slips_enter_the_one_chain():
     # Entries after it, up to the next object, still enter at the later one.
     assert mobs.slip_heads[22] == lower
     # Walking from an entry yields that object and everything behind it.
-    assert list(mobs.iter_from_band(22)) == [lower]
-    assert list(mobs.iter_from_band(0)) == [near_top, lower]
+    assert list(mobs.iter_chain(mobs.slip_heads[22])) == [lower]
+    assert list(mobs.iter_chain(mobs.slip_heads[0])) == [near_top, lower]
 
 
 def test_slip_bands_follow_the_playfield_not_the_screen():
@@ -385,7 +385,7 @@ def test_the_lock_up_error_names_the_loop_and_says_what_to_do():
     mobs = MobTable()
     for slot in (0x45, 0x46, 0x47):
         mobs.create(slot, tile=0x800, hpos=0, vpos=0, obj_type=int(MazeObjIds.MONST_GHOST))
-    mobs.set_next(0x47, 0x46)
+    mobs.link[0x47] = (mobs.link[0x47] & ~0x3FF) | 0x46
 
     with pytest.raises(EndlessWalk) as caught:
         list(mobs.iter_chain())

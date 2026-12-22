@@ -23,12 +23,9 @@ _SCROLL_Y_MIN = 0x001
 _SCROLL_Y_MAX = 0x118
 
 
-# ROM: part game:0x46CAA | Party extent/wrap/outlier target calculation extracted from main_scroll_playfield; include_camera=False is a Python extension.
-def _camera_target(
-    state: GameState, *, include_camera: bool = True,
-) -> tuple[int, int] | None:
-    """The scroll target (hardware-register form) the party wants this frame,
-    or ``None`` when there is nothing to track.
+# ROM: part game:0x46CAA | Party extent/wrap/outlier target calculation extracted from main_scroll_playfield.
+def _camera_target(state: GameState) -> tuple[int, int]:
+    """The scroll target (hardware-register form) the party wants this frame.
 
     0x46CDE-0x46EF8 work in MOB coordinates: H pixels, and V pixels that grow
     up the screen. The extent starts at the current camera centre, so the
@@ -46,52 +43,37 @@ def _camera_target(
     """
     left = state.scroll_x - 0x98                     # 0x46CDE
     v_top = 0x27C - state.scroll_y                   # 0x46CEE
-    if include_camera:
-        min_x = max_x = state.scroll_x + CAM_X_SHIFT    # 0x46D0A
-        min_v = max_v = 0x17C - state.scroll_y          # 0x46D16
-    else:
-        min_x = max_x = min_v = max_v = None
-    tracked = False
+    min_x = max_x = state.scroll_x + CAM_X_SHIFT     # 0x46D0A
+    min_v = max_v = 0x17C - state.scroll_y           # 0x46D16
 
     # ROM: part game:0x46CAA | Shared one-maze wrap fold of each extent point against the window at 0x46D84-0x46DAC/0x46E16-0x46E3E.
     def fold(x: int, v: int) -> tuple[int, int]:
-        if include_camera or state.wrap_h:
-            if x < left:
-                x += WORLD_PIXELS
-            elif x >= left + WORLD_PIXELS:
-                x -= WORLD_PIXELS
-        if include_camera or state.wrap_v:
-            if v < v_top - WORLD_PIXELS:
-                v += WORLD_PIXELS
-            elif v >= v_top:
-                v -= WORLD_PIXELS
+        if x < left:
+            x += WORLD_PIXELS
+        elif x >= left + WORLD_PIXELS:
+            x -= WORLD_PIXELS
+        if v < v_top - WORLD_PIXELS:
+            v += WORLD_PIXELS
+        elif v >= v_top:
+            v -= WORLD_PIXELS
         return x, v
 
     for i, player in enumerate(state.players):
         slot = player.mob_slot
         if not slot:
             continue
-        tracked = True
 
         if state.player_tport_phase[i] >= 0:         # 0x46D36
             cell = state.player_tile_or_tport_dest[i]
             x, v = fold(((cell & 0x1F) << 4) - 4,
                         ((cell & 0x3E0) ^ 0x3E0) >> 1)
-            if min_x is None:
-                min_x = max_x = x
-                min_v = max_v = v
-            else:
-                max_x = max(max_x, x)
-                max_v = max(max_v, v)
-                min_x = min(min_x, x)
-                min_v = min(min_v, v)
+            max_x = max(max_x, x)
+            max_v = max(max_v, v)
+            min_x = min(min_x, x)
+            min_v = min(min_v, v)
 
         x, v = fold((state.mobs.hpos[slot] & 0xFFFF) >> POS_SHIFT,
                     (state.mobs.vpos[slot] & 0xFFFF) >> POS_SHIFT)
-        if min_x is None:
-            min_x = max_x = x
-            min_v = max_v = v
-            continue
         if x > max_x:                                # 0x46E40
             if x - min_x > 0x140:
                 x -= 0xC8
@@ -114,11 +96,6 @@ def _camera_target(
                 max_v = max(max_v, v)
             else:
                 min_v = v
-
-    if not tracked:
-        return None
-    assert min_x is not None and max_x is not None
-    assert min_v is not None and max_v is not None
 
     target_x = ((min_x + max_x) >> 1) - CAM_X_SHIFT           # 0x46ED2/0x46EFC
     target_y = 0x1E8 - ((min_v + max_v) >> 1) - 0x6C          # 0x46EE0-0x46F1A
@@ -144,10 +121,7 @@ def main_scroll_playfield(state: GameState) -> None:
     # ``player_tport_phase`` / ``player_tile_or_tport_dest`` (0x904BCE /
     # 0x904BD8) are maintained by ``main_move_players`` (WP-5/6), which runs
     # earlier in the frame; the camera only reads them here (§17).
-    target = _camera_target(state)
-    if target is None:
-        return
-    target_x, target_y = target
+    target_x, target_y = _camera_target(state)
 
     # --- Step 3: smooth scroll toward target (2 px per frame, snap when close) ---
     # §17: if |delta| >= 3 step by 2; otherwise snap.
@@ -168,19 +142,6 @@ def main_scroll_playfield(state: GameState) -> None:
         state.scroll_y = target_y
 
     # --- Step 4: clamp to legal scroll range ---
-    set_scroll_pos(state)
-
-
-# ROM: helper | Python level-start framing policy reusing the ROM-derived target without smoothing; no separate ROM snap-camera callable identified.
-def snap_camera(state: GameState) -> None:
-    """Jump the camera straight to its target, no smoothing -- for framing the
-    party immediately at level start (so the view does not pan in from 0,0).
-    Writes the same hardware-register scroll the smoothed path converges to.
-    """
-    target = _camera_target(state, include_camera=False)
-    if target is None:
-        return
-    state.scroll_x, state.scroll_y = target
     set_scroll_pos(state)
 
 

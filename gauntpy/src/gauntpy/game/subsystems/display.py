@@ -237,12 +237,6 @@ def init_mob_color_ram(state: GameState) -> None:
     state.mob_color_ram[192:256] = CHARACTER_MOB_PALETTES[2]
 
 
-# ROM: part game:0x5FCCE | Only the MOB color-RAM clear inside pf_palette_clear, not its other palette banks.
-def clear_mob_color_ram(state: GameState) -> None:
-    """pf_palette_clear 0x5FCEA-0x5FCF4: clear all 0x80 longwords."""
-    state.mob_color_ram[:] = [0] * 256
-
-
 # ROM: direct game:0x5FCCE | The playfield colour latch and base, and the four colour-RAM banks.
 def pf_palette_clear(state: GameState) -> None:
     """0x5FCCE -- zero the colour latch and base (0x90401E/0x904020) and the colour banks."""
@@ -462,9 +456,6 @@ def init_playfield_color_ram(
     palettes 6 and 5 first, then applies three floor-color substitutions only
     to palette 7; callers provide those writes in ``palette7_substitutions``.
     """
-    if len(main_palette) != 16 or len(special_palette) != 16:
-        raise ValueError("playfield palettes must contain sixteen IRGB words")
-
     restore_alpha_color_ram(state)
     # Every level-facing init_display call performs these MOB copies before the
     # playfield branches at 0x43616.
@@ -476,8 +467,6 @@ def init_playfield_color_ram(
     palette5 = [palette_fade_word(word, 0x3000) for word in palette6]
     palette7 = list(raw_palette7)
     for index, word in palette7_substitutions:
-        if not 0 <= index < 16:
-            raise IndexError("palette 7 substitution index must be in 0..15")
         palette7[index] = int(word) & 0xFFFF
 
     normal = [0] * 128
@@ -506,8 +495,6 @@ def init_fixed_playfield_color_ram(
     state: GameState, palette_words: tuple[int, ...],
 ) -> None:
     """Port init_display(0x10, 0x10), ROM 0x4367C-0x436B8."""
-    if len(palette_words) != 128:
-        raise ValueError("fixed playfield palette must contain 128 IRGB words")
     normal = [int(word) & 0xFFFF for word in palette_words]
     shadow = [palette_fade_word(word, 0x7000) for word in normal]
     state.playfield_color_base = normal[8]
@@ -531,13 +518,6 @@ def alpha_palette_rgba(state: GameState, attribute: int) -> tuple[tuple[int, int
     return tuple(_irgb_rgba(word) for word in alpha_palette_words(state, attribute))
 
 
-# ROM: infrastructure | Host-renderer pixel-color lookup; no ROM callable boundary.
-def alpha_color_rgba(
-    state: GameState, attribute: int, pixel: int,
-) -> tuple[int, int, int, int]:
-    return alpha_palette_rgba(state, attribute)[pixel & 3]
-
-
 # ROM: helper | Composes hardware glyph/attribute bitfields; legacy attribution to ascii_to_alpha_glyph is incorrect because this performs no ASCII/control-character conversion.
 def alpha_word(attribute: int, glyph: int = 0) -> int:
     """Compose the hardware's attribute and ten-bit alpha glyph fields."""
@@ -553,9 +533,7 @@ def alpha_index(column: int, row: int) -> int:
 def write_alpha_glyphs(
     state: GameState, column: int, row: int, glyphs, attribute: int,
 ) -> None:
-    """Write one clipped horizontal run of ROM glyph codes."""
-    if not 0 <= row < ALPHA_ROWS:
-        return
+    """Write one horizontal run of ROM glyph codes, clipped to the row."""
     for offset, glyph in enumerate(glyphs):
         x = column + offset
         if 0 <= x < ALPHA_COLUMNS:
@@ -724,8 +702,6 @@ def fill_alpha_rect(
     right = min(ALPHA_COLUMNS, column + width)
     top = max(0, row)
     bottom = min(ALPHA_ROWS, row + height)
-    if left >= right or top >= bottom:
-        return
     for y in range(top, bottom):
         fill_alpha_words(state, alpha_index(left, y), right - left, word)
 

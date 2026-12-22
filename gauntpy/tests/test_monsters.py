@@ -38,7 +38,6 @@ from gauntpy.game.constants import (
 )
 from gauntpy.game.coords import (
     decode_hpos,
-    decode_vpos_at_y,
     encode_hpos,
     encode_vpos_at_y,
     hpos_x,
@@ -134,6 +133,7 @@ from gauntpy.game.subsystems.shot_state import (
 from gauntpy.game.subsystems.shots import main_handle_shots
 
 import pytest
+from screen_coords import decode_vpos_at_y
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def _place_player(state: GameState, index: int, slot: int) -> None:
 
 
 def _camera_on(state: GameState, slot: int) -> None:
-    """Point the camera at ``slot`` the way ``camera.snap_camera`` would, so the
+    """Point the camera at ``slot`` the way ``camera.scroll_to_slot`` would, so the
     culling rectangle (255 x 263 px around the midpoint) contains it and the
     chain walk covers its band."""
     x, y = (slot & 0x1F) * 16, (slot >> 5) * 16
@@ -1706,7 +1706,7 @@ class TestIterationAndContact:
     def test_iter_ptr_resets_with_no_monsters(self):
         state = GameState()
         state.monster_iter_ptr = 5
-        monsters_everything(state)
+        monsters_everything(state, state.frame_counter * 2, state.mobs.depth_list_head)
         assert state.monster_iter_ptr == 0
 
     def test_contact_damages_player(self):

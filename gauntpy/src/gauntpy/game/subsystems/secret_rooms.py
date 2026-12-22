@@ -298,9 +298,6 @@ def _write_secret_hint(state: GameState) -> None:
     """0x4C04E-0x4C108 -- consume secret_need_hint into alpha RAM."""
     from .level_state import in_bonus_room
 
-    if not state.secret_need_hint:
-        return
-
     row = 4 if state.levelnum_current == 1 else 15
     if in_bonus_room(state):
         row += 2
@@ -324,9 +321,6 @@ def _write_secret_hint(state: GameState) -> None:
 def _write_secret_room_start(state: GameState) -> None:
     """0x44F7E-0x450F8 -- write the complete secret challenge invitation."""
     winner = state.secret_player
-    if not 0 <= winner < NUM_PLAYERS:
-        return
-
     from .display import (
         TextDescriptor, display_large_decimal_value, display_large_text_at, display_text,
     )
@@ -368,8 +362,6 @@ def secret_room_spawn(state: GameState) -> None:
     from .player_lifecycle import player_start_inner
 
     winner = state.secret_player
-    if not 0 <= winner < NUM_PLAYERS:
-        return
     player = state.players[winner]
     player_start_inner(state, winner)                            # 0x482CA
     player.status = int(PlayerStatus.ALIVE_HERE)                 # 0x482D8
@@ -401,9 +393,6 @@ def _secret_room_payout(state: GameState, completed: bool) -> None:
     from .treasure_rooms import _hero_leaves_for_the_tally
 
     winner = state.secret_player
-    if not 0 <= winner < NUM_PLAYERS:
-        state.secret_player = -1
-        return
     player = state.players[winner]
     attribute = 0x8400 + (winner << 10)                          # 0x4D52A-0x4D534
     row = 8 + winner * 5 + 1                                     # 0x4D538-0x4D542, 0x4D72E

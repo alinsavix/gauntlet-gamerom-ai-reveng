@@ -505,8 +505,6 @@ def main_attract(state: GameState) -> None:
         return   # gameplay proper: the attract machine is idle (0x44576)
 
     mode = int(state.game_mode)
-    if mode != int(GameMode.NORMAL) and mode not in _LOADED_TIMER:
-        return
     if mode == int(GameMode.NORMAL) and not _select_phase_idle(state):
         return   # somebody is playing (0x445D0)
 

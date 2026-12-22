@@ -90,6 +90,10 @@ python tools\rom_callgraph.py --check
 python tools\rom_callgraph.py --order
 ```
 
+`tools/python_coverage.py` names the gauntpy code that no comparison with the ROM runs.
+A full run of `tools/check_all.py` records it and fails on anything new;
+`PYTHON_COVERAGE_REVIEW.csv` holds the reason for what is left.
+
 ## Play it
 
 With [uv](https://docs.astral.sh/uv/) (recommended — it resolves the local

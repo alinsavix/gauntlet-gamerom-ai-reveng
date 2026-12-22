@@ -175,29 +175,20 @@ def _demon_shoot(state: GameState, slot: int, direction: int,
     return True
 
 
-# ROM: part game:0x41750 | Extracts the wrapped demon muzzle-cell step at 0x41A5A, generalized with an additional bounded Python mode.
-def _neighbor_slot(slot: int, direction: int, wrap: bool = False) -> int | None:
-    """The neighbouring cell one step along ``direction``.
-
-    ``wrap`` reproduces the masked arithmetic of 0x41A5A (``andi #0x1F`` on the
-    column and ``andi #0x3E0`` on the row), which the demon shot path uses;
-    everywhere else an off-grid step is simply rejected.
-    """
+# ROM: part game:0x41750 | Extracts the wrapped demon muzzle-cell step at 0x41A5A.
+def _neighbor_slot(slot: int, direction: int) -> int:
+    """The neighbouring cell one step along ``direction``, wrapped as 0x41A5A wraps it."""
     row, col = slot >> 5, slot & 0x1F
     step_x, step_y = _DIR_DELTAS[direction]
     nr, nc = row + step_y, col + step_x
-    if wrap:
-        return ((nr & 0x1F) << 5) | (nc & 0x1F)
-    if not (0 <= nr < 32 and 0 <= nc < 32):
-        return None
-    return (nr << 5) | nc
+    return ((nr & 0x1F) << 5) | (nc & 0x1F)
 
 
 # ROM: part game:0x41750 | Extracts demon muzzle-cell type and occupancy checks at 0x41A42-0x41AAE.
 def _demon_muzzle_clear(state: GameState, slot: int, direction: int) -> bool:
     """0x41A42-0x41AAE -- the cell the shot is launched into must be passable."""
-    dest = _neighbor_slot(slot, direction, wrap=True)
-    if dest is None or dest < 0x20:
+    dest = _neighbor_slot(slot, direction)
+    if dest < 0x20:
         return False
     if state.mobs.picture[dest] == 0:
         return True

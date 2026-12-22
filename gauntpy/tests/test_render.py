@@ -23,6 +23,7 @@ import time
 
 import pytest
 
+from screen_coords import decode_vpos_at_y
 from gauntpy.game import coords
 from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus
 from gauntpy.render.compositor import (
@@ -345,7 +346,7 @@ class TestMobDrawOrder:
         state = GameState()
         slots = [_place(state.mobs, 5, col, picture=0x100 + col) for col in (4, 6, 8)]
         below = [_place(state.mobs, 12, col, picture=0x200 + col) for col in (3, 7)]
-        state.mobs.set_next(slots[1], slots[1] if after == "itself" else 0)
+        state.mobs.link[slots[1]] = (state.mobs.link[slots[1]] & ~0x3FF) | (slots[1] if after == "itself" else 0)
 
         infos = list(iter_visible_mobs(state, 0, 0, 240, 240))
 
@@ -492,7 +493,7 @@ class TestVisibleMobsCoverEverythingOnScreen:
         band above the one its record names."""
         state = GameState()
         slot = _place(state.mobs, row=4, col=4, picture=0x200, size=3)
-        y, width, height = coords.decode_vpos_at_y(state.mobs.vpos[slot])
+        y, width, height = decode_vpos_at_y(state.mobs.vpos[slot])
         state.mobs.vpos[slot] = coords.encode_vpos_at_y(y - 8, width, height)
         for scroll_y in range(0, 56, 4):
             assert self._visible(state, 0, scroll_y) == self._reference(state, 0, scroll_y), scroll_y
@@ -505,7 +506,7 @@ class TestVisibleMobsCoverEverythingOnScreen:
         assert (MAX_MOB_TILES, MAX_MOB_PIXELS) == (8, 64)
         state = GameState()
         slot = _place(state.mobs, row=6, col=6, picture=0x300, size=MAX_MOB_TILES)
-        y, _w, _h = coords.decode_vpos_at_y(state.mobs.vpos[slot])
+        y, _w, _h = decode_vpos_at_y(state.mobs.vpos[slot])
         assert self._visible(state, 0, y + coords.CELL_PIXELS - 1) == [slot]
         assert self._visible(state, 0, y + coords.CELL_PIXELS) == []
 
@@ -816,7 +817,7 @@ class TestTheMobSizeReachesTheAssetStore:
         info = next(iter_visible_mobs(state, 0, 0, 240, 240))
         assert (info.width_px, info.height_px) == (24, 16)
         assert info.size_tiles == (3, 2)
-        assert coords.decode_vpos_at_y(state.mobs.vpos[slot])[1:] == info.size_tiles
+        assert decode_vpos_at_y(state.mobs.vpos[slot])[1:] == info.size_tiles
 
     def test_sprite_stamp_is_clipped_to_the_hardware_size_word(self):
         from gex.render import Stamp
@@ -920,8 +921,8 @@ class TestHud:
 
         plain = Framebuffer(336, 240)
         draw_hud(plain, state, HUD_PANEL)
+        score.player_it_label_set(state, 0)
         state.player_it = 0
-        score.write_it_labels(state)
         tagged = Framebuffer(336, 240)
         draw_hud(tagged, state, HUD_PANEL)
 
@@ -942,7 +943,7 @@ class TestHud:
         assert self._ink_in_rows(fb, HUD_PANEL, score.LEVEL_ROW, score.LEVEL_ROW)
 
     def test_player_sections_resolve_rom_alpha_color_ram(self):
-        from gauntpy.game.subsystems.display import alpha_color_rgba
+        from gauntpy.game.subsystems.display import alpha_palette_rgba
 
         state = self._state()
         fb = Framebuffer(336, 240)
@@ -958,12 +959,10 @@ class TestHud:
                 index * score.PLAYER_BLOCK_STRIDE + score.PLAYER_LABEL_ROW,
             )
             attribute = score.PLAYER_TEXT_PALETTE_WORDS[index]
-            assert fb.get_pixel(x, y) == alpha_color_rgba(
-                state, attribute, 0,
-            )
+            assert fb.get_pixel(x, y) == alpha_palette_rgba(state, attribute)[0]
 
     def test_live_alpha_color_ram_write_changes_the_panel_background(self):
-        from gauntpy.game.subsystems.display import alpha_color_rgba
+        from gauntpy.game.subsystems.display import alpha_palette_rgba
 
         state = self._state()
         attribute = score.PLAYER_TEXT_PALETTE_WORDS[0]
@@ -974,7 +973,7 @@ class TestHud:
         draw_hud(fb, state, HUD_PANEL)
 
         x, y = cell_xy(HUD_PANEL, score.PANEL_COLUMN, score.PLAYER_LABEL_ROW)
-        assert fb.get_pixel(x, y) == alpha_color_rgba(state, attribute, 0)
+        assert fb.get_pixel(x, y) == alpha_palette_rgba(state, attribute)[0]
 
     def test_multicolor_name_glyphs_use_all_live_alpha_palette_shades(self):
         state = self._state()

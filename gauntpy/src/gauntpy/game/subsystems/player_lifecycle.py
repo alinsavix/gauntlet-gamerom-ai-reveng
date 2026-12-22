@@ -135,8 +135,6 @@ def setup_infopanel(state: GameState, player_selector: int) -> None:
     """
     from . import score
 
-    if player_selector >= NUM_PLAYERS:
-        return
     if player_selector < 0:
         score.write_info_panel_header(state)             # 0x452F2-0x4537C
         if not state.game_settings & 0x400 or state.game_mode < 0:   # 0x4537E-0x45396
@@ -171,8 +169,6 @@ def speech_welcome(state: GameState, player_index: int) -> None:
     Speech goes out through ``sound_speech_play`` (0x4AD4E), which is the same
     command ring ``sound_play`` uses, so it is queued here like any other sound.
     """
-    if not 0 <= player_index < NUM_PLAYERS:
-        return
     player = state.players[player_index]
 
     if state.level_players_active == 1 or state.welcome_elapsed_frames >= _WELCOME_DELAY:
@@ -229,8 +225,6 @@ def player_lowhealth(state: GameState, player_index: int) -> None:
     Contradicted-and-corrected finding: the phrase index is *not* the
     character.
     """
-    if not 0 <= player_index < NUM_PLAYERS:
-        return
     if state.player_lowhealth_spoken[player_index]:
         return
     if state.player_respawn_speech_timer[player_index] >= 0:
@@ -662,8 +656,8 @@ def _player_dies(state: GameState, player_index: int) -> None:
     player_resetcounters(state, player_index)                 # 0x4699A
     if state.player_it == player_index:                       # 0x469BA
         state.player_it = 0xFFFF
-        from .score import write_it_labels
-        write_it_labels(state)                                # 0x469D2
+        from .score import player_it_label_clear
+        player_it_label_clear(state, player_index)            # 0x469D2
     state.level_players_active = max(0, state.level_players_active - 1)  # 0x469DA
     if state.level_players_active == 0:
         state.secret_player = -1                              # 0x469E0
@@ -676,8 +670,8 @@ def _player_dies(state: GameState, player_index: int) -> None:
     if all(p.health == 0 for p in state.players):             # 0x46A4C-0x46A62
         from .eeprom import GAMES_PLAYED_LIMIT, GSETTING_SCORE_RESET
 
-        state.games_played_counter += 1                       # 0x46A64
-        if state.games_played_counter > GAMES_PLAYED_LIMIT:   # 0x46A6A
+        state.games_played_counter = (state.games_played_counter + 1) & 0xFFFF   # 0x46A64
+        if GAMES_PLAYED_LIMIT < state.games_played_counter < 0x8000:   # 0x46A6A, signed
             state.game_settings |= GSETTING_SCORE_RESET       # 0x46A74
             state.games_played_counter = 0                    # 0x46A90
             state.eeprom_write_timer = 1                      # 0x46A98

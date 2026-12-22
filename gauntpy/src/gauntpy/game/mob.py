@@ -163,10 +163,6 @@ class MobTable:
     def next_slot(self, slot: int) -> int:
         return self.link[slot] & LINK_MASK
 
-    # ROM: helper | Python next-slot setter preserving upper type bits.
-    def set_next(self, slot: int, nxt: int) -> None:
-        self.link[slot] = (self.link[slot] & ~LINK_MASK) | (nxt & LINK_MASK)
-
     # ROM: helper | Python accessor for the packed object-state field.
     def state(self, slot: int) -> int:
         return (self.state_link[slot] >> UPPER_SHIFT) & UPPER_MASK
@@ -181,16 +177,7 @@ class MobTable:
     def prev_slot(self, slot: int) -> int:
         return self.state_link[slot] & LINK_MASK
 
-    # ROM: helper | Python previous-slot setter preserving upper state bits.
-    def set_prev(self, slot: int, prev: int) -> None:
-        self.state_link[slot] = (self.state_link[slot] & ~LINK_MASK) | (prev & LINK_MASK)
-
     # --- geometry ----------------------------------------------------------------
-
-    # ROM: helper | Convenience conversion of native MOB words to downward-screen pixel coordinates.
-    def position(self, slot: int) -> tuple[int, int]:
-        """World pixel (x, y) of a slot, converted to downward screen Y."""
-        return coords.hpos_x(self.hpos[slot]), coords.vpos_y(self.vpos[slot])
 
     # ROM: part game:0x5DCBC,game:0x5DFA6 | Extracted dynamic-slot versus managed-depth-key rule; 0x5DCFE and 0x5DFE6 in the docstring are interior sites, not entries.
     def sort_key(self, slot: int) -> int:
@@ -263,11 +250,6 @@ class MobTable:
             seen += 1
             if seen > NUM_MOB_SLOTS:
                 raise EndlessWalk(self, slot, "reading through the list of objects")
-
-    # ROM: helper | Python iterator convenience entering through a cumulative SLIP bookmark.
-    def iter_from_band(self, band: int) -> Iterator[int]:
-        """Enter the chain at a SLIP band -- the hardware's traversal."""
-        return self.iter_chain(self.slip_heads[band])
 
     # --- chain mutation -----------------------------------------------------------
 
@@ -470,7 +452,3 @@ class MobTable:
         return slot
 
     # --- internals -------------------------------------------------------------------
-
-    # ROM: helper | Python collection length computed through the guarded iterator.
-    def __len__(self) -> int:
-        return sum(1 for _ in self.iter_chain())

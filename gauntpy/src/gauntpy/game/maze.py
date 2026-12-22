@@ -386,18 +386,7 @@ def _descriptor_for_cell(
         descriptor = state.playfield_destruct_catalog.get(
             _wall_adjacency(state, slot)
         )
-        if descriptor is not None:
-            return descriptor
-        if state.ptr_maze_data is None:
-            return read_tile_descriptor(state, slot)
-        try:
-            stamp = wall_get_destructable_stamp(
-                state.playfield_wallpattern, _wall_adjacency(state, slot),
-                0, _StateRandom(state),
-            )
-        except GexError:
-            return read_tile_descriptor(state, slot)
-        return _descriptor_words(stamp, 7)
+        return read_tile_descriptor(state, slot) if descriptor is None else descriptor
     if object_type in _WALL_TYPES:
         if not _wall_is_visible(state, object_type):
             return read_tile_descriptor(state, slot)
@@ -421,11 +410,7 @@ def _descriptor_for_cell(
         descriptor = state.playfield_forcefield_catalog.get(
             adjacency
         )
-        if descriptor is not None:
-            return descriptor
-        return _descriptor_words(ff_get_stamp(adjacency), 4)
-    if object_type in _WALL_TYPES:
-        return read_tile_descriptor(state, slot)
+        return read_tile_descriptor(state, slot) if descriptor is None else descriptor
     return _fresh_floor_descriptor(state, slot)
 
 
@@ -474,15 +459,7 @@ def _fresh_floor_descriptor(
     adjacency = _floor_adjacency(state, slot)
     descriptor = state.playfield_floor_catalog.get((adjacency, variation))
     if descriptor is None:
-        if not state.playfield_floor_catalog or state.ptr_maze_data is None:
-            descriptor = state.playfield_floor_descriptors[slot]
-        else:
-            descriptor = _descriptor_words(
-                floor_get_stamp(
-                    state.playfield_floorpattern, adjacency + variation, 0,
-                ),
-                0,
-            )
+        descriptor = state.playfield_floor_descriptors[slot]   # no maze loaded
     if palette is None:
         palette = 3 if slot in state.playfield_forcefield_cells else 0
     descriptor = tuple(
@@ -979,12 +956,9 @@ def maze_decode(state: GameState, data: bytes) -> None:
                 cursor = maze_place_object(state, cursor, wall, 1)
 
 
-# ROM: part game:0x45E40 | Single-cell marker-versus-sprite dispatcher after mirroring; reused by replacement callers, not a separate mob_place_tile implementation.
+# ROM: part game:0x45E40 | Single-cell marker write after mirroring; reused by replacement callers, not a separate mob_place_tile implementation.
 def _place_one(state: GameState, slot: int, object_type: int) -> None:
-    """Write one object at an already-mirrored slot."""
-    if object_type not in _ROM_MARKER_TYPES:
-        _create_generic(state, slot, object_type)
-        return
+    """Write one marker (a wall, an exit or a floor tile) at an already-mirrored slot."""
     state.mobs.unlink(slot)
     state.mobs.set_state(slot, 0)
     _write_marker(
@@ -1075,8 +1049,6 @@ def _remove_foods(state: GameState, count: int) -> None:
 def place_deferred_thief_pickups(state: GameState) -> list[int]:
     """0x44166-0x441A6 -- restore loot carried off on the previous level."""
     placed: list[int] = []
-    if state.mazenum_current >= 0x73:
-        return placed
     state.special_bonus_score = 100
     if state.mugger_item_nextlevel:
         placed.append(maze_randomplace(state, MazeObjIds.FOOD_INVULN))
@@ -1325,8 +1297,6 @@ def _create_generic(state: GameState, slot: int, object_type: int) -> None:
 # ROM: part game:0x438AE | Secret-maze actor replacement and generated-exit arm at 0x43C20-0x43D10.
 def _prepare_secret_challenge(state: GameState) -> None:
     """0x43C20-0x43D10 -- replace secret-maze actors and create its exits."""
-    if state.mazenum_current < _SECRET_MAZE_FIRST:
-        return
     task = int(state.secret_trick_id)
     if not _CHALLENGE_FIRST <= task <= _CHALLENGE_LAST:
         return
@@ -1359,6 +1329,8 @@ def _prepare_secret_challenge(state: GameState) -> None:
 # ROM: direct game:0x5E7A6 | Trap-trigger and matching wall-family removal with TrapsLocal visibility gate; Python bool corresponds to the wall-family result.
 def maze_place_object_types(state: GameState, trap_type: int) -> bool:
     """0x5E7A6 -- replace one trap trigger and its matching wall group."""
+    from .playfield import pf_replace
+
     wall_type = trap_type - 3
     found_wall = False
     for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link)):
@@ -1372,13 +1344,7 @@ def maze_place_object_types(state: GameState, trap_type: int) -> bool:
 
             if not tile_near_screen_test(state, slot):
                 continue
-        # 0x5E7A6 floors the cell through pf_replace: a wall is a marker (0x5F37E), which keeps its
-        # H, V and state words; a real record is removed (0x5F36C).
-        if state.mobs.picture[slot] in (0x8000, 0x8001):
-            state.mobs.clear_marker(slot)
-        else:
-            state.mobs.unlink_and_clear(slot)
-        clear_cell_descriptor(state, slot)
+        pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))
     return found_wall
 
 

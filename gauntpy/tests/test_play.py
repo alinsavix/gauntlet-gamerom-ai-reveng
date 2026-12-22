@@ -720,7 +720,7 @@ class TestBuildState:
         from gauntpy.game.coords import (
             encode_hpos, encode_vpos_at_y, hpos_x, mob_cell_of, vpos_y,
         )
-        from gauntpy.game.subsystems.camera import snap_camera
+        from gauntpy.game.subsystems.camera import scroll_to_slot
         from gauntpy.game.subsystems.input import JOY_DOWN
         from hero_step import step_hero
 
@@ -734,7 +734,7 @@ class TestBuildState:
         )
         player.mob_slot = slot
         state.player_tile_or_tport_dest[0] = slot
-        snap_camera(state)
+        scroll_to_slot(state, state.players[0].mob_slot)
         state.movement_type = 2
 
         step_hero(state, 0, JOY_DOWN)
@@ -772,7 +772,7 @@ class TestBuildState:
         from gauntpy.game.coords import (
             encode_hpos, encode_vpos_at_y, hpos_x, mob_cell_of, vpos_y,
         )
-        from gauntpy.game.subsystems.camera import snap_camera
+        from gauntpy.game.subsystems.camera import scroll_to_slot
         from gauntpy.game.subsystems.input import JOY_DOWN, JOY_LEFT, JOY_RIGHT, JOY_UP
         from hero_step import step_hero
 
@@ -793,7 +793,7 @@ class TestBuildState:
             )
             player.mob_slot = slot
             state.player_tile_or_tport_dest[0] = slot
-            snap_camera(state)
+            scroll_to_slot(state, state.players[0].mob_slot)
             state.movement_type = 2
 
             step_hero(state, 0, direction)

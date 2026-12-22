@@ -420,7 +420,7 @@ class TestDemoInit:
         start_attract_screen(state, int(GameMode.DEMO))
         assert state.ptr_maze_data is not None
         # The maze populated the MOB table (walls/monsters/items).
-        assert len(state.mobs) > 0
+        assert state.mobs.depth_list_head != 0
         elf = state.players[1]
         assert elf.status == int(PlayerStatus.ALIVE_HERE)
         assert state.mobs.obj_type(elf.mob_slot) == 0           # a hero's record: type 0, as the ROM makes it

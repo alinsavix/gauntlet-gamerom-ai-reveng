@@ -32,7 +32,8 @@ import pytest
 from gauntpy.game import maze as gm
 from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerStatus
 from gauntpy.game.coords import hpos_x, native_v, vpos_y
-from gauntpy.game.coords import decode_hpos, decode_vpos_at_y, slot_to_pixels
+from gauntpy.game.coords import decode_hpos, slot_to_pixels
+from screen_coords import decode_vpos_at_y
 from gauntpy.game.state import GameState, Player
 from gauntpy.game.subsystems import (
     level_transitions,
@@ -1577,9 +1578,8 @@ class TestHudHooks:
 
         state = _active_state()
         _make_player_active(state, 2, health=100)
+        score.player_it_label_set(state, 2)
         state.player_it = 2
-
-        score.write_it_labels(state)
 
         row = 2 * score.PLAYER_BLOCK_STRIDE + score.PLAYER_LABEL_ROW
         words = state.alpha_ram[
@@ -1594,8 +1594,8 @@ class TestHudHooks:
 
         state = _active_state()
         _make_player_active(state, 2, health=100)
+        score.player_it_label_set(state, 2)
         state.player_it = 2
-        score.write_it_labels(state)
 
         player_lifecycle.setup_infopanel(state, 2)
 
@@ -1618,11 +1618,6 @@ class TestHudHooks:
             start = row * score.ALPHA_ROW_STRIDE + score.PANEL_COLUMN
             words = state.alpha_ram[start:start + score.PANEL_WIDTH]
             assert expected in "".join(chr(word & 0xFF or 0x20) for word in words)
-
-    def test_setup_infopanel_ignores_an_out_of_range_selector(self):
-        state = _active_state()
-        player_lifecycle.setup_infopanel(state, 9)
-        assert not self._field(state, 0).score_drawn
 
     @staticmethod
     def _inventory_glyphs(state: GameState, player_index: int) -> list[int]:
@@ -2794,12 +2789,12 @@ class TestDemoDrivesMovementAndFire:
         state = _demo_state([[], [40, 0xF1], [], []])
         self._elf(state)
         # main_handle_shots arms the throw (0x47B72) before main_move_players.
-        gp.player_shooting_input_update(state)
+        gp._player_shooting_input_update_one(state, 1)
         gp.main_move_players(state)
         assert state.player_shooting[1]
         assert state.mobs.picture[2] == 0
         for _ in range(3):
-            gp.player_shooting_input_update(state)
+            gp._player_shooting_input_update_one(state, 1)
             gp.main_move_players(state)
         assert state.mobs.picture[2] != 0, "player 1's shot channel is slot 2"
 
@@ -2946,7 +2941,6 @@ class TestDemoDoesNotDisturbAttractOrTheSession:
         state = self._run_demo(400)
         state.two_player_mode = 0        # free play: a Magic edge would join
         assert state.game_mode == int(GameMode.DEMO)
-        assert state.credits == 0
         assert [int(p.status) for p in (state.players[0], state.players[2],
                                         state.players[3])] == [0, 0, 0]
 
@@ -5092,7 +5086,7 @@ class TestHeroPictures:
         state.player_input_raw[0] = 0xFFFF & ~JOY_FIRE_BIT
 
         # main_handle_shots arms the throw (0x47B72) before main_move_players.
-        gp.player_shooting_input_update(state)
+        gp._player_shooting_input_update_one(state, 0)
         gp.main_move_players(state)
 
         right = player.direction
@@ -5103,7 +5097,7 @@ class TestHeroPictures:
         assert player.anim_counter == 1
 
         for _ in range(3):
-            gp.player_shooting_input_update(state)
+            gp._player_shooting_input_update_one(state, 0)
             gp.main_move_players(state)
         assert state.mobs.picture[1] == gp._PLAYER_SHOT_PICTURE[
             int(Character.WIZARD) * 8 + right
@@ -5170,7 +5164,7 @@ class TestHeroPictures:
         state.player_tport_phase[0] = 0
         state.mobs.picture[player.mob_slot] = player_animation._PLAYER_INVISIBLE_PICTURE
 
-        player_animation.update_player_sprites(state)
+        player_animation.update_player_sprite(state, 0)
 
         assert state.mobs.picture[player.mob_slot] == player_animation._PLAYER_INVISIBLE_PICTURE
 

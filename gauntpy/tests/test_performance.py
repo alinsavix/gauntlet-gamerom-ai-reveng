@@ -110,7 +110,7 @@ def test_runtime_invariants_accept_a_consistent_chain():
 def test_runtime_invariants_report_first_duplicate_chain_slot():
     state = GameState()
     state.mobs.create(65, 1, 0, 0, 18)
-    state.mobs.set_next(65, 65)
+    state.mobs.link[65] = (state.mobs.link[65] & ~0x3FF) | 65
 
     with pytest.raises(
         HarnessInvariantError, match="unit frame 7: duplicate MOB chain slot 65",

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from gauntpy.game.constants import MazeObjIds, PlayerStatus
-from gauntpy.game.coords import decode_hpos, decode_vpos_at_y, encode_hpos, encode_vpos_at_y, pack_slot
+from gauntpy.game.coords import decode_hpos, encode_hpos, encode_vpos_at_y, pack_slot
+from screen_coords import decode_vpos_at_y
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.dragon import (
     _DRAGON_FIRE_SEGMENT_TBL,

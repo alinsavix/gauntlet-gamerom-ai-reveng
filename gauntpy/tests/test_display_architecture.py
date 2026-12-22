@@ -21,7 +21,7 @@ from gauntpy.game.subsystems.display import (
     PLAYER_HURT_PALETTE_CYCLES,
     PLAYFIELD_PALETTE4_INIT,
     _irgb_rgba,
-    alpha_color_rgba,
+    alpha_palette_rgba,
     alpha_palette_rgba,
     init_alpha_color_ram,
     init_player_mob_palette,
@@ -267,7 +267,7 @@ def test_generic_alpha_has_a_rom_free_pil_fallback(monkeypatch):
 
     draw_alpha_layer(fb, state)
 
-    background = alpha_color_rgba(state, 0xD000, 0)
+    background = alpha_palette_rgba(state, 0xD000)[0]
     assert any(
         fb.get_pixel(x, y) != background
         for y in range(8) for x in range(8)
@@ -279,7 +279,7 @@ def test_player_background_words_convert_like_mame_color_ram():
     init_alpha_color_ram(state)
     assert _irgb_rgba(0x3F00) == (50, 0, 0, 255)
     assert tuple(
-        alpha_color_rgba(state, attribute, 0)
+        alpha_palette_rgba(state, attribute)[0]
         for attribute in score.PLAYER_TEXT_PALETTE_WORDS
     ) == (
         (50, 0, 0, 255),

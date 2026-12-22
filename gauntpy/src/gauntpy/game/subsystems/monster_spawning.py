@@ -285,9 +285,7 @@ def handle_generate(state: GameState, gen_slot: int, gen_type: int,
             return   # the random draw wins: no spawn this turn
         start = state.getrandom(_GEN_START_BOUND)
 
-    monster_type = _GENERATOR_SPAWN.get(gen_type)
-    if monster_type is None:
-        return
+    monster_type = _GENERATOR_SPAWN[gen_type]
 
     for index in range(start, start + _GEN_CANDIDATE_COUNT):
         dest = generator_candidate_slot(gen_slot, index)

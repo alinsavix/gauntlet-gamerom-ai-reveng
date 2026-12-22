@@ -70,9 +70,6 @@ _UNSET_ROUTE_COLUMN_DELTA = 5
 _UNSET_ROUTE_ROW_DELTA = 0
 _PATH_GRID_COLUMNS = 44
 _PATH_GRID_ROW_STRIDE = 0x80
-# The thief can head off the bottom row, and 0x5103E reads what lies past it: row 23 of
-# the grid has room for these 32 cells.
-_PATH_GRID_MAX_CELL = 0x41F
 
 #: 0x5B66E, read by ``_route_cell_is_traversable`` (0x4FA50/0x4FA70).
 _MAZE_OBJECT_TRAVERSABILITY_FLAGS = (
@@ -134,8 +131,6 @@ _MUGGER_COMPACT_ANIM = (
 )
 # ROM: part game:0x50FD2,game:0x51000,game:0x5103E | Extracts the shared 44-column, 128-byte-row path-grid address calculation with a Python bounds guard.
 def _path_grid_offset(grid_index: int) -> int:
-    if not 0 <= grid_index <= _PATH_GRID_MAX_CELL:
-        raise ValueError(f"path-grid cell out of range: {grid_index:#x}")
     return (grid_index // _PATH_GRID_COLUMNS) * _PATH_GRID_ROW_STRIDE + grid_index % _PATH_GRID_COLUMNS
 
 
@@ -248,10 +243,6 @@ def tport_route_connect(
     """0x4E684 -- connect both directional route-table records."""
     source_id = tport_find_id(state, source_pos)
     destination_id = tport_find_id(state, destination_pos)
-    if not 1 <= source_id < len(state.tport_route_forward):
-        return
-    if not 1 <= destination_id < len(state.tport_route_reverse):
-        return
 
     forward = (
         (destination_id << 8)
@@ -273,10 +264,6 @@ def tport_route_connect_if_empty(
     """0x4E73A -- fill the source's approach direction once."""
     source_id = tport_find_id(state, source_pos)
     destination_id = tport_find_id(state, destination_pos)
-    if not 1 <= source_id < len(state.tport_route_forward):
-        return
-    if not 1 <= destination_id < len(state.tport_route_reverse):
-        return
     if state.tport_route_forward[source_id] & 0x0F:
         return
     state.tport_route_forward[source_id] |= (
@@ -910,8 +897,6 @@ def thief_start_tport_anim(state: GameState, destination_pos: int) -> None:
 def thief_enter_tport(state: GameState, transporter_pos: int) -> int:
     """0x4FAD4 -- follow a learned transporter route, or return clear."""
     route_id = tport_find_id(state, transporter_pos)
-    if not 1 <= route_id < len(state.tport_route_forward):
-        return 0
     route = (
         state.tport_route_forward[route_id]
         if state.thief_mode & THIEF_PURSUE
@@ -1280,20 +1265,21 @@ def _set_thief_animation(state: GameState, movement_result: int) -> None:
     slot = _slot_for_thief(state)
     direction = state.thief_direction
     if state.thief_collision_direction_code:
-        if not 0 <= direction < 8:
-            return
         counter = state.thief_stolen_item
         state.thief_stolen_item = (counter + 1) & 0xFFFF
-        table = _MUGGER_WALK_ANIM if state.thief_mode & THIEF_IS_MUGGER else _THIEF_WALK_ANIM
+        # Standing still is direction 8, past the fight table's end: the ROM reads the idle
+        # pictures that follow it (0x58D1A, 0x58DEC).
+        table = (_MUGGER_WALK_ANIM + _MUGGER_IDLE_ANIM if state.thief_mode & THIEF_IS_MUGGER
+                 else _THIEF_WALK_ANIM + _THIEF_IDLE_ANIM)
         state.mobs.picture[slot] = table[direction * 8 + ((counter >> 2) & 7)]
-    elif movement_result and 0 <= direction < 8:
+    elif movement_result and direction < 8:
         counter = state.thief_stolen_item
         state.thief_stolen_item = (counter + 1) & 0xFFFF
         table = _MUGGER_COMPACT_ANIM if state.thief_mode & THIEF_IS_MUGGER else _THIEF_COMPACT_ANIM
         state.mobs.picture[slot] = table[direction * 4 + ((counter >> 2) & 3)]
     else:
         table = _MUGGER_IDLE_ANIM if state.thief_mode & THIEF_IS_MUGGER else _THIEF_IDLE_ANIM
-        state.mobs.picture[slot] = table[min(direction, 8)]
+        state.mobs.picture[slot] = table[direction]
 
 
 # ROM: direct game:0x4E8DC | Thief frame-service entry with escape, dodge and animation branches extracted.
@@ -1341,8 +1327,6 @@ def main_thief_anim(state: GameState) -> None:
         elif direction != state.thief_direction:
             state.thief_direction_change_pos = current
     state.thief_direction = direction
-    if not 0 <= direction <= 8:
-        return
 
     state.thief_tport_active = 0                     # 0x4ECDC
     movement_result = thief_move_engine(

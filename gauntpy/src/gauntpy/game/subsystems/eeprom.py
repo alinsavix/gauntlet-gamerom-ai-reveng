@@ -225,9 +225,9 @@ MAZE_NUMBER_MIN = 5
 #: The ROM's upper guard is not a number: it indexes the Slapstic maze-pointer
 #: table with the stored byte and rejects a zero entry (0x4300A-0x4301A), i.e.
 #: "is there a maze record here at all". Every one of the 117 shipped mazes has
-#: one (doc/06 §1; ``gex.constants.MAX_MAZE_NUM``), so a range check is the
-#: ROM-free equivalent -- and this module must stay importable with no ROMs,
-#: because ``boot.one_time_init`` calls it before anything else exists.
+#: one (doc/06 §1; ``gex.constants.MAX_MAZE_NUM``), and entry 117 is zero. The
+#: words past that are maze data, so the ROM keeps a stored 118 or more, which
+#: names no maze; gauntpy resets those to 5 too. Only a damaged part holds one.
 MAZE_NUMBER_MAX = 116
 
 #: Extra mazes advanced per level, masked to three bits (0x43026).
@@ -306,17 +306,6 @@ def _factory_rotation() -> dict:
     }
 
 
-# ROM: helper | Accessor for one cached game_settings bitfield; not the OS descriptor-driven configuration reader or its separate difficulty item.
-def game_difficulty(state: GameState) -> int:
-    """Operator "Game Difficulty", 0-7 -- bits 5-7 of ``game_settings``.
-
-    doc/05_data_reference.md §1.10: selects the row of
-    ``monster_spawn_probability_table`` (0x40E46) that WP-8's generator
-    spawning reads; not wired up by this module.
-    """
-    return (state.game_settings & GSETTING_DIFFICULTY_MASK) >> GSETTING_DIFFICULTY_SHIFT
-
-
 # ROM: helper | Accessor/display normalization for a cached two-bit game option; no separately identified callable.
 def coins_to_start(state: GameState) -> int:
     """Operator "Coins to Start", displayed as 1-4 -- bits 8-9 of ``game_settings``.
@@ -328,26 +317,6 @@ def coins_to_start(state: GameState) -> int:
     """
     raw = (state.game_settings & GSETTING_COINTOSTART_MASK) >> GSETTING_COINTOSTART_SHIFT
     return raw + 1
-
-
-# ROM: helper | Python cached-option bitfield setter; does not implement OS packed configuration storage or queued EEPROM writes.
-def set_game_difficulty(state: GameState, difficulty: int) -> None:
-    """Set bits 5-7 of ``game_settings`` to ``difficulty`` (0-7), other bits untouched."""
-    difficulty &= 0x7
-    state.game_settings = (
-        (state.game_settings & ~GSETTING_DIFFICULTY_MASK)
-        | (difficulty << GSETTING_DIFFICULTY_SHIFT)
-    ) & 0xFFFF
-
-
-# ROM: helper | Python cached-option bitfield setter; no separately identified ROM callable.
-def set_coins_to_start(state: GameState, coins: int) -> None:
-    """Set bits 8-9 of ``game_settings`` from a displayed 1-4 value, other bits untouched."""
-    raw = (coins - 1) & 0x3
-    state.game_settings = (
-        (state.game_settings & ~GSETTING_COINTOSTART_MASK)
-        | (raw << GSETTING_COINTOSTART_SHIFT)
-    ) & 0xFFFF
 
 
 # ROM: adapter os:0x44E8,game:0x42F86 | Typed-device snapshot restore replaces OS eeprom_init image acquisition and game eeprom_load_config effects; no redundant-block decoder, OS stack allocation, repair queue or statistics body.
@@ -417,9 +386,10 @@ def eeprom_load_settings(state: GameState) -> None:
             setattr(state, name, getattr(image.rotation, name))
     eeprom_validate_rotation(state)
 
-    # 0x43070-0x43084: an impossible count reads back as zero.
+    # 0x43070-0x43084: a count past the limit reads back as zero. The test is signed, so one of
+    # 0x8000 or more, which only a damaged part holds, is kept.
     games = image.games_played & 0xFFFF
-    state.games_played_counter = games if games <= GAMES_PLAYED_LIMIT else 0
+    state.games_played_counter = 0 if GAMES_PLAYED_LIMIT < games < 0x8000 else games
 
 
 # ROM: part game:0x4327A | Factory settings/cache assignment extracted from one_time_init at 0x432E0-0x432FA; does not implement the OS configuration writer it replaces.

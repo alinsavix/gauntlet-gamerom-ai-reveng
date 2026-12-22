@@ -32,44 +32,13 @@ def test_default_settings_word_decodes_per_doc():
     which is the doc's worked example for the raw-0-displays-as-1 mapping.
     """
     state = GameState(game_settings=0xE090)
-    assert ee.game_difficulty(state) == 4
     assert ee.coins_to_start(state) == 1
-
-
-def test_game_difficulty_decodes_bits_5_to_7():
-    for difficulty in range(8):
-        state = GameState(game_settings=difficulty << 5)
-        assert ee.game_difficulty(state) == difficulty
 
 
 def test_coins_to_start_decodes_bits_8_and_9_as_one_indexed():
     for raw in range(4):
         state = GameState(game_settings=raw << 8)
         assert ee.coins_to_start(state) == raw + 1
-
-
-def test_difficulty_and_coins_bits_do_not_cross():
-    """Bits 5-7 and 8-9 are adjacent; a decoder off by one bit would leak."""
-    state = GameState(game_settings=(0x7 << 5))  # difficulty maxed, coins bits clear
-    assert ee.game_difficulty(state) == 7
-    assert ee.coins_to_start(state) == 1
-
-    state = GameState(game_settings=(0x3 << 8))  # coins maxed, difficulty bits clear
-    assert ee.game_difficulty(state) == 0
-    assert ee.coins_to_start(state) == 4
-
-
-def test_setters_round_trip_through_the_getters_without_disturbing_other_bits():
-    state = GameState(game_settings=0xFFFF)
-    ee.set_game_difficulty(state, 3)
-    ee.set_coins_to_start(state, 2)
-
-    assert ee.game_difficulty(state) == 3
-    assert ee.coins_to_start(state) == 2
-    # Every other bit (speech disable, attract sounds, etc.) must survive.
-    assert state.game_settings & ~(ee.GSETTING_DIFFICULTY_MASK | ee.GSETTING_COINTOSTART_MASK) == (
-        0xFFFF & ~(ee.GSETTING_DIFFICULTY_MASK | ee.GSETTING_COINTOSTART_MASK)
-    )
 
 
 def test_write_then_reload_round_trips_the_settings_word(tmp_path):
@@ -517,13 +486,13 @@ class TestHighScoreChangeDetection:
         save_path = tmp_path / "eeprom.json"
         state = _persisted_state(eeprom_save_path=str(save_path), eeprom_write_timer=1)
         write_high_score_entry(state, 2, 0, 4242, "RID")
-        ee.set_game_difficulty(state, 6)
+        state.game_settings = 6 << 5
 
         ee.eeprom_periodic_write(state)
 
         reader = _persisted_state(eeprom_save_path=str(save_path))
         ee.eeprom_load_settings(reader)
-        assert ee.game_difficulty(reader) == 6
+        assert reader.game_settings == 6 << 5
         assert high_scores(reader)[2][0] == (4242, "RID")
 
 

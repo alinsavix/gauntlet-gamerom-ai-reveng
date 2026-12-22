@@ -1228,7 +1228,7 @@ Spins on OS 0x184 until resource is available. Calls OS 0x24E to read EEPROM blo
 
 On first boot (result == 0xFFFE): initializes defaults — writes header bytes (0x05, 0x00, 0x68, 0x00), clears remaining fields, stores game_settings word (0x904A24), writes back.
 
-Parses buffer: byte 0 → `0x904010` (level number, validated against slapstic ROM pointer table at 0x38000), byte 1 → `0x90400E` (difficulty bits & 7), byte 2 → `0x904018` (clamped to 0x68–0x72 range), byte 3 → `0x904016` (& 3), words 4–5 → `0x904B86` (stats, clamped to 0x7D0) and `0x904B94` (settings). Sets EEPROM write timer to 0x8CA0 (≈10 minutes).
+Parses buffer: byte 0 → `0x904010` (level number, reset to 5 if below 5 or if its entry in the slapstic ROM pointer table at 0x38000 is zero, as entry 117 is; 118–127 read maze data as pointers and pass), byte 1 → `0x90400E` (difficulty bits & 7), byte 2 → `0x904018` (clamped to 0x68–0x72 range), byte 3 → `0x904016` (& 3), words 4–5 → `0x904B86` (games played, set to 0 if above 0x7D0, signed) and `0x904B94` (settings). Sets EEPROM write timer to 0x8CA0 (≈10 minutes).
 
 ### `palette_fade_copy` — 0x5FD80
 

@@ -44,7 +44,6 @@ CELL_PIXELS = 16
 
 PF_COLS = 64
 PF_ROWS = 64
-PF_ROW_STRIDE = 64  # words, column-first indexing
 
 WORLD_PIXELS = 512
 
@@ -77,12 +76,6 @@ def slot_to_pixels(slot: int) -> tuple[int, int]:
     """
     row, col = unpack_slot(slot)
     return col * CELL_PIXELS, row * CELL_PIXELS
-
-
-# ROM: helper | Generic screen-pixel to containing-cell conversion.
-def pixels_to_slot(x: int, y: int) -> int:
-    """(pixel_x, pixel_y) -> packed slot, truncating to the containing cell."""
-    return pack_slot(y // CELL_PIXELS, x // CELL_PIXELS)
 
 
 # --- MOB hardware word encoding ------------------------------------------------
@@ -175,13 +168,6 @@ def encode_vpos_at_y(y: int, width: int = 1, height: int = 1) -> int:
     return encode_vpos(native_v(y), width, height)
 
 
-# ROM: helper | Screen-coordinate convenience wrapper around the native V-word decoder.
-def decode_vpos_at_y(word: int) -> tuple[int, int, int]:
-    """``decode_vpos`` with the position converted to a downward screen Y."""
-    v, width, height = decode_vpos(word)
-    return screen_y(v), width, height
-
-
 # ROM: helper | Packed H position accessor.
 def hpos_x(word: int) -> int:
     """Screen pixel X of an H word."""
@@ -204,18 +190,6 @@ def low_field(word: int) -> int:
 def replace_position(word: int, position_word: int) -> int:
     """Replace only ``word``'s position field from another native word."""
     return position_field(position_word) | low_field(word)
-
-
-# ROM: helper | Generic wrapped native-position arithmetic preserving low fields.
-def add_position(word: int, delta: int) -> int:
-    """Add a native position delta while preserving the low seven bits."""
-    return ((position_field(word) + delta) & POS_FIELD_MASK) | low_field(word)
-
-
-# ROM: helper | Generic unsigned native-word separation, not a distinct ROM callable.
-def position_delta(target_word: int, source_word: int) -> int:
-    """Unsigned native-word separation, matching the ROM's ``sub.w``."""
-    return (position_field(target_word) - position_field(source_word)) & 0xFFFF
 
 
 # ROM: helper | Packed native V position accessor.
@@ -262,21 +236,3 @@ def mob_cell_of(hpos: int, vpos: int) -> int:
 
 
 # --- packed slot -> playfield tile RAM ------------------------------------------
-
-# ROM: part game:0x5E542 | Extracted column-first descriptor address calculation returned as a word index instead of a hardware pointer.
-def slot_to_pf_index(slot: int) -> int:
-    """packed slot -> word index of the top-left 8x8 tile of its 2x2 block.
-
-    Playfield RAM is column-first: ``(col * 2) * 64 + (row * 2)``. The other
-    three descriptors of the block sit at the +0x080/+0x002/+0x082 byte offsets
-    documented in §23.3.
-    """
-    row, col = unpack_slot(slot)
-    return (col * 2) * PF_ROW_STRIDE + (row * 2)
-
-
-# ROM: part game:0x5E542 | Extracted four-quadrant address layout as Python word indices; return order is TL, BL, TR, BR rather than the ROM's store sequence.
-def pf_quad_indices(slot: int) -> tuple[int, int, int, int]:
-    """The four word indices covering one maze cell's 2x2 tile block."""
-    base = slot_to_pf_index(slot)
-    return base, base + 1, base + PF_ROW_STRIDE, base + PF_ROW_STRIDE + 1

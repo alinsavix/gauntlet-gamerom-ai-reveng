@@ -367,8 +367,6 @@ def _handle_player_victim(state: GameState, slot: int, shooter_id: int) -> int:
     """0x4B02C-0x4B316 -- the target MOB is a player."""
     mobs = state.mobs
     victim_index = mobs.state(slot) & 0x3F
-    if victim_index >= len(state.players):
-        return _finish(state, slot, shooter_id)     # guard: corrupted slot
     victim = state.players[victim_index]
 
     if shooter_id >= 4:

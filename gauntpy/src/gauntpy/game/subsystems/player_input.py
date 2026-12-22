@@ -57,8 +57,6 @@ def demo_record_word(state: GameState, player_index: int) -> int:
     for a player with no live record: an empty stream, an exhausted one, or a
     slot the demo never started.
     """
-    if not 0 <= player_index < NUM_PLAYERS:
-        return _JOY_IDLE
     stream = state.demo_streams[player_index]
     pos = state.demo_stream_pos[player_index]
     if state.demo_timers[player_index] == 0:
@@ -121,8 +119,6 @@ def _demo_join_record(state: GameState, payload: int) -> None:
     """
     joined = payload & 0x0F
     character = (payload >> 4) & 0x0F
-    if not 0 <= joined < NUM_PLAYERS:
-        return
     state.players[joined].character = character     # 0x4A5BE
     player_join(state, joined)                      # 0x4A5C4
     state.demo_timers[joined] = _DEMO_JOIN_KICKOFF_TIMER   # 0x4A5CC

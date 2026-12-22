@@ -42,6 +42,7 @@ None of these is a known difference in play the harness can see; each is a limit
   on the real machine, so 99.0% of the rest run, and every routine is entered. The 57 that checks and flights leave
   all run against the ROM in `tests/`, which the report does not count, since it records only `check_all`; run the
   suite with `GAUNTPY_ROM_COVERAGE=<dir>` to see them. S-281 says which test reaches each. None needs a flight.
+  `tools/python_coverage.py` asks the same of gauntpy's code (S-312).
 * **A thief squeezing down from row 31 onto an empty H word is not modelled** (S-236, S-246). The ROM's first step
   there is cell 0x400-0x41F, which reads the H-position table; if that word is 0 it files the thief's placeholder at
   that cell, so each of its five MOB words lands one table further on: slot 0x0C's H and V words take its picture
@@ -87,6 +88,46 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-312 · The Python code no comparison ran
+
+`rom_coverage.py` says which of the ROM's code the comparisons run. Nothing said the same of gauntpy's, and a count in
+S-309 found about 300 of its 7,864 statements in no comparison. A full run (`check_all.py --flights 50`) now records
+every statement of `gauntpy.game` that runs beside the ROM, in the flights, the checks and the tests that run it, and
+ends with `tools/python_coverage.py`, which fails on any left over without a reason in `PYTHON_COVERAGE_REVIEW.csv`.
+A test in the suite fails if a reason names code that has gone.
+
+Of what it listed, most went one of two ways:
+
+* **Removed.** Helpers nothing called, guards for states neither side can reach, tables and names left from earlier
+  shapes, second copies of a routine (`magic_press_edge` had one), and arms the ROM's callers never take, such as
+  `pf_replace` stamping anything but floor or an exit.
+* **Tested.** `test_rom_unplayed_code.py` (218 tests) puts the original and gauntpy in the same state and calls the
+  routine on both: stored initials and scores against the OS, high-score tables, the stored maze rotation, transporter
+  landings, a thief's dodge, its corner squeeze and what it steals from a hero with nothing, shots at the maze's top
+  and bottom, a field of 62 forcefield beams, walls a level hides, and more.
+
+61 of 7,492 statements are left, in 46 places, each with its reason: they serve the host or a start without the ROMs,
+report a lock-up or an impossible record, or stand for a branch the ROM has and never takes.
+
+**What it turned up.** None of it had shown in a flight:
+
+* **The games counter's limits are signed tests** (2000 at 0x4307E and 0x46A72, 1800 at 0x49DB4), so a stored count of
+  0x8000 or more, which only a damaged EEPROM holds, is kept. gauntpy cleared it.
+* **The IT label.** A death clears the dead hero's own label (0x469D2), and the end of an exit only forgets who is IT
+  (0x4A6D6-0x4A6E6) and draws nothing. gauntpy redrew every hero's label at both.
+* **The dragon's aim wraps in both axes.** The distances are word subtractions (0x53DEC, 0x53E00); gauntpy wrapped the
+  horizontal one only.
+* **A thief that fights with no way to go** has direction 8, and the ROM's index runs past the fight pictures into the
+  idle ones (0x4ED16-0x4ED48). gauntpy left the picture as it was.
+
+One difference is left: a stored maze number of 118 to 127, which only a damaged part holds and which names no maze.
+The ROM tests it by reading past its pointer table and keeps it; gauntpy goes back to maze 5. A stored byte of 0x80 or
+more is negative there and reads outside the maze ROM; it was not compared.
+
+**Checked:** all 50 flights and the 26 checks pass, and 4,820 tests. The reviewed differences are down to 66 calls and
+158 data accesses. A statement counts as run whichever way its conditions went, and even if nothing compared
+its result, so the check finds code nobody has looked at, not every mistake.
 
 ### S-311 · Hero movement, in the ROM's own shape
 
@@ -193,7 +234,7 @@ loads over old cyclic-wall codes, both of which fail on the code before. doc/05 
 ROM sets it when a hero's move ends in a fight (0x52492, 0x5257E), and it is `player_fight_contact` there now, as here.
 
 **Still not covered:** gauntpy statements no ROM comparison runs. A count on this day found about 300 of 7,864: guards,
-settings loading, sound recovery and small helpers. Nothing keeps that count up to date.
+settings loading, sound recovery and small helpers. Nothing kept that count up to date until S-312.
 
 ### S-308 · A missing-ROMs test that failed where the current directory holds `ROMs`
 

@@ -39,7 +39,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-311) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-312) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -57,17 +57,17 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4609 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4820 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
-$env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 24 checks
+$env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 26 checks
 ```
 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4609 tests
+.venv/bin/python -m pytest -q                # the suite, ~18 s, 4820 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
-GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 24 checks
+GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 26 checks
 ```
 
 - **The suite requires the ROMs, `gex`, Unicorn and Capstone** (S-286, S-287). `tests/conftest.py` uses
@@ -131,6 +131,12 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
 - **`tools/rom_coverage.py`:** records which game-ROM blocks each flight and check runs. It reports what nothing
   runs. The 57 reachable blocks checks and flights leave all run in tests (S-281), which record too with
   `GAUNTPY_ROM_COVERAGE=<dir>` set.
+- **`tools/python_coverage.py`:** the same question about gauntpy (S-312). A `--flights 50` run records each statement of
+  `gauntpy.game` that runs beside the ROM, and ends by failing on any that none ran, unless `PYTHON_COVERAGE_REVIEW.csv`
+  gives the reason. Run it alone to see that recording again (it refuses if the source has changed since), `--all` lists
+  the reviewed ones, and `--prune` drops reasons whose code has gone or now runs. For new code it lists, first ask
+  whether the ROM has the branch: if not, remove it; if so, write the state into RAM and compare
+  (`tests/test_rom_unplayed_code.py`); a reason is the last resort.
 
 ## Evidence tools
 
@@ -194,10 +200,12 @@ What each comparison covers now:
   S-271, S-282, S-283). Both machines have screen captures, and `check_all.py` runs the check where they exist. The
   Mac and Windows both have all sixteen, with no differences on either (S-307).
 - **Every reachable ROM block** runs against the ROM, in a check, a flight or a test (S-280, S-281).
-- **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 70 differences are reviewed, and 72 calls go into
-  routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285, S-310).
+- **gauntpy's own code.** All but 61 of the 7,492 statements of `gauntpy.game` run in a comparison, and each of those
+  has its reason (S-312).
+- **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 66 differences are reviewed, and 72 calls go into
+  routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285, S-310, S-312).
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284, S-311).
-  `ROM_DATA_ACCESS.csv` holds 4,245 ROM accesses, and the 164 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+  `ROM_DATA_ACCESS.csv` holds 4,245 ROM accesses, and the 158 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 84,501 the suite makes end as the ROM's do: result word, cell and position (S-288, S-311).
 - **New seeds.** 10,000 seeds past the standing ones (10000-19999) were flown; thirty-six differed or stopped. Twenty-four, from
   nineteen causes, are fixed and fly clean (S-289 to S-300); 11647, 13746, 14336, 14631, 15233, 16283, 17606, 17821,
@@ -205,7 +213,7 @@ What each comparison covers now:
   gauntpy stops there with an error that explains itself, and saves the state (S-301). All thirty-six were flown again
   on the final code and came out so (S-306).
 
-All 50 flights, the 24 checks (the screens among them) and the suite pass. The suite and the screens pass on Windows
+All 50 flights, the 26 checks (the screens among them) and the suite pass. The suite and the screens pass on Windows
 too (S-307, S-308).
 
 ## What's left
@@ -230,7 +238,7 @@ From `ISSUES.md`'s open issues and the last review:
    with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it
    when a field is added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game
    uses (S-278): regenerate the call graph first, since the data flow reads its references. The data
-   flow's 164 differences are reviewed (S-284, S-289, S-291, S-292, S-295, S-309 to S-311); one, the EEPROM save timer's start
+   flow's 158 differences are reviewed (S-284, S-289, S-291, S-292, S-295, S-309 to S-312); one, the EEPROM save timer's start
    (S-277), is kept on purpose (S-279). Not compared: RAM no field covers (the maze cells, the alpha screen),
    and the order of the branches inside a routine.
 5. **Known differences kept on purpose:**

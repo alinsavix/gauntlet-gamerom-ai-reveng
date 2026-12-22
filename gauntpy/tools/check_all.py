@@ -24,6 +24,10 @@ own workers and start first; the rest take one each. Every case runs exactly as 
 when the tool is started by hand. The exit status is 1 when any tool reports a difference
 or fails, and each tool's full output goes to ``--out``.
 
+A run of all the flights also records which of gauntpy's own statements the comparisons run, those
+of the tests that execute the ROM included, and ends by failing on any nothing runs that
+``PYTHON_COVERAGE_REVIEW.csv`` gives no reason for (``python_coverage.py``).
+
 Needs GEX_ROM_DIR and the ROMs ``rom_exec.py`` needs.
 """
 
@@ -39,6 +43,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import python_coverage  # noqa: E402
 from jobs import default_jobs  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -103,7 +108,7 @@ _FLIGHTS = (
 
 # These share their cases between workers; the rest run in one process each.
 _HEAVY = {"level loads", "secret rooms", "name entry", "thief", "sweep reflect", "sweep shots", "sweep exits",
-          "sweep routes", "screens"}
+          "sweep routes", "screens", "tests that run the ROM"}
 
 
 class _Budget:
@@ -176,25 +181,39 @@ def _checks(flights: list[int], coverage: Path | None = None) -> list[tuple[str,
     return checks
 
 
+def _rom_tests() -> list[str]:
+    """The test files that reach for something that runs the ROM. Which of their tests do is found out as they run."""
+    tools = ("rom_exec", "unicorn", "game_run", "_walk", "_check")
+    return [f"tests/{path.name}" for path in sorted((_ROOT / "tests").glob("test_*.py"))
+            if any(tool in path.read_text(encoding="utf-8") for tool in tools)]
+
+
 def _run(name: str, argv: list[str], out: Path, budget: _Budget, slots: int,
-         coverage: Path | None = None) -> tuple[str, int, float, str]:
+         coverage: Path | None = None, lines: bool = False) -> tuple[str, int, float, str]:
     budget.take(slots)
     try:
-        return _run_one(name, argv, out, slots, coverage)
+        return _run_one(name, argv, out, slots, coverage, lines)
     finally:
         budget.give(slots)
 
 
 def _run_one(name: str, argv: list[str], out: Path, slots: int,
-             coverage: Path | None = None) -> tuple[str, int, float, str]:
+             coverage: Path | None = None, lines: bool = False) -> tuple[str, int, float, str]:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(_ROOT / "src"), str(_ROOT / "tools"))),
            "GAUNTPY_JOBS": str(slots), "GAUNTPY_CHECK": name}
     if coverage is not None and argv[0] != "rom_coverage.py":
         # A flight records through its own block hook; the other checks through rom_exec's.
         env["GAUNTPY_ROM_COVERAGE"] = str(coverage)
+    command = [str(_ROOT / "tools" / argv[0]), *argv[1:]]
+    if argv[0] == "pytest":
+        env["GAUNTPY_TEST_LINES"] = str(python_coverage.OUT)
+        command = ["-m", "pytest", "-q", "-p", "python_coverage", "-p", "no:cacheprovider", *argv[1:]]
+    elif lines:
+        env["GAUNTPY_LINE_COVERAGE"] = str(python_coverage.OUT)
+        env["PYTHONPATH"] = os.pathsep.join((str(_ROOT / "tools" / "record_lines"), env["PYTHONPATH"]))
     started = time.perf_counter()
     result = subprocess.run(
-        [sys.executable, "-X", "utf8", str(_ROOT / "tools" / argv[0]), *argv[1:]],
+        [sys.executable, "-X", "utf8", *command],
         cwd=_ROOT, env=env, capture_output=True, check=False, text=True, encoding="utf-8", errors="replace",
     )
     seconds = time.perf_counter() - started
@@ -247,6 +266,10 @@ def main() -> int:
     else:
         checks = _checks(flights, args.coverage)
     checks = sorted(checks, key=lambda check: check[0] not in _HEAVY)   # heavy first
+    lines = len(flights) == len(_FLIGHTS) and args.affected is None and not args.new_seeds
+    if lines:
+        checks.insert(0, ("tests that run the ROM", ["pytest", *_rom_tests()]))
+        python_coverage.start()
     started = time.perf_counter()
     failed = 0
     print(f"{len(checks)} checks, at most {jobs} processes at once", flush=True)
@@ -256,13 +279,16 @@ def main() -> int:
         futures = []
         for name, argv in checks:
             futures.append(pool.submit(_run, name, argv, args.out, budget,
-                                       heavy_share if name in _HEAVY else 1, args.coverage))
+                                       heavy_share if name in _HEAVY else 1, args.coverage, lines))
             time.sleep(0.02)        # each thread takes its ticket in this order
         for future in concurrent.futures.as_completed(futures):
             name, code, seconds, last = future.result()
             failed += code != 0
             print(f"{'FAIL' if code else 'ok  '} {seconds:6.0f}s  {name}: {last[:100]}", flush=True)
-    print(f"{len(checks)} checks, {failed} failed, {time.perf_counter() - started:.0f}s; output in {args.out}")
+    if lines:
+        print("gauntpy statements no comparison runs:", flush=True)
+        failed += python_coverage.main([]) != 0
+    print(f"{len(checks) + lines} checks, {failed} failed, {time.perf_counter() - started:.0f}s; output in {args.out}")
     return 1 if failed else 0
 
 

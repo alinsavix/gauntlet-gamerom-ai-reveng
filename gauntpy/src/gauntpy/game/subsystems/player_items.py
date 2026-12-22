@@ -51,9 +51,7 @@ def initialize_player_temporary_power(
     state: GameState, player_index: int, obj_type: int,
 ) -> None:
     """Install one power-up tile's live state for a direct test-game start."""
-    item_id = POWERUP_ITEM_ID.get(int(obj_type))
-    if item_id is None or item_id < 6:
-        raise ValueError(f"not a temporary power-up object type: {obj_type}")
+    item_id = POWERUP_ITEM_ID[int(obj_type)]
     player = state.players[player_index]
     player.powers |= POWERUP_BIT_MASKS[item_id]
     if obj_type == int(MazeObjIds.POWER_INVIS):
@@ -319,8 +317,6 @@ def door_open_start(state: GameState, door_slot: int, player_index: int) -> None
     """
     from .maze_objects import main_open_doors, pf_isdoor
 
-    if not 0 <= player_index < NUM_PLAYERS:
-        return
     channel = player_index * 2
     picture = state.mobs.picture[door_slot]
     obj_type = state.mobs.obj_type(door_slot)
@@ -409,9 +405,6 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         player_exit_sequence as player_exit_sequence,
     )
     from .score import player_add_score_with_mult
-
-    if tile_mob_slot == 0:
-        return 0
 
     player = state.players[player_index]
     obj_type = rom_object_type(state, tile_mob_slot)    # a lost hero's record is type 0
@@ -792,10 +785,7 @@ def _player_give_item(state: GameState, player_index: int, obj_type: int) -> boo
     whose timer freezes the gameplay band like any other box. Returns True when
     the bit was newly granted.
     """
-    item_id = POWERUP_ITEM_ID.get(obj_type)
-    if item_id is None:
-        return False
-    return _player_give_item_id(state, player_index, item_id)
+    return _player_give_item_id(state, player_index, POWERUP_ITEM_ID[obj_type])
 
 
 # ROM: direct game:0x4C72A | Current defining power-grant body: owned-bit guard, power OR, one-shot latch and speech, with the box in score.powerup_box_draw; legacy players.player_give_item_with_message does not exist.
@@ -803,8 +793,6 @@ def _player_give_item_id(
     state: GameState, player_index: int, item_id: int,
 ) -> bool:
     """0x4C72A for a caller that already decoded the 0-11 item ID."""
-    if not 0 <= item_id < len(POWERUP_BIT_MASKS):
-        return False
     mask = POWERUP_BIT_MASKS[item_id]
     player = state.players[player_index]
     if player.powers & mask:                 # 0x4C760-0x4C766

@@ -686,6 +686,11 @@ implementation specification.
    routines and branches nothing reaches: the places no comparison has looked. Blocks no play can run,
    and blocks only the real machine runs (OS entries, interrupts, the EEPROM, the sound board, the main
    loop's edges), are listed in the tool with the reason for each, and counted apart.
+9. `tools/python_coverage.py` asks the same of gauntpy's code (S-312). A `--flights 50` run records which statements
+   of `gauntpy.game` run beside the ROM, in the flights, the checks and the tests that execute it, and fails on any
+   none ran that `PYTHON_COVERAGE_REVIEW.csv` gives no reason for. Code it names is either code the ROM does not
+   have, to be removed, or a branch to compare by writing the state into RAM (`tests/test_rom_unplayed_code.py`).
+   A reason is for the rest. It counts statements run, not results compared.
 
 ## Implementation boundaries
 

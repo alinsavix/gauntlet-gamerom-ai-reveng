@@ -170,8 +170,6 @@ def handle_tport(state: GameState, source_slot: int, player_index: int) -> None:
     0x0D-0x10 pool used by shot explosions.
     """
     effect_slot = player_index + SLOT_TPORT_ANIMS.start   # 0x47D10: +0x19
-    if effect_slot not in SLOT_TPORT_ANIMS:
-        return
     if state.mobs.picture[effect_slot] != 0:              # 0x47D1E
         state.mobs.depth_remove(effect_slot - 1)          # 0x47D2E: by its depth key
     state.mobs.picture[effect_slot] = _TPORT_ARRIVAL_PICTURE
@@ -270,8 +268,6 @@ def player_tport(state: GameState, player_index: int,
         _direction_neighbor as _direction_neighbor,
     )
 
-    if not 0 <= player_index < NUM_PLAYERS:
-        return 0
     player = state.players[player_index]
     source = tile_mob_slot
 

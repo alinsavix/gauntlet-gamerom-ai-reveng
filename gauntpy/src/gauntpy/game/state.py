@@ -707,7 +707,6 @@ class GameState:
     # =========================================================================
     # WP-16 · coins, credits, session lifecycle
     # =========================================================================
-    credits: int = 0
     # 0x904FEC: coin insertion counters (4 × 2-bit per-channel values, packed
     # word).  coincheck compares this against last_coin_state to detect new
     # insertions.
@@ -875,16 +874,6 @@ class GameState:
     treas_mazerand_adder: int = 0  # 0x904016, treasure stride (0-3)
 
     # --- convenience ----------------------------------------------------------
-
-    # ROM: helper | Python filtered list of active player objects, not player_activecount.
-    @property
-    def active_players(self) -> list[Player]:
-        return [p for p in self.players if p.active]
-
-    # ROM: helper | Length of the Python ALIVE_HERE view; deliberately not mapped to 0x4D900, which counts statuses 1, 2, 8 and 0x10.
-    @property
-    def players_active_count(self) -> int:
-        return len(self.active_players)
 
     # ROM: helper | Delegates to the state's GameRandom instance (GameRandom.getrandom, 0x5FC4E); not a second RNG implementation.
     def getrandom(self, bound: int) -> int:

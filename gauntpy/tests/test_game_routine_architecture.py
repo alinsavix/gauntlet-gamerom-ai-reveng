@@ -1,4 +1,4 @@
-"""ROM-family ownership, identity exports, and the legacy exit adapter."""
+"""ROM-family ownership and identity exports."""
 
 import ast
 import inspect
@@ -6,10 +6,10 @@ import inspect
 import pytest
 
 from gauntpy.game import playfield
-from gauntpy.game.constants import Character, MazeObjIds, PlayerStatus
+from gauntpy.game.constants import Character, PlayerStatus
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems import (
-    level_transitions, player_animation, player_names, player_transport, players, shots,
+    player_animation, player_names, player_transport, players, shots,
 )
 
 
@@ -27,7 +27,7 @@ from gauntpy.game.subsystems import (
         (
             player_animation, players,
             (
-                "update_player_sprite", "update_player_sprites",
+                "update_player_sprite",
             ),
         ),
         (playfield, shots, ("pf_replace",)),
@@ -43,26 +43,6 @@ def test_compatibility_exports_are_the_owned_functions(owner, facade, names):
         assert getattr(facade, name) is function
         assert function.__module__ == owner.__name__
         assert name not in definitions, "a facade must not duplicate the ROM body"
-
-
-@pytest.mark.parametrize("arguments", ((), (0x123,), (0x123, 0x44)))
-def test_legacy_player_exit_adapter_preserves_optional_arguments(monkeypatch, arguments):
-    routine = level_transitions.player_exit_sequence
-    assert players.player_exit_sequence is not routine
-    for name in ("exit_mob_slot", "exit_type"):
-        assert inspect.signature(routine).parameters[name].default is inspect.Parameter.empty
-
-    calls = []
-    monkeypatch.setattr(
-        level_transitions, "player_exit_sequence",
-        lambda *args: calls.append(args),
-    )
-    state = GameState()
-    players.player_exit_sequence(state, 2, *arguments)
-
-    slot = arguments[0] if arguments else 0
-    exit_type = arguments[1] if len(arguments) == 2 else int(MazeObjIds.EXIT)
-    assert calls == [(state, 2, slot, exit_type)]
 
 
 @pytest.mark.parametrize(

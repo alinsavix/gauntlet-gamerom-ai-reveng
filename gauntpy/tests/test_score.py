@@ -794,6 +794,7 @@ def test_player_transition_advances_only_on_even_counts() -> None:
 def test_player_transition_saves_and_restores_the_hero_picture() -> None:
     state = _normal_state()
     state.players[0].mob_slot = 0x120
+    state.player_tile_or_tport_dest[0] = 0x120   # where the hero already stands: no move
     state.mobs.picture[0x120] = 0x7A5
     state.mobs.picture[_ANIM_SLOT] = 0x1DCF
     state.player_tport_phase[0] = 0
@@ -810,6 +811,7 @@ def test_player_transition_saves_and_restores_the_hero_picture() -> None:
 def test_player_transition_cleans_up_past_the_last_milestone() -> None:
     state = _normal_state()
     state.players[0].mob_slot = 0x120
+    state.player_tile_or_tport_dest[0] = 0x120   # where the hero already stands: no move
     state.mobs.picture[0x120] = 0x7A5
     state.mobs.picture[_ANIM_SLOT] = 0x1DCF
     _link(state.mobs, _ANIM_SLOT)                # the animation MOB's own entry

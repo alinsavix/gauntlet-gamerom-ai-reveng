@@ -391,11 +391,10 @@ class TestCameraAndTilePositionAgree:
         # Only a transport writes 0x904BD8 (0x50224, 0x50662); the camera follows the record.
         assert state.player_tile_or_tport_dest[0] == 0
 
-        target = _camera_target(state, include_camera=False)
-        assert target == (
-            hpos_x(state.mobs.hpos[player.mob_slot]) - 0x68,
-            vpos_y(state.mobs.vpos[player.mob_slot]) - 0x74,
-        )
+        # A camera already centred on the record has nowhere to go.
+        state.scroll_x = hpos_x(state.mobs.hpos[player.mob_slot]) - 0x68
+        state.scroll_y = vpos_y(state.mobs.vpos[player.mob_slot]) - 0x74
+        assert _camera_target(state) == (state.scroll_x, state.scroll_y)
 
 
 class TestTheTransporterStillRelocatesTheRecord:

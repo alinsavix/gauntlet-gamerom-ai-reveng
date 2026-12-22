@@ -433,27 +433,6 @@ def player_it_label_set(state: GameState, player_index: int) -> None:
     player_it_announce(state, player_index)
 
 
-# ROM: part game:0x45866,game:0x4590E | Combines only the IT-label set/clear glyph portions across players; player_it_announce owns player_it_label_set's sounds, so not two whole-callable implementations.
-def write_it_labels(state: GameState) -> None:
-    """Synchronize player_it_label_set's two literal glyph cells."""
-    for player_index in range(NUM_PLAYERS):
-        if state.players[player_index].status in (
-            int(PlayerStatus.DYING), int(PlayerStatus.SECRET_NAME_ENTRY),
-        ):
-            continue
-        row = player_index * PLAYER_BLOCK_STRIDE + PLAYER_LABEL_ROW
-        is_it = state.player_it == player_index
-        # player_it_label_set 0x4589E writes 0xB000 | player_index<<10,
-        # independently of the ordinary red/blue/yellow/green text palettes.
-        # Clearing the label restores the normal panel attribute.
-        attribute = (
-            0xB000 | (player_index << 10)
-            if is_it else PLAYER_TEXT_PALETTE_WORDS[player_index]
-        )
-        glyphs = romtext.LABEL_IT_GLYPHS if is_it else (0, 0)
-        write_alpha_glyphs(state, IT_LABEL_COLUMN, row, glyphs, attribute)
-
-
 # ---------------------------------------------------------------------------
 # High-score table (§10.3, highscore_table_init 0x49BD0)
 # ---------------------------------------------------------------------------
@@ -694,8 +673,6 @@ def write_high_score_entry(
 ) -> None:
     """OS ``write_high_score_entry`` (0x1B4) -- insert at ``rank``, shifting
     the class's records down and dropping the tenth."""
-    if not 0 <= rank < HIGHSCORE_RANKS:
-        return
     ladder = high_scores(state)[character & 3]
     ladder.insert(rank, (value, (initials + "   ")[:3]))
     del ladder[HIGHSCORE_RANKS:]
@@ -985,8 +962,6 @@ def dialog_position_box(state: GameState, player_index: int) -> None:
 def demo_message_show(state: GameState, player_index: int,
                       message_index: int) -> None:
     """0x4C9A2 -- display one recorded attract-demo tip."""
-    if not 0 <= message_index < len(DEMO_MESSAGES):
-        return
     if state.dialog_timer:
         state.dialog_timer = 1
         main_msgbox_countdown(state)
@@ -1068,8 +1043,6 @@ def dialog_first_encounter(
     index = 0
     while index < 32 and not (mask & (1 << index)):
         index += 1
-    if index >= len(DIALOG_MESSAGES):
-        return 0
 
     reduce_text = bool(state.game_settings & GAME_SETTINGS_REDUCE_TEXT)
     if reduce_text and state.game_mode >= 0:
@@ -1181,9 +1154,7 @@ def _transition_picture(step: int) -> int | None:
     0x472B4), so the cycle runs twice: once collapsing, once re-forming."""
     if step < _TRANSITION_MOVE:
         return _TPORT_TRANSITION_PICTURES[step]
-    if step <= _TRANSITION_LAST:
-        return _TPORT_TRANSITION_PICTURES[step - _TRANSITION_MOVE]
-    return None
+    return _TPORT_TRANSITION_PICTURES[step - _TRANSITION_MOVE]
 
 
 # ROM: part game:0x4715E | Extracted thief transition pass inside main_score_update; transporter/path calls are ordinary callees and not additional body correspondences.

@@ -280,12 +280,12 @@ def _rom_press(machine: rom_exec.RomMachine, player: int) -> bool:
 
 
 def _python_press(state: GameState, player: int) -> None:
-    real = session._magic_press_edge
-    session._magic_press_edge = lambda _state, index: index == player
+    real = session.magic_press_edge
+    session.magic_press_edge = lambda _state, index: index == player
     try:
         session.main_start_game(state)
     finally:
-        session._magic_press_edge = real
+        session.magic_press_edge = real
 
 
 def _after_a_press(machine: rom_exec.RomMachine, state: GameState) -> dict[str, list[str]]:

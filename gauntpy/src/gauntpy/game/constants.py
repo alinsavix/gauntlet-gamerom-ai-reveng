@@ -103,12 +103,6 @@ class GameMode(IntEnum):
     DEMO = -3           # 0xFFFD
     LEGEND = -4         # 0xFFFC
 
-    # ROM: helper | Python enum sign-test property for the shared attract-mode convention; no separately identified ROM callable.
-    @property
-    def is_attract(self) -> bool:
-        return self < 0
-
-
 class PlayerStatus(IntEnum):
     """``player_status`` (0x9049A0), one byte per player. §4.1.
 

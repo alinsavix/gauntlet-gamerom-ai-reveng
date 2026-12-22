@@ -15,7 +15,7 @@ CORE_MODULES = (
 )
 COMPATIBILITY_EXPORTS = {
     "players": set("""
-        player_add_score_with_mult update_player_sprite update_player_sprites
+        player_add_score_with_mult update_player_sprite
         secret_code_for secret_code_build secret_getname secret_name_entry_update
         highscore_check name_entry_step_char player_death_sequence
         mob_probe_down mob_probe_left mob_probe_right mob_probe_up

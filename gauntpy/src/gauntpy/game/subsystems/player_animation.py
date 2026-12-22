@@ -8,7 +8,7 @@ in players, at their original points in the movement transaction.
 from __future__ import annotations
 
 from ..constants import PlayerPower, PlayerStatus
-from ..state import NUM_PLAYERS, GameState
+from ..state import GameState
 
 
 # ``player.direction`` is the ROM's own ``player_facing_dir`` (0x9049A4), which
@@ -167,8 +167,6 @@ def update_player_sprite(state: GameState, player_index: int,
     ``state.player_walking``.  Status-8 death/exit and in-flight transporter
     pictures are written by their own state machines and must not be replaced.
     """
-    if not 0 <= player_index < NUM_PLAYERS:
-        return
     player = state.players[player_index]
     if (not (player.active or player.status == int(PlayerStatus.EXITING))
             or not player.mob_slot
@@ -203,10 +201,3 @@ def update_player_sprite(state: GameState, player_index: int,
             picture = _PLAYER_INVISIBLE_PICTURE
 
     state.mobs.picture[player.mob_slot] = picture
-
-
-# ROM: helper | Python batch refresh of extracted sprite presentation without advancing gameplay counters; not a complete frame routine.
-def update_player_sprites(state: GameState) -> None:
-    """Refresh all active hero MOB pictures without changing their counters."""
-    for player_index in range(NUM_PLAYERS):
-        update_player_sprite(state, player_index)

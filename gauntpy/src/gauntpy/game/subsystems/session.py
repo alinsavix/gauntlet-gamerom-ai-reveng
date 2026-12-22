@@ -13,6 +13,7 @@ from ..state import NUM_PLAYERS, GameState
 from .display import (
     write_alpha_glyphs, write_alpha_large_text,
 )
+from .input import magic_press_edge
 from .player_lifecycle import (
     player_join_finalize, player_start_inner, setup_infopanel, show_continue_prompt,
 )
@@ -72,19 +73,6 @@ def _signed_long(value: int) -> int:
     """Store a wrapped 68000 longword in the port's signed-health convention."""
     value &= 0xFFFF_FFFF
     return value - 0x1_0000_0000 if value & 0x8000_0000 else value
-
-
-# ROM: part game:0x4800C | Extracted settled Magic pattern test from main_start_game at 0x48402-0x48416; no separate ROM input predicate entry.
-def _magic_press_edge(state: GameState, player_index: int) -> bool:
-    """Return True on a settled Magic press edge.
-
-    0x1C = 0b11100: bits 4-2 are three released frames (1s), bits 1-0 are
-    two held frames (0s).  Active low: 1 = not pressed, 0 = pressed.  Matches
-    the pattern ``main_start_game`` tests at 0x48402-0x48416 over
-    ``debounce_shift_magic`` (0x905F58).
-    Reference: doc/04_game_subsystems.md §6.4.
-    """
-    return (state.debounce_shift_magic[player_index] & 0x1F) == 0x1C
 
 
 # ROM: direct game:0x44204 | Attract-to-session boundary with extracted character-select display and typed maze loading; does not reproduce every original blocking display phase.
@@ -285,8 +273,6 @@ def coincheck(state: GameState) -> None:
                 show_continue_prompt(state)
             # New player joining: player_coindrop (0x488CA) sets the
             # starting health, credits one coin, and enters character select.
-            if state.credits > 0:
-                state.credits -= 1
             player_coindrop(state, i)
 
 
@@ -454,7 +440,7 @@ def main_start_game(state: GameState) -> None:
 
     The start/join/character-commit press is on the **Magic** line, matching
     ``(debounce_shift_magic & 0x1F) == 0x1C`` at 0x48402-0x48416. It is not
-    Fire; that was a documented correction. Use ``input.magic_press_edge``.
+    Fire; that was a documented correction.
 
     For each player with SELECTING status and a settled Magic press:
       - Commits the pending character.
@@ -492,7 +478,7 @@ def main_start_game(state: GameState) -> None:
             return
 
     for i in range(NUM_PLAYERS):
-        if _magic_press_edge(state, i) and _press_is_accepted(state, i):
+        if magic_press_edge(state, i) and _press_is_accepted(state, i):
             _handle_start_press(state, i)
 
 

@@ -376,6 +376,12 @@ def _choose_move_direction(state: GameState, head_slot: int) -> None:
     state.dragon_state |= _ST_TURNING
 
 
+# ROM: helper | The sign of a difference of two position words, whose 9-bit pixels sit at the top of the word.
+def _word_delta(a: int, b: int) -> int:
+    """``a - b`` in pixels as a ``sub.w`` of position words leaves it: signed, wrapping at half the maze."""
+    return ((a - b + 0x100) & 0x1FF) - 0x100
+
+
 # ROM: direct game:0x53D10 | Static ROM body 0x53D10-0x53E48 tests muzzle alignment and toggles state bit 3; catalog name dragon_update_segments is misleading.
 # ROM: part game:0x54454 | Also folds in the caller's player, range and facing gates at 0x546F8-0x5473A.
 def _update_fire_lock(state: GameState, head_slot: int) -> None:
@@ -391,29 +397,16 @@ def _update_fire_lock(state: GameState, head_slot: int) -> None:
         return
 
     pose = _pose_index(state)
-    muzzle_x = (
-        hpos_x(state.mobs.hpos[head_slot])
-        + _FIRE_H_BY_POSE[pose]
-        + _FIRE_H_BY_FACING[facing >> 1]
-    )
-    muzzle_v = (
-        vpos_v(state.mobs.vpos[head_slot])
-        + _FIRE_V_BY_POSE[pose]
-        + _FIRE_V_BY_FACING[facing >> 1]
-    )
     player = state.players[player_index]
-    player_x = hpos_x(state.mobs.hpos[player.mob_slot])
-    player_v = vpos_v(state.mobs.vpos[player.mob_slot])
-    delta_x = muzzle_x - player_x
-    if delta_x > 0x100:
-        delta_x -= 0x200
-    elif delta_x < -0x100:
-        delta_x += 0x200
-    aligned = (
-        -17 < delta_x < 18
-        if facing in (0, 4)
-        else -17 < (muzzle_v - player_v) < 17
-    )
+    delta_x = _word_delta(
+        hpos_x(state.mobs.hpos[head_slot]) + _FIRE_H_BY_POSE[pose] + _FIRE_H_BY_FACING[facing >> 1],
+        hpos_x(state.mobs.hpos[player.mob_slot]),
+    )                                                         # 0x53DEC
+    delta_v = _word_delta(
+        vpos_v(state.mobs.vpos[head_slot]) + _FIRE_V_BY_POSE[pose] + _FIRE_V_BY_FACING[facing >> 1],
+        vpos_v(state.mobs.vpos[player.mob_slot]),
+    )                                                         # 0x53E00
+    aligned = -17 < delta_x < 18 if facing in (0, 4) else -17 < delta_v < 17   # 0x53E02-0x53E38
     if aligned:
         state.dragon_state |= _ST_LOCKED
     else:
@@ -475,10 +468,8 @@ def dragon_fire_setup(state: GameState, shot_slot: int) -> None:
     segments = state.dragon_seg_mob_ids
     pose = _pose_index(state)
     segment_index = _DRAGON_FIRE_SEGMENT_TBL[pose]
-    source_slot = segments[segment_index] if segment_index < len(segments) else 0
-    if source_slot == 0:
-        source_slot = segments[0]
-    head_slot = segments[0] or source_slot
+    source_slot = segments[segment_index]               # 0x547B8-0x547BE
+    head_slot = segments[0]
 
     facing = state.dragon_facing & 0x06
     rom_dir = facing
@@ -653,8 +644,6 @@ def _dragon_die(state: GameState, shooter_id: int) -> None:
 
     # 0x54420: finishing the dragon completes the "Don't Get Hit" objective
     # unless this shooter was already disqualified (flag value 1).
-    if not 0 <= shooter_id < len(state.secret_tricks_flags):
-        return
     if state.secret_tricks_flags[shooter_id] == 1:
         return
     from .secret_rooms import TRICK_NOGETHIT, secret_trick_set

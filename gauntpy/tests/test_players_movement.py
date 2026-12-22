@@ -1643,7 +1643,7 @@ class TestWraparound:
 
 
 # ---------------------------------------------------------------------------
-# Raw-input → direction_bits → player_try_move (regression for the §3.11 bug)
+# Raw-input → direction bits → player_try_move (regression for the §3.11 bug)
 # ---------------------------------------------------------------------------
 
 class TestRawInputBitLayout:
@@ -1667,7 +1667,7 @@ class TestRawInputBitLayout:
         y_before = vpos_y(state.mobs.vpos[player.mob_slot])
         # Active low: clear bit 7 (UP) in the raw word.
         state.player_input_raw[0] = 0xFFFF & ~gin.JOY_UP
-        step_hero(state, 0, gin.direction_bits(state, 0))
+        step_hero(state, 0, ~state.player_input_raw[0] & gin.JOY_DIRECTIONS)
         y_after = vpos_y(state.mobs.vpos[player.mob_slot])
         assert y_after < y_before, "raw UP press (bit 7) must move the player up"
 
@@ -1676,7 +1676,7 @@ class TestRawInputBitLayout:
         player = _active_player_at(state, 0, (10 << 5) | 10)
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
         state.player_input_raw[0] = 0xFFFF & ~gin.JOY_RIGHT   # clear bit 4
-        step_hero(state, 0, gin.direction_bits(state, 0))
+        step_hero(state, 0, ~state.player_input_raw[0] & gin.JOY_DIRECTIONS)
         x_after = hpos_x(state.mobs.hpos[player.mob_slot])
         assert x_after > x_before, "raw RIGHT press (bit 4) must move the player right"
 
@@ -1687,7 +1687,7 @@ class TestRawInputBitLayout:
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
         y_before = vpos_y(state.mobs.vpos[player.mob_slot])
         state.player_input_raw[0] = 0xFFFF & ~0x0C   # clear bits 2 and 3
-        step_hero(state, 0, gin.direction_bits(state, 0))
+        step_hero(state, 0, ~state.player_input_raw[0] & gin.JOY_DIRECTIONS)
         assert hpos_x(state.mobs.hpos[player.mob_slot]) == x_before
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == y_before
 
