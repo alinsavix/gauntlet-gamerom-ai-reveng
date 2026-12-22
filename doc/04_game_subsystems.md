@@ -1811,7 +1811,10 @@ channels for transporter arrivals and dissolving movable walls; the separate
 pad-animation block is slots 25–29 —
 initializes its picture to 0x924, copies the source MOB's tile-aligned position,
 inserts it into the depth list, and initializes one of the four byte animation
-counters at 0x90497C–0x90497F to 0xFF.  Part 3 of `main_score_update`
+counters at 0x90497C–0x90497F to 0xFF. With all four in use it takes slot
+`0x0D + channel` (0x47C4E), the channel unmasked. The thief's callers pass
+`thief_victim`, so a thief with no victim (-1) would take slot 0x0C, a monster's
+shot, and set the byte before the counters, the low half of the last depth key.  Part 3 of `main_score_update`
 (0x4715E), not a separate function at 0x47DAE, increments those counters every
 frame; on even counter values it indexes `score_star_picture_cycle` (0x576B6)
 and removes the effect after counter/2 reaches 0x0E.  Address 0x47DAE is the
@@ -2141,6 +2144,15 @@ on overlap. `shot_mob_collision` then shifts right once, so
 `0x0800`. The damage handler's `target >= 0x400` gate depends on that tag;
 returning only the bare segment slot makes every player shot look like a miss.
 
+The box's width and span come from `dragon_shot_collision_width` (0x40BC8,
+0x40BD0) by the shooter's character (0x40A50–0x40A66), with no test that a hero
+fired. For a monster's shot the index reads past `player_character`: channels 4–7
+take the `player_joystick` words (0x9048F0) and channels 8–11 the
+`lobber_shot_vec_h` words (0x9048F8), and whatever ROM words those select are the
+box. Nothing shows for it: `resolve_shot_hit` ends a monster's shot at the dragon
+the same way with or without the tag, so only the separation words 0x904024 and
+0x904026 differ.
+
 ### 8.4 Dragon ROM Data
 
 | ROM Address | Content |
@@ -2264,7 +2276,7 @@ uses the ROM's single canonical current record.
 
 ### 9.2 Thief Targeting (`thief_target_calc`, 0x4DFF6)
 
-Calculates player "wealth" using weighted sum of: shot power, extra speed/shot speed/magic power/armor/fight power, potions, bonus multiplier, keys. Selects wealthiest active player as target. Stores in `ram.thief_victim` (`0x904B9A`).
+Calculates player "wealth" using weighted sum of: shot power, extra speed/shot speed/magic power/armor/fight power, potions, bonus multiplier, keys. Selects the wealthiest player as target, the first of equals. A player counts with any nonzero status, health and a record (0x4E018–0x4E03C), so one on the way out of an exit does too. Stores in `ram.thief_victim` (`0x904B9A`), -1 with nobody to choose.
 
 Scheduling establishes route ownership before the delay begins. Only
 `main_start_game`'s level hand-off runs `thief_setup` (0x4835E); the attract demo

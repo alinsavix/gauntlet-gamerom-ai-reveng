@@ -929,9 +929,7 @@ def dragon_player_proximity(
 
     from .dragon import _ST_STUNNED, _ST_WAKING
 
-    if state.dragon_state & _ST_WAKING:
-        if state.dragon_anim_ctr > 0:
-            return
+    if state.dragon_state & _ST_WAKING and state.dragon_anim_ctr <= 0:   # 0x54AAA-0x54AB6
         if state.dragon_anim_ctr == 0:
             state.dragon_anim_ctr = _DRAGON_WAKE_FRAMES
         else:

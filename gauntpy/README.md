@@ -391,6 +391,7 @@ GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --affected   # the comparis
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --flights 50  # every ROM comparison
 GEX_ROM_DIR=../ROMs uv run python tools/check_all.py --new-seeds 300 --first-seed 10600   # look for new differences
 GEX_ROM_DIR=../ROMs uv run python tools/state_fuzz.py --flights 40 --first-seed 100   # the same, from states changed by hand
+GEX_ROM_DIR=../ROMs uv run python tools/routine_fuzz.py --flights 128 --first-seed 5000   # the same, one routine at a time
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --seed 142 --frames 6000  # the same on MAME
 GEX_ROM_DIR=../ROMs uv run python tools/mame_replay.py --pilot 2 --warp --seed 142 --frames 600 --dump 570  # MAME's RAM, word by word
 GEX_ROM_DIR=../ROMs uv run python tools/screen_check.py capture --all   # MAME's screens, once per machine

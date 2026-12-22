@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import struct
+
 from ..constants import MazeObjIds
 from ..coords import POS_FIELD_MASK, position_field
 from ..low_ram import link_word
@@ -22,9 +24,7 @@ _SHOT_COLLISION_HEIGHT = [
     0x0800, 0x0600, 0x0700, 0x0600, 0x0600, 0x0600,
     0x0600, 0x0600, 0x0600, 0x0600, 0x0600, 0x0600,
 ]
-# dragon_shot_collision_width (0x40BC8) plus its span half (0x40BD0).
-_DRAGON_SHOT_COLLISION_WIDTH = [0x0300, 0x0200, 0x0280, 0x0200]
-_DRAGON_SHOT_COLLISION_HEIGHT = [0x0500, 0x0300, 0x0400, 0x0300]
+_DRAGON_SHOT_COLLISION_WIDTH_ADDR = 0x40BC8     # a width for each character; the spans follow at 0x40BD0
 # A max-tier monster shot swaps in a fixed, much larger box (0x4094C).
 _MAXTIER_HITBOX_WIDTH = 0x0880
 _MAXTIER_HITBOX_HEIGHT = 0x0E80
@@ -108,13 +108,10 @@ def shot_collision_candidate_core(state: GameState, index: int, shooter_id: int,
         # cell as an immediate hit, without any separation test.  It only does
         # so for a non-max-tier shot (0x40A90 tests the sign bit set on the
         # biased hpos) whose own V word is negative and no greater than
-        # 0xF3FF -- see ``_wrap_allowed``.  ``_test_probe_wrap`` proves the
-        # bottom case cannot occur, so the wrap always lands on row 31.
+        # 0xF3FF -- see ``_wrap_allowed``.
         if maxtier or not _wrap_allowed(state, shooter_id):
             return None
-        index = _u16(index + 0x800)
-        assert 0x40 <= index < 0x800, "probe wrapped outside the maze"
-        return index >> 1
+        return _u16(index + 0x800) >> 1
 
     if index < 0x40:
         # 0x40A9A-0x40AA0: row 0 shares the reserved MOB band, so an upward
@@ -238,6 +235,26 @@ def shot_mob_collision(state: GameState, cell: int, shooter_id: int) -> int:
     return -1
 
 
+# ROM: part game:0x40906 | The dragon's tighter box, 0x40A50-0x40A66, with its read past the four heroes.
+def _dragon_hitbox(state: GameState, shooter_id: int) -> tuple[int, int]:
+    """The width and span a shot has against the dragon's head, by its hero's character.
+
+    The ROM looks up ``player_character[shooter]`` for a monster's shot too, and so reads past the
+    four heroes: channels 4-7 find the joystick words (0x9048F0), and 8-11 the H speeds of the
+    lobbers' shots (0x9048F8). Whatever they hold picks two words of the ROM around the table.
+    """
+    from ...maze_rom import coderom_get_bytes
+
+    if shooter_id < 4:
+        character = int(state.players[shooter_id].character)
+    elif shooter_id < 8:
+        character = state.player_joystick[shooter_id - 4]
+    else:
+        character = state.lobber_shot_vec_h[shooter_id - 8]
+    at = _DRAGON_SHOT_COLLISION_WIDTH_ADDR + signed_word(character * 2)
+    return struct.unpack(">h", coderom_get_bytes(at, 2))[0], struct.unpack(">h", coderom_get_bytes(at + 8, 2))[0]
+
+
 # ROM: direct game:0x54B68 | Tests the moving head's overlap and tags the candidate; ROM timer resets are not certified here.
 # ROM: part game:0x40906 | Also contains the caller's dragon-type and tighter-hitbox setup at 0x40A3E; that address is not the leaf entry.
 def dragon_shot_hitbox_adjust(state: GameState, slot: int, shooter_id: int,
@@ -256,9 +273,6 @@ def dragon_shot_hitbox_adjust(state: GameState, slot: int, shooter_id: int,
     # start over.
     state.escape_timer = 0
     state.idle_timer = min(state.idle_timer, 0)
-    character = (
-        state.players[shooter_id].character & 0x03 if shooter_id < 4 else 0
-    )
     facing = state.dragon_facing & 0x06
     # dragon_head_hitbox_offsets, ROM 0x54BD6. Facing indexes these as byte
     # offsets: V reads table[facing/2], H reads the following word.
@@ -268,7 +282,7 @@ def dragon_shot_hitbox_adjust(state: GameState, slot: int, shooter_id: int,
         hsep ^= POS_FIELD_MASK
     hsep = signed_word(hsep - offsets[(facing >> 1) + 1])
     state.collision_dist_H = hsep & 0xFFFF                # 0x54BA0
-    width = _DRAGON_SHOT_COLLISION_WIDTH[character]
+    width, span = _dragon_hitbox(state, shooter_id)
     if hsep >= width:
         return slot
 
@@ -277,7 +291,7 @@ def dragon_shot_hitbox_adjust(state: GameState, slot: int, shooter_id: int,
         vsep ^= POS_FIELD_MASK
     vsep = signed_word(vsep - offsets[facing >> 1])
     state.collision_dist_V = vsep & 0xFFFF                # 0x54BBC
-    if vsep >= width or hsep + vsep >= _DRAGON_SHOT_COLLISION_HEIGHT[character]:
+    if vsep >= width or signed_word(hsep + vsep) >= span:
         return slot
 
     # The ROM adds 0x1000 to the doubled MOB index and then shifts right once,

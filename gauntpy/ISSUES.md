@@ -89,6 +89,40 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-315 · Another look: one routine at a time, at the limits it tests
+
+The flights and the altered states of S-314 play on for whole frames, so they meet a routine's limits only when play
+leads there. This one asked, for every comparison `gauntpy.game` makes, whether any check had tried it both ways and
+at its limit; 528 of 2,589 had not. It then called the routines on their own. No difference it found has been seen in
+play, and for most of them something else in the game rules it out.
+
+**How it looked.** `tools/routine_fuzz.py` stops a flight, gives the fields one routine tests values at and around
+their limits, moves the heroes, shots or monsters it measures from, calls the ROM's routine and gauntpy's, compares all
+the lockstep does and the result, and puts both sides back. It covers 105 routines and is the "single routines" check
+of a full run. Against the code before this entry it reports all eight differences below; after it, none in 305,000
+trials. Many of the limits it still does not try were read beside the ROM, not all. The RAM the ROM writes that no comparison sees was
+gone through as well: all of it is derived, unread or the operating system's.
+
+**What differed, now as the ROM has it.**
+
+* **A monster's shot at the dragon** (0x40A50-0x40A66). The ROM takes the size of the head's box by the shooter's
+  character with no test for a hero, so a monster's shot reads the joystick words or the lobbers' shot speeds instead.
+  gauntpy used the Warrior's box. Only two scratch words show it (0x904024, 0x904026). One recorded run did send
+  a monster's shot there, and both boxes gave the same answer.
+* **Whom the thief goes after** (0x4DFF6). Any nonzero status will do, so a hero on the way out of an exit counts, and
+  a wealth of 0 never does. gauntpy asked for a hero in play.
+* **A poof with all four effect slots in use** (0x47C4E). `tport_cycle_start` does not limit the channel to 0-3; only
+  `shot_impact_spawn` does. A thief with no victim passes -1, which is slot 0x0C and the byte before the counters.
+* **A coin for a hero with no health** (0x488CA) leaves the bonus multiplier alone. gauntpy put it back to 1, as the
+  hero's death already had.
+* **Walking by a dragon both waking and stunned** (0x54AAA-0x54ADA) ends the stun. The dragon is never both.
+* **When Fire may end the initials** (0x49FAA) is a signed test.
+* **A shot's probe that wraps outside the maze** (0x40A94) is taken as the ROM takes it. gauntpy stopped with an
+  assertion.
+* **`thief_find_aligned_shooter` with no thief** (0x4FCF0) reads cell 0. gauntpy returned early; nothing calls it so.
+
+Two data-flow reviews that explained the thief's away went with them, and five for the dragon's box are new.
+
 ### S-314 · Another look past the flights: tables read whole, and states changed by hand
 
 The flights compare gauntpy with the ROM only in states their heroes play into, and a table only where a level draws

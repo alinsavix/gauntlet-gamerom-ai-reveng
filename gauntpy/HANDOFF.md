@@ -39,7 +39,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-314) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-315) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -57,17 +57,17 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4955 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 5015 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
-$env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 27 checks
+$env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 28 checks
 ```
 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~18 s, 4955 tests
+.venv/bin/python -m pytest -q                # the suite, ~18 s, 5015 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
-GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 27 checks
+GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 28 checks
 ```
 
 - **The suite requires the ROMs, `gex`, Unicorn and Capstone** (S-286, S-287). `tests/conftest.py` uses
@@ -127,11 +127,14 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
 
   `Pilot` drives the heroes with seeded goals: exits, items, monsters, thief, dragon, secret rooms and so on.
 - **`tools/check_all.py`:** runs the flights and the ROM comparisons (sweeps, level loads, thief, dragon,
-  forcefields, name entry, secret rooms, MAME demo, altered states) inside one process budget.
+  forcefields, name entry, secret rooms, MAME demo, altered states, single routines) inside one process budget.
 - **`tools/state_fuzz.py`:** stops flights now and then, changes the same thing on both sides (RAM fields, objects,
   heroes, monsters, the next level) and compares what each does next (S-314). `--replay SEED FRAME TRIAL` runs one trial
   again. Look there first whether the changes made a state play cannot hold: that was the cause of most of
   the differences it found while it was written, and `_FIXED` and `_TYPES` list what it leaves alone for that reason.
+- **`tools/routine_fuzz.py`:** calls 105 routines one at a time on both sides, from a state whose fields it has set at and
+  around the limits that routine tests, and compares everything (S-315). `--only NAMES` and `--replay SEED FRAME TRIAL`
+  narrow it. `_RANGES` holds each field to values play gives. A new routine, or a new limit in one, belongs in `ROUTINES`.
 - **`tools/rom_coverage.py`:** records which game-ROM blocks each flight and check runs. It reports what nothing
   runs. The 57 reachable blocks checks and flights leave all run in tests (S-281), which record too with
   `GAUNTPY_ROM_COVERAGE=<dir>` set.
@@ -207,15 +210,17 @@ What each comparison covers now:
   S-271, S-282, S-283). Both machines have screen captures, and `check_all.py` runs the check where they exist. The
   Mac and Windows both have all sixteen, with no differences on either (S-307).
 - **Every reachable ROM block** runs against the ROM, in a check, a flight or a test (S-280, S-281).
-- **gauntpy's own code.** All but 61 of the 7,464 statements of `gauntpy.game` run in a comparison, and each of those
+- **gauntpy's own code.** All but 55 of the 7,464 statements of `gauntpy.game` run in a comparison, and each of those
   has its reason (S-312).
 - **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 67 differences are reviewed, and 72 calls go into
   routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285, S-310, S-312, S-313).
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284, S-311).
-  `ROM_DATA_ACCESS.csv` holds 4,245 ROM accesses, and the 155 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
-- **Hero moves.** All 87,233 the suite makes end as the ROM's do: result word, cell and position (S-288, S-311).
+  `ROM_DATA_ACCESS.csv` holds 4,245 ROM accesses, and the 158 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+- **Hero moves.** All 89,957 the suite makes end as the ROM's do: result word, cell and position (S-288, S-311, S-315).
 - **Altered states.** 21,168 trials in forty flights, each changing a running game on both sides, agree for the 690,000
   frames after the changes (S-314). The full run does sixteen flights of them.
+- **Single routines.** 305,000 trials of 105 routines, each called alone with its fields at their limits, agree (S-315).
+  The full run does 114,000. Comparisons in the code whose exact limit nothing has tried remain; many were read by eye.
 - **Tables.** The 174 tables in `gauntpy.game` hold the ROM's words, and `tests/test_rom_tables.py` checks the stamps,
   palettes and object tables that come through gex (S-314).
 - **New seeds.** 10,000 seeds past the standing ones (10000-19999) were flown; thirty-six differed or stopped. Twenty-four, from
@@ -224,7 +229,7 @@ What each comparison covers now:
   gauntpy stops there with an error that explains itself, and saves the state (S-301). All thirty-six were flown again
   on the final code and came out so (S-306).
 
-All 50 flights, the 27 checks (the screens among them) and the suite pass. The suite and the screens pass on Windows
+All 50 flights, the 28 checks (the screens among them) and the suite pass. The suite and the screens pass on Windows
 too (S-307, S-308).
 
 ## What's left
@@ -249,7 +254,7 @@ From `ISSUES.md`'s open issues and the last review:
    with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it
    when a field is added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game
    uses (S-278): regenerate the call graph first, since the data flow reads its references. The data
-   flow's 155 differences are reviewed (S-284, S-289, S-291, S-292, S-295, S-309 to S-312, S-314); one, the EEPROM save timer's start
+   flow's 158 differences are reviewed (S-284, S-289, S-291, S-292, S-295, S-309 to S-312, S-314, S-315); one, the EEPROM save timer's start
    (S-277), is kept on purpose (S-279). Not compared: RAM no field covers (the maze cells, the alpha screen),
    and the order of the branches inside a routine.
 5. **Known differences kept on purpose:**
@@ -263,7 +268,8 @@ From `ISSUES.md`'s open issues and the last review:
 7. **New seeds.** The 50 flights replay the same seeds, so they catch regressions more than new differences.
    `check_all.py --new-seeds 300 --first-seed S` flies other seeds over the same pilots, about 12 minutes on the Mac.
    The search is done: the owner called the batch to 19999 the final one. Seeds 10000 to 19999 have been flown (S-289 to
-   S-306); should a change to the game code call for more, start at 20000. `state_fuzz.py --flights 40 --first-seed S` (a minute) reaches further from play. The fifteen batches of 600 found eight, two,
+   S-306); should a change to the game code call for more, start at 20000. `state_fuzz.py --flights 40 --first-seed S` (a minute) reaches further from play, and
+   `routine_fuzz.py --flights 128 --first-seed S` (a minute) tries single routines. The fifteen batches of 600 found eight, two,
    five, three, two, two, one, three, two, none, three, one, one, three and none, and the last 1,000 none. The harness compares the depth keys
    only since S-300. A flight that ends "both lock up" counts as passing. When one differs, run its line
    alone with `game_run.py --frames 30000 ...`, and leave a ROM test behind for the cause.

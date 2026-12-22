@@ -25,7 +25,8 @@ from gauntpy.game.playfield import pf_replace
 from gauntpy.game.rng import GameRandom
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems import (
-    dragon, eeprom, exits, level_transitions, maze_objects, player_lifecycle, player_transport, score, shots, thief,
+    dragon, eeprom, exits, level_transitions, maze_objects, player_lifecycle, player_names, player_transport, score,
+    session, shot_damage, shot_effects, shots, thief,
 )
 from gauntpy.game.subsystems.camera import scroll_to_slot
 from gauntpy.game.subsystems.shot_collision import shot_mob_collision
@@ -798,3 +799,119 @@ def test_the_walk_counters_test_before_a_throw_is_signed_as_on_the_rom(counter):
     shots.main_handle_shots(state)
     assert (machine.r16(0x9048BE), machine.r16(0x9049BC), machine.r16(0x9049B4)) == (
         state.reflect_count[0], state.players[0].anim_counter & 0xFFFF, state.player_shooting[0] & 0xFFFF)
+
+
+# --- states tools/routine_fuzz.py reached -------------------------------------------------
+
+def _words(machine, *addresses: int) -> list[int]:
+    return [machine.r16(address) for address in addresses]
+
+
+@pytest.mark.parametrize("shooter", range(4, 12))
+def test_a_monsters_shot_at_the_dragons_head_matches_the_rom(shooter):
+    """0x40A50-0x40A66 takes the box's size by hero, so a monster's shot reads past the four heroes."""
+    rng, sizes = random.Random(shooter), set()
+    for _ in range(60):
+        state = _open_field()
+        cell = 0x210
+        x, y = (cell & 31) * 16 - 4, native_v((cell >> 5) * 16)
+        state.mobs.create(cell, tile=0x800, hpos=x << 7, vpos=y << 7, obj_type=int(MazeObjIds.MONST_DRAGON))
+        state.dragon_seg_mob_ids[0], state.dragon_facing = cell, rng.choice((0, 2, 4, 6))
+        state.dragon_head_hpos, state.dragon_head_vpos = x + rng.randint(-8, 8) << 7, y + rng.randint(-8, 8) << 7
+        state.mobs.create(shooter + 1, tile=0x1234, hpos=x + rng.randint(-6, 6) << 7 | 1,
+                          vpos=y + rng.randint(-6, 6) << 7 | 9, obj_type=0)
+        state.shot_owner_mob[shooter] = _HERO + 0x40
+        state.player_joystick[:] = [rng.choice((0, 1, 2, 0x40, 0xF0, 0xFFF0)) for _ in range(4)]
+        state.lobber_shot_vec_h[:] = [rng.choice((0, 3, 0x80, 0x140, 0xFF40)) for _ in range(4)]
+        machine = _rom(state, as_is=True)
+        for index in range(4):
+            machine.w16(0x9048F0 + 2 * index, state.player_joystick[index])
+            machine.w16(0x9048F8 + 2 * index, state.lobber_shot_vec_h[index])
+            machine.w16(0x9048E8 + 2 * index, int(state.players[index].character))
+        machine.w16(0x904882, state.dragon_head_hpos & 0xFFFF)
+        machine.w16(0x904884, state.dragon_head_vpos & 0xFFFF)
+        machine.w16(0x90488E, state.dragon_facing)
+        result = _call(machine, 0x40906, cell, shooter)
+        assert result == shot_mob_collision(state, cell, shooter)
+        assert _words(machine, 0x904024, 0x904026) == [state.collision_dist_H & 0xFFFF, state.collision_dist_V & 0xFFFF]
+        sizes.add(result)
+    assert sizes >= {cell, cell | 0x800}, "both a hit on the body and one on the head"
+
+
+@pytest.mark.parametrize("health", [0, 1, 500])
+@pytest.mark.parametrize("status", list(PlayerStatus))
+def test_whom_a_thief_goes_after_matches_the_rom(status, health):
+    """0x4E018-0x4E03C: any status but 0 will do, so a hero on the way out is a target too."""
+    state = _open_field()
+    _hero(state, 1, _HERO + 5)
+    state.players[0].keysnum = 1
+    state.players[1].status, state.players[1].health, state.players[1].potionsnum = status, health, 9
+    machine = _rom(state)
+    machine.w16(0x9048CA, state.players[1].mob_slot)
+    _call(machine, 0x4DFF6)
+    thief.thief_target_calc(state)
+    assert machine.r16(0x904B9A) == state.thief_victim & 0xFFFF == (1 if status and health else 0)
+
+
+@pytest.mark.parametrize("channel", [-1, 0, 1, 2, 3])
+def test_a_poof_with_no_effect_free_matches_the_rom(channel):
+    """0x47C4E: it takes the channel's effect. A thief with no victim passes -1: slot 0x0C, and the byte before the
+    counters."""
+    state = _open_field()
+    for slot in range(0x0D, 0x11):
+        state.mobs.create(slot, tile=0xEFC, hpos=0x5001, vpos=0x8012, obj_type=0)
+    state.mob_effect_anim_counter[:] = [3, 4, 5, 6]
+    machine = _rom(state, as_is=True)
+    machine.cpu.mem_write(0x90497C, bytes(state.mob_effect_anim_counter))
+    _call(machine, 0x47C0E, _HERO, channel)
+    shot_effects.tport_cycle_start(state, _HERO, channel)
+    assert state.mobs.picture[0x0D + channel] == 0x924
+    assert [machine.r8(0x90497C + index) for index in range(4)] == state.mob_effect_anim_counter
+    assert machine.r16(0x904942 + 2 * 28) == state.mobs.depth_key[0x1D]
+    _same_board(machine, state)
+
+
+def test_a_coin_leaves_the_multiplier_alone_as_on_the_rom():
+    """0x488CA-0x489B6 has no write to it: the hero's death had already put it back to 1."""
+    state = _open_field()
+    state.players[0].bonusmult, state.players[0].health = 3, 0
+    machine = _rom(state)
+    _call(machine, 0x488CA, 0)
+    session.player_coindrop(state, 0)
+    assert machine.r16(0x90490E) == state.players[0].bonusmult == 3
+
+
+@pytest.mark.parametrize("counter", [0xFFFF, 0, 1, 0x30])
+@pytest.mark.parametrize("dragon_state", [0, 1, 2, 3])
+def test_walking_by_a_dragon_both_waking_and_stunned_matches_the_rom(dragon_state, counter):
+    """0x54AAA-0x54ADA: a dragon that is still waking goes on to the test for a stunned one."""
+    state = _open_field()
+    head = _HERO + 3
+    state.mobs.create(head, tile=0x800, hpos=((head & 31) * 16) << 7, vpos=native_v((head >> 5) * 16) << 7,
+                      obj_type=int(MazeObjIds.MONST_DRAGON))
+    state.dragon_seg_mob_ids[0] = head
+    state.dragon_state, state.dragon_anim_ctr = dragon_state, counter - 0x10000 if counter > 0x7FFF else counter
+    machine = _rom(state)
+    machine.w16(0x904890, dragon_state)
+    machine.w16(0x904892, counter)
+    machine.w16(0x904894, head)
+    _call(machine, 0x549EA, 0, _HERO)
+    shot_damage.dragon_player_proximity(state, _HERO)
+    assert machine.r16(0x904890) == state.dragon_state
+    assert machine.r16(0x904892) == state.dragon_anim_ctr & 0xFFFF
+
+
+@pytest.mark.parametrize("timer", [1, 0xA13, 0xA14, 0x7FFF, 0x8000, 0xFFFF])
+def test_when_fire_ends_the_initials_matches_the_rom(timer):
+    """0x49FAA is a signed test."""
+    state = _open_field()
+    player = state.players[0]
+    player.status, player.state_timer, player.highscore_rank = PlayerStatus.INITIALS, timer, 0
+    state.debounce_shift_fire[0] = 0x0C                                  # let go, then held for two frames
+    machine = _rom(state)
+    machine.w16(0x905F60, 0x0C)
+    machine.w16(0x904A26, timer)
+    machine.cpu.mem_write(0x904A3A, bytes((0, *player.initials)))
+    _call(machine, 0x49DE6, 0)
+    player_names.player_death_sequence(state, 0)
+    assert (machine.r16(0x904A26), machine.r8(0x904A3A)) == (player.state_timer & 0xFFFF, player.initials_cursor)

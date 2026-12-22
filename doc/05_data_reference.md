@@ -1062,7 +1062,7 @@ For ROM data, every catalog start has a matching project flag, and adjacent stru
 | 0x40B58 | 64 B | `mob_collision_type_filter` — one byte for each object type after `mob_link`'s packed type byte is shifted right by two; the collision candidate helper returns the selected 0x00/0xFF eligibility value. |
 | 0x40B98 | 24 B | `shot_collision_width` — 12 projectile-slot/character hitbox-width words. Player shots index by character; other shot slots index directly. |
 | 0x40BB0 | 24 B | `shot_collision_height` — 12 parallel hitbox-height words, selected through the width-table base plus 0x18. |
-| 0x40BC8 | 8 B | `dragon_shot_collision_width` — four character-indexed width words for the dragon-head collision adjustment path. |
+| 0x40BC8 | 8 B | `dragon_shot_collision_width` — four character-indexed width words for the dragon-head collision adjustment path; the four spans follow at 0x40BD0. A monster's shot indexes past `player_character`, so it can read any words around these (`04_game_subsystems.md` §8.3). |
 | 0x40BD0 | 8 B | `dragon_shot_collision_height` — four parallel height words selected at width base +8. |
 | 0x40BD8 | 160 B | `shot_collision_probe_offsets` — eight direction records × five signed horizontal/vertical word pairs. `shot_mob_collision` probes the five adjusted candidate positions in order. |
 | 0x40D78 | 18 B | `monster_kill_score_by_multiplier` — nine score words `{0,10,20,...,80}` indexed by the player's current bonus multiplier after a normal monster kill. |

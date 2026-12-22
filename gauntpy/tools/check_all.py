@@ -108,7 +108,8 @@ _FLIGHTS = (
 
 # These share their cases between workers; the rest run in one process each.
 _HEAVY = {"level loads", "secret rooms", "name entry", "thief", "sweep reflect", "sweep shots", "sweep exits",
-          "sweep routes", "screens", "altered states", "tests that run the ROM"}
+          "sweep routes", "screens", "altered states", "single routines",
+          "tests that run the ROM"}
 
 
 class _Budget:
@@ -162,6 +163,7 @@ def _checks(flights: list[int], coverage: Path | None = None) -> list[tuple[str,
         ("thief", ["thief_walk.py"]),
         ("dragon", ["dragon_walk.py"]),
         ("altered states", ["state_fuzz.py"]),
+        ("single routines", ["routine_fuzz.py"]),
         ("ram widths", ["ram_widths.py", "--check"]),
     ]
     checks += [(f"sweep {sweep}", ["rom_sweeps.py", sweep])

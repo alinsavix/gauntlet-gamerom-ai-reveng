@@ -57,6 +57,11 @@ This is the authoritative prioritized backlog. Confidence labels describe the ev
   in every 18 minutes. The hit then takes the dragon's hitbox test against the
   stale head position, which clears `escape_timer` and `idle_timer` (0x54B68) and
   can tag the hit. gauntpy models those three words.
+- **A monster's shot at the dragon sizes its hitbox out of bounds:** 0x40A56 indexes
+  `player_character` (0x9048E8) with shooters 4-11, which reads the joystick words
+  and the lobbers' shot speeds, and those pick the box's width and span from the ROM
+  around 0x40BC8. The shot ends the same way whatever the test says, so it shows
+  nowhere but in the separation words. gauntpy reproduces it (S-315).
 - **With no hero in sight, a monster aims from uninitialized locals:**
   `monster_find_and_shoot` skips the writes at 0x417F2-0x41806 but still reads
   -$4 to -$A of its frame from 0x41826. They hold what the last call at that stack

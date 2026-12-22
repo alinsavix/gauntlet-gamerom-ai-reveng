@@ -907,7 +907,8 @@ with gauntpy and the original program run in step.
 
 ## Bugs no player can reach
 
-Three mistakes sit in code that ordinary play never drives into them.
+Three mistakes sit in code that ordinary play never drives into them,
+and a fourth can happen but would never show.
 
 - **A potion blast that would never end.** A potion's blast walks the
   list of everything on screen and destroys what it reaches. If it
@@ -937,6 +938,14 @@ Three mistakes sit in code that ordinary play never drives into them.
   It would take about 32,000 points of damage without a quiet second,
   and so that much healing along the way, so it does not happen in
   play. gauntpy reproduces it.
+- **A monster's shot measured by somebody's joystick.** A shot that
+  reaches the dragon is measured against its head, and how near counts
+  as a hit depends on the class of the hero who fired. A monster's shot
+  gets the same test, but no hero fired it, so the game looks past the
+  four classes and takes the last step a hero made, or the speed of a
+  lobbed rock, as if it were one. The answer can be anything. It never
+  matters, because a monster's shot does the dragon no harm and ends
+  there whatever the test says. gauntpy reproduces it.
 
 ## Oddities that may be deliberate
 
@@ -979,6 +988,10 @@ Three mistakes sit in code that ordinary play never drives into them.
   `dragon_shot_hitbox_adjust` (`0x54B68`) clears `escape_timer` and
   `idle_timer`. See the
   [known issues](../doc/08_known_issues.md).
+- The monster's shot at the dragon: `0x40A56` indexes `player_character`
+  (`0x9048E8`) by a shooter of 4–11, which lands on `player_joystick`
+  (`0x9048F0`) and `lobber_shot_vec_h` (`0x9048F8`). Game subsystems
+  §8.3 and issue log S-315.
 - The top-corridor bounce: `shot_reflect_calc`'s down-left and
   down-right corners bound the row at `0x20` (`0x53B42`, `0x53BEC`).
   Issue log S-228.

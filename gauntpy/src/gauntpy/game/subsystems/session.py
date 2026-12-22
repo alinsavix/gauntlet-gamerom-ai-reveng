@@ -166,10 +166,6 @@ def player_coindrop(state: GameState, player_index: int) -> None:
         sound_play(state, _COIN_SLOT_SOUND[player_index & 3])   # 0x488FE
         player.health = configured_start_health(state)          # 0x4890E-0x4891C
     player.score = 0                                            # 0x48954
-    # A valid ROM lifecycle already ran player_resetcounters before a dead slot
-    # can be credited again. Reassert its 1x baseline here so a host-driven
-    # fresh session cannot expose stale multiplier state.
-    player.bonusmult = 1
     player.coincount = 1                                       # 0x48962
     player.state_timer = 0xFFFF                                 # 0x4896C
     state.player_lowhealth_spoken[player_index] = 0             # 0x48980

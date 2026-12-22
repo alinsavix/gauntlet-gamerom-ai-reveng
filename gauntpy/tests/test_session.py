@@ -607,17 +607,15 @@ class TestPlayerInitForCoin:
         assert p.status == PlayerStatus.SELECT
         assert p.state_timer == 0xFFFF      # 0x4896C
 
-    def test_new_credit_resets_stale_health_and_multiplier(self):
+    def test_new_credit_resets_stale_health(self):
         state = GameState()
         state.game_mode = GameMode.NORMAL
         state.two_player_mode = 0
         state.players[0].health = 17
-        state.players[0].bonusmult = 7
 
         player_coindrop(state, 0)
 
         assert state.players[0].health == 0x7D0
-        assert state.players[0].bonusmult == 1
         assert state.info_panel.players[0].health == 0x7D0
 
     def test_paid_play_health_comes_from_the_coin_table(self):

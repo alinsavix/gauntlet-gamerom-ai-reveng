@@ -341,12 +341,6 @@ def _player_packed_cell(state: GameState, player_index: int) -> int:
     return state.players[player_index].mob_slot
 
 
-# ROM: helper | Reusable Python active/living/placed player-state predicate.
-def _player_is_targetable(state: GameState, player_index: int) -> bool:
-    player = state.players[player_index]
-    return bool(player.active and player.health > 0 and player.mob_slot)
-
-
 # ROM: part game:0x4DFF6 | Extracts the power, potion, multiplier and key weighted-value calculation used to select a victim.
 def _player_wealth(player: object) -> int:
     powers = player.powers
@@ -365,15 +359,15 @@ def _player_wealth(player: object) -> int:
 
 # ROM: direct game:0x4DFF6 | Represents victim selection by weighted player possessions.
 def thief_target_calc(state: GameState) -> None:
-    """0x4DFF6 -- select the richest active, living player."""
-    state.thief_victim = -1
+    """0x4DFF6 -- select the richest hero with a status, health and a record, an exiting one included."""
+    state.thief_victim = -1                                           # 0x4E0EC
     best_wealth = 0
-    for index in range(len(state.players)):
-        if not _player_is_targetable(state, index):
+    for player in state.players:
+        if not (player.status and player.health and player.mob_slot):   # 0x4E018-0x4E03C
             continue
-        wealth = _player_wealth(state.players[index])
-        if state.thief_victim < 0 or wealth > best_wealth:
-            state.thief_victim = index
+        wealth = _player_wealth(player)
+        if wealth > best_wealth:                                      # 0x4E0FC
+            state.thief_victim = player.index
             best_wealth = wealth
 
 
@@ -1134,8 +1128,6 @@ def _shot_ray_matches(direction: int, dx: int, dy: int) -> bool:
 def thief_find_aligned_shooter(state: GameState) -> int:
     """0x4FCF0 -- return the first player shot that is exactly on the thief's ray."""
     slot = _slot_for_thief(state)
-    if not slot:
-        return -1
     thief_x = hpos_x(state.mobs.hpos[slot])
     # 0x4FD14-0x4FDCA: the V words themselves, shifted down to 9 bits and subtracted, not screen
     # rows. A shot below the bottom edge (V just under 0, 0x1FE here) is then far below the

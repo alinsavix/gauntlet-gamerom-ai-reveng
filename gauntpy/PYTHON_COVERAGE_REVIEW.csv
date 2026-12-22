@@ -31,7 +31,6 @@ subsystems/player_animation.py,update_player_sprite,if not (player.active or pla
 subsystems/player_input.py,_demo_playback,if pos + 1 >= len(stream),"The end of a demo's input, a bound the ROM does without. The attract flights never reach the end of the ROM's own; the tests make short ones."
 subsystems/player_input.py,demo_record_word,if pos < 0 or pos + 1 >= len(stream),"The end of a demo's input, a bound the ROM does without. The attract flights never reach the end of the ROM's own; the tests make short ones."
 subsystems/player_lifecycle.py,player_start_inner,if not slot,Only for mazes built by hand in the tests: a maze from the ROM records its start cell in the scan (0x43E70).
-subsystems/player_lifecycle.py,player_start_inner,if slot in state.mobs.iter_chain(),Only for mazes built by hand in the tests: a maze from the ROM records its start cell in the scan (0x43E70).
 subsystems/player_lifecycle.py,player_start_inner,if state.ptr_maze_data is None,"Runs only without the ROM files, or if one cannot be read: the package loads and its loop starts without them. A comparison always has them."
 subsystems/player_movement.py,mob_collision_test,if victim >= len(state.players),Stops on a hero's record that names no hero. The ROM indexes past its tables there; no flight has made such a record.
 subsystems/player_transport.py,scan_move_path_interactions,if candidate == previous,"A bound on a loop that the ROM leaves unbounded (0x50BB8): a record that survives being met and still overlaps. Only exits and transporters survive, and a marker on its own cell does not overlap a hero on another."
@@ -44,4 +43,3 @@ subsystems/thief.py,_path_grid_stray_byte,if not 9451520 <= address < 9453568,"S
 subsystems/thief.py,_resource_to_steal,if keys,"The ROM's last tie-break (0x4E30C) needs a multiplier of 0, which nothing ever writes (tools/rom_coverage.py, ""multiplier floor""); even then keys alone would have won above."
 subsystems/thief.py,main_thief_anim,if movement_result < 0,"The ROM has the test (0x4ECFC), but thief_move_engine never answers below 0 (tools/rom_coverage.py, ""thief move result"")."
 subsystems/thief.py,thief_enter_tport,else of if destination_id <= len(pads),"A pad number past the level's own. A route takes its number from tport_find_id, which counts the level's pads, so none names one."
-subsystems/thief.py,thief_find_aligned_shooter,if not slot,"No thief on the level. Its one caller, main_thief_anim, has already left (0x4E8F0)."

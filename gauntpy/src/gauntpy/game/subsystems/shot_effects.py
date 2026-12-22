@@ -39,11 +39,12 @@ def _claim_effect_slot(state: GameState, fallback_channel: int,
         if state.mobs.picture[slot] == 0:
             return slot
 
-    slot = 0x0D + (fallback_channel & 3)
+    slot = 0x0D + fallback_channel
     picture = state.mobs.picture[slot]
     if preserve_tport and _TPORT_EFFECT_FIRST <= picture <= _TPORT_EFFECT_LAST:
         return None
-    state.mobs.depth_remove(slot - 1)                   # 0x47C6C, 0x47E36
+    if picture:                                         # 0x47C5E: only slot 0x0C can be empty here
+        state.mobs.depth_remove(slot - 1)               # 0x47C6C, 0x47E36
     return slot
 
 
@@ -62,7 +63,12 @@ def _place_effect(state: GameState, effect_slot: int, source_slot: int,
     if depth_key is None:
         depth_key = source_slot
     state.mobs.insert(effect_slot, depth_key=depth_key)
-    state.mob_effect_anim_counter[effect_slot - 0x0D] = counter & 0xFF
+    if effect_slot >= 0x0D:
+        state.mob_effect_anim_counter[effect_slot - 0x0D] = counter & 0xFF
+    else:
+        # A thief without a victim (-1) and no effect slot free: 0x47CEE writes the byte before the
+        # counters, the low half of the last depth-list key.
+        state.mobs.depth_key[0x1D] = state.mobs.depth_key[0x1D] & 0xFF00 | counter & 0xFF
 
 
 # ROM: part game:0x47DAE | Extracts impact source-position and tagged-cell depth geometry at 0x47E6A-0x47F7E.
@@ -104,7 +110,7 @@ def shot_impact_spawn(state: GameState, target: int, shooter: int) -> None:
     from the live projectile; their normalized cell is only the depth-list key.
     """
     effect_slot = _claim_effect_slot(
-        state, shooter, preserve_tport=True,
+        state, shooter & 3, preserve_tport=True,                        # 0x47E00
     )
     if effect_slot is None:
         return

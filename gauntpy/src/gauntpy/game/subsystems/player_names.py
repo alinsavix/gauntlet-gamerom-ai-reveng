@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ..constants import PlayerStatus, GSETTING_ALLOW_CONTEST_FLAG
 from ..state import GameState
+from ..words import signed_word
 
 
 # player_state_timer reload values for the two status-0x04 dwells:
@@ -410,7 +411,7 @@ def _name_entry_edit(state: GameState, player_index: int) -> None:
 
     if not _name_entry_commit_pressed(state, player_index):
         return
-    if player.state_timer >= _NAME_ENTRY_COMMIT_ARMED_BELOW:   # 0x49FAA
+    if signed_word(player.state_timer) >= _NAME_ENTRY_COMMIT_ARMED_BELOW:   # 0x49FAA
         return
     if 0 <= cursor < _NAME_ENTRY_LENGTH:             # 0x49FC0-0x49FF2: the committed one, in text colours
         draw_initial(state, player_index, cursor, PLAYER_TEXT_PALETTE_WORDS[player_index])
