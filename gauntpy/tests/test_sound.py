@@ -519,6 +519,21 @@ def test_sound_response_0xff_during_holdoff_clears_it():
     assert state.sound_incoming == [], "the byte was consumed"
 
 
+def test_sound_response_goes_on_to_the_idle_handling_after_the_acknowledgement():
+    """0x42D36-0x42D40: the acknowledged frame still counts the idle timer down and tests the fault bits."""
+    state = GameState()
+    state.sound_holdoff, state.sound_idle_timer = 42, 240
+    state.sound_incoming = [0xFF]
+    sound.sound_response(state)
+    assert (state.sound_holdoff, state.sound_idle_timer) == (0, 239)
+
+    state = GameState()
+    state.sound_holdoff, state.sound_queue_state = 42, 0x01
+    state.sound_incoming = [0xFF]
+    sound.sound_response(state)
+    assert state.sound_holdoff == sound.SOUND_RESET_HOLDOFF, "a fault still resets the board"
+
+
 def test_sound_response_unexpected_byte_during_holdoff_forces_reset():
     state = GameState()
     state.sound_holdoff = 42

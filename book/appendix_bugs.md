@@ -352,9 +352,10 @@ the pad.
 
 A pad the hero never jumped from is worse still. Fleeing over it, the
 thief looks up the far pad and finds no record of one, and the game
-reads a number belonging to the animated walls instead. In the game
-where this turned up, that number was zero, and the mugger came out in
-the strip along the top of the maze that the game keeps for its
+reads a number belonging to the animated walls instead, left behind by
+the last maze that had such walls, perhaps many levels ago. In the
+game where this turned up, that number was zero, and the mugger came
+out in the strip along the top of the maze that the game keeps for its
 effects, which is not part of the maze at all. It did not stay there:
 it walked down out of the strip and carried on.
 
@@ -1003,8 +1004,9 @@ Three mistakes sit in code that ordinary play never drives into them.
   with the same flight `--from 8800 --frames 9200 --follow`, which
   agrees for all 400 passes. Issue log S-290 and S-291. A route never
   learned: destination ID 0 makes `0x4FB30` read `0x9106FE`, the end of
-  `cyclic_wall_assignments`; `game_run.py --pilot 2 --tricks --seed
-  13069`, frame 5,568, and on MAME by `mame_replay.py` with the same
+  `cyclic_wall_assignments`, whose one writer (`0x52F84`) runs only on a
+  level with cyclic walls (`0x44C32`; issue log S-309);
+  `game_run.py --pilot 2 --tricks --seed 13069`, frame 5,568, and on MAME by `mame_replay.py` with the same
   flight `--from 5500 --frames 5900 --follow`, with `--snaps
   5580,5620`. Issue log S-295 and S-297.
 - The copy left behind: `tport_player_move` (`0x50662`) lands the hero

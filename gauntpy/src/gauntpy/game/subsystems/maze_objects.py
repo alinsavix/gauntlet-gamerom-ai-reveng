@@ -94,16 +94,16 @@ def _remove_door_slot(state: GameState, slot: int) -> None:
         data[(col, row)] = int(MazeObjIds.TILE_FLOOR)
 
 
-# ROM: part game:0x44AC2 | Level-indexed delay-pointer selection belongs to maze_setupnew at 0x44C00/0x44C06 per generated consumers; added cache resets are Python state. game_start only installs profile zero, so legacy 0x4014C ownership is not exact.
+# ROM: part game:0x44AC2 | Level-indexed delay-pointer selection belongs to maze_setupnew at 0x44C00/0x44C06 per generated consumers. game_start only installs profile zero, so legacy 0x4014C ownership is not exact.
 def select_forcefield_delay_profile(state: GameState) -> None:
     """Install the exact ROM delay row selected by ``levelnum_current & 3``."""
     state.forcefield_step_durations = list(
         _FORCEFIELD_CYCLE_DELAY_PROFILES[state.levelnum_current & 3]
     )
-    state.forcefield_segment_table.clear()
-    state.cyclic_wall_assignments = [0] * len(state.cyclic_wall_assignments)
-    # The cyclic phase and timer are reset by maze_forcefield_setup (0x52F96-
-    # 0x52FA0), which runs only on a level with cyclic walls (0x44C32-0x44C40).
+    # The cyclic-wall codes, phase and timer are written only by maze_forcefield_setup
+    # (0x52F84, 0x52F96-0x52FA0), which runs only on a level with cyclic walls
+    # (0x44C32-0x44C40): every other level keeps the last one's. thief_enter_tport
+    # reads the end of the old codes (0x9106FE).
 
 
 # ROM: part game:0x40528 | Extracted even/odd forcefield color selection at 0x40596-0x405B8: table 0x405C0 by frame_counter bits 2-3 (0x904006, the word the OS calls pf_vscroll_hi).
@@ -452,18 +452,19 @@ def consume_forcefield_code(state: GameState, marker_slot: int) -> int:
 
 # ROM: direct game:0x52F26 | Packs four cyclic-wall codes per byte and disables the feature when empty, with Python setup latches.
 def maze_forcefield_setup(state: GameState) -> None:
-    """0x52F26 -- pack type-7/8/9 cycle codes into color-spare storage."""
-    assignments = [0] * 256
+    """0x52F26 -- pack type-7/8/9 cycle codes into color-spare storage.
+
+    The bytes of row 0's cells, 0-7, are left as they were: the ROM starts at cell 0x20.
+    """
     has_cycle_marker = False
     for first in range(FIRST_PLAYABLE_SLOT, NUM_MOB_SLOTS, 4):
         packed = 0
         for offset in range(4):
             code = consume_forcefield_code(state, first + offset)
             packed |= code << (offset * 2)
-        assignments[first >> 2] = packed
+        state.cyclic_wall_assignments[first >> 2] = packed        # 0x52F84
         has_cycle_marker |= packed != 0
 
-    state.cyclic_wall_assignments = assignments
     state.cyclic_wall_phase = 0
     state.cyclic_wall_timer = 0
     if not has_cycle_marker:

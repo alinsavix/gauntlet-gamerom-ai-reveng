@@ -3007,7 +3007,7 @@ class TestThiefShotDead:
         resolve_shot_hit(state, source, 0)
 
         assert state.thief_tport_timer == -1
-        assert state.thief_tport_active == 0
+        assert state.thief_tport_active == 1, "only main_thief_anim clears it (0x4ECDC)"
         assert state.mobs.picture[0x1D] == 0
         assert state.mobs.link[0x1D] == 0
         assert state.mobs.picture[destination] == 0

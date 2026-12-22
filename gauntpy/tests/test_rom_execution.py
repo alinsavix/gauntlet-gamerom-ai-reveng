@@ -854,7 +854,6 @@ def test_a_thief_fleeing_over_a_route_never_learned_matches_the_rom(stray):
     state.thief_tport_timer = -1
     state.cyclic_wall_assignments[0xFE], state.cyclic_wall_assignments[0xFF] = stray >> 8, stray & 0xFF
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
-    machine.cpu.mem_write(0x9106FE, bytes([stray >> 8, stray & 0xFF]))
     result = machine.call(0x4FAD4, near)
     assert machine.halted
     ours = thief_enter_tport(state, near)
@@ -1778,3 +1777,41 @@ def test_a_reused_machine_starts_as_a_new_one():
     assert second.cpu.reg_read(rom_exec.registers.UC_M68K_REG_D3) == 0
     second.call(0x5FC4E)                            # getrandom: the old counting hook is gone
     assert hits == [0]
+
+
+def test_the_sound_boards_replies_are_handled_as_the_rom_handles_them(monkeypatch):
+    """sound_response (0x42D0A) over each kind of reply, holdoff, fault, timer and retry count, with the
+    OS's three sound calls answered here. The acknowledgement goes on into the idle handling (S-309)."""
+    import itertools
+
+    from gauntpy.game.subsystems import sound
+
+    answer = {}
+    machine = rom_exec.RomMachine()
+    d0 = rom_exec.registers.UC_M68K_REG_D0
+    for address, name in ((0x178, "reply"), (0x172, "accepted"), (0x254, "reset")):
+        machine.cpu.mem_write(address, b"\x4e\x75")
+        machine.hook_add(rom_exec.unicorn.UC_HOOK_CODE,
+                         lambda cpu, *_, name=name: cpu.reg_write(d0, answer.get(name, 0)), address, address)
+    monkeypatch.setattr(sound, "send_status_query", lambda _state: bool(answer["accepted"]))
+    words = ((0x9049EE, "sound_holdoff"), (0x9049F0, "sound_queue_state"), (0x9049F2, "sound_idle_timer"),
+             (0x9049F4, "sound_retry_count"))
+    replies, holdoffs, faults = (0xFFFF, 0xFF, 0x00, 0x31), (0, 1, 2, 0xB4), (0, 1, 8)
+    for reply, holdoff, fault, idle, retries, accepted in itertools.product(
+            replies, holdoffs, faults, (0, 1, 240), (0, 0xB3, 0xB4), (0, 1)):
+        state = GameState(sound_holdoff=holdoff, sound_queue_state=fault, sound_idle_timer=idle,
+                          sound_retry_count=retries, sound_queue=[0x11],
+                          sound_incoming=[] if reply == 0xFFFF else [reply])
+        for address, name in words:
+            machine.w16(address, getattr(state, name))
+        machine.w8(0x90404B, 0x11)
+        machine.w8(0x904054, 0)
+        machine.w8(0x904053, 1)
+        answer.update(reply=reply, accepted=accepted)
+        machine.call(0x42D0A)
+        assert machine.halted
+        sound.sound_response(state)
+        case = f"reply {reply:#x} holdoff {holdoff} fault {fault} idle {idle} retries {retries} sent {accepted}"
+        assert [machine.r16(address) for address, _ in words] == [
+            getattr(state, name) & 0xFFFF for _, name in words], case
+        assert (machine.r8(0x904053) != machine.r8(0x904054)) == bool(state.sound_queue), case

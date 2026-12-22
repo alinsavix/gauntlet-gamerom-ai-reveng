@@ -520,7 +520,8 @@ class GameState:
     cyclic_wall_phase: int = 0
     # Color RAM Spare 0x910600: one byte per 4-tile group, 2 bits per tile.
     # phase_bits = (cyclic_wall_assignments[slot >> 2] >> ((slot & 3) << 1)) & 3.
-    # Zero = not a cyclic wall; 1-3 = phase assignment. Populated by level setup (WP-3).
+    # Zero = not a cyclic wall; 1-3 = phase assignment. Only a level with cyclic walls writes
+    # them (maze_forcefield_setup), so they outlast it into the levels that have none.
     cyclic_wall_assignments: list[int] = field(default_factory=lambda: [0] * 256)
     # 0x9048A6, random wall timer (negative = disabled, 0 = process, positive = countdown; §19)
     random_wall_timer: int = -1
@@ -561,7 +562,8 @@ class GameState:
     # =========================================================================
     # 0x90493A: 4-slot popup timers (one per floating score channel, slots 17-20)
     score_display_timer: list[int] = field(default_factory=lambda: [0] * 4)
-    # Per-player dirty flags for score/health redraw (no documented address — WP-14 internal).
+    # 0x904908, ``player_redraw``: one byte per player, bit 0 for the score (score_dirty)
+    # and bit 1 for the health (health_dirty).
     # Start dirty so the first real frame redraws everything.
     score_dirty: list[int] = field(default_factory=lambda: [1] * 4)
     health_dirty: list[int] = field(default_factory=lambda: [1] * 4)

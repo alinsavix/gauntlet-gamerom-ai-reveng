@@ -733,8 +733,6 @@ def attract_demo_init(state: GameState) -> None:
     state.demo_active_player = _DEMO_ACTIVE_PLAYER
     for i in range(len(state.demo_streams)):
         state.demo_streams[i] = list(_DEMO_STREAMS[i])
-        state.demo_stream_pos[i] = 0
-        state.demo_timers[i] = 0
     # 0x44A76 -- the demo has no random spawn draw; its generators run off this
     # countdown instead (``monster_spawning.handle_generate``'s negative-game_mode path).
     from .monster_spawning import GENERATOR_RETRY_RELOAD
@@ -742,6 +740,7 @@ def attract_demo_init(state: GameState) -> None:
     state.monster_generation_retry_timer = GENERATOR_RETRY_RELOAD
 
     from .. import maze
+    from .player_input import demo_playback_start
     from .player_lifecycle import player_join, setup_infopanel
 
     maze_hide(state)                               # 0x449D8
@@ -760,7 +759,8 @@ def attract_demo_init(state: GameState) -> None:
         _attract_level_setup(state)                     # 0x44A06
         # 0x449FC selects the demo's maze by bank alone: 0x904000 stays at attract's (0x44462).
         state.mazenum_current = _ATTRACT_MAZE
-        player_join(state, _DEMO_ACTIVE_PLAYER)          # 0x44A32, and nothing after it
+        player_join(state, _DEMO_ACTIVE_PLAYER)          # 0x44A32
+    demo_playback_start(state, _DEMO_ACTIVE_PLAYER)      # 0x44A38-0x44A70
 
 
 # =============================================================================

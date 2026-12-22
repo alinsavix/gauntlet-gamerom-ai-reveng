@@ -186,16 +186,14 @@ def sound_response(state: GameState) -> None:
         byte = SOUND_NO_RESPONSE
 
     if byte != SOUND_NO_RESPONSE:
-        if state.sound_holdoff:
-            if byte == 0xFF:
-                state.sound_holdoff = 0  # the board is back (§11.3)
-            else:
-                sound_system_reset(state)
-        else:
-            sound_system_reset(state)  # unexpected traffic
-        return
+        if not state.sound_holdoff or byte != 0xFF:
+            sound_system_reset(state)  # unexpected traffic (0x42D4E)
+            return
+        # The board is back (§11.3). The frame goes on into the idle handling
+        # (0x42D36, 0x42D38, 0x42D3C), as if no byte had arrived.
+        state.sound_holdoff = 0
 
-    # Idle handling -- no byte arrived this frame.
+    # Idle handling (0x42D40).
     if state.sound_queue_state & 0x7:
         sound_system_reset(state)  # the board's own fault report
         return

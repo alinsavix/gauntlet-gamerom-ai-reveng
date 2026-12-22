@@ -2684,6 +2684,7 @@ def _demo_state(streams, active=1) -> GameState:
     for i, stream in enumerate(streams):
         state.demo_streams[i] = list(stream)
     state.demo_active_player = active
+    player_input.demo_playback_start(state, active)      # as attract_demo_init does, 0x44A38-0x44A70
     return state
 
 
@@ -2701,7 +2702,7 @@ class TestDemoPlaybackDoesNotWriteHardwareInput:
 
     def test_only_the_record_cursor_and_timer_move(self):
         state = _demo_state([[], [3, 0xF3, 5, 0xB3], [], []])
-        gp.main_move_players(state)                 # arms and spends one frame
+        gp.main_move_players(state)                 # spends one frame
         assert state.demo_timers[1] == 2
         assert state.demo_stream_pos[1] == 0
         gp.main_move_players(state)
@@ -2794,11 +2795,8 @@ class TestDemoDrivesMovementAndFire:
 
     def test_recorded_fire_plays_the_throw_before_creating_a_shot(self):
         # 0xF1: bit 1 (FIRE) clear -> fire held.
-        from gauntpy.game.subsystems.player_input import demo_playback_start
-
         state = _demo_state([[], [40, 0xF1], [], []])
         self._elf(state)
-        demo_playback_start(state, 1)                # attract_demo_init 0x44A38
         # main_handle_shots arms the throw (0x47B72) before main_move_players.
         gp.player_shooting_input_update(state)
         gp.main_move_players(state)
@@ -2823,7 +2821,7 @@ class TestDemoJoinRecords:
 
     def test_join_writes_the_character_and_arms_the_slot(self):
         state = _demo_state([[], [1, 0xF3, 0xFE, 0x20, 9, 0xF3], [], []])
-        gp.main_move_players(state)                 # arm, timer 1 -> 0, advance
+        gp.main_move_players(state)                 # timer 1 -> 0, advance
         assert int(state.players[0].character) == 2      # high nibble = Wizard
         assert state.demo_timers[0] == 1                 # 0x4A5CC
         assert state.demo_stream_pos[0] == 0             # 0x4A5DE

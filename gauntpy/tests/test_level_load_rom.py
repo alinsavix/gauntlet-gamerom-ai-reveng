@@ -59,6 +59,24 @@ def test_a_level_loads_as_the_rom_loads_it(maze, level, seed, task):
     assert not found, {kind: rows[:3] for kind, rows in found.items()}
 
 
+@pytest.mark.parametrize("maze", [5, 10])
+def test_only_a_level_with_cyclic_walls_writes_the_cyclic_wall_codes(maze):
+    """0x52F84 is the codes' one writer, and runs only on a level that has such walls (0x44C32): maze 5
+    has none and keeps the last level's, and maze 10 rewrites all but row 0's, bytes 0-7 (S-309)."""
+    old = [(0x1B * i + 1) & 0xFF for i in range(256)]
+    state, rom_state = level_load_check.new_state(7, 0x1234), level_load_check.new_state(7, 0x1234)
+    state.cyclic_wall_assignments = list(old)
+    rom_state.cyclic_wall_assignments = list(old)
+    machine = level_load_check.rom_load(rom_state, maze)
+    assert machine.halted
+    assert level_load_check.python_load(state, maze)
+    found = level_load_check.differences(machine, state)
+    assert not found, {kind: rows[:3] for kind, rows in found.items()}
+    codes = list(machine.cpu.mem_read(0x910600, 256))
+    assert codes[:8] == old[:8]
+    assert (codes == old) == (maze == 5)
+
+
 @pytest.mark.parametrize(
     ("maze", "level", "seed", "next_treasure"),
     [

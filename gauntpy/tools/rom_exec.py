@@ -317,6 +317,7 @@ class RomMachine:
         self.load_depth_chain(mobs)
         self.w16(0x904876, state.current_player)
         self.write_words(0x910780, state.forcefield_segment_table)
+        self.cpu.mem_write(0x910600, bytes(code & 0xFF for code in state.cyclic_wall_assignments))
         for i, player in enumerate(state.players):
             if not as_is and player.active and player.mob_slot and (mobs.hpos[player.mob_slot] & 0xF) < 0xC:
                 # Fixture heroes without the palette nibble the ROM reads them by.

@@ -405,7 +405,6 @@ def thief_setup(state: GameState) -> None:
     state.thief_item_carried = _THIEF_CARRIED_EMPTY
     state.mugger_item_carried = 0
     state.thief_mode = THIEF_DEAD
-    state.thief_tport_dest = 0
 
     if state.game_mode < 0 or state.mazenum_current >= _THIEF_MAZE_LIMIT:
         return
@@ -698,7 +697,7 @@ def thief_remove_and_drop_loot(
             state.mobs.depth_remove(_THIEF_TPORT_ANIM_SLOT - 1)
             state.mobs.picture[_THIEF_TPORT_ANIM_SLOT] = 0
         state.thief_tport_timer = -1
-        state.thief_tport_active = 0
+        # thief_tport_active (0x904BBE) stays set: only main_thief_anim clears it (0x4ECDC).
 
     state.thief_current_pos = 0
     state.thief_mob_slot = 0

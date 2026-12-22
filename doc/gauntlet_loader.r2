@@ -1443,7 +1443,7 @@ f ram.exit_count 2 0x00904a06
 f ram.exit_move_timer 2 0x00904a08
 f ram.exit_open_id 2 0x00904a0a
 f ram.exit_close_id 2 0x00904a0c
-f ram.movement_blocked 2 0x00904a0e
+f ram.player_fight_contact 2 0x00904a0e
 f ram.logo_scroll_ptr 4 0x00904a10
 f ram.logo_scroll_timer 2 0x00904a14
 f ram.logo_color_dir 2 0x00904a16

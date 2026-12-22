@@ -2621,7 +2621,7 @@ fs *
 fs *
 'f ram.exit_close_id 2 0x00904a0c
 fs *
-'f ram.movement_blocked 2 0x00904a0e
+'f ram.player_fight_contact 2 0x00904a0e
 fs *
 'f ram.logo_scroll_ptr 4 0x00904a10
 fs *

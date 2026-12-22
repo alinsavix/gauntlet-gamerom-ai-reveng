@@ -596,9 +596,9 @@ def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, lis
         scalar(f"tport_slots[{i}]", r16(0x910700 + 2 * i), slot)
     for i, word in enumerate(state.forcefield_segment_table):
         scalar(f"forcefield segment {i}", r16(0x910780 + 2 * i), word)
-    if state.level_flags_3 & 0x08:
-        for i in range(8, 256):
-            scalar(f"cycle_codes[{i}]", machine.r8(0x910600 + i), state.cyclic_wall_assignments[i] & 0xFF)
+    # On every level: one without cyclic walls keeps the codes the last one left.
+    for i in range(256):
+        scalar(f"cycle_codes[{i}]", machine.r8(0x910600 + i), state.cyclic_wall_assignments[i] & 0xFF)
     for band in range(64):
         scalar(f"slip_heads[{band}]", r16(0x905F80 + 2 * band), state.mobs.slip_heads[band] & 0xFFFF)
     scalar("chain tail", r16(0x9049DE), state.mobs.depth_list_tail & 0xFFFF)

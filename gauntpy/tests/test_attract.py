@@ -401,6 +401,7 @@ class TestDemoInit:
         assert state.demo_streams[1][:2] == [1, 243]
         assert 254 in state.demo_streams[1], "the 0xFE join record must be present"
         assert state.demo_active_player == 1
+        assert state.demo_timers == [0, 1, 0, 0], "armed as the screen starts (0x44A48-0x44A70)"
         assert state.players[1].character == 3   # Elf
 
     def test_join_records_are_the_documented_pair(self):

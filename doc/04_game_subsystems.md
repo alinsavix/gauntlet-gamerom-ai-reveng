@@ -2709,11 +2709,13 @@ CPU that has finished booting, not a speech-completion signal. The
 
 Response handling:
 - A byte arrives while the holdoff is nonzero: 0xFF clears the holdoff (the
-  board is back); any other value invokes `sound_system_reset`.
+  board is back) and the routine goes on into the idle handling below
+  (0x42D36–0x42D40), so the acknowledged frame still tests the fault bits and
+  counts the idle timer down; any other value invokes `sound_system_reset`.
 - A byte arrives while the holdoff is zero: unexpected traffic, so
   `sound_system_reset`.
 
-Idle handling, when no byte arrived:
+Idle handling, when no byte arrived or the board acknowledged its reset:
 - Nonzero low three bits in `sound_queue_state` (0x9049F0) force a reset. This
   word receives the one-byte reply to the status query below, so those bits
   are the sound board's own error report.
@@ -3608,7 +3610,8 @@ direction 8). The landing is five columns right of the far pad, wrapping in its 
 and the thief goes there if that cell is open and clear of records (0x4FB9A,
 0x50D14). A route never learned is worse: its destination ID is 0, and 0x4FB30 reads the
 word before the pad table, the last two bytes of `cyclic_wall_assignments` (0x9106FE), as
-the far pad; with that word 0 and the nibble 0 the thief lands at cell 5, on the reserved
+the far pad. Only a level with cyclic walls writes that table (0x52F84), so the word is
+whatever the last such level left, which may have been many levels ago. With that word 0 and the nibble 0 the thief lands at cell 5, on the reserved
 top row (seed 13069 of `game_run.py --pilot 2 --tricks`, frame 5568), and walks down
 to cell 0x26 by frame 5616; MAME agrees (`mame_replay.py --from 5500 --frames 5900 --follow`). IDs past the
 level's pad count cannot come from `tport_find_id`. Seed 10877 of `game_run.py --pilot 3 --hoard` does the first at frame 8927, and

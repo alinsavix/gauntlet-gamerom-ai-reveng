@@ -97,20 +97,18 @@ def _joystick_fire_held(state: GameState, player_index: int) -> bool:
     return fire_held(state, player_index)
 
 
-# ROM: part game:0x449D4 | Recorded-stream pointer and timer initialization extracted from attract_demo_init at 0x44A38-0x44A48.
+# ROM: part game:0x449D4 | Recorded-stream pointer and timer initialization extracted from attract_demo_init at 0x44A38-0x44A70.
 def demo_playback_start(state: GameState, player_index: int) -> None:
-    """0x44A38-0x44A48 -- arm one slot's recorded stream.
+    """0x44A38-0x44A70 -- arm one slot's recorded stream and stop the others.
 
     ``attract_demo_init`` points the slot at the head of its stream and seeds
     ``demo_timer`` from that first record's timer byte; every other slot is left
     with a null pointer and a zero timer, so only the demo's own hero runs until
-    a join record starts someone else. ``_demo_playback`` uses this to arm the
-    slot selected by attract setup.
+    a join record starts someone else.
     """
-    if not 0 <= player_index < NUM_PLAYERS:
-        return
     stream = state.demo_streams[player_index]
-    state.demo_stream_pos[player_index] = 0
+    state.demo_stream_pos[:] = [0] * NUM_PLAYERS
+    state.demo_timers[:] = [0] * NUM_PLAYERS
     state.demo_timers[player_index] = stream[0] & 0xFF if stream else 0
 
 
@@ -139,7 +137,7 @@ def _demo_join_record(state: GameState, payload: int) -> None:
     state.demo_stream_pos[joined] = 0                      # 0x4A5DE
 
 
-# ROM: part game:0x4A53A | Demo timer and caption/join-record traversal at 0x4A560-0x4A5F0, with Python stream-exhaustion guards and deferred initialization.
+# ROM: part game:0x4A53A | Demo timer and caption/join-record traversal at 0x4A560-0x4A5F0, with Python stream-exhaustion guards.
 def _demo_playback(state: GameState) -> None:
     """0x4A560-0x4A5F0 -- advance every slot's demo record cursor.
 
@@ -153,16 +151,6 @@ def _demo_playback(state: GameState) -> None:
     The ROM would run off the end of a malformed stream; the port stops and
     leaves the slot inert instead.
     """
-    # 0x44A38-0x44A48: attract_demo_init arms one slot. Attract setup installs the
-    # streams and names that slot in ``demo_active_player``; arming it is this
-    # module's half, done once, here, so no other slot's captions or joins fire.
-    active = state.demo_active_player
-    if (0 <= active < NUM_PLAYERS
-            and state.demo_timers[active] == 0
-            and state.demo_stream_pos[active] == 0
-            and state.demo_streams[active]):
-        demo_playback_start(state, active)
-
     for player_index in range(NUM_PLAYERS):
         if state.demo_timers[player_index] == 0:        # 0x4A56E
             continue

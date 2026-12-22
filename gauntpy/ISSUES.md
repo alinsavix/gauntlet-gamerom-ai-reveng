@@ -87,6 +87,43 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-309 · The RAM words nothing compared, and four differences they hid
+
+`ram_map.py` said its UNCOMPARED list named every annotated field the lockstep leaves out, and the handoff said every
+mirrored RAM word was compared. Neither was true: about two dozen words were in neither table. Four differences
+came of looking at them:
+
+* **The cyclic-wall codes were cleared on every level load.** The ROM writes them (0x910600) at one place, 0x52F84 in
+  `maze_forcefield_setup`, which runs only on a level with cyclic walls (0x44C32) and starts at cell 0x20. Every other
+  level keeps the last one's. It matters to one reader: a thief fleeing over a route never learned takes the table's
+  last word (0x9106FE) as the far pad (S-295). Of eight flights looked at, the word differed for whole levels in six.
+  Called on both sides with two of the words seen there, 0x0200 and 0x0300, the ROM's thief lands at 0x205 and 0x305
+  and gauntpy's landed at 0x005. No flight is known to have shown it. `select_forcefield_delay_profile` no longer
+  clears the codes or the beams, and `maze_forcefield_setup` leaves bytes 0-7 alone.
+* **`sound_response` stopped at the board's acknowledgement.** On 0xFF with the holdoff on, the ROM clears the holdoff
+  and goes on into the idle handling (0x42D36-0x42D40), so the frame still tests the fault bits and counts the idle
+  timer down. gauntpy returned. Nothing answers for the board in a flight, so none could show it.
+* **`thief_tport_active` was cleared when a thief dies in mid-transport.** Only 0x4ECDC clears it in the ROM, before each
+  step the thief takes, so this changed nothing in play. `thief_setup` also cleared `thief_tport_dest`, which the ROM
+  does not.
+* **The demo's recorded input was armed a frame late.** `attract_demo_init` loads the Elf's timer and clears the other
+  three (0x44A38-0x44A70) as the screen starts; gauntpy left it to the first `main_move_players`. The first record holds
+  nothing, so only the timer (0x904B77) showed it: seeds 1202 (frame 2704) and 1201 (frame 11877), once compared.
+
+The lockstep now compares twenty more words from `ram_map.py`, and, in `game_run.py`, the redraw flags (0x904908), the
+initials, the sound ring, the forcefield delays, the cyclic-wall codes and the beam table. UNCOMPARED names the rest,
+with the reason for each. One difference was the harness's own: gauntpy boots under the factory settings, and
+`--settings` with attract sound off left `title_intro_state` two titles out of step. `level_load_check.py` compared the
+cyclic-wall codes only on levels that have such walls, which hid the first difference; it compares them on every level.
+
+The data flow was traced again with the new fields: 4,245 accesses, and 21 more differences, all of form, reviewed (178
+now). All 50 flights and the 24 checks pass, and 4,519 tests. New ROM tests: 864 cases of `sound_response` and level
+loads over old cyclic-wall codes, both of which fail on the code before. doc/05 called 0x904A0E `movement_blocked`: the
+ROM sets it when a hero's move ends in a fight (0x52492, 0x5257E), and it is `player_fight_contact` there now, as here.
+
+**Still not covered:** gauntpy statements no ROM comparison runs. A count on this day found about 300 of 7,864: guards,
+settings loading, sound recovery and small helpers. Nothing keeps that count up to date.
+
 ### S-308 · A missing-ROMs test that failed where the current directory holds `ROMs`
 
 On Windows one test of the suite failed: `test_clear_actionable_error_when_env_unset` unsets `GEX_ROM_DIR` and expects an
@@ -5057,6 +5094,7 @@ remembered live slot before resetting the per-player RAM.
   shrub cells elsewhere or clipping the 24x16 movable-wall overhang.
   `select_forcefield_delay_profile` also clears the packed cyclic assignment,
   phase and timer so a prior level's wall map cannot corrupt the next maze.
+  (The ROM clears none of them, and gauntpy no longer does: S-309.)
 
 ### Second-pass audit · player and transition lifecycle (S-1 … S-9)
 

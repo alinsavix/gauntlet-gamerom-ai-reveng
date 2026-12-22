@@ -2,15 +2,15 @@
 
 Each field is one that state.py ties to a ROM address. Its width and stride are the ROM code's own
 (``tools/ram_widths.py --check`` reads them from every instruction that touches the address), and
-it matched the ROM on every frame of six 30,000-frame flights once the first hero was placed
-(dragon, secret rooms, stalls, powers, walls, warps, deaths and initials).
+it matches the ROM on every frame of check_all's flights once the first hero is placed.
 
 ``owner`` "player" reads ``state.players[i].<field>`` for the four heroes; "state" reads
 ``state.<field>``, element ``i`` of a list at ``address + i * stride``. Values compare masked to
 ``size`` bytes. CONVERTED fields hold the same thing in another encoding, starting at element
 ``first``: ``x2`` is a slot the ROM keeps doubled.
 
-UNCOMPARED names every other annotated field and why it is left out, from the ROM code.
+UNCOMPARED names every other annotated field and why it is not in these tables, from the ROM code.
+Some are compared by ``game_run.py`` itself, which knows their form: the entry says so.
 """
 
 from __future__ import annotations
@@ -30,7 +30,11 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'playfield_color_latch', 0x90401e, 2, 2),
     ('state', 'playfield_color_base', 0x904020, 2, 2),
     ('state', 'potion_player', 0x904022, 2, 2),
+    ('state', 'collision_dist_H', 0x904024, 2, 2),
+    ('state', 'collision_dist_V', 0x904026, 2, 2),
     ('state', 'shothit_dist_H', 0x904028, 2, 2),
+    ('state', 'shothit_dist_V', 0x90402a, 2, 2),
+    ('state', 'palette_pulse_dir_b', 0x90402c, 2, 2),
     ('state', 'palette_pulse_dir_a', 0x90402e, 2, 2),
     ('state', 'tport_cycle_pos', 0x904030, 2, 2),
     ('state', 'tport_cycle_dir', 0x904032, 2, 2),
@@ -43,6 +47,8 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('player', 'keysnum', 0x90405a, 1, 1),
     ('state', 'monster_spawn_probability_bonus', 0x90405f, 1, 1),
     ('state', 'thief_pursuit_direction', 0x904060, 1, 1),
+    ('state', 'thief_pursuit_player', 0x904061, 1, 1),
+    ('state', 'thief_pursuit_shot_direction', 0x904062, 1, 1),
     ('state', 'secret_player', 0x904063, 1, 1),
     ('state', 'secret_trick_last', 0x904064, 1, 1),
     ('state', 'secret_trick_id', 0x904065, 1, 1),
@@ -56,6 +62,7 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'dialog_once_flags', 0x90487e, 2, 2),
     ('state', 'dragon_hits', 0x904880, 2, 2),
     ('state', 'dragon_head_hpos', 0x904882, 2, 2),
+    ('state', 'dragon_head_vpos', 0x904884, 2, 2),
     ('state', 'dragon_path_num', 0x904886, 2, 2),
     ('state', 'dragon_move_state', 0x90488c, 2, 2),
     ('state', 'dragon_facing', 0x90488e, 2, 2),
@@ -77,6 +84,7 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('player', 'character', 0x9048e8, 2, 2),
     ('state', 'player_joystick', 0x9048f0, 2, 2),
     ('state', 'lobber_shot_vec_h', 0x9048f8, 2, 2),
+    ('state', 'lobber_shot_vec_v', 0x904900, 2, 2),
     ('state', 'idle_timer', 0x90490c, 2, 2),
     ('state', 'frame_overflow', 0x904916, 2, 2),
     ('state', 'game_mode', 0x904918, 2, 2),
@@ -106,6 +114,7 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'sound_idle_timer', 0x9049f2, 2, 2),
     ('state', 'sound_retry_count', 0x9049f4, 2, 2),
     ('state', 'player_hurt_palette_offset', 0x9049f6, 2, 2),
+    ('state', 'player_power_palette_offset', 0x9049fe, 2, 2),
     ('state', 'exit_move_timer', 0x904a08, 2, 2),
     ('state', 'exit_open_id', 0x904a0a, 2, 2),
     ('state', 'exit_close_id', 0x904a0c, 2, 2),
@@ -127,7 +136,10 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'death_hits', 0x904a5c, 2, 2),
     ('state', 'monster_cull_h_origin', 0x904a62, 2, 2),
     ('state', 'monster_cull_v_origin', 0x904a64, 2, 2),
+    ('state', 'lobber_shot_h_accum', 0x904a66, 2, 2),
+    ('state', 'lobber_shot_v_accum', 0x904a6e, 2, 2),
     ('state', 'door_endpoint_pos', 0x904a76, 2, 2),
+    ('state', 'door_endpoint_dir', 0x904a86, 2, 2),
     ('state', 'dialog_pos_ptr', 0x904a96, 4, 4),
     ('state', 'dialog_box_width', 0x904a9a, 2, 2),
     ('state', 'dialog_box_height', 0x904a9c, 2, 2),
@@ -147,18 +159,25 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('player', 'score_per_coin', 0x904b1a, 4, 4),
     ('player', 'coin_count', 0x904b2a, 2, 2),
     ('player', 'death_damage_counter', 0x904b3a, 2, 2),
+    ('state', 'death_touch_timer', 0x904b42, 2, 2),
+    ('state', 'forcefield_hurt_timer', 0x904b4a, 2, 2),
     ('state', 'maze_next', 0x904b54, 2, 2),
     ('state', 'special_bonus_score', 0x904b56, 2, 2),
+    ('state', 'playfield_wallpattern', 0x904b5e, 2, 2),
     ('state', 'attract_count', 0x904b60, 2, 2),
+    ('state', 'demo_timers', 0x904b76, 1, 1),
     ('state', 'monster_generation_retry_timer', 0x904b7a, 2, 2),
     ('state', 'attract_timer', 0x904b7c, 2, 2),
     ('state', 'level_next_potion', 0x904b7e, 2, 2),
     ('state', 'level_next_treasure', 0x904b80, 2, 2),
+    ('state', 'title_intro_state', 0x904b82, 2, 2),
     ('state', 'games_played_counter', 0x904b86, 2, 2),
     ('state', 'eeprom_settings_cache', 0x904b94, 2, 2),
     ('state', 'thief_victim_pos', 0x904b98, 2, 2),
     ('state', 'thief_victim', 0x904b9a, 2, 2),
     ('state', 'thief_direction', 0x904b9c, 2, 2),
+    ('state', 'thief_tport_active', 0x904bbe, 2, 2),
+    ('state', 'thief_tport_saved_picture', 0x904bcc, 2, 2),
     ('state', 'thief_tport_timer', 0x904bd6, 2, 2),
     ('state', 'player_tile_or_tport_dest', 0x904bd8, 2, 2),
     ('state', 'thief_enter_time', 0x904b9e, 2, 2),
@@ -173,6 +192,7 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'treasure_voice_set', 0x904bc2, 2, 2),
     ('state', 'player_tport_saved_picture', 0x904bc4, 2, 2),
     ('state', 'player_tport_phase', 0x904bce, 2, 2),
+    ('state', 'thief_tport_dest', 0x904be0, 2, 2),
     ('state', 'player_tport_type', 0x904be2, 2, 2),
     ('state', 'player_tport_route_state', 0x904bea, 2, 2),
     ('state', 'movement_type', 0x904bf2, 2, 2),
@@ -208,6 +228,19 @@ UNCOMPARED: dict[str, str] = {
                        "game_run compares against the maze's floor pattern",
     'logo_color_index': "0x904A20 is the table pointer; game_run compares it as 0x5AC20 + 2 * index",
     'logo_motion_index': "0x904A10 is the program pointer; game_run compares it as the program + 4 * index",
+    'score_dirty': 'bit 0 of player_redraw (0x904908); game_run compares the byte',
+    'health_dirty': 'bit 1 of player_redraw (0x904908); game_run compares the byte',
+    'sound_queue': "the ring at 0x90404B from its read head (0x904054) to its write head (0x904053); game_run "
+                   "compares what it holds",
+    'initials': 'three bytes a hero, four apart, from 0x904A3B; game_run compares them',
+    'cyclic_wall_assignments': '256 bytes of colour RAM at 0x910600; game_run compares them',
+    'forcefield_segment_table': 'colour RAM at 0x910780, ended by a zero word; game_run compares it',
+    'forcefield_step_durations': "0x904042 is the pointer to the ROM's eight delays; game_run compares what it points at",
+    'demo_stream_pos': "0x904B66 is the pointer into the demo's records; gauntpy holds a byte index into its copy of "
+                       "the stream, and demo_timers (0x904B76) and what the heroes do are compared",
+    'high_scores': "the OS's tables, which the name entry and the screens that show them are compared for",
+    'coin_counters': "0x904FEC, the OS's four coin bytes, which gauntpy models as two-bit counts",
+    'dialog_message': "0x904AA4 holds the box's text while it is drawn; the drawn box is compared in the alpha layer",
     # gauntpy marks "none" where the ROM keeps an old value.
     # Set by the ROM only when first used.
     'secret_name_buffer': "0x904AA4 is also the ROM's dialog text buffer, which gauntpy keeps apart as "

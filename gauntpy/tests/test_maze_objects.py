@@ -171,8 +171,8 @@ class TestTransporterAndForcefieldCycle:
         state.cyclic_wall_timer = 99
         select_forcefield_delay_profile(state)
         assert state.forcefield_step_durations == [0x10, 0x10, 0x20, 0x20, 0x40, 0x40, 0x08, 0x40]
-        assert not any(state.cyclic_wall_assignments)
-        # Only maze_forcefield_setup resets these, on a level with cyclic walls.
+        # Only maze_forcefield_setup writes these, on a level with cyclic walls.
+        assert state.cyclic_wall_assignments[10] == 0x55
         assert (state.cyclic_wall_phase, state.cyclic_wall_timer) == (2, 99)
 
 

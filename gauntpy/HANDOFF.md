@@ -1,13 +1,14 @@
 # gauntpy handoff
 
-Updated 2026-12-18. For a fresh session continuing work on `gauntpy/`, the Python reconstruction of Atari's
+Updated 2026-12-21. For a fresh session continuing work on `gauntpy/`, the Python reconstruction of Atari's
 Gauntlet II. The book has its own handoff (`../BOOK_HANDOFF.md`).
 
 ## The goal
 
 gauntpy should do what the arcade ROM does, the way the ROM does it. It is not a look-alike:
 - **Behaviour.** Every frame, gauntpy's state must match the ROM's: records, chain, band table, alpha layer, playfield,
-  colour RAM, every mirrored RAM word, and the sounds requested. The lockstep harness checks this against the real ROM
+  colour RAM, the RAM words gauntpy mirrors, and the sounds requested (`tools/ram_map.py` lists the words, and its
+  UNCOMPARED names each one left out and why). The lockstep harness checks this against the real ROM
   running under Unicorn, and `tools/mame_replay.py` checks it against MAME.
 - **Shape.** Each Python function names the ROM routine it implements (`# ROM:` metadata), makes the calls that
   routine makes, in its order, and keeps data in the ROM's form. A difference that changes nothing still counts as a
@@ -38,7 +39,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-289) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-309) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -56,7 +57,7 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4515 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4519 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 24 checks
 ```
@@ -64,7 +65,7 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4515 tests
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4519 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 24 checks
 ```
@@ -119,8 +120,10 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   - all 1024 records (picture, H, V, type and state bits);
   - the chain pointers;
   - all 64 band entries (0x905F80) and the chain's tail word (0x9049DE);
-  - the RAM words in `tools/ram_map.py` (FIELDS, plus CONVERTED for other encodings);
-  - the alpha layer, the playfield, colour RAM, the exit table, the route grid and the sounds requested.
+  - the RAM words in `tools/ram_map.py` (FIELDS, plus CONVERTED for other encodings), and the ones whose form those
+    tables cannot give: the redraw flags, the initials, the sound ring, the forcefield delays (S-309);
+  - the alpha layer, the playfield, colour RAM, the exit table, the cyclic-wall codes, the forcefield beams, the route
+    grid and the sounds requested.
 
   `Pilot` drives the heroes with seeded goals: exits, items, monsters, thief, dragon, secret rooms and so on.
 - **`tools/check_all.py`:** runs the flights and the ROM comparisons (sweeps, level loads, thief, dragon,
@@ -188,7 +191,7 @@ What each comparison covers now:
 - **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into
   routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285).
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
-  `ROM_DATA_ACCESS.csv` holds 4,226 ROM accesses, and the 157 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+  `ROM_DATA_ACCESS.csv` holds 4,245 ROM accesses, and the 178 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
 - **New seeds.** 10,000 seeds past the standing ones (10000-19999) were flown; thirty-six differed or stopped. Twenty-four, from
   nineteen causes, are fixed and fly clean (S-289 to S-300); 11647, 13746, 14336, 14631, 15233, 16283, 17606, 17821,
@@ -221,7 +224,7 @@ From `ISSUES.md`'s open issues and the last review:
    with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it
    when a field is added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game
    uses (S-278): regenerate the call graph first, since the data flow reads its references. The data
-   flow's 157 differences are reviewed, 46 of them reads (S-284, S-289, S-291, S-292, S-295); one, the EEPROM save timer's start
+   flow's 178 differences are reviewed, 50 of them reads (S-284, S-289, S-291, S-292, S-295, S-309); one, the EEPROM save timer's start
    (S-277), is kept on purpose (S-279). Not compared: RAM no field covers (the maze cells, the alpha screen),
    and the order of the branches inside a routine.
 5. **Known differences kept on purpose:**

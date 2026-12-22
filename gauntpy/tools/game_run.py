@@ -83,6 +83,7 @@ _STEPS = ((-32, 0xFF7F), (32, 0xFFBF), (-1, 0xFFDF), (1, 0xFFEF))     # up, down
 _RTS = b"\x4e\x75"
 _VBLANK_RTE = 0x4049E
 _SCORE_TABLES = 0x100000
+_ATTRACT_SOUND = 0x4000         # game_settings: the title plays its theme (0x444DE)
 _IDLE = 0xFFFF
 _FREE_PLAY_WAIT = 15000    # frames a free-play --edges flight leaves attract alone but for its presses
 _POTIONS = {int(MazeObjIds.POT_DESTRUCTABLE), int(MazeObjIds.POT_INVULN)}
@@ -193,6 +194,23 @@ def _ram_differences(ram: bytes, state) -> list[str]:
     return out
 
 
+def _unlike_differences(machine, ram: bytes, state) -> list[str]:
+    """The words gauntpy keeps in a form ram_map's tables cannot describe."""
+    pairs = []
+    for index, player in enumerate(state.players):
+        pairs.append((f"player_redraw[{index}] {0x904908 + index:#x}", ram[0x908 + index],
+                      bool(state.score_dirty[index]) | bool(state.health_dirty[index]) << 1))
+        at = 0xA3B + 4 * index
+        pairs.append((f"initials[{index}] {0x904000 + at:#x}", list(ram[at:at + 3]), list(player.initials)))
+    head, tail = ram[0x54], ram[0x53]            # 0x904054 reads, 0x904053 writes
+    pairs.append(("sound ring 0x90404b", [ram[0x4B + ((head + i) & 7)] for i in range((tail - head) & 7)],
+                  list(state.sound_queue)))
+    delays = int.from_bytes(ram[0x42:0x46], "big")
+    pairs.append(("forcefield delays 0x904042", list(machine.cpu.mem_read(delays, 8)),
+                  list(state.forcefield_step_durations)))
+    return [f"ram {name}: ROM {rom} PY {ours}" for name, rom, ours in pairs if rom != ours]
+
+
 class LockUp(Exception):
     """The ROM's pass never ends and gauntpy's walk of the same chain is endless too."""
 
@@ -204,6 +222,10 @@ class Lockstep:
         if settings is not None:
             self.state.game_settings = settings & 0xFFFF
             self.state.eeprom_settings_cache = settings & 0xFFFF    # 0x904B94, as boot copies it
+            # gauntpy's boot has shown the first title under the factory settings, which play its
+            # theme. With attract sound off the ROM steps the count down instead (0x444E0-0x44500).
+            if not settings & _ATTRACT_SOUND:
+                self.state.title_intro_state = 0xFFFF
         if pricing is not None:
             self.state.two_player_mode = pricing & 0xFFFF
         self.machine = rom_exec.RomMachine()
@@ -571,10 +593,20 @@ class Lockstep:
         # maze_new_level_setup's exit table (0x43A34-0x43A5A): the count at 0x904A06 and the
         # cells at exit_slot_list (0x910740), which main_exit_move walks.
         exit_count = r16(0x904A06)
+        # The level tables in colour RAM's spare words, 0x910600-0x9107FF: the cyclic-wall codes,
+        # the pads (not compared here), the exits and the beams. A level without cyclic walls
+        # keeps the last one's codes, which a thief can read (0x9106FE, S-309).
+        spare = bytes(machine.cpu.mem_read(0x910600, 0x200))
+        beams = state.forcefield_segment_table
         words += [
             ("exit count", exit_count, len(state.exit_slots)),
-            ("exit cells", _words(machine, 0x910740, min(exit_count, 32)), list(state.exit_slots)),
+            ("exit cells", _word_list(spare[0x140:0x140 + 2 * min(exit_count, 32)]), list(state.exit_slots)),
+            ("forcefield beams 0x910780", _word_list(spare[0x180:]), beams + [0] * (64 - len(beams))),
         ]
+        codes = state.cyclic_wall_assignments
+        if list(spare[:256]) != codes:
+            at = next(i for i in range(256) if spare[i] != codes[i] & 0xFF)
+            out.append(f"cyclic-wall codes [{at}] {0x910600 + at:#x}: ROM {spare[at]:#x} PY {codes[at]:#x}")
         # A hero's words are named (name, index), joined only when one differs.
         out += [f"{name if isinstance(name, str) else '%s%d' % name}: ROM {rom} PY {python}"
                 for name, rom, python in words if rom != python]
@@ -644,6 +676,7 @@ class Lockstep:
             out.append(f"chain tail 0x9049de: ROM {r16(0x9049DE):#x} PY {state.mobs.depth_list_tail:#x}")
         if self.ram_compared:
             out += _ram_differences(ram, state)
+            out += _unlike_differences(machine, ram, state)
             # Three ROM pointers gauntpy keeps as an index or derives from its maze.
             floorpattern = getattr(state.maze, "floorpattern", None)
             motion = 0x5AC2E if state.title_logo_full_program else 0x5AC4E
