@@ -95,10 +95,7 @@ def food_invuln_pictures_read() -> tuple[int, ...]:
 
 # ROM: infrastructure | Reads forcefield_gfx_ptrs and the stamps it points at; 0x5BA70 is data, not an entry.
 def forcefield_stamps_read() -> tuple[tuple[int, ...], ...]:
-    """The sixteen stamps of a forcefield hub, one for each set of beam directions (0x5BA70).
-
-    gex's copy (``ff_map``) has tile 0xFAE for 0x4AE in the hubs with no beam and with all four.
-    """
+    """The sixteen stamps of a forcefield hub, one for each set of beam directions (0x5BA70)."""
     pointers = struct.unpack(">16I", coderom_get_bytes(_FORCEFIELD_GFX_PTRS_ADDR, 64))
     return tuple(struct.unpack(">4H", coderom_get_bytes(pointer, 8)) for pointer in pointers)
 

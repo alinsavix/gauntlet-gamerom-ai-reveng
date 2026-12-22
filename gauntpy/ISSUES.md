@@ -9,7 +9,7 @@ record).
 
 All 28 main-loop calls and `one_time_init` are implemented. The test suite
 requires the ROMs, `gex`, Unicorn and Capstone, and stops at once without them
-(S-286, S-287). The last recorded sibling gex result is **700 passed**. The six original blocked ROM tables have been transcribed
+(S-286, S-287). The last recorded sibling gex result is **701 passed**. The six original blocked ROM tables have been transcribed
 from `row76.bin`, the
 disassembly-verifiable constants (player speed, exit timer, monster-speed
 cadence, Death-contact damage) confirmed against radare2, and the
@@ -106,8 +106,9 @@ from it. This looked past both. No difference it found has been seen in play.
 
 **What differed, now as the ROM has it.**
 
-* **A hub's stamp with no beam, or with four** (0x5BA70). gex's `ff_map` has tile 0xFAE where the ROM has 0x4AE, a typo.
-  No maze has such a hub. gauntpy now reads the ROM's own table; gex, a repository of its own, is unchanged.
+* **A hub's stamp with no beam, or with four** (0x5BA70). gex's `ff_map` had tile 0xFAE where the ROM has 0x4AE, a typo.
+  No maze has such a hub. gauntpy now reads the ROM's own table, and gex, a repository of its own, is corrected and
+  checks its copy against the ROM.
 * **A hero placed on a level is out of any transport** (0x48ECE). gauntpy left `player_tport_phase` alone, reviewed as
   having no effect because the phase is always -1 by then. A level change forced in mid-transport shows it is not: the
   hero arrived with the transport still counting. Letting a treasure or secret room's clock run out in mid-transport,

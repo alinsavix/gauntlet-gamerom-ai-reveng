@@ -890,7 +890,7 @@ gauntpy.maze_rom.find_maze,src/gauntpy/maze_rom.py,51,bridge/tool,one-to-one,gam
 gauntpy.maze_rom.maze_record_read,src/gauntpy/maze_rom.py,66,bridge/tool,infrastructure,,infrastructure,"What ptr_maze_data points at with the maze's bank selected; a record has no length, so this is everything to the end of the window."
 gauntpy.maze_rom.food_invuln_pictures_read,src/gauntpy/maze_rom.py,85,bridge/tool,infrastructure,,infrastructure,"Cached acquisition of the literal invulnerable-food picture table; 0x58F20 is data, not an entry."
 gauntpy.maze_rom.forcefield_stamps_read,src/gauntpy/maze_rom.py,97,bridge/tool,infrastructure,,infrastructure,"Reads forcefield_gfx_ptrs and the stamps it points at; 0x5BA70 is data, not an entry."
-gauntpy.maze_rom.random_maze_flags_table_read,src/gauntpy/maze_rom.py,107,bridge/tool,infrastructure,,infrastructure,Cached acquisition of all random-maze flag records; does not perform get_random_maze_flags selection or RNG work.
+gauntpy.maze_rom.random_maze_flags_table_read,src/gauntpy/maze_rom.py,104,bridge/tool,infrastructure,,infrastructure,Cached acquisition of all random-maze flag records; does not perform get_random_maze_flags selection or RNG work.
 gauntpy.performance.summarize_timings,src/gauntpy/performance.py,21,bridge/tool,infrastructure,,infrastructure,"Host measurement and benchmark reporting, not modeled arcade time."
 gauntpy.performance.BenchmarkRecorder.add,src/gauntpy/performance.py,48,bridge/tool,infrastructure,,infrastructure,"Host measurement and benchmark reporting, not modeled arcade time."
 gauntpy.performance.BenchmarkRecorder.frames,src/gauntpy/performance.py,65,bridge/tool,infrastructure,,infrastructure,"Host measurement and benchmark reporting, not modeled arcade time."
