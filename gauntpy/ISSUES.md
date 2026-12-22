@@ -89,6 +89,18 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-317 · Why the Warrior cannot shoot through a diagonal gap
+
+Asked whether this was written down: it was not. `doc/05` listed the shot sizes, and nothing said what they mean in play.
+It is a rule and not a bug. A shot hits when its distances from a wall across and up are each under one size (0x40B98)
+and together no more than another (0x40BB0). Between two walls that touch at their corners that sum is 16 pixels all
+the way along the diagonal, and the Warrior's limit is 16. The Valkyrie's and Elf's is 12 and the Wizard's 14.
+
+Checked by firing 4,992 shots on the ROM and in gauntpy: each hero, each diagonal, with and without Shot Speed, from up to
+two cells back and up to six pixels off the line. None of the Warrior's 1,248 got through, some of every other hero's
+did, and the two agreed on every frame. `test_only_the_warriors_shot_cannot_pass_a_diagonal_gap` keeps a sample. Now in
+`doc/04` §26, `doc/05` and chapter 2 of the book. No game code changed.
+
 ### S-316 · The comments, read beside the ROM
 
 Every check compares code, and none reads a comment. gauntpy is there to be read in place of the assembly, so a comment

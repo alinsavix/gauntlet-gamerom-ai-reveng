@@ -185,6 +185,37 @@ treated as synonyms. Extra shot speed selects a different velocity row.
 Extra shot power selects a different damage entry. One changes how soon
 the collision occurs; the other changes what happens when it does.
 
+## The gap an axe cannot pass
+
+Two walls can touch only at their corners, one a step across from you and
+the other a step up. The Valkyrie, Wizard and Elf can shoot diagonally
+between them. The Warrior cannot, however carefully the shot is lined up.
+
+Nothing in the program says so directly. Each hero's shot has a size, and
+the Warrior's is the largest. To decide whether a shot has hit a wall, the
+game measures how far apart their positions are across and up. It asks
+that each distance be small, and also that the two added together be
+small:
+
+| Hero | Each distance under | Added together, at most |
+|------|---------------------|-------------------------|
+| Warrior | 11 pixels | 16 pixels |
+| Valkyrie | 8 pixels | 12 pixels |
+| Wizard | 9 pixels | 14 pixels |
+| Elf | 8 pixels | 12 pixels |
+
+A cell is 16 pixels wide. A shot flying straight up the diagonal is
+exactly 16 from each of the two walls by that sum all the way through,
+because every pixel it gains across it loses going up. Sixteen is a hit
+for the Warrior and a miss for everyone else. Moving a little to one side
+does not help: it takes the shot away from one wall and toward the other.
+
+The others have a little room to spare, a pixel at most either side for the
+Wizard and at least two for the Valkyrie and Elf. Extra shot speed does not
+change the sizes, so it does not help the Warrior either. The heavier
+weapon simply needs a wider opening, whether or not anyone planned it for
+this gap.
+
 ## Follow the arrow into a grunt
 
 Consider an ordinary, one-point Elf arrow hitting a full-strength grunt.
@@ -305,6 +336,11 @@ must move through one shared view.
 - Velocity tables `shot_velocity_x` (`0x576E2`) and
   `shot_velocity_y` (`0x57792`):
   [Data reference](../doc/05_data_reference.md).
+- Shot sizes and the diagonal gap: `shot_collision_width` (`0x40B98`)
+  and `shot_collision_height` (`0x40BB0`, the limit on the sum), tested
+  in `shot_collision_candidate_core` (`0x40A78`);
+  [Game subsystems](../doc/04_game_subsystems.md), section 26. Checked by
+  firing each hero's shot through such a gap in the original code.
 - Damage, generator type changes, reflection, and piercing:
   [Game subsystems](../doc/04_game_subsystems.md), section 26,
   `resolve_shot_hit` (`0x4AF50`).

@@ -25,8 +25,8 @@ from gauntpy.game.playfield import pf_replace
 from gauntpy.game.rng import GameRandom
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems import (
-    dragon, eeprom, exits, level_transitions, maze_objects, player_lifecycle, player_names, player_transport, score,
-    session, shot_damage, shot_effects, shots, thief,
+    dragon, eeprom, exits, level_transitions, maze_objects, player_lifecycle, player_names, player_transport, players,
+    score, session, shot_damage, shot_effects, shots, thief,
 )
 from gauntpy.game.subsystems.camera import scroll_to_slot
 from gauntpy.game.subsystems.shot_collision import shot_mob_collision
@@ -529,6 +529,37 @@ def test_what_a_shot_meets_at_the_mazes_top_and_bottom_matches_the_rom(seed):
         assert result == shot_mob_collision(state, cell, shooter), (hex(cell), shooter)
         results.add("off the top" if result >= 0x400 else "wrapped" if result >= 0x3E0 and cell < 0x40 else "other")
     assert results == {"off the top", "wrapped", "other"} or seed, results
+
+
+def _shot_through_a_diagonal_gap(character: int, direction: int, sideways: int) -> bool:
+    """Whether a shot from right beside a gap between two walls touching at their corners gets through."""
+    step_x, step_y = {1: (1, -32), 3: (1, 32), 5: (-1, 32), 7: (-1, -32)}[direction]
+    state = _open_field()
+    state.players[0].character, state.players[0].facing_dir = character, direction
+    state.mobs.hpos[_HERO] += sideways << 7
+    state.reflect_count[0] = 4                                           # a fresh shot's bounces (0x47BC8)
+    for cell in (_HERO + step_x, _HERO + step_y):
+        state.mobs.create(cell, tile=0x8000, hpos=((cell & 31) * 16) << 7, vpos=native_v((cell >> 5) * 16) << 7,
+                          obj_type=int(MazeObjIds.WALL_REGULAR), link_into_chain=False)
+    machine = _rom(state)
+    _call(machine, 0x53666, 0)
+    players.player_create_shot(state, 0)
+    for _ in range(12):
+        _call(machine, 0x474F6)
+        shots.main_handle_shots(state)
+        shot = (state.mobs.picture[1], state.mobs.hpos[1], state.mobs.vpos[1])
+        assert tuple(_words(machine, 0x902002, 0x902802, 0x903002)) == shot
+        if not shot[0]:
+            return False
+    return True
+
+
+@pytest.mark.parametrize("direction", (1, 3, 5, 7))
+def test_only_the_warriors_shot_cannot_pass_a_diagonal_gap(direction):
+    """0x40A78: at the Warrior's sizes (0x40B98, 0x40BB0) a shot 16 pixels off by the two axes' sum still hits."""
+    assert [_shot_through_a_diagonal_gap(character, direction, 0) for character in range(4)] == [
+        False, True, True, True]
+    assert not any(_shot_through_a_diagonal_gap(0, direction, sideways) for sideways in (-3, -2, -1, 1, 2, 3))
 
 
 @pytest.mark.parametrize("seed", range(4))

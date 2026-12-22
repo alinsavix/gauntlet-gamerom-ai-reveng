@@ -3882,6 +3882,16 @@ handlers, reflection, and wall/item effects.
 
 `resolve_shot_hit(target, shooter) → d0`: 0 = the shot survives (pierce/reflect/no effect), −1 = the shot is consumed (`mob_unlink(shooter)` + paired picture cleared). `target` is a MOB slot, or 0x400–0x7FF for a playfield tile (generic wall path). `shooter` is 0–3 for players, ≥ 4 for monster shot classes.
 
+**Which shots fit through a diagonal gap. Confidence: Verified** by firing each hero's shot on the ROM under Unicorn. Two walls that touch only at their corners leave a gap that every hero's shot can pass except the Warrior's. This is not a special case in the code: it follows from the sizes in `shot_collision_width` (0x40B98) and `shot_collision_height` (0x40BB0). `shot_collision_candidate_core` (0x40A78) takes the shot's distance from the target across and up, and reports a hit when each is under the first size and the two added together are no more than the second (0x40ACC, 0x40AEC, 0x40AFC). The second size is therefore a limit on the sum, not a height.
+
+| Hero | Limit on each distance | Limit on the sum |
+|---|---|---|
+| Warrior | 11 px (0x580) | 16 px (0x800) |
+| Valkyrie, Elf | 8 px (0x400) | 12 px (0x600) |
+| Wizard | 9 px (0x480) | 14 px (0x700) |
+
+A shot moving exactly along the diagonal through such a gap is 16 pixels from each wall by that sum the whole way, since it gains across what it loses up. For the Warrior 16 is a hit, and a shot to one side of the line is nearer one of the walls, so no aim gets it through. The other limits leave room on both sides of the line: a pixel at most for the Wizard, at least two for the Valkyrie and Elf. Shot Speed changes the velocity and not these sizes, so it does not help the Warrior.
+
 **Player shot damage:** base = `shot_damage_base_tbl` (0x596B6)[class] where class = `player_character` (+8 with the shot-power upgrade, `player_powers` byte 1 bit 4): Warrior 2, others 1, upgraded 2; classes 2 and 8 add getrandom(2) (`shot_damage_rand_tbl` 0x596C2). Supershot (`player_supershot` 0x905F68) forces damage 3.
 
 **Monster shot damage, and the supershot read that runs off its table. Confidence: Verified** by disassembly at 0x4AFBC-0x4B00E, by running the ROM and gauntpy in lockstep (`gauntpy/tools/game_run.py`), and by reading the register back under MAME. A monster's shooter number is its shot slot minus one: demon shots 4-7 (slots 5-8), lobber shots 8-11 (slots 9-12). Those numbers index `shot_damage_base_tbl` directly, which gives 1 for 4-7 and 2 for 8-11, and shooter 8 also adds getrandom(2). Then 0x4B000-0x4B00E tests `player_supershot[shooter]` with no check that the shooter is a player, so a monster shot reads the bytes past that four-byte array:
