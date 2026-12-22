@@ -50,8 +50,8 @@ from .constants import (
 from ..maze_rom import (
     FLOOR_PALETTES, GexError, PICTURE_MARKER, SHRUB_FLOOR_COLOR_NUMS, SHRUB_PALETTE_DEFAULT,
     WALL_PALETTES, MazeError, MazeLocation, SeededRandom, base_picture, coderom_get_bytes,
-    ff_get_stamp, find_maze, floor_get_stamp,
-    food_invuln_pictures_read as _food_invuln_pictures_read, hpos_correction, hsize_tier,
+    find_maze, floor_get_stamp,
+    food_invuln_pictures_read as _food_invuln_pictures_read, forcefield_stamps_read, hpos_correction, hsize_tier,
     maze_record_read, random_maze_flags_table_read as _random_maze_flags_table_read, vpos_offset,
     wall_get_destructable_stamp, wall_get_stamp,
 )
@@ -561,10 +561,8 @@ def prepare_playfield_stamps(state: GameState) -> None:
             ),
             7,
         )
-    for adjacency in range(16):
-        state.playfield_forcefield_catalog[adjacency] = _descriptor_words(
-            ff_get_stamp(adjacency), 4,
-        )
+    for adjacency, stamp in enumerate(forcefield_stamps_read()):
+        state.playfield_forcefield_catalog[adjacency] = tuple(word + 0x4000 for word in stamp)   # 0x5E91C
 
 
 # ROM: direct game:0x5EA00 | The floor pass over every cell, column by column; the per-cell work of pf_floor_update is in _initial_floor_descriptor.

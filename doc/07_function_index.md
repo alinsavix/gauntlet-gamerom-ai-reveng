@@ -1077,7 +1077,7 @@ These functions are called from multiple top-level subsystems:
 |---------|------|-------------------|
 | 0x42DC8 | `sound_system_reset` | Flush the sound ring, load the recovery holdoff, and send the hardware reset |
 | 0x4C9A2 | `demo_message_show` | Renders the scripted demo dialog selected by `message_index`: indexes the record table at 0x5815C by index × 4, sets `dialog_timer` (0x904A9E), derives the box width and height from the record fields plus `string_length`, positions it with `dialog_position_box`, emits the glyphs into `dialog_msg_buf` (0x904AA4) through OS `draw_string`, and finally sets the timer to 0x96 or 0x78 according to bit 0x400 of `game_settings`. The 0xFF stream marker is tested by the caller `main_move_players` at 0x4A59E, not here |
-| 0x48BEC | `player_start_inner` | Find a usable spawn tile, install character-specific RAM jump stubs, initialize player state/MOB data (including clearing `player_death_damage_counter`), and return -1 on success or 0 when placement fails. Called for active players during normal level entry and for mid-level joins. |
+| 0x48BEC | `player_start_inner` | Find a usable spawn tile, install character-specific RAM jump stubs, initialize player state/MOB data (including clearing `player_death_damage_counter`, and ending any transport by setting `player_tport_phase` to 0xFFFF at 0x48ECE), and return -1 on success or 0 when placement fails. Called for active players during normal level entry and for mid-level joins. |
 | 0x48F12 | `tile_occupancy_test` (aka `check_tile_passable`) | Return -1 only for an in-bounds empty candidate whose eight neighboring cells contain no MOB within 0x7C0 on both rendered axes |
 | 0x55440 | `name_entry_step_char` | Increment/decrement and wrap a name-entry character through space, A–Z, and optional backspace |
 | 0x4A44A | `name_entry_draw_large_char` | Draw a 2×2 name-entry character/control glyph using OS 0x224 and 0x20C |
@@ -1247,7 +1247,7 @@ Args: `(slot_index, new_tile_type)`. Replaces tile at given MOB slot with new ty
 Updates floor/wall tile graphics at a given row/column position. Reads current tile type from `vram.mob_link`, dispatches:
 - Types 0x10/0x11: animated floor tiles → tables at `0x5C8A0` / `0x5C8A8`
 - Type 0x3E: special floor → table at `0x5CAA8`
-- Type 0x3F: floor with player-specific animation → state from `0x904066`, pointer table at `0x5BA70`
+- Type 0x3F: forcefield hub → the four beam bits of its state word (`0x904066`, bits 10–13) index the pointer table at `0x5BA70`
 - Types 0xA–0xC: door tiles → flag value `0x1000`
 
 Calls `pf_stamp_update` (0x5E542) to write tile data to VRAM.

@@ -747,7 +747,7 @@ def draw_player_health(state: GameState, player_index: int) -> None:
         bonus_attr = 0xC000 + (player_index << 10)
         write_alpha_glyphs(
             state, BONUSMULT_COLUMN, row,
-            (ord(str(min(player.bonusmult, 9))), ord("x")), bonus_attr,
+            (0x30 + player.bonusmult, ord("x")), bonus_attr,              # 0x45A1A
         )
     else:
         write_alpha_glyphs(
@@ -1159,10 +1159,7 @@ def _advance_thief_transition(state: GameState) -> None:
     Gated on the shared animation MOB (slot 0x1D) having a picture. The counter
     at 0x904BD6 advances every frame; milestones act on even counts only.
     """
-    if (
-        state.tport_frame_counter < 0
-        or state.mobs.picture[_THIEF_ANIM_SLOT] == 0
-    ):
+    if state.mobs.picture[_THIEF_ANIM_SLOT] == 0:                         # 0x471C6: the only test
         return
 
     counter = (state.tport_frame_counter + 1) & 0xFFFF
@@ -1224,10 +1221,7 @@ def _advance_player_transition(state: GameState, player_index: int) -> None:
     restore (``tport_restore_player_picture`` 0x50B88).
     """
     anim_slot = _TPORT_ANIM_SLOT + player_index
-    if (
-        state.player_tport_phase[player_index] < 0
-        or state.mobs.picture[anim_slot] == 0
-    ):
+    if state.mobs.picture[anim_slot] == 0:                                # 0x472D4: the only test
         return
 
     counter = (state.player_tport_phase[player_index] + 1) & 0xFFFF

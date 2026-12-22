@@ -472,6 +472,7 @@ def player_start_inner(state: GameState, player_index: int) -> int:
         # the hurt flash is still counting down keeps it, and VBLANK goes on lowering it (seed 13535).
         state.forcefield_hurt_timer[player_index] = 0
         state.death_touch_timer[player_index] = 0                 # 0x48E62-0x48EBE
+        state.player_tport_phase[player_index] = -1               # 0x48ECE: a transport ends here
         state.secret_tricks_flags[player_index] = 0xFF            # 0x48EDC
         # 0x48E86: the same per-player init run clears this level's treasure
         # credit, so a hero carrying a count from the last level cannot be paid

@@ -25,7 +25,7 @@ from gauntpy.game.playfield import pf_replace
 from gauntpy.game.rng import GameRandom
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems import (
-    dragon, eeprom, exits, level_transitions, maze_objects, player_lifecycle, player_transport, score, thief,
+    dragon, eeprom, exits, level_transitions, maze_objects, player_lifecycle, player_transport, score, shots, thief,
 )
 from gauntpy.game.subsystems.camera import scroll_to_slot
 from gauntpy.game.subsystems.shot_collision import shot_mob_collision
@@ -725,3 +725,76 @@ def test_walls_a_level_hides_are_not_drawn_as_on_the_rom(all_walls, trap_walls, 
             maze.wall_place_playfield_update(state, slot, int(kind))
         _same_board(machine, state)
         assert (state.playfield_ram == before) == hidden
+
+
+# --- states tools/state_fuzz.py reached ---------------------------------------------------
+
+@pytest.mark.parametrize("beams", range(16))
+def test_a_hub_is_drawn_for_its_beams_as_on_the_rom(beams):
+    """0x5E8FA-0x5E91C. No maze has a hub with no beam (0) or with four (15)."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    reset_and_load_level(state, 7, maze_number=6)
+    state.mobs.create(0x2A8, tile=0x8000, hpos=0, vpos=0, obj_type=int(MazeObjIds.FORCEFIELDHUB), state=beams,
+                      link_into_chain=False)
+    machine = _rom(state, as_is=True)
+    _call(machine, 0x5F598, 0x2A8, int(MazeObjIds.FORCEFIELDHUB))
+    maze.refresh_tile_visual(state, 0x2A8, int(MazeObjIds.FORCEFIELDHUB))
+    _same_board(machine, state)
+
+
+def test_a_placed_hero_is_out_of_any_transport_as_on_the_rom():
+    """0x48ECE."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    reset_and_load_level(state, 7, maze_number=6)
+    state.players[0].status, state.players[0].health = PlayerStatus.ALIVEHERE, 500
+    state.player_tport_phase[:] = [0x2C, 0x11, -1, -1]
+    machine = _rom(state, as_is=True)
+    machine.w16(0x9049E0, state.maze_player_start_slot)
+    _call(machine, 0x48BEC, 0)
+    player_lifecycle.player_start_inner(state, 0)
+    assert [phase & 0xFFFF for phase in state.player_tport_phase] == list(machine.read_words(0x904BCE, 4))
+    assert state.player_tport_phase[:2] == [-1, 0x11]
+
+
+@pytest.mark.parametrize("slot, address", [(0x19, 0x904BCE), (0x1C, 0x904BD4), (0x1D, 0x904BD6)])
+def test_the_transport_effects_picture_alone_runs_its_count_as_on_the_rom(slot, address):
+    """0x471C6 and 0x472D4 test the effect's picture, not the count, which is -1 when idle."""
+    state = _open_field()
+    state.player_tport_phase[:] = [-1] * 4
+    state.tport_frame_counter = -1
+    state.mobs.create(slot, tile=0x1DE1, hpos=0x5001, vpos=0x8012, obj_type=0)
+    machine = _rom(state, as_is=True)
+    for _ in range(3):
+        _call(machine, 0x4715E)
+        score.main_score_update(state)
+        ours = [*state.player_tport_phase, state.tport_frame_counter]
+        assert [count & 0xFFFF for count in ours] == list(machine.read_words(0x904BCE, 5))
+        assert machine.r16(address) != 0xFFFF
+        assert state.mobs.picture[slot] == machine.picture(slot)
+
+
+@pytest.mark.parametrize("multiplier", [1, 2, 8, 9, 10, 15])
+def test_a_multiplier_is_drawn_as_one_character_as_on_the_rom(multiplier):
+    """0x45A14-0x45A20 adds it to "0". A party's cap is 8 (0x51A46), so no game goes past "9"."""
+    state = _open_field()
+    state.players[0].bonusmult = multiplier
+    machine = _rom(state)
+    _call(machine, 0x459A2, 0)
+    score.draw_player_health(state, 0)
+    cells = 8 * 64 + 31
+    assert machine.read_words(0x905000 + 2 * cells, 2) == tuple(state.alpha_ram[cells:cells + 2])
+
+
+@pytest.mark.parametrize("counter", [0, 3, 4, 0x7FFF, 0x8000, 0xFFFF])
+def test_the_walk_counters_test_before_a_throw_is_signed_as_on_the_rom(counter):
+    """0x47BB8: a hero in a fight's first pictures holds Fire without arming a throw."""
+    state = _open_field()
+    state.players[0].anim_counter = counter
+    state.player_shooting[0] = -1
+    state.player_input_raw[0] = 0xFFFD                                   # Fire held
+    machine = _rom(state)
+    machine.w16(0x9049B4, 0xFFFF)
+    _call(machine, 0x474F6)
+    shots.main_handle_shots(state)
+    assert (machine.r16(0x9048BE), machine.r16(0x9049BC), machine.r16(0x9049B4)) == (
+        state.reflect_count[0], state.players[0].anim_counter & 0xFFFF, state.player_shooting[0] & 0xFFFF)

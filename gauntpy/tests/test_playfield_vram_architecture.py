@@ -362,10 +362,7 @@ def test_initial_floor_and_random_wall_writes_use_state_rng(monkeypatch):
         maze_module, "wall_get_destructable_stamp",
         lambda *_args, **_kwargs: Stamp(),
     )
-    monkeypatch.setattr(
-        maze_module, "ff_get_stamp",
-        lambda *_args, **_kwargs: Stamp(),
-    )
+    monkeypatch.setattr(maze_module, "forcefield_stamps_read", lambda: ((0,) * 4,) * 16)
 
     initialize_playfield_ram(state)
 
@@ -413,7 +410,7 @@ def test_initial_descriptor_decision_is_object_aware_and_draws_once(monkeypatch)
     monkeypatch.setattr(
         maze_module, "wall_get_destructable_stamp", lambda *_args: Stamp(),
     )
-    monkeypatch.setattr(maze_module, "ff_get_stamp", lambda *_args: Stamp())
+    monkeypatch.setattr(maze_module, "forcefield_stamps_read", lambda: ((0x101, 0x102, 0x103, 0x104),) * 16)
 
     initialize_playfield_ram(state)
 
@@ -561,7 +558,7 @@ def test_initial_floor_rng_mapping_is_column_outer_row_inner(monkeypatch):
     monkeypatch.setattr(
         maze_module, "wall_get_destructable_stamp", lambda *_args: Stamp(),
     )
-    monkeypatch.setattr(maze_module, "ff_get_stamp", lambda *_args: Stamp())
+    monkeypatch.setattr(maze_module, "forcefield_stamps_read", lambda: ((0,) * 4,) * 16)
 
     initialize_playfield_ram(state)
 

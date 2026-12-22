@@ -299,7 +299,7 @@ def player_palette_vblank(state: GameState) -> None:
         destination = 192 + player_index * 16
         character = int(player.character) & 3
         if player.hurt_cooldown:
-            player.hurt_cooldown = max(0, player.hurt_cooldown - 6)
+            player.hurt_cooldown -= 6                       # 0x4020E: the loads are multiples of 6
             byte_offset = (
                 state.player_hurt_palette_offset[player_index]
                 + player.hurt_cooldown

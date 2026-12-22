@@ -307,8 +307,5 @@ def show_level_end_bonus_screen(state: GameState) -> None:
     else:
         secret_check(state)                           # 0x4D8DC
 
-    # Commit the next position last, exactly as 0x4D8E2/0x4D8EC do (default to
-    # level+1 if compute_next_level was not run, e.g. a direct caller).
-    state.levelnum_current = state.level_next or (state.levelnum_current + 1)
-    if state.maze_next:
-        state.mazenum_current = state.maze_next
+    state.mazenum_current = state.maze_next           # 0x4D8E2
+    state.levelnum_current = state.level_next         # 0x4D8EC

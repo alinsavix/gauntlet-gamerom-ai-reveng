@@ -89,6 +89,42 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-314 · Another look past the flights: tables read whole, and states changed by hand
+
+The flights compare gauntpy with the ROM only in states their heroes play into, and a table only where a level draws
+from it. This looked past both. No difference it found has been seen in play.
+
+**How it looked.**
+
+* **The tables.** The 174 tables in `gauntpy.game` are in the ROM word for word. Those that come through gex (floor,
+  wall and hub stamps, palettes, and each object's picture, size and place) are now checked whole by
+  `tests/test_rom_tables.py`.
+* **Changed states.** `tools/state_fuzz.py` stops a flight, changes the same thing on both sides (RAM fields, objects,
+  heroes, monsters, or a jump to any level with any settings), runs both on, compares every frame, and puts both back.
+  It is the "altered states" check of a full run.
+* **The reviewed differences.** Each reason in the three review files was read again.
+
+**What differed, now as the ROM has it.**
+
+* **A hub's stamp with no beam, or with four** (0x5BA70). gex's `ff_map` has tile 0xFAE where the ROM has 0x4AE, a typo.
+  No maze has such a hub. gauntpy now reads the ROM's own table; gex, a repository of its own, is unchanged.
+* **A hero placed on a level is out of any transport** (0x48ECE). gauntpy left `player_tport_phase` alone, reviewed as
+  having no effect because the phase is always -1 by then. A level change forced in mid-transport shows it is not: the
+  hero arrived with the transport still counting. Letting a treasure or secret room's clock run out in mid-transport,
+  in 154 cases, did not bring it about, so whether play can is not known.
+* **The transport and thief effects run while their record has a picture** (0x471C6, 0x472D4). gauntpy also asked that
+  the count not be negative.
+* **The bonus multiplier is drawn as "0" plus its value** (0x45A1A). gauntpy stopped at 9; a party's cap is 8.
+* **The walk counter's test before a throw is signed** (0x47BB8), as are the ones after a step (0x4ABE0, 0x4ABF4).
+* **The next maze and level are taken as they stand** (0x4D8E2, 0x4D8EC). gauntpy had fallbacks for zero.
+* **The hurt timer just loses 6 a frame** (0x4020E), with no floor at 0. It is only ever loaded with 0x12.
+
+Three data-flow reviews went with them. Two differences stay, both past any value play reaches: a random wall's low mark
+compared unsigned when the current wall is 0xFFFF, and the sign of some timers at 0x8000 and above.
+
+Forty flights of changed states (21,168 trials) agree, as do all 50 flights, the 27 checks, 4,955 tests and all 87,233
+hero moves.
+
 ### S-313 · Names that match the documents
 
 gauntpy, `doc/05` and `doc/07` now call the same thing by the same name, so a name found in one can be searched for in

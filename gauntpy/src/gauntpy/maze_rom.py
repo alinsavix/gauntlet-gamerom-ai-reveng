@@ -22,7 +22,7 @@ from gex.palettes import (
 )
 from gex.rand import SeededRandom
 from gex.roms import GexError, coderom_get_bytes, slapstic_read_bytes
-from gex.wall import ff_get_stamp, wall_get_destructable_stamp, wall_get_stamp
+from gex.wall import wall_get_destructable_stamp, wall_get_stamp
 
 
 class MazeError(Exception):
@@ -75,6 +75,7 @@ def maze_record_read(location: MazeLocation) -> bytes:
 _FOOD_INVULN_PICTURES_ADDR = 0x58F20
 _FOOD_INVULN_PICTURES_COUNT = 3
 _food_invuln_pictures: tuple[int, ...] | None = None
+_FORCEFIELD_GFX_PTRS_ADDR = 0x5BA70
 _RANDOM_MAZE_FLAGS_ADDR = 0x57012
 _RANDOM_MAZE_FLAGS_COUNT = 13
 _random_maze_flags_table: tuple[int, ...] | None = None
@@ -90,6 +91,16 @@ def food_invuln_pictures_read() -> tuple[int, ...]:
         )
         _food_invuln_pictures = struct.unpack(f">{_FOOD_INVULN_PICTURES_COUNT}H", raw)
     return _food_invuln_pictures
+
+
+# ROM: infrastructure | Reads forcefield_gfx_ptrs and the stamps it points at; 0x5BA70 is data, not an entry.
+def forcefield_stamps_read() -> tuple[tuple[int, ...], ...]:
+    """The sixteen stamps of a forcefield hub, one for each set of beam directions (0x5BA70).
+
+    gex's copy (``ff_map``) has tile 0xFAE for 0x4AE in the hubs with no beam and with all four.
+    """
+    pointers = struct.unpack(">16I", coderom_get_bytes(_FORCEFIELD_GFX_PTRS_ADDR, 64))
+    return tuple(struct.unpack(">4H", coderom_get_bytes(pointer, 8)) for pointer in pointers)
 
 
 # ROM: infrastructure | Cached acquisition of all random-maze flag records; does not perform get_random_maze_flags selection or RNG work.

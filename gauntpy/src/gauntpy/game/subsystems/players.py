@@ -22,6 +22,7 @@ from ..constants import (
 )
 from ..coords import position_field
 from ..state import NUM_PLAYERS, GameState
+from ..words import signed_word
 from .input import fire_held, JOY_FIRE_BIT
 from .score import player_add_score_with_mult as player_add_score_with_mult, dialog_first_encounter
 from .score import player_inv_update as player_inv_update
@@ -157,8 +158,7 @@ def _player_shooting_input_update_one(state: GameState,
     # handler. A player cannot restart the throw while their fixed channel is
     # still occupied.
     if (state.player_shooting[player_index]
-            and (player.anim_counter & 0xFFFF)
-            <= _FIGHTING_ANIM_END[player_index]):
+            and signed_word(player.anim_counter) <= _FIGHTING_ANIM_END[player_index]):   # 0x47BB8, signed
         return
     state.reflect_count[player_index] = 4
     player.anim_counter = 0
@@ -185,7 +185,7 @@ def _advance_player_sprite(state: GameState, player_index: int, *,
     if not state.player_shooting[player_index]:
         return
 
-    previous_counter = player.anim_counter & 0xFFFF
+    previous_counter = signed_word(player.anim_counter)               # 0x4ABD2; the tests below are signed
     player.anim_counter = (previous_counter + 1) & 0xFFFF
     if previous_counter == _FIGHTING_ANIM_END[player_index]:
         player_create_shot(state, player_index)
@@ -514,7 +514,7 @@ def main_move_players(state: GameState) -> None:
                 # wind-up. Fire is armed only by main_handle_shots (0x47B72), which runs before
                 # this routine advances the demo record, so a demo throw starts a frame later.
                 throwing = (state.player_shooting[player_index]
-                            and player.anim_counter <= _FIGHTING_ANIM_END[player_index])
+                            and signed_word(player.anim_counter) <= _FIGHTING_ANIM_END[player_index])
                 if joystick & _JOY_DIRECTIONS != _JOY_DIRECTIONS and not throwing:
                     player.facing_dir = _FIGHT_DIRECTION_MAP[joystick >> 4 & 0x0F]   # 0x4A998
                 # 0x4A9A4-0x4A9BC: the latch holds the facing the fight began with, plus one, so
