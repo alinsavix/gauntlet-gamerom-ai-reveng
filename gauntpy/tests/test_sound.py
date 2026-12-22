@@ -123,7 +123,7 @@ def test_a_busy_fallback_reaches_the_log_only_when_the_drain_gets_it(monkeypatch
 
 def test_a_nonzero_holdoff_queues_directly_without_offering_the_byte(monkeypatch):
     """§11.1: "While speech traffic is active it skips the immediate attempt
-    and queues directly" -- 0x9049EE is read at 0x4AD7E before the send."""
+    and queues directly" -- 0x9049EE is read at 0x4AD7C before the send."""
     state = GameState()
     state.sound_holdoff = 5
     calls = {"n": 0}

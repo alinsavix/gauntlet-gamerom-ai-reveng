@@ -222,7 +222,7 @@ def pf_door_draw_xy(state: GameState, slot: int) -> None:
     elif door_class == 3:
         connected = left or right
     else:
-        # 0x5F8E4-0x5F938: a former junction may now be a straight run.
+        # 0x5F8E4-0x5F936: a former junction may now be a straight run.
         horizontal = (left or right) and not (up or down)
         vertical = (up or down) and not (left or right)
         connected = not (horizontal or vertical)

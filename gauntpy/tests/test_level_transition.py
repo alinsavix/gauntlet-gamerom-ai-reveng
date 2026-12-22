@@ -201,7 +201,7 @@ class TestPlayerExitSequence:
         assert state.alpha_ram == panel
 
     def test_timed_powers_expire_without_redrawing_the_panel(self):
-        """0x4A7FE-0x4A890 only clear the bits (and mark health for invulnerability)."""
+        """0x4A7FC-0x4A88C only clear the bits (and mark health for invulnerability)."""
         from gauntpy.game.subsystems.players import _power_timers_tick
 
         state = GameState()

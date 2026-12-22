@@ -89,6 +89,32 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-316 · The comments, read beside the ROM
+
+Every check compares code, and none reads a comment. gauntpy is there to be read in place of the assembly, so a comment
+that is wrong misleads just as code would. All of them in `gauntpy.game` were read, the addresses they cite were set beside
+the ROM's instructions there, and the tables beside the ROM's words. No game code changed, but for
+a constant only the tests used, which is now theirs.
+
+**What was wrong.** About three dozen statements, out of some 1,900 cited addresses and 133 tables that name one. Nearly
+every address and all the tables were right; the sentences around them had aged. The ones that would mislead:
+
+* **Shooting a mugger** (0x4B7F0) was said to slow it down or drag it back. The first ordinary shot makes it *faster*, as
+  fast as the thief; the next one kills it. `doc/` and `book/` did not mention this and now do.
+* **The short message boxes** (0x4C4D0-0x4C4F8) are used in play, not in attract mode.
+* **`thief_speed`'s** two values were named the wrong way round, though the code had them right.
+* **`monster_anim_moving_ptrs`** (0x40DDA) holds the walking pictures, not the attack.
+* **A generator's eight tries** take the cardinals from a random start on, then the diagonals, and last the cardinals it
+  skipped. Two comments said all four cardinals come first.
+* **Joining**: only a level's first hero takes a start cell, and the starting health comes with the coin.
+* **Descriptions of code that has gone**: a wall-damage table, an exit animation "left to the renderer", what the port "used
+  to" do, and routines said to be in files they have since left.
+
+**What stops it.** `tests/test_comments.py` checks that each name, file, issue and section a comment gives exists, that
+`module.name` is in that module, and that no cited address falls inside an instruction, which 63 citations here did
+and 23 in the tests and tools (most were ends of ranges). The last two checks cover those folders too. It cannot tell whether
+a sentence is true. The reading did that, once.
+
 ### S-315 · Another look: one routine at a time, at the limits it tests
 
 The flights and the altered states of S-314 play on for whole frames, so they meet a routine's limits only when play

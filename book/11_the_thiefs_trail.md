@@ -347,6 +347,11 @@ theft. It gives the visitor somewhere to retreat from an aligned attack.
 An arrow down the corridor remains dangerous, but the target need not
 continue obligingly toward it.
 
+When a shot does land, it kills a thief at once. A mugger survives the
+first ordinary shot, and that shot makes it faster: it runs at the
+thief's four pixels per update from then on. The second kills it. A
+supershot needs only one.
+
 ## What the loot actually contains
 
 Contact turns pursuit into escape and chooses the loss. The first theft
@@ -428,6 +433,8 @@ take, and where you might intercept its return.
   `0x35` for a key, and `multiplier × 500 × 64 + 0x30` for a score bag.
   Speed and allowance checks are at `0x4E516–0x4E566`; movement consumes
   the speed at `0x4EA36` and clamps centering steps at `0x4EB28–0x4EB68`.
+  A hero's shot is resolved at `0x4B784–0x4B80A`, with the mugger's extra
+  speed added at `0x4B7F0`.
   Arrival tests the start cell at `0x4DEFA`; the victim's exit calls
   `thief_exit` at `0x52C58`, and a moving exit removes the visitor at
   `0x5297E`. The three messages are shown from `0x4E40A`, `0x4E274` and

@@ -258,7 +258,7 @@ _COMPARED_ELSEWHERE = (
     ("logo_scroll_ptr", 0x904A10, 4), ("logo_anim_ptr", 0x904A20, 4),
     ("ptr_exit_openclose_anim", 0x90489C, 4), ("exit_count", 0x904A06, 2), ("seed", 0x904BFC, 2),
     *((f"active_mob_ids[{i}] (hero {i}'s slot)", 0x9048C8 + 2 * i, 2) for i in range(4)),
-    *((f"exit_slot_list[{i}]", 0x910740 + 2 * i, 2) for i in range(32)),
+    *((f"exit_pos_table[{i}]", 0x910740 + 2 * i, 2) for i in range(32)),
     *((f"cyclic_wall_assignments[{2 * i}-{2 * i + 1}]", 0x910600 + 2 * i, 2) for i in range(128)),
     *((f"forcefield_segment_table[{i}]", 0x910780 + 2 * i, 2) for i in range(64)),
     ("forcefield delay pointer", 0x904042, 4), ("player_redraw[0-1]", 0x904908, 2), ("player_redraw[2-3]", 0x90490A, 2),

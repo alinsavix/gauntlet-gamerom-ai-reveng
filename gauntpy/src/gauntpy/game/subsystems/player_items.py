@@ -41,14 +41,14 @@ _INVIS_TIMER_LOAD = 0x4B0
 
 #: POWER_REPULSE arms the repulsiveness countdown from the character-indexed
 #: table at ROM 0x5B72C (0x5181A).  Bit 9 is what 0x4185C tests to make a
-#: monster flee; doc/05 calls both the timer and this table "reflect", which is
-#: a different power (bit 10, type 0x38, read at 0x4B4B0 and with no timer).
+#: monster flee.  Reflection is a different power (bit 10, type 0x38, read at
+#: 0x4B4B0) and has no timer.
 _CHARACTER_REPULSE_TIMER_INIT = (0x038C, 0x04B8, 0x0260, 0x038C)
 
 #: POWER_SUPERSHOT adds eleven charges (0x51874 ``addi.b #$b``).
 _SUPERSHOT_CHARGES = 0x0B
 
-#: POWER_INVULN arms the 0x905F40 countdown with 0x384 frames (0x5189E).
+#: POWER_INVULN arms the 0x905F40 countdown with 0x384 frames (0x518A2).
 _INVULN_TIMER_LOAD = 0x384
 
 
@@ -89,9 +89,9 @@ _TREASURE_ROOM_MAZES = range(0x68, 0x73)
 # Records reached from *other* modules, listed so nobody re-wires them here:
 # record 4 ("COLLECT MAGIC POTION BEFORE PRESSING MAGIC") is main_handle_potions'
 # (0x470CC/0x47134, potions.py), record 7 ("SHOOTING POISON SLOWS MONSTERS") is a
-# shot-hit dialog (0x4B8FA/0x4BA50, shots.py), and record 15 ("AVOID ACID
+# shot-hit dialog (0x4B8FA/0x4BA50, shot_damage.py), and record 15 ("AVOID ACID
 # PUDDLES") comes from monster_playerhit's per-monster-type mask held in A4
-# (0x4986A/0x49A2C, monsters.py) rather than from any fixed literal.
+# (0x4986A/0x49A2C, monster_contact.py) rather than from any fixed literal.
 
 _DIALOG_FOOD = 0x00000001           # record 0, 0x51CDE / 0x51C00
 _DIALOG_KEYS = 0x00000008           # record 3, 0x51620
@@ -128,7 +128,7 @@ _FOOD_SPEECH_IDS = (
     (0x77, 0x76),           # Elf
 )
 
-#: Food pictures and effects verified against 0x51ADC-0x51CFE.
+#: Food pictures and effects verified against 0x51ADC-0x51CFC.
 _RANDOM_FOOD_PICTURE = 0x277B
 _POISONED_FOOD_PICTURE = 0x25ED
 _POISONED_POTION_PICTURE = 0x20FC
@@ -268,7 +268,7 @@ def door_open_start(state: GameState, door_slot: int, player_index: int) -> None
     main_open_doors(state)       # 0x51F9E
 
 
-# ROM: part game:0x511AC | Extracted key-spending door arm at 0x51DAE-0x51DE4 plus touched-MOB removal tail; not a door_traverse ray-march entry.
+# ROM: part game:0x511AC | Extracted key-spending door arm at 0x51DAE-0x51DE4 plus touched-MOB removal tail; not a routine of its own.
 def _door_unlock(state: GameState, door_slot: int, player_index: int) -> None:
     """The shared body of the ROM's key-opens-a-door path (0x51DAE-0x51DE4).
 
@@ -362,7 +362,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
     # ── Exit ──────────────────────────────────────────────────────────────────
     if obj_type in (int(MazeObjIds.EXIT), int(MazeObjIds.EXITTO6)):
         # 0x513DA, reached for both 0x10 and 0x11 through the dispatch table at
-        # 0x511EC.  Before an exit works, the ROM checks hpos bit 4
+        # 0x51200.  Before an exit works, the ROM checks hpos bit 4
         # (0x513E4 ``btst #4,$1(a0,d0.w)``): a set bit means this exit is a
         # *fake*.  Stepping on one shows record 30, removes only its MOB collision
         # record, and satisfies the "don't be fooled" objective -- but does not
@@ -479,7 +479,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         player_give_item_with_message(state, player_index, POWERUP_ITEM_ID[obj_type])
         initialize_player_temporary_power(state, player_index, obj_type)
         if obj_type == int(MazeObjIds.POWER_INVULN):
-            # 0x5189E arms ``invuln_timer`` (0x905F40), the word that blocks
+            # 0x518A2 arms ``invuln_timer`` (0x905F40), the word that blocks
             # damage and makes main_move_players drain health every eighth
             # frame (0x4A838-0x4A85E).  Its expiry clears this power's bit
             # (0x4A880).
@@ -559,8 +559,8 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         return -1
 
     # ── Food ──────────────────────────────────────────────────────────────────
-    # 0x51ADC-0x51CFE. The picture distinguishes ordinary, adaptive and poison
-    # food. The prior two-way test treated level-1 FOOD000 as poison.
+    # 0x51ADC-0x51CFC. The picture distinguishes ordinary, adaptive and poison
+    # food.
     if obj_type in (int(MazeObjIds.FOOD_DESTRUCTABLE),
                     int(MazeObjIds.FOOD_INVULN)):
         # 0x51ADC-0x51B76: count the foods one hero eats in a row, whatever the food. A hero
@@ -616,16 +616,16 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         else:
             sound_play(state, 0x0D)
         state.escape_timer = 0                           # 0x51D96: clr.w (a3)
-        # "Non-destructible" means shots cannot destroy it; collect() deletes
-        # both food types after a successful pickup.
+        # "Non-destructible" means shots cannot destroy it; eating
+        # removes both food types.
         _take_tile(state, tile_mob_slot, player_index)
         return -1
 
     # ── Locked treasure (type 0x2F) ───────────────────────────────────────────
-    # Not handled here, deliberately: the second dispatch table (0x511CE + type
-    # * 2) sends 0x2F to the unhandled tail at 0x51E60, exactly like an
-    # out-of-range type.  A chest is opened by *shooting* it -- shots.py's
-    # supershot treasure arm (0x4B80E) owns its destruction -- so walking into
+    # Not handled here, deliberately: the second dispatch table (0x5122A, from
+    # type 0x2E) sends 0x2F to the unhandled tail at 0x51E60, exactly like an
+    # out-of-range type.  A chest is opened by *shooting* it -- the supershot
+    # treasure arm in shot_damage.py (0x4B80E) owns its destruction -- so walking into
     # one with a key in hand must neither spend the key nor pay out.  Falling
     # through to the tail leaves the player blocked by it, which is the
     # behaviour the ROM has.
@@ -648,7 +648,7 @@ def _take_tile(state: GameState, slot: int, player_index: int) -> None:
     state.mobs.unlink_and_clear(slot)                       # 0x51E6A
 
 
-# ROM: part game:0x511AC | Hero proximity and idle-timer half of the taken-tile tail, 0x51E36-0x51E5C.
+# ROM: part game:0x511AC | Hero proximity and idle-timer half of the taken-tile tail, 0x51E36-0x51E58.
 def _tile_taken(state: GameState, player_index: int) -> None:
     from .shot_damage import dragon_player_proximity
 
@@ -713,7 +713,7 @@ def _treasure_award(state: GameState, player_index: int, value: int) -> None:
     _treasure_bonus_multiplier(state, player_index)
     sound_play(state, 0x26)                                # 0x51AB0
     player_add_score_with_mult(state, player_index, value)  # 0x51AC4
-    state.health_dirty[player_index] = 1                    # 0x51ACE
+    state.health_dirty[player_index] = 1                    # 0x51AD2
     state.escape_timer = 0                                  # 0x51882
 
 

@@ -1,7 +1,7 @@
 """The compositor's output type.
 
 **Representation chosen:** an RGBA raster wrapping a ``PIL.Image`` (mode
-``"RGBA"``). Rationale (a the renderer design decision -- the docs don't pin an
+``"RGBA"``). Rationale (a design decision -- the docs don't pin an
 implementation, only the logical 336x240 resolution, ``doc/01_hardware.md``
 §4):
 
@@ -18,7 +18,7 @@ implementation, only the logical 336x240 resolution, ``doc/01_hardware.md``
   (``Image.save``), rather than hand-rolling a PNG encoder.
 
 The one thing this type deliberately does NOT do is talk to pygame. The host
-shell (``render/host.py``) converts a ``Framebuffer`` to a pygame surface at
+shell (``host/shell.py``) converts a ``Framebuffer`` to a pygame surface at
 presentation time; nothing in this module imports pygame.
 """
 

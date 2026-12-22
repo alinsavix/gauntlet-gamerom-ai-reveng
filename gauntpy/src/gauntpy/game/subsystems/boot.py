@@ -83,7 +83,7 @@ def _init_ram_variables(state: GameState) -> None:
     state.secret_possible_start = 20
     # level_next_potion (0x904B7E) is cleared at 0x43320; level_next_treasure
     # (0x904B80) is not touched here -- it is armed the first time the cabinet
-    # reaches level 6 (maze_new_level_setup 0x438E4, ported in exits.py).
+    # reaches level 6 (maze_new_level_setup 0x438E4, ported in maze.py).
     state.level_next_potion = 0
 
 

@@ -46,7 +46,7 @@ def _camera_target(state: GameState) -> tuple[int, int]:
     min_x = max_x = state.scroll_x + CAM_X_SHIFT     # 0x46D0A
     min_v = max_v = 0x17C - state.scroll_y           # 0x46D16
 
-    # ROM: part game:0x46CAA | Shared one-maze wrap fold of each extent point against the window at 0x46D84-0x46DAC/0x46E16-0x46E3E.
+    # ROM: part game:0x46CAA | Shared one-maze wrap fold of each extent point against the window at 0x46D84-0x46DAA/0x46E16-0x46E3C.
     def fold(x: int, v: int) -> tuple[int, int]:
         if x < left:
             x += WORLD_PIXELS

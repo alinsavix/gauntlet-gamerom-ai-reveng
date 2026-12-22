@@ -10,9 +10,9 @@ Demo joystick bytes are active low, like the hardware.
 Reference: ``doc/04_game_subsystems.md`` §6 (all), §14.3;
 ``doc/generated/startup_attract_contracts.csv``; ``book/15_attract_and_demo.md``.
 
-Scope note. The four attract screens' *content* (high-score render, title logo,
-legend art) and the palette colour cycling in ``main_logo_updcolors`` are
-rendering, done by display.py and score.py. This module owns the state machine: the real recorded
+Scope note. This module owns the logo's records and colour cycling
+(``main_logo_updcolors``), the legend pages, and the state machine; score.py draws the
+high-score page, and display.py has the palettes. The state machine is the real recorded
 byte streams (transcribed from ROM 0x5818C+), screen rotation on the documented
 timers, the one-second input lockout that gates screen switching, the five
 interruption test blocks, and the three expiry outcomes at 0x44860-0x4491A
@@ -584,8 +584,8 @@ def _enter_legend(state: GameState) -> None:
 def _refresh_operator_settings(state: GameState) -> None:
     """0x444A4-0x444C2 -- re-read the operator configuration every 13th TITLE.
 
-    The ROM calls OS ``read_pricing`` (0x236) into ``two_player_mode`` and OS
-    ``read_config_word(0xC)`` (0x1A8) into ``game_settings``, so a change made in
+    The ROM calls OS ``get_coin_multiplier`` (0x236) into ``two_player_mode`` and OS
+    ``read_game_config`` (0x1A8) into ``game_settings``, so a change made in
     the operator menu takes effect without a reboot. Those two words are all it
     reads: the high scores, the maze rotation and the games counter stay as RAM
     has them, and so does the settings cache (0x904B94), which only boot copies.
@@ -609,11 +609,11 @@ def start_attract_screen(state: GameState, mode: int) -> None:
     resets the position counters to level 1 / maze 0 (0x4444E-0x4447A), and runs
     ``player_resetall`` (0x4446E) so a session that ended deep in the rotation
     cannot leak its heroes' inventory, powers, timers or status into the attract
-    screens.  TITLE additionally counts screens: every 13th one would re-read the
+    screens.  TITLE additionally counts screens: every 13th one re-reads the
     operator settings from EEPROM (0x4448E-0x444C2) and, when
     settings bit 14 (attract sound) is set, plays the Gauntlet II theme.
 
-    Per-screen *rendering* (high-score page, title logo, legend art) is display.py's and score.py's.
+    score.py draws the high-score page; the logo's records and the legend pages are drawn here.
     """
     state.game_mode = mode
     if state.dialog_timer:                         # 0x44438-0x44448

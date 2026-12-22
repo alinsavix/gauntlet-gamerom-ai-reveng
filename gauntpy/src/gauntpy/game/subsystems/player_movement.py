@@ -57,7 +57,7 @@ _PLAYER_CHARACTER_COLLISION_BLOCK_MATRIX = (
 )
 
 # player_speed_normal -- transcribed from ROM 0x580A8 (row76.bin offset
-# 0x180A8), 8 words indexed by ``character + 4 * extra_speed_power``.  Verified
+# 0x180A8), 8 words indexed by character, plus 4 with the extra-speed power.  Verified
 # by disassembly of main_move_players (0x4A92C-0x4A942): d2 = character, then
 # ``btst #0`` of player_powers (POWER_SPEED_BIT) adds 4, then the word is read
 # from 0x580A8.  Base: Warrior/Valkyrie/Wizard = 0x80, Elf = 0x100; with the
@@ -70,8 +70,8 @@ _PLAYER_SPEED_NORMAL = [0x80, 0x80, 0x80, 0x100, 0x100, 0x100, 0x100, 0x100]
 # non-zero (0x4A95C), so the rate word is a duty-cycle mask, not a divider:
 # Warrior/Wizard boost on every odd frame, the Valkyrie on three frames in
 # four, the Elf never -- until the extra-speed power swaps the halves, after
-# which only the Elf boosts.  This is the sub-pixel smoothing the port used to
-# drop, and it is the difference between 2 and 3 px/frame for a Warrior.
+# which only the Elf boosts.  So a Warrior steps 1 and 2 pixels by
+# turns.
 _PLAYER_ANIM_RATE = [0x01, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01]
 _PLAYER_SPEED_BOOST = 0x80
 # Mazes 0x73 and above (the treasure/secret rooms) bypass the tables entirely
@@ -507,7 +507,7 @@ def _probe_column(state: GameState, slot: int, cell: int, h: int, v: int) -> int
 
 
 # =============================================================================
-# Movable walls (0x427B4-0x42A64; "door_traverse" in doc/07)
+# Movable walls (0x427B4-0x42A64)
 # =============================================================================
 # One pixel per call. NO_OVERLAP says the push worked, the wall moved or dissolved; anything else
 # is the cell that stopped it, 0 at the maze's top and bottom edges. They measure with the
@@ -780,7 +780,7 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
         from .shot_damage import _MAZEOBJ_BASE_PICTURE_TBL
         from .shot_effects import tport_cycle_start
 
-        tport_cycle_start(state, slot, player_index)     # start_poof
+        tport_cycle_start(state, slot, player_index)
         roll = state.getrandom(8 + 2 * state.level_players_active)
         if state.game_mode == int(GameMode.DEMO):          # 0x52688
             reward = int(MazeObjIds.TREASURE_BAG)

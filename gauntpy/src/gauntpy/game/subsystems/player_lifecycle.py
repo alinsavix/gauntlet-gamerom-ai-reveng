@@ -368,15 +368,14 @@ def player_start_inner(state: GameState, player_index: int) -> int:
     ``obj_type`` becomes 0, as ``mob_create`` is passed at 0x48DB6, **not** a MONST_* type --
     ``main_move_monsters`` dispatches on ``obj_type``, so a monster type here would make the sim
     move and damage the hero (a bug the playable runner first hit, N-05). Rendering
-    keys off the picture, which the runner refines per-frame by character and
-    facing.  The state word takes the player index, which is what charges damage
+    keys off the picture, which ``player_animation`` sets each frame by character
+    and facing.  The state word takes the player index, which is what charges damage
     to the right hero once the record starts migrating between cells.
 
-    Multi-player: a start cell already claimed by another player's ``mob_slot``
-    is skipped, so up to four heroes take distinct PLAYERSTARTs when the maze
-    provides them.  A player joining a level already in progress is placed in an
-    empty cell next to a hero that is already in the maze, and that hero's
-    ``mob_slot`` *is* its current cell, so the scan starts from the record.
+    Only the first hero of a level takes the start that ``maze_scan_objects``
+    picked (0x48C10).  Everyone after is placed in an empty cell on screen next to
+    a hero already in the maze (0x48C1A-0x48C76), whose ``mob_slot`` *is* its
+    current cell, so the scan starts from the record.
     """
     if state.ptr_maze_data is None:
         return 0
@@ -499,11 +498,12 @@ def player_start_inner(state: GameState, player_index: int) -> int:
 def player_join_finalize(state: GameState, player_index: int) -> None:
     """0x48A36 -- set active status, play join sound, redraw HUD (§4.4).
 
-    Performs coin initialization when necessary, persists configuration,
-    sets status/on-level state, plays character join sound, redraws HUD,
-    calls speech_welcome.
+    In free play and in the demo a player with no status yet first goes through
+    ``player_coindrop`` (0x48A6A). Not modelled: in play (0x48A72) the ROM also starts
+    the OS play-time count (0x48A80), and past level 1 or in a secret room it notes the
+    level the player joined on (0x48AFE), which nothing reads.
 
-    The coin-initialisation half is ``player_coindrop`` (0x488CA, session.py), which
+    ``player_coindrop`` (0x488CA, session.py) gives the starting health. It
     also resets the low-health cadence timer, the spoken-warning latch and the
     speech spacing timer (0x48972-0x4898E) when the coin goes in.
     """
@@ -615,7 +615,7 @@ def _player_dies(state: GameState, player_index: int) -> None:
     # death_damage_counter is left alone: only player_start_inner (0x48E52) and the Death
     # dismissal (0x49A50) write it, so a dead hero's count stands until the hero joins again.
     # The low-health latch and its speech timer survive a death: a coin (0x42C46)
-    # or joining (0x48980) resets both, and food the latch alone (0x51D2C).
+    # or player_coindrop (0x48980) resets both, and food the latch alone (0x51D2C).
     _leave_death_drop(state, player_index, player.mob_slot)   # 0x467F2-0x46992
     # Inventory, powers, timers and status go; the character and the score
     # survive, so the ladder and the panel still have something to show.

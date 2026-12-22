@@ -607,7 +607,7 @@ def maze_for_level(level_number: int) -> int | None:
 
 
 # ---------------------------------------------------------------------------
-# Level-flag mirroring (maze_place_object 0x45E9A-0x45FD0)
+# Level-flag mirroring (maze_place_object 0x45E9A-0x45FCE)
 # ---------------------------------------------------------------------------
 #
 # Two of the level-flags longword's bits flip the whole maze as it is placed,
@@ -643,9 +643,9 @@ def level_flags_long(state: GameState) -> int:
     )
 
 
-# ROM: part game:0x45E40 | Extracted placement mirror block at 0x45F3E-0x45FD0, including wrap and sentinel gates; those interior addresses are not callable entries.
+# ROM: part game:0x45E40 | Extracted placement mirror block at 0x45F3E-0x45FCE, including wrap and sentinel gates; those interior addresses are not callable entries.
 def mirror_slot(state: GameState, slot: int) -> int:
-    """Apply the level's mirror flags to a packed slot (ROM 0x45F3E-0x45FD0).
+    """Apply the level's mirror flags to a packed slot (ROM 0x45F3E-0x45FCE).
 
     Horizontal first, then vertical -- the ROM's order, though each preserves
     the other's axis so it does not matter:
@@ -1425,9 +1425,8 @@ def maze_load_pickup_config(state: GameState, data: bytes) -> None:
             # doc/04 sec 5.5, verified by disassembly at ROM 0x43774-0x437D4:
             # level%400 > 297 -> get_random_maze_flags() then +0x30
             # (WrapV|WrapH) unless LFLAG4 bit 2 (TrapsLocal); > 200 -> random
-            # flags only; > 103 -> +0x30 unless TrapsLocal. The >103 TrapsLocal
-            # gate (ROM 0x437C8: btst #2,$3(a3); bne) was missing from the
-            # earlier reading -- it is the same gate as the >297 tier.
+            # flags only; > 103 -> +0x30 unless TrapsLocal (ROM 0x437C8:
+            # btst #2,$3(a3); bne), the same gate as the >297 tier.
             depth = levelnum % 400
             if depth > 297:
                 extra = get_random_maze_flags(state)
@@ -1539,7 +1538,7 @@ def maze_setupnew(state: GameState, data: bytes) -> None:
     for player in state.players:
         player.mob_slot = 0                                # 0x44B10-0x44B28
 
-    # 0x44B30-0x44B48: in a game the start screen or the reload has loaded the flags already.
+    # 0x44B30-0x44B46: in a game the start screen or the reload has loaded the flags already.
     if state.levelnum_current == LEVEL_SENTINEL or state.game_mode < 0:
         maze_load_pickup_config(state, data)
     state.floorcolor, state.wallcolor = data[6] >> 4, data[6] & 0x0F         # 0x44B4E-0x44B6C

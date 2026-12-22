@@ -95,8 +95,8 @@ _SPAWN_HPOS_CORRECTION = 4
 # ``monster_anim_idle_ptrs`` (0x40DB2) -- ten longword pointers, one per creature
 # type 0x12-0x1B, each naming a 64-word animation table laid out as eight
 # animation frames of eight directions.  Its sibling ``monster_anim_moving_ptrs``
-# (0x40DDA) holds the attack cycles and is zero for the four families that have
-# none (ghost, lobber, super sorcerer, IT).  The shared per-frame picture writer
+# (0x40DDA) holds the walking pictures and is zero for the four families that have
+# none of their own (ghost, lobber, super sorcerer, IT).  The shared per-frame picture writer
 # at 0x414A4-0x414B8 indexes the selected table with ``(state_byte & 0xFC) >> 1``
 # -- which is the MOB state word itself, animation counter in bits 5-3 and
 # direction in bits 2-0.
@@ -137,10 +137,10 @@ _MONSTER_WALK_PICTURES = {
 # tables of *twelve* entries each.  Entries 0-7 are the eight candidate cells in
 # the ROM's order -- up, right, down, left, then the four diagonals -- and 8-11
 # repeat 0-3.  That tail is what makes the scan a rotation: 0x49320 seeds the
-# counter with ``getrandom(4)`` and 0x4942C-0x49438 runs it to ``start + 7``
-# with no masking at all, so the four cardinals are always tried first,
-# cyclically from a random one, then the four diagonals, and any cardinal the
-# random start skipped comes back round at the very end.
+# counter with the ``getrandom(4)`` drawn at 0x49312 and 0x4942C-0x49438 runs it
+# to ``start + 7`` with no masking at all, so the cardinals from the start on are
+# tried first, then the four diagonals, and the cardinals the start skipped come
+# round at the very end.
 #
 # Entries 12-14 are *not* table data: the attract-mode seed of 7 (see
 # ``handle_generate``) runs the counter to 14 and each table reads three words
@@ -163,10 +163,10 @@ _GENERATOR_SPAWN_DIRECTION = (0, 2, 4, 6, 1, 3, 5, 7, 0, 2, 4, 6, 0x200, 0x500, 
 _GEN_START_BOUND = 4
 _GEN_CANDIDATE_COUNT = 8
 #: 0x492F8/0x492FC -- attract mode does not draw for the rotation start at all.
-#: The three ghost-generator families seed it at 7, every other family at 2.
+#: The three ghost generators seed it at 7, every other one at 2.
 _GEN_ATTRACT_START_GHOST = 7
 _GEN_ATTRACT_START_OTHER = 2
-#: 0x492EE-0x492F6 -- the family indices that take the 7 seed.
+#: 0x492EE-0x492F6 -- the generator indices that take the 7 seed.
 _GEN_ATTRACT_GHOST_FAMILIES = range(0, 3)
 
 # ``tile_occupancy_test`` (0x48F12).  A candidate cell has to sit strictly
@@ -244,12 +244,12 @@ def handle_generate(state: GameState, gen_slot: int, gen_type: int,
     randomness at all: ``monster_generation_retry_timer`` counts down and only a
     turn that drives it negative attempts anything, after which it is clamped to
     zero so every later turn does.  The start is then fixed -- 7 for the three
-    ghost-generator families, 2 for everything else -- which is how the demo
+    ghost generators, 2 for everything else -- which is how the demo
     stays reproducible frame for frame.
 
-    Either way the scan walks eight candidate cells (0x49320-0x49438): the four
-    cardinals cyclically from the start, then the four diagonals, then any
-    cardinal the start skipped.  Each is offered to ``tile_occupancy_test``,
+    Either way the scan walks eight candidate cells (0x49320-0x49438): the
+    cardinals from the start on, then the four diagonals, then the cardinals
+    the start skipped.  Each is offered to ``tile_occupancy_test``,
     which wants it empty *and* clear of nearby creatures; the first that passes
     takes the creature, facing the direction it was reached from.
     """

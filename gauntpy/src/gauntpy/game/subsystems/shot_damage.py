@@ -92,7 +92,7 @@ _PLAYER_PALETTE_MIN = 0xC
 # Monster "blinking / phased out" flag, hpos bit 4 (0x4BB92, 0x4BC70).
 _MONST_PHASED = 0x10
 
-# Player-hit parameters (LFLAG4 bits 0-1).  §26 / 0x4B058-0x4B172.
+# Player-hit parameters (LFLAG4 bits 0-1).  §26 / 0x4B058-0x4B170.
 _SHOT_STUN_ADD = 0x28
 _SHOT_STUN_MAX = 0x5A
 _SHOT_HURT_COOLDOWN = 0x12
@@ -645,11 +645,12 @@ def _handle_door(state: GameState, slot: int, shooter_id: int) -> int:
 
 # ROM: part game:0x4AF50 | Extracted thief/mugger projectile-hit branch at 0x4B784, not the thief removal callable.
 def _handle_playerstart(state: GameState, slot: int, shooter_id: int) -> int:
-    """0x4B784 -- shooting the thief either slows it or kills it.
+    """0x4B784 -- shooting the thief kills it, or speeds a mugger up.
 
     The thief MOB carries ``PLAYERSTART`` as its object type, so this is the
-    thief's own dispatch case.  A shot that finds the mugger already up to
-    speed only drags it back (0x4B7F0); everything else is a kill.
+    thief's own dispatch case.  A mugger still below the thief's speed
+    (0x200) survives an ordinary shot and runs one pixel a frame faster (0x4B7F0);
+    at that speed it dies, as it does to a supershot. The thief always dies.
     """
     if shooter_id >= 4:
         return _finish(state, slot, shooter_id)
@@ -798,7 +799,7 @@ def _handle_dragon(state: GameState, raw_target: int, slot: int,
 
 
 # =============================================================================
-# resolve_shot_hit -- the computed dispatch at 0x4B336
+# resolve_shot_hit -- the computed dispatch at 0x4B334
 # =============================================================================
 
 # The 62-entry displacement table at 0x4B338 collapses into these groups.

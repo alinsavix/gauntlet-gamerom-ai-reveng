@@ -43,7 +43,7 @@ _TRICK_NOGETHIT_MIN_LEVEL = 0x0C
 # same per-player progress bytes.
 CHALLENGE_FIRST = 0x50
 CHALLENGE_COUNT = 0x0E
-# Tasks 0x50-0x56 play in maze 115, 0x57-0x5D in maze 116 (0x44E1E-0x44E32).
+# Tasks 0x50-0x56 play in maze 115, 0x57-0x5D in maze 116 (0x44E1E-0x44E2E).
 _CHALLENGE_MAZE_SPLIT = 0x57
 
 # challenge_timer_base, ROM 0x57360 -- 14 words, the secret room's base duration
@@ -85,9 +85,9 @@ _SECRET_ROOM_BONUS = 0x1388
 # Secret rooms (§10.6): the level's trick, who wins it, and the challenge room
 # ---------------------------------------------------------------------------
 
-# ROM: part game:0x438AE | Secret objective and winner initialization block at 0x43916-0x4395C.
+# ROM: part game:0x438AE | Secret objective and winner initialization block at 0x43916-0x43958.
 def secret_new_level_setup(state: GameState) -> None:
-    """0x43916-0x4395C -- give the freshly loaded maze its secret objective.
+    """0x43916-0x43958 -- give the freshly loaded maze its secret objective.
 
     A secret room keeps the challenge it was entered with; an ordinary maze
     clears the objective and the winner, and then takes the maze header's trick
@@ -133,9 +133,9 @@ def secret_trick_set(state: GameState, player_index: int, trick_id: int,
     state.secret_tricks_flags[player_index] = value & 0xFF
 
 
-# ROM: part game:0x52B40 | Exit-time trick qualification and winner assignment at 0x52B60-0x52C4E, not secret_check_winner's challenge boundary.
+# ROM: part game:0x52B40 | Exit-time trick qualification and winner assignment at 0x52B60-0x52C46, not secret_check_winner's challenge boundary.
 def secret_trick_check(state: GameState, player_index: int) -> None:
-    """0x52B60-0x52C4E -- did this exiting player satisfy the level's trick?
+    """0x52B60-0x52C46 -- did this exiting player satisfy the level's trick?
 
     Each trick reads the player's progress byte, or a counter another subsystem
     keeps, and a pass writes the player into ``secret_player`` (0x52C46 copies

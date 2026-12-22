@@ -23,14 +23,13 @@ from .player_lifecycle import player_join
 # record themselves: ``tport_player_move`` (0x50690-0x506B8) is the worked
 # example -- ``game_mode`` non-zero selects ``move.w (demo_ptr),d0`` in place of
 # ``move.w player_input_raw,d0``, then both paths mask the same bits out of the
-# resulting word.  Writing the recorded byte into ``player_input_raw`` instead,
-# as this used to, hands the demo's joystick to every *other* reader of that
+# resulting word.  Writing the recorded byte into ``player_input_raw`` instead
+# would hand the demo's joystick to every *other* reader of that
 # array: ``_button_pressed``/``_direction_pressed`` in the attract interruption
-# tests see phantom presses (several recorded bytes have the active-low FIRE or
-# MAGIC bit clear), and ``input_debounce`` shifts them into the registers
-# ``main_start_game`` watches for a free-play join.  A demo that restarts the
-# attract screens or starts a game is exactly the failure that motivated the
-# split below.
+# tests would see phantom presses (several recorded bytes have the active-low FIRE or
+# MAGIC bit clear), and ``input_debounce`` would shift them into the registers
+# ``main_start_game`` watches for a free-play join: a demo would restart the
+# attract screens or start a game.
 
 _DEMO_RECORD_MESSAGE = 0xFF          # 0x4A59E
 _DEMO_RECORD_JOIN = 0xFE            # 0x4A5A2 falls through to the join branch

@@ -393,7 +393,7 @@ class TestMarkerPlacement:
 
     @pytest.mark.parametrize("object_type", WALLS)
     def test_every_solid_wall_type_gets_the_0x8000_marker(self, object_type):
-        """``players._slot_is_blocking`` recognises a wall by picture 0x8000
+        """The movement code recognises a wall by picture 0x8000
         alone, so a wall placed without it does not block. WALL_RANDOM is the
         one this catches: its ``mazeobj_base_picture_tbl`` entry is 0, and the
         ROM's marker branch is where the 0x8000 comes from.

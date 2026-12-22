@@ -119,7 +119,7 @@ POWERUP_ITEM_LINES = (
 GLYPH_KEY = 0xA1
 GLYPH_POTION = 0xA3
 
-# ``M_DUNGEON`` / ``character_glyph_rows`` -- ROM 0x574B8, five rows of
+# The word DUNGEON, from ``character_glyph_rows`` -- ROM 0x574B8, five rows of
 # twelve pre-baked cells written at alpha column 30, rows 0-4.
 DUNGEON_HEADER_GLYPHS = (
     (0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5),
@@ -175,7 +175,7 @@ CONTINUE_PROMPT_LINES = (
 TEXT_SCORE_PER_COIN = "SCORE PER COIN"   # 0x58002, column 6, row 14
 TEXT_SCORE_PER_COIN_POS = (6, 14)
 
-#: ``(character_class, column, row)`` for the four-way split, straight off the
+#: (character, column, row) for the four-way split, straight off the
 #: descriptors at 0x58004+ -- WARRIORS top left, ELVES top right, VALKYRIES
 #: bottom left, WIZARDS bottom right.
 HIGHSCORE_QUADRANTS = (

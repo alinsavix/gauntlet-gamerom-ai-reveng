@@ -18,7 +18,7 @@ def pf_replace(state: GameState, slot: int, obj_type: int) -> None:
     Replacing with floor takes the ROM's three-way branch at 0x5F352: a static
     tile marker (picture 0x8000/0x8001) only loses its picture and link words, so the
     cell keeps the H/V and state words a following ``shot_impact_spawn`` reads back; a
-    real MOB goes through ``mob_free``; an empty cell is left alone.  Stamping
+    real MOB goes through ``moblist_remove_and_clear``; an empty cell is left alone.  Stamping
     a new type uses ``maze._place_one``, the port's single reviewed copy of the
     ROM's tile write, which unlinks the previous occupant exactly as
     ``mob_place_tile`` (0x5F310) does.

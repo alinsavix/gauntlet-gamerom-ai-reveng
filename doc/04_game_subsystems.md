@@ -2245,6 +2245,12 @@ mugger; if that roll fails, bit 4 (thief already used) forces a mugger anyway.
 are the same per-frame movement units as the player speed table (Elf 0x100,
 others 0x80).
 
+**Shooting the visitor. Confidence: Verified** at 0x4B784–0x4B80A inside
+`resolve_shot_hit`. A hero's shot kills the ordinary thief. A mugger whose
+speed is not yet 0x200 survives an ordinary shot, which adds 0x80 to
+`ram.thief_speed` (0x4B7F0) and so brings it to the thief's 0x200; at that speed the
+next shot kills it. A supershot kills it at either speed.
+
 The two bit-4/bit-5 latches count successful theft variants, not deployments.
 Once both are set, `thief_timer_set` refuses another schedule. Therefore at
 most one ordinary thief and one mugger can successfully steal on a level, but

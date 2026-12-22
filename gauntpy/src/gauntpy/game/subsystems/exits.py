@@ -73,7 +73,7 @@ EXIT_FAKE_MARK = 0x10
 
 # exit_rotation_offset_by_count, ROM 0x5B7FC (row76.bin offset 0x1B7FC) -- 33 bytes indexed
 # by exit_count.  main_exit_move adds the selected entry to the open exit's
-# index in exit_slot_list to pick the next one (0x528D8-0x528EA).
+# index in exit_slots to pick the next one (0x528D8-0x528EA).
 _EXIT_ROTATION_OFFSET_BY_COUNT = [
     0, 1, 1, 2, 3, 3, 5, 3, 3, 5, 7, 5, 5, 5, 5, 7,
     7, 7, 7, 7, 7, 5, 7, 7, 7, 11, 11, 11, 11, 11, 11, 0, 0,
@@ -114,7 +114,7 @@ def main_exit_move(state: GameState) -> None:
     The ROM does not teleport a tile to a random cell (``maze_randomplace``,
     0x42E9A, is the *pickup* placer and is never called from here -- its only
     reference in the whole game ROM is ``maze_addrandompickups``' A3 at
-    0x43F7C).  Every exit the maze decoded is already in ``exit_slot_list``, and
+    0x43F7A).  Every exit the maze decoded is already in ``exit_slots``, and
     this call walks that list with the stride from 0x5B7FC, destroying the exit
     MOB at the old slot and creating it at the new one (0x528C2-0x52A58).
 
@@ -125,7 +125,7 @@ def main_exit_move(state: GameState) -> None:
       * timer reaches **0** -- the swap happens and sound 0x31 plays
         (0x528BC-0x52A58);
       * timer **negative** -- the open/close stamp animation advances one step
-        every fourth frame (``_exit_move_animate``, 0x52A5C-0x52AF8);
+        every fourth frame (``_exit_move_animate``, 0x52A5C-0x52AF6);
       * timer reaches **-0x20** -- the exit settles and the timer reloads to
         0x12C (0x52A74), so the true period between moves is 332 frames.
 
@@ -148,18 +148,17 @@ def main_exit_move(state: GameState) -> None:
     _exit_move_animate(state)                   # 0x52A5C
 
 
-# ROM: part game:0x5287C | Open/close descriptor animation and settled-floor reload at 0x52A5C-0x52AF8; 0x52A5C is not an inventory entry.
+# ROM: part game:0x5287C | Open/close descriptor animation and settled-floor reload at 0x52A5C-0x52AF6; 0x52A5C is not an inventory entry.
 def _exit_move_animate(state: GameState) -> None:
-    """0x52A5C-0x52AF8 -- the 32-frame open/close animation, then the reload.
+    """0x52A5C-0x52AF6 -- the 32-frame open/close animation, then the reload.
 
     While ``exit_move_timer`` is negative the ROM stamps one frame of the closing
     script over ``exit_close_id`` and one frame of the opening script over
     ``exit_open_id`` every fourth frame, indexed by ``(-exit_move_timer) >> 2``.  The
     scripts themselves are playfield stamp descriptors reached through
     ``ptr_exit_openclose_anim`` (0x90489C, set from 0x5B81C + floorpattern*0x40
-    at 0x44BAA) and drawn by ``pf_stamp_update`` (0x5E536) -- pixels, owned by
-    the renderer -- so what is modelled here is the step counter and the cadence it
-    gates, which is what makes an exit take 332 frames rather than 300 to move
+    at 0x44BAA) and written to playfield RAM by ``pf_stamp_update`` (0x5E536).
+    The animation is what makes an exit take 332 frames rather than 300 to move
     again.
 
     At -0x20 the exit settles: the timer reloads to 0x12C, the open exit gets its

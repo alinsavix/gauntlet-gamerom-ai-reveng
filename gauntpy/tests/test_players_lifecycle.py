@@ -51,6 +51,7 @@ from gauntpy.game.subsystems.input import JOY_LEFT, JOY_RIGHT, JOY_UP, JOY_DOWN
 # =============================================================================
 
 _DOOR_PICTURE = 0x9D48         # a live door's, as a level holds it
+_WHOLESOME_FOOD_PICTURE = 0x0963    # FOOD000
 
 
 def _active_state(game_mode: int = GameMode.NORMAL) -> GameState:
@@ -95,7 +96,7 @@ def _make_food_slot(state: GameState, destructable: bool = True,
                 else int(MazeObjIds.FOOD_INVULN))
     picture = (
         player_items._POISONED_FOOD_PICTURE if poisoned
-        else gp._WHOLESOME_FOOD_PICTURE
+        else _WHOLESOME_FOOD_PICTURE
     )
     state.mobs.create(slot, tile=picture, hpos=0, vpos=0, obj_type=obj_type)
     return slot
@@ -511,7 +512,7 @@ class TestPlayerTileInteract:
             (MazeObjIds.POWER_REPULSE,
              lambda: state.repulse_timer[0] == 0x04B8),     # 0x5181A
             (MazeObjIds.POWER_INVULN,
-             lambda: player.invuln_timer == 0x384),                  # 0x5189E
+             lambda: player.invuln_timer == 0x384),                  # 0x518A2
         )):
             slot = 40 + i
             state.mobs.create(slot, tile=1, hpos=0, vpos=0,
@@ -724,7 +725,7 @@ class TestDyingStatusSequence:
         return state
 
     def test_dying_is_a_countdown_not_a_count_up(self):
-        """0x49E12-0x49E1E decrements player_state_timer once per frame."""
+        """0x49E12-0x49E1C decrements player_state_timer once per frame."""
         state = self._setup_dying(0)
         p = state.players[0]
         p.state_timer = 3
@@ -2962,7 +2963,7 @@ class TestTreasureAttribution:
         assert state.score_display_timer[0] == 0x3C
 
     def test_locked_treasure_is_not_a_walk_in_pickup(self):
-        """Type 0x2F goes to the unhandled tail (0x511CE table -> 0x51E60).
+        """Type 0x2F goes to the unhandled tail (0x5122A table -> 0x51E60).
 
         A chest is opened by shooting it, so walking into one with a key in
         hand must neither spend the key nor credit a treasure.
@@ -3468,7 +3469,7 @@ class TestTimedPowerSemantics:
 
     def test_bit_13_is_a_damage_over_time_flag_not_invulnerability(self):
         """The 0x3B pickup arms 900 frames of 1-2 health lost every eighth
-        frame (0x5189E then 0x4A838-0x4A85E) -- the opposite of protection."""
+        frame (0x518A2 then 0x4A838-0x4A85E) -- the opposite of protection."""
         from gauntpy.game.constants import PlayerPower
 
         assert int(PlayerPower.INVULN) == 0x2000
@@ -4145,7 +4146,7 @@ class TestFakeExitObjective:
         assert state.secret_tricks_flags[0] == 0
 
     def test_exitto6_takes_the_same_branch(self, monkeypatch):
-        """0x511EC dispatches types 0x10 and 0x11 to the one arm."""
+        """0x511FC dispatches types 0x10 and 0x11 to the one arm."""
         state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         monkeypatch.setattr(level_transitions, "player_exit_sequence", lambda *a, **k: None)
@@ -5192,7 +5193,7 @@ class TestPostLoopIsNormalPlayOnly:
         # The cell next door, which the hero walks into on the tile pass.
         food_slot = p.mob_slot + 1
         state.mobs.hpos[p.mob_slot] = ((9 * 16 - 4) << 7) - 0x20
-        state.mobs.create(food_slot, tile=gp._WHOLESOME_FOOD_PICTURE,
+        state.mobs.create(food_slot, tile=_WHOLESOME_FOOD_PICTURE,
                           hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.FOOD_DESTRUCTABLE))
         gp.main_move_players(state)

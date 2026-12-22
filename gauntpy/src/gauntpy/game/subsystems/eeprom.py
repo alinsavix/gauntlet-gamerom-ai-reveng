@@ -360,7 +360,7 @@ def eeprom_load_config(state: GameState) -> None:
             setattr(state, name, getattr(image.rotation, name))
     eeprom_validate_rotation(state)
 
-    # 0x43070-0x43084: a count past the limit reads back as zero. The test is signed, so one of
+    # 0x43070-0x43080: a count past the limit reads back as zero. The test is signed, so one of
     # 0x8000 or more, which only a damaged part holds, is kept.
     games = image.games_played & 0xFFFF
     state.games_played_counter = 0 if GAMES_PLAYED_LIMIT < games < 0x8000 else games
@@ -370,7 +370,7 @@ def eeprom_load_config(state: GameState) -> None:
 def _install_factory_settings(state: GameState) -> None:
     """0x432E0-0x432FA -- the ROM word, minus bit 12, written back and cached.
 
-    The ROM's write-back is through OS ``write_config_word(0xC)``; here the
+    The ROM's write-back is through OS ``write_eeprom_setting`` (0x1C0); here the
     cache *is* the change-detection shadow ``eeprom_periodic_write`` compares
     against (0x904B94), so synchronising it is the same "the part now holds
     this" statement without a spurious flush.

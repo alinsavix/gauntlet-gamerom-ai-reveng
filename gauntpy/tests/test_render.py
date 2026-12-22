@@ -591,7 +591,7 @@ class TestSpriteKind:
 
     def test_the_thief_is_not_mistaken_for_a_hero(self):
         """The thief's MOB carries the PLAYERSTART object type too
-        (``thief._thief_spawn``), so only the player's own slot may claim a
+        (``thief._thief_deploy``), so only the player's own slot may claim a
         hero class."""
         from gauntpy.render.mobs import sprite_kind
 
@@ -1809,7 +1809,7 @@ class TestTheLayerNoLongerDropsEffectsAndDissolves:
 
     @classmethod
     def _place_effect(cls, state, slot, picture, width, height, palette):
-        """The placement ``shots._place_effect`` / ``shots._playfield_showscore``
+        """The placement ``shot_effects._place_effect`` / ``shot_effects.playfield_showscore``
         / ``players.handle_tport`` perform, in the port's own units: the
         source's cell, the effect's own size in ``mob_vpos`` and its own
         palette nibble in ``mob_hpos``.

@@ -66,7 +66,7 @@ SOUND_QUEUE_CAPACITY = 7
 #: whether or not the ring is empty. §11.2.
 SOUND_DRAIN_MAX_ATTEMPTS = 8
 
-#: sound_system_reset's holdoff reload -- 180 frames (0x42DDA). §11.3.
+#: sound_system_reset's holdoff reload -- 180 frames (0x42DD6). §11.3.
 SOUND_RESET_HOLDOFF = 0xB4
 
 #: Idle-timer reload after a successful status-query send -- 240 frames. §11.3.
@@ -124,7 +124,7 @@ def enqueue_sound(state: GameState, sound_id: int) -> None:
 def sound_play(state: GameState, sound_id: int) -> None:
     """0x4AD76 -- play a sound command. Called from all over the game.
 
-    §11.1: with the recovery holdoff (0x9049EE, tested at 0x4AD7E) clear, the
+    §11.1: with the recovery holdoff (0x9049EE, tested at 0x4AD7C) clear, the
     byte is offered straight to the board through ``try_send_sound_command``
     and an accepted command is **not** queued. A busy latch falls back to the
     ring (``enqueue_sound``, 0x4ADD6); a nonzero holdoff skips the immediate

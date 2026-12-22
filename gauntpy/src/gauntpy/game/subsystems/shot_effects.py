@@ -142,7 +142,7 @@ def tport_cycle_start(state: GameState, slot: int,
     )
 
 
-# 0x579F2, the second word of each ``score_popup_tbl`` record: the picture the
+# 0x579F2, the second word of each ``score_popup_picture_table`` record: the picture the
 # floating score sprite shows.  Entry 0 is the plain "points" burst the shot
 # code raises; 1-9 and 10-14 are the score-value and bonus popups.
 _SCORE_POPUP_PICTURE_TABLE = (

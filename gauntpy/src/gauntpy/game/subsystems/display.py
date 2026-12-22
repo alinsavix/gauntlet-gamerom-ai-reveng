@@ -45,7 +45,7 @@ _LARGE_GLYPH_QUADS = (
 )
 
 
-# teleff_palette, ROM 0x5ACFE. init_display (0x4356C-0x4357C) copies all
+# ROM 0x5ACFE. init_display (0x4356C-0x4357C) copies all
 # sixteen words to playfield palette 4 at 0x910580.
 PLAYFIELD_PALETTE4_INIT = (
     0x0000, 0x0000, 0x4FEC, 0x5F00, 0x8F00, 0xCF20, 0xFF20, 0xEFFF,
@@ -190,7 +190,7 @@ LOGO_INNER_TIMER_INIT = 0x0002  # ROM 0x5BA6A
 LOGO_BRIGHT_MIN = 0x0002        # ROM 0x5BA6C
 LOGO_BRIGHT_MAX = 0x000F        # ROM 0x5BA6E
 
-# vscroll_alpha_gradient, ROM 0x405E8. game_vblank 0x40304-0x40324 folds
+# vscroll_alpha_gradient, ROM 0x405E8. game_vblank 0x40304-0x40320 folds
 # frame_counter & 0xFC around 0x80 and writes the selected word to alpha color
 # RAM 0x91002E (palette 5, color 3), animating the dungeon logo in the HUD.
 VSCROLL_ALPHA_GRADIENT = rom_words("""
@@ -399,7 +399,7 @@ def update_title_logo_colors(state: GameState) -> None:
             state.logo_bright_accum = LOGO_BRIGHT_MIN
             state.logo_color_dir = -state.logo_color_dir
             state.logo_bright_accum += state.logo_color_dir
-            # 0x4DDAC-0x4DDCA: read the word at logo_anim_ptr and step past it; if the word
+            # 0x4DDAC-0x4DDC6: read the word at logo_anim_ptr and step past it; if the word
             # it now points at is the table's zero, it goes back to the start.
             state.logo_color_cur = LOGO_BRIGHTNESS_SEQUENCE[
                 state.logo_color_index

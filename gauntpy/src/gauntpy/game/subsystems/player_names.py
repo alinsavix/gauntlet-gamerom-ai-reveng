@@ -20,7 +20,7 @@ _GAME_OVER_TIMEOUT = 0x0258
 
 # Name entry (0x49DE6).  The joystick feeds a signed velocity accumulator
 # clamped to +-0xA0 (0x49E4E/0x49E70); the repeat delay it produces is
-# ``(0xA0 - |velocity|) >> 5 + 8`` (0x49F38-0x49F60), i.e. 13 frames per step at
+# ``(0xA0 - |velocity|) >> 5 + 8`` (0x49F38-0x49F60), i.e. 12 frames per step at
 # a fresh push down to 8 once the stick has been held for a while.
 _NAME_ENTRY_VELOCITY_LIMIT = 0xA0
 _NAME_ENTRY_REPEAT_SHIFT = 5
@@ -321,7 +321,7 @@ def _name_entry_finish(state: GameState, player_index: int) -> None:
 def player_death_sequence(state: GameState, player_index: int) -> None:
     """0x49DE6 -- the status-0x04 per-frame handler (§4.1, player lifecycle).
 
-    **Exact timing, ROM-verified.**  0x49E12-0x49E1E is a
+    **Exact timing, ROM-verified.**  0x49E12-0x49E1C is a
     *countdown*: ``player_state_timer`` (0x904A26) is decremented once per
     frame while it is non-zero, and the state ends when it reaches zero
     (0x4A06C).  There is no fixed 0x40 death animation anywhere in the

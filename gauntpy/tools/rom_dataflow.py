@@ -588,7 +588,7 @@ def _is_field(node: ast.AST, names: set[str], owners: dict[str, str]) -> bool:
 
 
 def _field_of(node: ast.AST, names: set[str], owners: dict[str, str]) -> str | None:
-    """The field an expression's value is, through any indexing: ``state.f``, ``state.f[i][j]``."""
+    """The field an expression's value is, through any indexing: ``state.field``, ``state.field[i][j]``."""
     while isinstance(node, ast.Subscript):
         node = node.value
     return node.attr if _is_field(node, names, owners) else None

@@ -68,8 +68,8 @@ from .shot_state import (
 )
 
 # Off-screen disposal window (0x47716-0x477B8), in native position units.
-_SCREEN_H_BIAS = 0x08            # ROM scroll_hpos_origin = (pf_hscroll - 8)<<7
-_SCREEN_V_REF = 0x108            # ROM scroll_vpos_origin = (0x108 - pf_vscroll)<<7
+_SCREEN_H_BIAS = 0x08            # the ROM takes (horizontal scroll - 8) << 7
+_SCREEN_V_REF = 0x108            # the ROM takes (0x108 - vertical scroll) << 7
 _SCREEN_W = 0x7400
 _SCREEN_W_TOL = 0x8400
 _SCREEN_H = 0x7800
@@ -132,9 +132,9 @@ def _remove_shot(state: GameState, shooter_id: int) -> None:
     state.mobs.vpos[slot] = 0
 
 
-# ROM: part game:0x474F6 | Extracts projectile animation/lifetime decrement and reload at 0x475D0-0x47620.
+# ROM: part game:0x474F6 | Extracts projectile animation/lifetime decrement and reload at 0x475D0-0x4761E.
 def _advance_counter(state: GameState, shooter_id: int) -> int:
-    """0x475D0-0x47620 -- predecrement, reload from ``shot_counter_reload``."""
+    """0x475D0-0x4761E -- predecrement, reload from ``shot_counter_reload``."""
     counter = signed_word(state.shot_anim_lifetime_counter[shooter_id] - 1)
     if counter < 0:
         if shooter_id < 4:

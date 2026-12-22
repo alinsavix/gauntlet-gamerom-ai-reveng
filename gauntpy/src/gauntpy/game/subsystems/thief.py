@@ -31,7 +31,7 @@ THIEF_ENTER_OK = 16
 THIEF_ENTER_OK_MUGGER = 32
 THIEF_IS_MUGGER = 128
 
-# thief_speed / mugger_speed, ROM 3*0x80 and 4*0x80 native position words.
+# thief_speed by variant, native position words: the mugger 3 pixels, the thief 4.
 _SPEED_MUGGER = 0x180
 _SPEED_THIEF = 0x200
 _THIEF_MAZE_LIMIT = 0x73
@@ -65,7 +65,7 @@ _UNSET_ROUTE_ROW_DELTA = 0
 _PATH_GRID_COLUMNS = 44
 _PATH_GRID_ROW_STRIDE = 0x80
 
-#: 0x5B66E, read by ``_route_cell_is_traversable`` (0x4FA50/0x4FA70).
+#: 0x5B66E, read by ``_route_cell_is_traversable`` (0x4FA54/0x4FA74).
 _MAZE_OBJECT_TRAVERSABILITY_FLAGS = (
     1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0,
     0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -74,8 +74,7 @@ _MAZE_OBJECT_TRAVERSABILITY_FLAGS = (
 )
 #: 0x5B6AE, indexed by the candidate cell's object type with ``tst.b (a0,d0.w)``
 #: at 0x4F8EC.  The type comes out of ``mob_link`` bits 15-10, so every one of
-#: the 64 values is reachable and the table has to be exactly 64 bytes long:
-#: a short transcription silently raised IndexError on the two highest types.
+#: the 64 values is reachable and the table has to be exactly 64 bytes long.
 #: Indices 46-59 -- TREASURE through POWER_INVULN, i.e. every pickup including
 #: POWER_SUPERSHOT -- are 1, and so is 61 (HIDDENPOT); MONST_DRAGON (60),
 #: TRANSPORTER (62) and FORCEFIELDHUB (63) are 0, so the thief walks over a
@@ -402,7 +401,7 @@ def _thief_delay_frames(state: GameState) -> int:
     player = state.players[state.thief_victim]
     wealth = (player.score >> 13) // max(1, player.coincount)   # 0x4E584 divu; a victim has a coin
     level_delta = min(state.levelnum_current - 6, 100)              # 0x4E59A-0x4E5A2, no floor
-    # The ROM halves and fifths it with asr (0x4E5A6, 0x4E5E6), as >> does for a negative.
+    # The ROM divides it by 2 and by 32 with asr (0x4E5A6, 0x4E5E6), as >> does for a negative.
     if state.mazenum_current >= 0x68:
         wealth = min(wealth, 5)
         decrement = 3 - (level_delta >> 5)
@@ -662,7 +661,7 @@ def thief_remove_and_drop_loot(
     tport_cycle_start(state, drop_slot, effect_player)               # 0x4F650
     state.mobs.unlink_and_clear(current_slot)                        # 0x4F65C
 
-    # 0x4F662-0x4F6A6 tears down an in-flight thief transporter transition
+    # 0x4F662-0x4F6A0 tears down an in-flight thief transporter transition
     # before creating the replacement pickup.
     if state.tport_frame_counter >= 0:
         transition_slot = state.tport_transition_mob
@@ -1129,7 +1128,7 @@ def thief_find_aligned_shooter(state: GameState) -> int:
     """0x4FCF0 -- return the first player shot that is exactly on the thief's ray."""
     slot = _slot_for_thief(state)
     thief_x = hpos_x(state.mobs.hpos[slot])
-    # 0x4FD14-0x4FDCA: the V words themselves, shifted down to 9 bits and subtracted, not screen
+    # 0x4FD14-0x4FDC8: the V words themselves, shifted down to 9 bits and subtracted, not screen
     # rows. A shot below the bottom edge (V just under 0, 0x1FE here) is then far below the
     # thief, where a screen row folded into the playfield would put it far above.
     thief_v = vpos_v(state.mobs.vpos[slot])
@@ -1332,7 +1331,7 @@ def _centring_step(state: GameState, speed: int) -> tuple[int, int, int]:
     current, target = state.thief_current_pos, state.thief_next_pos
     dh = ((target & 0x1F) << 11) - 0x200 - position_field(state.mobs.hpos[current])
     dv = ((((target & 0x3E0) ^ 0x3E0) << 6)) - position_field(state.mobs.vpos[current])
-    if dh > 0x1000:                                  # 0x4EAA6-0x4EAC0
+    if dh > 0x1000:                                  # 0x4EAA6-0x4EABE
         dh -= 0x10000
     elif dh < -0x1000:
         dh += 0x10000

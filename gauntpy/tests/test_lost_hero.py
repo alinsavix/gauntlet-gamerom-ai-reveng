@@ -118,7 +118,7 @@ def test_a_creature_touching_a_record_charges_the_player_its_state_word_names():
 
 
 def test_the_thief_sees_a_shot_fired_below_the_bottom_edge():
-    """0x4FD14-0x4FDCA subtract the V words, so a lost hero's shot below row 31 is below the thief.
+    """0x4FD14-0x4FDC8 subtract the V words, so a lost hero's shot below row 31 is below the thief.
 
     Seed 1502, frame 12,515: the lost hero fires down from (0, 0), the shot stands at V 0xFF09,
     and the thief, two rows up the maze's left edge and walking up, starts a dodge.

@@ -41,7 +41,7 @@ from .score import dialog_first_encounter
 # =============================================================================
 
 # Magic-press edge: the same (reg & 0x1F) == 0x1C pattern main_start_game
-# matches, tested for potions at 0x47020 (§ potions docstring, §6.4).
+# matches, tested for potions at 0x47024 (§ potions docstring, §6.4).
 _MAGIC_EDGE_MASK = 0x1F
 _MAGIC_EDGE_VALUE = 0x1C
 
@@ -82,7 +82,7 @@ _MONSTER_KILL_SCORE_BY_MULTIPLIER = (0, 10, 20, 30, 40, 50, 60, 70, 80, 8, 1, 4,
 # In the ROM the potion pass is a branch *instead of* the ordinary body of
 # ``monsters_everything`` (0x40EA6 -> 0x41532), reached from
 # ``main_move_monsters`` (0x49034) right after it recomputes those origins at
-# 0x49052-0x49072. Gauntpy uses the same alternate pass; direct test callers
+# 0x49052-0x49070. Gauntpy uses the same alternate pass; direct test callers
 # also re-anchor here.
 
 
@@ -163,7 +163,7 @@ def main_handle_potions(state: GameState) -> None:
             # effect handling; potion_blast will retain that provenance while it
             # adds its per-target Magic-power selector.
             state.potion_player = p.index
-            # 0x47084-0x47098 selects color 3 of the triggering player's alpha
+            # 0x47084-0x47094 selects color 3 of the triggering player's alpha
             # palette. VBLANK copies this latch into playfield color 0/8.
             state.playfield_color_latch = ALPHA_PALETTE_INIT[p.index * 4 + 7]
             p.potionsnum -= 1
@@ -181,7 +181,7 @@ def main_handle_potions(state: GameState) -> None:
         sound_play(state, _SOUND_POTION_UNAVAILABLE)
 
 
-# ROM: part game:0x46FEA | Extracts normal debounce and demo-record Magic tests at 0x47020-0x47048.
+# ROM: part game:0x46FEA | Extracts normal debounce and demo-record Magic tests at 0x47024-0x47048.
 def _magic_press_edge(state: GameState, player_index: int) -> bool:
     if state.game_mode != GameMode.NORMAL:
         # 0x4702E-0x47048 reads bit 0 directly from the current demo record.
@@ -271,7 +271,7 @@ def _potion_scan_order(state: GameState, start_slot: int) -> Iterator[int]:
 
     0x41532 starts at ``start_slot`` (the chain head when 0).  Each entry's
     link is read before it is processed (0x41542), and a zero link wraps to
-    the head (0x416F6).  The scan stops when the next entry is
+    the head (0x416F8).  The scan stops when the next entry is
     ``monster_iter_ptr`` (0x41702), which it does not process -- unless it
     destroyed the marker itself on the way.  Then 0x416CA-0x416E6 makes the
     marker's predecessor (the chain's tail for the head) the new marker, and

@@ -427,8 +427,8 @@ def main_start_game(state: GameState) -> None:
     Fire; that was a documented correction.
 
     For each player with SELECT status and a settled Magic press:
-      - Commits the pending character.
-      - Awards a starting health of 800.
+      - Commits the pending character. Its health came with the coin
+        (``player_coindrop``).
       - Spawns the hero through ``player_start_inner`` (0x48BEC) and finalizes
         the join through ``player_join_finalize`` (0x48A36), so the panel,
         welcome speech and ``level_players_active`` all follow the ROM's path.

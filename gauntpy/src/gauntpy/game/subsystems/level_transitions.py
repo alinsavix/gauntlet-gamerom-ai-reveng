@@ -206,7 +206,7 @@ def player_exit_sequence(state: GameState, player_index: int,
     from .level_state import in_bonus_room
     from .secret_rooms import secret_trick_check
 
-    secret_trick_check(state, player_index)        # 0x52B60-0x52C4E
+    secret_trick_check(state, player_index)        # 0x52B60-0x52C46
 
     if player_index == state.thief_victim:         # 0x52C50-0x52C58
         from .thief import thief_exit

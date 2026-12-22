@@ -675,7 +675,7 @@ class TestExitOneOf:
         assert state.exit_open_id == 700, "the third exit was drawn, not the first"
 
     def test_losing_exits_are_removed_without_the_fake_flag(self):
-        """Exit1of: only one of several exits is real (0x43EBC mob_remove)."""
+        """Exit1of: only one of several exits is real (0x43EBC)."""
         state = self._three_exits(fake=False)
         maze_scan_objects(state, SCAN_EXITS)
         assert state.exit_open_id == 64
@@ -820,7 +820,7 @@ class TestExitMove:
 
 
 class TestExitMoveAnimation:
-    """0x52A5C-0x52AF8 -- the 32-frame open/close phase and the late reload."""
+    """0x52A5C-0x52AF6 -- the 32-frame open/close phase and the late reload."""
 
     def test_swap_does_not_reload_immediately(self):
         state = _exit_moves_state(timer=1)
@@ -1253,7 +1253,7 @@ def _trick_state(trick: int, *, level: int = 12) -> GameState:
 
 
 class TestSecretNewLevelSetup:
-    """maze_new_level_setup's objective block (0x43916-0x4395C)."""
+    """maze_new_level_setup's objective block (0x43916-0x43958)."""
 
     def test_counter_expired_takes_the_maze_header_trick(self):
         state = GameState()

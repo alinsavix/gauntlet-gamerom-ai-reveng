@@ -32,7 +32,7 @@ def test_every_word_the_lockstep_compares_has_a_name():
         assert field in names[(address + first * stride) & ~1], field
     assert names[0x904BFC] == "seed"
     assert names[0x904A20] == names[0x904A22] == "logo_anim_ptr"
-    assert names[0x910742] == "exit_slot_list[1]"
+    assert names[0x910742] == "exit_pos_table[1]"
 
 
 def test_byte_fields_that_share_a_word_both_name_it():

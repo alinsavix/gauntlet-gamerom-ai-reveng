@@ -175,9 +175,9 @@ class PlayerPower(IntEnum):
     TRANSPORT = 0x0800    # ID 9,  MazeObjIds.POWER_TRANSPORT (0x39)
     SUPERSHOT = 0x1000    # ID 10, MazeObjIds.POWER_SUPERSHOT (0x3A)
     # ID 11, MazeObjIds.POWER_INVULN (0x3B).  Its arm loads the 0x905F40
-    # countdown with 900 frames (0x5189E), the only write that arms that word.
+    # countdown with 900 frames (0x518A2), the only write that arms that word.
     # While it runs, monster contact (0x497EE), shots (0x4B05E), forcefields
-    # (0x4AA50) and stun floors (0x512D0) do nothing, and the flat drain stops
+    # (0x4AA50) and stun floors (0x512D4) do nothing, and the flat drain stops
     # (0x4674E), but main_move_players takes one health every eighth frame, two
     # when frame-counter bit 3 is clear (0x4A838-0x4A85E): about 170 health over
     # fifteen seconds.  Nothing reads this bit; it is cleared when the countdown

@@ -495,9 +495,9 @@ def highscore_table_init(state: GameState) -> None:
             state.eeprom_write_timer = 1
 
 
-# ROM: part game:0x49BD0 | Factory-fill loop at 0x49C24-0x49CB2, shared with Python's lazy ladder accessor.
+# ROM: part game:0x49BD0 | Factory-fill loop at 0x49C24-0x49CB0, shared with Python's lazy ladder accessor.
 def _fill_ladders(state: GameState, *, reset: bool = False) -> None:
-    """0x49C24-0x49CB2 -- fill each ladder from its first blank entry."""
+    """0x49C24-0x49CB0 -- fill each ladder from its first blank entry."""
     for character, records in enumerate(FACTORY_HIGHSCORE_RECORDS):
         ladder = state.high_scores[character]
         if reset or not ladder or not ladder[0][0]:
@@ -774,7 +774,7 @@ def draw_player_health(state: GameState, player_index: int) -> None:
 #: not the record number -- is what 0x4C63C tests (``cmp.l #$59D80,4(a3)``)
 #: before drawing the numeric field, so the port compares the same way.
 DIALOG_NUMERIC_LINE = "  PLAYER LOSES    HEALTH  "
-#: 0x4C654-0x4C674: ``display_number(column + 0xF, row, value, 2, 1, attr)``.
+#: 0x4C654-0x4C674: ``display_decimal_value(column + 0xF, row, value, 2, 1, attr)``.
 DIALOG_NUMERIC_COLUMN = 0x0F
 DIALOG_NUMERIC_WIDTH = 2
 
@@ -983,8 +983,8 @@ def _dialog_line(line: str, numeric_value: int) -> str:
     After each record line is drawn, the ROM compares the record's *second*
     string pointer against 0x59D80 and, when they match, draws a two-digit
     right-aligned decimal field over that line at ``column + 0xF`` in the
-    player's palette shifted by +0x1000 (``display_number``, OS 0x260, width 2,
-    padding mode 1).  The line the pointer names is
+    player's palette shifted by +0x1000 (``display_decimal_value``, OS 0x260,
+    width 2, padding mode 1).  The line the pointer names is
     ``"  PLAYER LOSES    HEALTH  "``, whose columns 15-16 are the blank gap
     between the two words -- so records 8-15 all read "PLAYER LOSES nn HEALTH"
     with the damage the caller passed in.  Every other line is drawn as it is.
@@ -1013,7 +1013,7 @@ def dialog_first_encounter(
     * a box already on screen is force-expired by setting ``dialog_timer`` to 1
       and calling ``main_msgbox_countdown``;
     * the mask's bit number selects the record; the 0x5A300 bank is used only
-      when Reduce Text is set *and* ``game_mode`` is negative;
+      when Reduce Text is set *and* ``game_mode`` is not negative (0x4C4D0-0x4C4F8);
     * a NULL record returns 0 without showing anything;
     * the box is 3 rows plus one per extra line, drawn in the player's text
       palette shifted by -0x1000, and sound 0x1C plays;
@@ -1154,7 +1154,7 @@ def _transition_picture(step: int) -> int | None:
 
 # ROM: part game:0x4715E | Extracted thief transition pass inside main_score_update; transporter/path calls are ordinary callees and not additional body correspondences.
 def _advance_thief_transition(state: GameState) -> None:
-    """Part 1b (0x471BA-0x472C6) -- the thief's transporter dissolve.
+    """Part 1b (0x471BA-0x472C4) -- the thief's transporter dissolve.
 
     Gated on the shared animation MOB (slot 0x1D) having a picture. The counter
     at 0x904BD6 advances every frame; milestones act on even counts only.
@@ -1213,7 +1213,7 @@ def _advance_thief_transition(state: GameState) -> None:
 # ROM: part game:0x4715E | Extracted per-player transporter milestone loop from main_score_update.
 # ROM: merged game:0x50616,game:0x50B88 | Inlines tport_player_flash's save/0x1709 replacement and tport_restore_player_picture's restore; Python also clears the saved slot.
 def _advance_player_transition(state: GameState, player_index: int) -> None:
-    """Part 2 (0x472CA-0x473C0) -- one player's transporter transition.
+    """Part 2 (0x472CA-0x473BC) -- one player's transporter transition.
 
     Identical milestone machine to part 1b, per player, on the animation MOB at
     slot 25+i and the phase counter ``player_tport_phase[i]`` (0x904BCE). The

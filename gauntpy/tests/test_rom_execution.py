@@ -1261,7 +1261,7 @@ def test_a_potion_blast_matches_the_rom(seed):
     state = GameState(game_mode=GameMode.NORMAL)
     hero = _cell(rng.randrange(2, 30), rng.randrange(2, 30))
     # The hero's own record keeps the chain from emptying: a scan that destroys
-    # the last record there spins on slot 0 for ever (0x416F6).
+    # the last record there spins on slot 0 for ever (0x416F8).
     _hero(state, 0, hero, character=rng.randrange(4))
     state.level_players_active = 1
     # Around the camera, which half the time straddles the maze's top and bottom
@@ -1530,7 +1530,7 @@ def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant, monkeypatch):
 @pytest.mark.parametrize("mode", [GameMode.SCORES, GameMode.LEGEND, GameMode.DEMO])
 def test_an_attract_maze_clears_the_last_games_trick_as_the_rom_does(mode):
     """The high scores (0x4A146), the legend (0x4CD60) and the demo (0x44A06) load their mazes
-    through maze_new_level_setup (0x438AE), whose 0x43916-0x4395C clears the trick and the winner
+    through maze_new_level_setup (0x438AE), whose 0x43916-0x43958 clears the trick and the winner
     and takes the attract maze's header byte. Seed 11752: a game ended on trick 0x11, and gauntpy
     kept it into the high-score page."""
     from gauntpy.game.subsystems.attract import start_attract_screen

@@ -597,7 +597,7 @@ class TestTilePickupsStillFireOnTheEntryEdge:
         player = _spawn(state, 0, start)
         food = start + 1
         state.mobs.create(
-            food, tile=gp._WHOLESOME_FOOD_PICTURE,
+            food, tile=0x0963,
             hpos=encode_hpos(11 * 16), vpos=encode_vpos_at_y(10 * 16),
             obj_type=int(MazeObjIds.FOOD_DESTRUCTABLE),
         )

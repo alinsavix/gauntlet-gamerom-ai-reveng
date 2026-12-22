@@ -246,8 +246,8 @@ def _shot_gate_word(state: GameState, slot: int) -> int:
 
 # Per-direction muzzle offsets, raw ROM position words indexed by the ROM
 # compass.  ``monster_shot_spawn_h_offset`` (0x57B98) / ``..._v_offset``
-# (0x57BA8) are the demon pair, ``lobber_shot_spawn_h/v_offset`` (0x57BB8/
-# 0x57BC8) the lobber pair.  Every entry is a multiple of 0x100 -- a whole
+# (0x57BA8) are the demon pair, ``lobber_shot_spawn_h_offset`` (0x57BB8) /
+# ``..._v_offset`` (0x57BC8) the lobber pair.  Every entry is a multiple of 0x100 -- a whole
 # pixel is 0x80 -- so none of them can disturb the low field of the word they
 # are added to, and they are added exactly as the ROM writes them.
 _MONSTER_SHOT_SPAWN_H_OFFSET = (0x200, 0x500, 0x600, 0x200, 0x200, 0x000, -0x200, -0x100)

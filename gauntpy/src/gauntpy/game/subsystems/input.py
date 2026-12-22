@@ -39,7 +39,7 @@ JOY_IDLE = 0xFFFF
 #: The debounced press edge: ``(debounce_shift_magic & 0x1F) == 0x1C``.
 #: 0b11100 is three frames released (older, bits 4-2) followed by two frames
 #: held (newest, bits 1-0). Matched by ``main_start_game`` (0x48402) and
-#: ``main_handle_potions`` (0x47020).
+#: ``main_handle_potions`` (0x47024).
 PRESS_PATTERN = 0x1C
 PRESS_MASK = 0x1F
 

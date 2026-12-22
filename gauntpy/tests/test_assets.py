@@ -487,7 +487,7 @@ class TestEveryEffectPictureRenders:
 
     def test_the_live_palette_nibble_still_picks_the_entry(self):
         """The game places an effect MOB with a palette nibble of its own
-        (``shots._place_effect``'s ``hpos + 1``); the MOB layer passes the live
+        (``shot_effects._place_effect``'s ``hpos + 1``); the MOB layer passes the live
         word and it must win over the table's default, exactly as for a
         creature."""
         store = AssetStore()
@@ -716,7 +716,7 @@ class TestSizedBlockContract:
     def test_the_blank_flash_picture_decodes_to_nothing_visible(self):
         """0x1709 is the ROM's blank picture -- ``tport_player_flash``
         (0x50616), the invisibility flicker (``invisibility_flash_masks``) and
-        ``monsters._BLANK_PICTURE`` all park it in a live MOB slot. The
+        ``monster_data._BLANK_PICTURE`` all park it in a live MOB slot. The
         fallback now decodes it instead of skipping it, so it had better be
         genuinely empty artwork rather than garbage.
         """

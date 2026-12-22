@@ -85,7 +85,7 @@ class GameRandom:
 
     # ROM: direct game:0x5FC4E | Public bounded draw using the instance's global-stream analogue; returns the signed high-word result and advances even for bound zero.
     # ROM: part game:0x5FC2C | Inlines random_core's signed bound scaling while its seed-update portion is extracted to _advance.
-    # ROM: adapter game:0x5FC26,game:0x5FC46 | The inherited-stack core and register global-seed wrapper share this operation. random_word is an assignment alias, not an additional FunctionDef; exits.py no longer defines getrandom.
+    # ROM: adapter game:0x5FC26,game:0x5FC46 | The inherited-stack core and register global-seed wrapper share this operation. random_word is an assignment alias, not an additional FunctionDef.
     def getrandom(self, bound: int) -> int:
         """``getrandom(bound)`` (0x5FC4E) -- uniform in [0, bound).
 

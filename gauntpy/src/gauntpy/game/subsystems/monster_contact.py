@@ -33,8 +33,8 @@ _HURT_SPEECH_COOLDOWN_BASE = (0, 8, 12, 14, 20)
 # monster_contact_damage_table -- transcribed from ROM 0x57A2E (row76.bin
 # offset 0x17A2E), 64 words = 16 rows × 4 character columns (Warrior, Valkyrie,
 # Wizard, Elf).  Rows 0-7 are the eight unpowered contact classes; rows 8-15 are
-# the powered-player half (lower damage).  Valkyrie (col 1) always takes the
-# least, Wizard (col 2) the most.  §3.7.
+# the powered-player half (lower damage).  No hero takes less than the
+# Valkyrie (col 1) or more than the Wizard (col 2).  §3.7.
 _MONSTER_CONTACT_DAMAGE_TABLE = [
     8, 7, 10, 9,      # class 0
     16, 14, 20, 18,   # class 1

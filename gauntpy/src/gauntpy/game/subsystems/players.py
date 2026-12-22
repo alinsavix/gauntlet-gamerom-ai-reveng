@@ -99,11 +99,11 @@ from .shot_state import _PROJECTILE_PICTURE_TBL
 # =============================================================================
 
 # ``forcefield_damage_table`` (0x5813C).  §4.3 TRAP 4.
-# Index = character + 4 × armor_power_bit (bit 1 of player.powers).
+# Index = character + 4 × extra armor (bit 1 of player.powers).
 # Warrior=0, Valkyrie=1, Wizard=2, Elf=3.
 _FORCEFIELD_DAMAGE_TABLE = [
-    2, 2, 6, 4,   # armor_power_bit=0 (no extra armor)
-    1, 1, 5, 3,   # armor_power_bit=1 (extra armor, powers & 0x02)
+    2, 2, 6, 4,   # no extra armor
+    1, 1, 5, 3,   # extra armor (powers & 0x02)
 ]
 
 # The exit animation ends when its counter reaches 0x20 (main_move_players
@@ -154,7 +154,7 @@ def _player_shooting_input_update_one(state: GameState,
             or player.stundelay
             or not _joystick_fire_held(state, player_index)):
         return
-    # 0x474FE/0x477D0: the input arm is the ``else`` branch of the live-shot
+    # 0x4754A: the input arm is the ``else`` branch of the live-shot
     # handler. A player cannot restart the throw while their fixed channel is
     # still occupied.
     if (state.player_shooting[player_index]
@@ -190,7 +190,7 @@ def _advance_player_sprite(state: GameState, player_index: int, *,
     if previous_counter == _FIGHTING_ANIM_END[player_index]:
         player_create_shot(state, player_index)
 
-    # 0x4ABF4-0x4AC0C: held Fire repeats after the four-count throw; on release
+    # 0x4ABF4-0x4AC0A: held Fire repeats after the four-count throw; on release
     # the animation is allowed through count 8, and cannot exceed count 15.
     if previous_counter > 0x0F or (
             not fire_held and previous_counter > 8):
@@ -203,8 +203,6 @@ def _advance_player_sprite(state: GameState, player_index: int, *,
 _TRANSITION_MOVE_PHASE = 0x0B * 2
 _TRANSITION_IDLE_PHASE = -1
 _DIALOG_FORCEFIELD = 0x80000000     # 0x4AAEE, inside the contact block
-# FOOD000, retained as the ordinary-food fixture constant used by tests.
-_WHOLESOME_FOOD_PICTURE = 0x0963
 # 0x4A4FA, four frame-counter phase rows by active-low joystick nibble.
 _DIZZY_DIRECTION_REMAP = (
     0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0x70, 0xE0, 0x60,
@@ -289,9 +287,9 @@ def check_forcefield_collision(state: GameState, player_index: int) -> bool:
     return pf_isff(state, state.players[player_index].mob_slot)
 
 
-# ROM: part game:0x4A53A | Invisibility, repulsion, acid damage/expiry and dizzy countdown arms at 0x4A7FE-0x4A89E.
+# ROM: part game:0x4A53A | Invisibility, repulsion, acid damage/expiry and dizzy countdown arms at 0x4A7FC-0x4A89E.
 def _power_timers_tick(state: GameState, player_index: int) -> None:
-    """0x4A7FE-0x4A890 -- run down the three timed powers.
+    """0x4A7FC-0x4A88C -- run down the three timed powers.
 
     Each countdown is paired with the ``player_powers`` bit it keeps alive, and
     the pairing is where the bit numbers were confirmed from the far side: the
@@ -312,7 +310,7 @@ def _power_timers_tick(state: GameState, player_index: int) -> None:
     """
     player = state.players[player_index]
 
-    if state.invis_timer[player_index]:                       # 0x4A804
+    if state.invis_timer[player_index]:                       # 0x4A802
         state.invis_timer[player_index] -= 1
         if state.invis_timer[player_index] == 0:
             player.powers &= ~int(PlayerPower.INVISIBILITY) & 0xFFFF        # 0x4A80E
@@ -336,7 +334,7 @@ def _power_timers_tick(state: GameState, player_index: int) -> None:
         state.dizzy_timer[player_index] -= 1                  # 0x4A89E
 
 
-# ROM: part game:0x4A53A | The joystick word for this frame, D6 at 0x4A8A2-0x4A906: hardware sample with the dizzy remap, or the demo record.
+# ROM: part game:0x4A53A | The joystick word for this frame, D6 at 0x4A8A2-0x4A904: hardware sample with the dizzy remap, or the demo record.
 def _hero_joystick(state: GameState, player_index: int) -> int:
     """0x4A8A2 -- the active-low word that steers this hero, its directions mixed up while dizzy."""
     joystick = player_joystick_word(state, player_index)
@@ -439,7 +437,7 @@ def main_move_players(state: GameState) -> None:
         # not reached 4 -- resets the counter and steps the facing down one
         # notch per four frames, drawing anim_table_idle (0x58A4A): the hero
         # spins on the spot.  Phase 2 lets the counter accumulate and steps
-        # player_exit_picture_tbl (0x5870A) with ``counter >> 2`` (0x4A796), the
+        # the exit pictures (0x5870A) with ``counter >> 2`` (0x4A796), the
         # 32-frame dissolve.  Only at 0x20 does the player leave the level.
         if player.status == int(PlayerStatus.EXITING):
             player.anim_counter = (player.anim_counter + 1) & 0xFFFF
@@ -536,10 +534,8 @@ def main_move_players(state: GameState) -> None:
             # Forcefield contact damage (0x4AA42-0x4AAB8; §4.3 TRAP 5).  It sits
             # *after* the move, which is why walking into a live segment is charged
             # on the frame the hero arrives.  Charged only when the field colour is
-            # lit (not blinked off), the player is not invulnerable, AND the player
-            # is actually overlapping a forcefield -- the last gate
-            # (check_forcefield_collision, 0x4AA68) was missing, which drained every
-            # player on every lit frame regardless of position.
+            # lit (not blinked off), the player is not invulnerable, and the player
+            # overlaps a forcefield (check_forcefield_collision, 0x4AA68).
             if (state.forcefield_color != 0
                     and player.invuln_timer == 0
                     and check_forcefield_collision(state, player_index)):
@@ -554,7 +550,7 @@ def main_move_players(state: GameState) -> None:
                 elif 0 < state.forcefield_hurt_timer[player_index] < _FORCEFIELD_HURT_TIMEOUT:
                     state.forcefield_hurt_timer[player_index] = _FORCEFIELD_HURT_TIMEOUT
                 dialog_first_encounter(state, player_index, _DIALOG_FORCEFIELD, dmg)   # 0x4AAE4-0x4AAEE
-                player.hurt_cooldown = 0x12                        # 0x4AAFC-0x4AB06
+                player.hurt_cooldown = 0x12                        # 0x4AAFC-0x4AB02
 
             _advance_player_sprite(
                 state, player_index, walking=moved != _NO_MOVE,
@@ -588,8 +584,7 @@ def main_move_players(state: GameState) -> None:
     # 0x90490C word: main_move_players advances it right here, and a negative
     # value disables the check (``tst.w``/``blt`` at 0x4ACE0).  The threshold is
     # 0xA8C frames while any player is carrying a key and 0x4B0 otherwise
-    # (0x4ACEC/0x4ACF2) -- not the 3600-frame game_settings guess this used to
-    # carry.  After the sweep the ROM stores 0xFFFF (0x4AD02), i.e. -1 as a
+    # (0x4ACEC/0x4ACF2).  After the sweep the ROM stores 0xFFFF (0x4AD02), i.e. -1 as a
     # signed word, so the timed doors open exactly once per level.
     if state.idle_timer >= 0:
         state.idle_timer = (state.idle_timer + 1) & 0xFFFF

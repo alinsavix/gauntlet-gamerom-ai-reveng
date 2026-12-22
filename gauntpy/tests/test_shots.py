@@ -1047,7 +1047,7 @@ class TestDispatchLeaves:
 
         assert resolve_shot_hit(state, SLOT, 0) == -1
         assert state.mobs.hpos[SLOT] & 0x10, "IT should be phased out"
-        # 0x4BC4E folds the old animation (7) down into the direction.
+        # 0x4BC4C folds the old animation (7) down into the direction.
         assert state.mobs.state_link[SLOT] == (0x1C00 | prev_link)
         assert state.mobs.picture[SLOT] != 0, "IT is never removed by a shot"
 
@@ -2979,7 +2979,7 @@ class TestThiefShotDead:
         assert state.players[0].score == 500, "500 twice means duplicated logic"
 
     def test_the_thief_is_removed_and_dissolves(self):
-        """0x4F650/0x4F656: tport_cycle_start then mob_free."""
+        """0x4F650/0x4F656: tport_cycle_start, then the record's removal."""
         state = _make_state()
         SLOT = (9 << 5) | 9
         self._deploy_thief(state, SLOT)
@@ -3031,7 +3031,7 @@ class TestThiefShotDead:
         resolve_shot_hit(state, SLOT, 0)
         assert state.mobs.obj_type(SLOT) == int(MazeObjIds.KEY)
 
-    def test_a_mugger_at_full_speed_is_killed_not_slowed(self):
+    def test_a_mugger_at_the_thiefs_speed_is_killed(self):
         state = _make_state()
         state.thief_speed = 0x200
         state.thief_mode = 0x80                        # THIEF_IS_MUGGER
@@ -3043,8 +3043,8 @@ class TestThiefShotDead:
         assert state.mugger_item_carried == 0
         assert state.mobs.obj_type(SLOT) == int(MazeObjIds.FOOD_INVULN)
 
-    def test_slowing_the_mugger_pays_nothing(self):
-        """0x4B78C: an ordinary shot only slows a mugger that is up to speed."""
+    def test_speeding_the_mugger_up_pays_nothing(self):
+        """0x4B7F0: an ordinary shot only speeds up a mugger still below the thief's 0x200."""
         state = _make_state()
         state.thief_speed = 0x180
         state.thief_mode = 0x80
@@ -3056,7 +3056,7 @@ class TestThiefShotDead:
         assert state.thief_current_pos == SLOT
 
     def test_a_supershot_kills_the_mugger_outright(self):
-        """0x4B7AC: a supershot skips the slow-down branch."""
+        """0x4B7AC: a supershot skips the speed-up branch."""
         state = _make_state()
         state.players[0].supershot = 1
         state.thief_speed = 0x180
@@ -3354,7 +3354,7 @@ class TestFoodTrick:
         assert state.secret_tricks_flags[0] == 1
 
     def test_the_slow_motion_food_is_not_counted(self):
-        """0x4B8FC branches past the trick test to the poison dialog."""
+        """0x4B8FA branches past the trick test to the poison dialog."""
         state = _make_state()
         state.secret_trick_id = TRICK_WATCHSHOOT1
         self._shoot_food(state, picture=shot_damage._PIC_SLOWMO_FOOD)

@@ -569,7 +569,7 @@ def test_the_games_counter_survives_a_power_cycle(tmp_path):
 
 
 def test_an_impossible_games_count_reads_back_as_zero(tmp_path):
-    """0x43076-0x43084."""
+    """0x43076-0x43080."""
     booted, _ = _saved_ladder_boot(tmp_path, 0x6090, games_played_counter=2001)
     assert booted.games_played_counter == 0
 
@@ -784,7 +784,7 @@ class TestRotationChangeDetection:
 
     def test_a_wrapped_lap_lands_on_the_very_next_frame(self, tmp_path):
         """``maze_checknum`` sets ``eeprom_write_timer = 1`` when the rotation
-        wraps past 101 (exits.py, ROM 0x52E4C) -- a line that only became
+        wraps past 101 (level_transitions.py, ROM 0x52E4A) -- a line that only became
         meaningful once these fields were in the saved image."""
         from gauntpy.game.subsystems.level_transitions import maze_checknum
 

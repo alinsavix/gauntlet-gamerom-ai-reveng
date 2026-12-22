@@ -745,7 +745,7 @@ def test_inventory_palette_words_are_distinct_from_player_text() -> None:
 
 # ---------------------------------------------------------------------------
 # main_score_update loops 1b and 2 -- the transporter transition milestones
-# (§25; disassembly 0x471BA-0x473C0).
+# (§25; disassembly 0x471BA-0x473BC).
 # ---------------------------------------------------------------------------
 
 _ANIM_SLOT = 0x19        # + player index; the shared thief slot is 0x1D
@@ -937,8 +937,8 @@ def test_transition_loops_do_not_disturb_effect_aging() -> None:
 # 0x4750C-0x47530 is the *prologue of main_handle_shots* (0x474F6), which
 # doc/04_game_subsystems.md §25 calls out as "an independent top-level
 # main-loop call, not a main_score_update sub-function". A byte scan of
-# row76.bin for the 32-bit address finds exactly three references -- 0x47512
-# and 0x47522 (this countdown) and 0x49100 (monster_create_shot arming it to
+# row76.bin for the 32-bit address finds exactly three references -- 0x47510
+# and 0x47520 (this countdown) and 0x490FE (monster_create_shot arming it to
 # 0x3C) -- so ticking it anywhere else would decrement it twice a frame and
 # halve every demon/lobber cooldown. These tests pin that down from both
 # sides.

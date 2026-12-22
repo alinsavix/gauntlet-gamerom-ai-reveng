@@ -27,7 +27,7 @@ _ANIM_TABLE_IDLE = (
     0x15D8, 0x15F3, 0x1612, 0x162D, 0x1648, 0x1663, 0x15A2, 0x15BD,
 )
 
-# player_exit_picture_tbl -- ROM 0x5870A, 4 characters x 8 frames, transcribed
+# The exit pictures -- ROM 0x5870A, 4 characters x 8 frames, transcribed
 # from row76.bin offset 0x1870A.  The *second* half of the status-0x08 branch
 # (0x4A796-0x4A7BE) steps through it with ``player_anim_counter >> 2`` while the
 # counter climbs 0 -> 0x20, which is the 32-frame dissolve a hero plays in the

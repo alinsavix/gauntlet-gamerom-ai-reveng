@@ -162,7 +162,7 @@ class GameState:
     # level_flags_4 as a standalone byte at 0x90491F. gex.constants'
     # Each byte's bits are the LFLAG1_* to LFLAG4_* masks in constants.py;
     # maze._split_flags and _join_flags turn the longword into the bytes and back.
-    # 0x904876: the hero main_move_players last served (0x4A60C), which is who a trick
+    # 0x904876: the hero main_move_players last served (0x4A60A), which is who a trick
     # credits at an exit (0x52C46), even when a moving exit landed on someone else.
     current_player: int = 0
     level_flags: int = 0            # 0x90491C, LFLAG1 byte
@@ -309,9 +309,9 @@ class GameState:
     # monster_create_shot (0x490FE) is the ROM's writer.
     shot_timer_next: list[int] = field(default_factory=lambda: [0] * 8)
     # 0x9048BE, ``reflect_count``: reflections left on each player's live shot.
-    # Armed to 4 while the channel is free (0x47BC2) and predecremented by
+    # Loaded with 4 as a throw starts (0x47BC8) and predecremented by
     # shot_reflect_calc (0x53CC4); a shot bounces only while it is non-zero.
-    reflect_count: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)   # each shot loads 4 (0x47BC8)
+    reflect_count: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)
     # 0x9048A8, ``player_shot_last_wall_pos``: packed cell of each player
     # shot's most recent wall contact, used by shot_reflect_calc to pick the
     # bounce and by main_handle_shots (0x47ADE) to suppress a repeat.
@@ -333,13 +333,6 @@ class GameState:
     # unused here. Monster and dragon creation write the shooter, and the word
     # keeps it after the shot is gone, as on the ROM; it boots 0.
     shot_owner_mob: list[int] = field(default_factory=lambda: [0] * 12)
-    # Destructible-wall crumble stage, one entry per damaged wall slot.
-    # wall_crumble (0x5303A) keeps the stage in the playfield tile itself: on a
-    # shrub level (``wallpattern >= 6``) it is which of the three
-    # ``wall_desc_destructible`` descriptors is stamped, elsewhere it is how far
-    # the tile's palette nibble has been walked down from 7. The port tracks
-    # the stage here; wall_crumble writes the resulting descriptor/palette to
-    # playfield RAM. Rendering consumes those words, not this dictionary.
     # 0x90486E ``secret_need_hint``: set when a secret wall is shot open, so
     # the next level start screen offers the hint.  shot_damage.py writes, level_transitions.py reads.
     secret_need_hint: int = 0
@@ -501,7 +494,7 @@ class GameState:
     forcefield_step_durations: list[int] = field(
         default_factory=lambda: [0x10, 0x20, 0x10, 0x20, 0x10, 0x20, 0x20, 0x40]
     )
-    # forcefield_color_steps -- ROM 0x405C0.
+    # ROM 0x405C0: the forcefield's four colours, one for each animation step.
     forcefield_colors_table: list[int] = field(
         default_factory=lambda: [0xFF00, 0xF0F0, 0x9FFF, 0xF00F]
     )
@@ -606,8 +599,8 @@ class GameState:
     # companions are 0x904BCC (the thief picture saved across the dissolve) and
     # 0x904BE0 (the slot the thief re-emerges in). score.py owns them because
     # part 1b is their only reader; thief.py arms them when a thief teleports.
-    # It boots 0 and is parked at -1 only when a thief is deployed (0x4DFA2), leaves (0x4F6A2)
-    # or ends a transport (0x4725A); a thief's transport starts it at 0 (0x4FC24).
+    # It boots 0 and is parked at -1 only when a thief is deployed (0x4DFA2), leaves (0x4F6A0)
+    # or ends a transport (0x47258); a thief's transport starts it at 0 (0x4FC24).
     tport_frame_counter: int = 0
     thief_tport_saved_picture: int = 0
     tport_transition_mob: int = 0
@@ -685,10 +678,9 @@ class GameState:
     # 0x904BC2: treasure-countdown voice set. 0 = speak the true numbers;
     # 1-4 select one of the four scrambled fake countdowns at ROM 0x5AB90.
     treasure_voice_set: int = 0
-    # 0x910740 exit_slot_list / 0x904A06 exit_count: every EXIT tile the current
-    # maze decoded to, in slot order. The ROM fills this in maze_new_level_setup
-    # (0x43A34-0x43A5A); maze_new_level_setup populates
-    # the port's table from live markers before secret-challenge transformation.
+    # 0x910740 exit_pos_table / 0x904A06 exit_count: every EXIT tile the current
+    # maze decoded to, in slot order. maze_new_level_setup fills it from the live
+    # markers (0x43A34-0x43A5A), before a secret challenge changes any of them.
     exit_slots: list[int] = field(default_factory=list)
     # 0x904A0A: slot of the exit that is currently open. Zero disables
     # main_exit_move entirely (maze_new_level_setup clears it at 0x43B9A when
@@ -856,7 +848,7 @@ class GameState:
     # boot and orchestration
     # =========================================================================
     # Level-transition scratch, written by player_exit_sequence / maze_checknum
-    # (subsystems/exits.py) and consumed by show_level_end_bonus_screen.
+    # (subsystems/level_transitions.py) and consumed by show_level_end_bonus_screen.
     maze_next: int = 0              # 0x904B54, next maze number
     level_next: int = 0            # next level number (transient, ROM 0x52DC6 tail)
     # Cabinet rotation state, EEPROM-backed (doc/06 §3.2). Loaded by

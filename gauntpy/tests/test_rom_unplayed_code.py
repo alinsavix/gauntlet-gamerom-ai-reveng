@@ -427,7 +427,7 @@ def test_a_new_high_score_moves_the_others_down_as_the_operating_system_does():
 
 @pytest.mark.parametrize("held", [0, 1, 4, 5, 10])
 def test_filling_the_high_score_tables_matches_the_rom(held):
-    """0x49C24-0x49CB2: from the top if the table is empty, from fifth place if that is blank, or not at all."""
+    """0x49C24-0x49CB0: from the top if the table is empty, from fifth place if that is blank, or not at all."""
     state = GameState()
     machine = _os_machine(state)
     mine = [(90000 - rank, "ME ") for rank in range(held)] + [(0, "   ")] * (10 - held)

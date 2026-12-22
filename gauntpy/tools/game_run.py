@@ -83,7 +83,7 @@ _STEPS = ((-32, 0xFF7F), (32, 0xFFBF), (-1, 0xFFDF), (1, 0xFFEF))     # up, down
 _RTS = b"\x4e\x75"
 _VBLANK_RTE = 0x4049E
 _SCORE_TABLES = 0x100000
-_ATTRACT_SOUND = 0x4000         # game_settings: the title plays its theme (0x444DE)
+_ATTRACT_SOUND = 0x4000         # game_settings: the title plays its theme (0x444DA)
 _IDLE = 0xFFFF
 _FREE_PLAY_WAIT = 15000    # frames a free-play --edges flight leaves attract alone but for its presses
 _POTIONS = {int(MazeObjIds.POT_DESTRUCTABLE), int(MazeObjIds.POT_INVULN)}
@@ -591,7 +591,7 @@ class Lockstep:
                     (("samplecount", index), r16(0x904AEE + 2 * index), player.damage_sample_count & 0xFFFF),
                 ]
         # maze_new_level_setup's exit table (0x43A34-0x43A5A): the count at 0x904A06 and the
-        # cells at exit_slot_list (0x910740), which main_exit_move walks.
+        # cells at exit_pos_table (0x910740), which main_exit_move walks.
         exit_count = r16(0x904A06)
         # The level tables in colour RAM's spare words, 0x910600-0x9107FF: the cyclic-wall codes,
         # the pads (not compared here), the exits and the beams. A level without cyclic walls
