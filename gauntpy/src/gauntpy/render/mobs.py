@@ -201,7 +201,7 @@ def sprite_kind(state: GameState, slot: int) -> str | None:
     Players are checked first because a hero's record has type 0, as on the ROM, and
     can even be left with the thief's type 0x0F (the grey Warrior) -- so the type alone
     cannot tell a hero from an NPC, but the slot can. ``Player.mob_slot`` is the *current* cell: the
-    record migrates with the hero (``player_movement.migrate_player_record``), so the
+    record migrates with the hero (``player_movement._finish_move``), so the
     lookup stays a single equality test.
     """
     for player in state.players:
@@ -233,7 +233,7 @@ def _chain_band_window(state: GameState, scroll_y: int, viewport_h: int) -> tupl
     visibility; the walk still stops early, it just stops at the right band.
 
     No family is exempt any more: a hero's record migrates into the cell it
-    stands in (``player_movement.migrate_player_record``), so its band tracks it the
+    stands in (``player_movement._finish_move``), so its band tracks it the
     same way a monster's does and one geometric window covers everything.
     """
     del state

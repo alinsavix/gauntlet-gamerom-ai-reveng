@@ -22,7 +22,7 @@ from gauntpy.game.constants import (
     PlayerPower,
     PlayerStatus,
 )
-from gauntpy.game.coords import encode_vpos_at_y, hpos_x, native_v, vpos_y
+from gauntpy.game.coords import encode_vpos_at_y, hpos_x, mob_cell_of, native_v, vpos_y
 from gauntpy.game.rng import GameRandom
 from gauntpy.game.state import GameState, Player
 from gauntpy.game.subsystems import player_items, player_movement, player_transport
@@ -34,12 +34,13 @@ from gauntpy.game.subsystems.player_data import (
 )
 from gauntpy.game.subsystems.player_transport import corner_squeeze_geometry
 from gauntpy.game.subsystems.mob_probes import (
+    NO_OVERLAP,
     mob_probe_down,
     mob_probe_left,
     mob_probe_right,
     mob_probe_up,
 )
-from gauntpy.game.subsystems.player_movement import player_try_move
+from hero_step import step_hero
 from gauntpy.game.subsystems import input as gin
 
 # ---------------------------------------------------------------------------
@@ -107,9 +108,7 @@ def test_pushing_a_movable_wall_into_an_exit_wins_trick_ten():
         obj_type=int(MazeObjIds.EXIT),
     )
 
-    assert player_movement._push_movable_wall(
-        state, 2, wall, player_movement._JOY_RIGHT,
-    )
+    assert player_movement.push_wall_right(state, wall, 2) == NO_OVERLAP
     assert state.secret_player == 2
     assert state.mobs.picture[wall] == 0
 
@@ -133,9 +132,7 @@ def test_pushing_a_movable_wall_into_a_transporter_dissolves_it():
         obj_type=int(MazeObjIds.TRANSPORTER),
     )
 
-    assert player_movement._push_movable_wall(
-        state, 0, wall, player_movement._JOY_RIGHT,
-    )
+    assert player_movement.push_wall_right(state, wall, 0) == NO_OVERLAP
     assert state.mobs.picture[wall] == 0
     assert state.secret_player == -1
 
@@ -331,7 +328,7 @@ class TestPlayerTryMoveWallCollision:
         state, pi = self._player_at_slot((5 << 5) | 5)
         state.mobs.picture[(4 << 5) | 5] = _WALL_PICTURE   # wall above
         y_before = vpos_y(state.mobs.vpos[state.players[pi].mob_slot])
-        player_try_move(state, pi, gin.JOY_UP, 0)
+        step_hero(state, pi, gin.JOY_UP)
         y_after = vpos_y(state.mobs.vpos[state.players[pi].mob_slot])
         assert y_after == y_before, "should not move into wall above"
 
@@ -342,7 +339,7 @@ class TestPlayerTryMoveWallCollision:
             state.mobs.picture[reserved] = 0
         state.mobs.vpos[slot] = encode_vpos_at_y(16, 3, 3)
 
-        player_try_move(state, pi, gin.JOY_UP, 0)
+        step_hero(state, pi, gin.JOY_UP)
 
         assert vpos_y(state.mobs.vpos[state.players[pi].mob_slot]) == 16
 
@@ -350,7 +347,7 @@ class TestPlayerTryMoveWallCollision:
         state, pi = self._player_at_slot((5 << 5) | 5)
         state.mobs.picture[(6 << 5) | 5] = _WALL_PICTURE
         y_before = vpos_y(state.mobs.vpos[state.players[pi].mob_slot])
-        player_try_move(state, pi, gin.JOY_DOWN, 0)
+        step_hero(state, pi, gin.JOY_DOWN)
         y_after = vpos_y(state.mobs.vpos[state.players[pi].mob_slot])
         assert y_after == y_before
 
@@ -358,7 +355,7 @@ class TestPlayerTryMoveWallCollision:
         state, pi = self._player_at_slot((5 << 5) | 5)
         state.mobs.picture[(5 << 5) | 4] = _WALL_PICTURE
         x_before = hpos_x(state.mobs.hpos[state.players[pi].mob_slot])
-        player_try_move(state, pi, gin.JOY_LEFT, 0)
+        step_hero(state, pi, gin.JOY_LEFT)
         x_after = hpos_x(state.mobs.hpos[state.players[pi].mob_slot])
         assert x_after == x_before
 
@@ -366,21 +363,17 @@ class TestPlayerTryMoveWallCollision:
         state, pi = self._player_at_slot((5 << 5) | 5)
         state.mobs.picture[(5 << 5) | 6] = _WALL_PICTURE
         x_before = hpos_x(state.mobs.hpos[state.players[pi].mob_slot])
-        player_try_move(state, pi, gin.JOY_RIGHT, 0)
+        step_hero(state, pi, gin.JOY_RIGHT)
         x_after = hpos_x(state.mobs.hpos[state.players[pi].mob_slot])
         assert x_after == x_before
 
     def test_return_word_records_only_axes_that_actually_moved(self):
         state, pi = self._player_at_slot((5 << 5) | 5)
-        assert player_try_move(
-            state, pi, gin.JOY_RIGHT, 0,
-        ) == 0xE0
+        assert step_hero(state, pi, gin.JOY_RIGHT) == 0xE0
 
         state, pi = self._player_at_slot((5 << 5) | 5)
         state.mobs.picture[(5 << 5) | 6] = _WALL_PICTURE
-        assert player_try_move(
-            state, pi, gin.JOY_RIGHT, 0,
-        ) == 0xF0
+        assert step_hero(state, pi, gin.JOY_RIGHT) == 0xF0
 
     def test_movable_wall_pushes_one_pixel_with_the_player(self):
         from gauntpy.game.constants import MazeObjIds
@@ -391,7 +384,7 @@ class TestPlayerTryMoveWallCollision:
                           obj_type=int(MazeObjIds.WALL_MOVABLE))
         x_before = hpos_x(state.mobs.hpos[state.players[pi].mob_slot])
         wall_before = hpos_x(state.mobs.hpos[slot])
-        player_try_move(state, pi, gin.JOY_RIGHT, 0)
+        step_hero(state, pi, gin.JOY_RIGHT)
         assert hpos_x(state.mobs.hpos[state.players[pi].mob_slot]) == x_before
         assert hpos_x(state.mobs.hpos[slot]) == wall_before + 1
 
@@ -409,7 +402,7 @@ class TestPlayerTryMoveWallCollision:
         for frame in range(6):
             state.frame_counter = frame
             state.movement_type = 2
-            player_try_move(state, pi, gin.JOY_RIGHT, 0)
+            step_hero(state, pi, gin.JOY_RIGHT)
             player_x.append(hpos_x(state.mobs.hpos[state.players[pi].mob_slot]))
             wall_slot = next(
                 candidate for candidate in range(32, 1024)
@@ -441,7 +434,7 @@ class TestPlayerTryMoveWallCollision:
         mover.mob_slot, other.mob_slot = mover_slot, cell
         state.movement_type = 2            # the wrapper's pass leaves 1 for the core, which starts fights
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert state.player_fighting_dir[0] == mover.direction + 1
         assert other.stundelay == 0
@@ -465,7 +458,7 @@ class TestPlayerTryMoveWallCollision:
         state.player_it = 0
         state.movement_type = 2
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert state.player_it == 1
         assert target.stundelay == 0x40
@@ -490,7 +483,7 @@ class TestPlayerTryMoveWallCollision:
         state.player_it = 0
         state.movement_type = 1
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert state.player_it == 0
         assert target.stundelay == 0
@@ -498,18 +491,18 @@ class TestPlayerTryMoveWallCollision:
     def test_returns_0x00f0_when_blocked(self):
         state, pi = self._player_at_slot((5 << 5) | 5)
         state.mobs.picture[(4 << 5) | 5] = _WALL_PICTURE
-        result = player_try_move(state, pi, gin.JOY_UP, 0)
+        result = step_hero(state, pi, gin.JOY_UP)
         assert result == _NO_MOVE
 
     def test_returns_non_0x00f0_when_moved(self):
         state, pi = self._player_at_slot((5 << 5) | 5)
-        result = player_try_move(state, pi, gin.JOY_UP, 0)
+        result = step_hero(state, pi, gin.JOY_UP)
         assert result != _NO_MOVE
 
     def test_position_updates_when_clear(self):
         state, pi = self._player_at_slot((5 << 5) | 5)
         y_before = vpos_y(state.mobs.vpos[state.players[pi].mob_slot])
-        player_try_move(state, pi, gin.JOY_UP, 0)
+        step_hero(state, pi, gin.JOY_UP)
         y_after = vpos_y(state.mobs.vpos[state.players[pi].mob_slot])
         assert y_after < y_before, "player should move up when clear"
 
@@ -523,7 +516,7 @@ class TestPlayerTryMoveWallCollision:
 
         for _ in range(8):
             state.movement_type = 2
-            player_try_move(state, pi, gin.JOY_LEFT, 0)
+            step_hero(state, pi, gin.JOY_LEFT)
             state.frame_counter += 1
             if player.mob_slot & 0x1F == 15:
                 break
@@ -538,7 +531,7 @@ class TestPlayerTryMoveWallCollision:
         state.mobs.picture[flank] = _WALL_PICTURE
         before = hpos_x(state.mobs.hpos[state.players[pi].mob_slot])
 
-        assert player_try_move(state, pi, gin.JOY_RIGHT, 0) != _NO_MOVE
+        assert step_hero(state, pi, gin.JOY_RIGHT) != _NO_MOVE
         assert hpos_x(state.mobs.hpos[state.players[pi].mob_slot]) > before
 
     def test_blocked_two_pixel_horizontal_axis_rounds_to_the_even_pixel(self):
@@ -559,7 +552,7 @@ class TestPlayerTryMoveWallCollision:
             link_into_chain=False,
         )
 
-        assert player_try_move(state, pi, gin.JOY_RIGHT, 0) == _NO_MOVE
+        assert step_hero(state, pi, gin.JOY_RIGHT) == _NO_MOVE
         assert hpos_x(state.mobs.hpos[player.mob_slot]) == 76
 
     def test_blocked_two_pixel_vertical_axis_rounds_to_the_even_pixel(self):
@@ -579,7 +572,7 @@ class TestPlayerTryMoveWallCollision:
             link_into_chain=False,
         )
 
-        assert player_try_move(state, pi, gin.JOY_DOWN, 0) == _NO_MOVE
+        assert step_hero(state, pi, gin.JOY_DOWN) == _NO_MOVE
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == 80
 
     def test_maze16_narrow_wall_lane_auto_centers_under_held_input(self):
@@ -604,13 +597,13 @@ class TestPlayerTryMoveWallCollision:
         for expected_x in (42, 43, 44):
             state.movement_type = 2
             # A wall nudge moves the hero but reports no step (0x42346).
-            assert player_try_move(state, 0, gin.JOY_UP, 0) == _NO_MOVE
+            assert step_hero(state, 0, gin.JOY_UP) == _NO_MOVE
             assert hpos_x(state.mobs.hpos[player.mob_slot]) == expected_x
             assert vpos_y(state.mobs.vpos[player.mob_slot]) == 288
             state.frame_counter += 1
 
         state.movement_type = 2
-        assert player_try_move(state, 0, gin.JOY_UP, 0) != _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_UP) != _NO_MOVE
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == 285
 
     @pytest.mark.parametrize(
@@ -660,7 +653,7 @@ class TestPlayerTryMoveWallCollision:
         state, player = captured_state()
         state.movement_type = 2
         # The aligning nudge reports no step; entering the lane does.
-        assert player_try_move(state, 0, vertical, 0) == _NO_MOVE
+        assert step_hero(state, 0, vertical) == _NO_MOVE
         assert (
             hpos_x(state.mobs.hpos[player.mob_slot]),
             vpos_y(state.mobs.vpos[player.mob_slot]),
@@ -670,7 +663,7 @@ class TestPlayerTryMoveWallCollision:
         # manual left/right alignment is required.
         state.frame_counter += 1
         state.movement_type = 2
-        assert player_try_move(state, 0, vertical, 0) != _NO_MOVE
+        assert step_hero(state, 0, vertical) != _NO_MOVE
         assert (
             hpos_x(state.mobs.hpos[player.mob_slot]),
             vpos_y(state.mobs.vpos[player.mob_slot]),
@@ -691,7 +684,7 @@ class TestPlayerTryMoveWallCollision:
         )
         state.movement_type = 2
 
-        assert player_try_move(state, 0, gin.JOY_DOWN, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_DOWN) == _NO_MOVE
         assert hpos_x(state.mobs.hpos[player.mob_slot]) == 492
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == 320
 
@@ -710,7 +703,7 @@ class TestDiagonalMovement:
         state.mobs.picture[(4 << 5) | 5] = _WALL_PICTURE  # wall directly above
         y_before = vpos_y(state.mobs.vpos[player.mob_slot])
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
-        player_try_move(state, 0, gin.JOY_UP | gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_UP | gin.JOY_RIGHT)
         y_after = vpos_y(state.mobs.vpos[player.mob_slot])
         x_after = hpos_x(state.mobs.hpos[player.mob_slot])
         assert y_after == y_before, "should not move up into wall"
@@ -721,7 +714,7 @@ class TestDiagonalMovement:
         player = _active_player_at(state, 0, (5 << 5) | 5)
         state.mobs.picture[(4 << 5) | 5] = _WALL_PICTURE   # wall above
         state.mobs.picture[(5 << 5) | 6] = _WALL_PICTURE   # wall right
-        result = player_try_move(state, 0, gin.JOY_UP | gin.JOY_RIGHT, 0)
+        result = step_hero(state, 0, gin.JOY_UP | gin.JOY_RIGHT)
         assert result == _NO_MOVE
 
 
@@ -742,18 +735,18 @@ class TestHandToHandGenerators:
         before = state.mobs.hpos[player.mob_slot]
         state.movement_type = 2
 
-        assert player_try_move(state, 0, gin.JOY_RIGHT, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_RIGHT) == _NO_MOVE
         assert state.mobs.hpos[player.mob_slot] == before
         assert state.player_fighting_dir[0] == player.direction + 1
 
     def test_warrior_can_destroy_tier_one_generator(self):
         state, player, slot = self._state()
         state.movement_type = 2
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)  # arm fight
+        step_hero(state, 0, gin.JOY_RIGHT)  # arm fight
         state.rng = _rng_rolling(4, 0)
         state.movement_type = 2
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert state.mobs.picture[slot] == 0
         assert player.score == 10
@@ -763,7 +756,7 @@ class TestHandToHandGenerators:
         state.movement_type = 2
         before = state.mobs.hpos[player.mob_slot]
 
-        assert player_try_move(state, 0, gin.JOY_RIGHT, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_RIGHT) == _NO_MOVE
         assert state.mobs.hpos[player.mob_slot] == before
         assert state.player_fighting_dir[0] == 0
         assert state.mobs.picture[slot] != 0
@@ -788,7 +781,7 @@ class TestHandContactCountsAsActivity:
         state.idle_timer, state.escape_timer = 50, 60
         state.movement_type = 1
         state.player_fighting_dir[0] = 1 if fighting else 0
-        player_movement._player_fight_collision(state, 0, slot)
+        player_movement.mob_collision_test(state, slot, 0)
         return state
 
     def test_starting_and_landing_a_blow_reset_both_timers(self):
@@ -810,7 +803,7 @@ class TestHandContactCountsAsActivity:
             vpos=native_v(160) << 7, obj_type=int(MazeObjIds.MONST_GRUNT),
         )
         state.idle_timer = -1
-        player_movement._player_fight_collision(state, 0, slot)
+        player_movement.mob_collision_test(state, slot, 0)
         assert state.idle_timer == -1
 
     def test_a_missed_swing_at_a_generator_does_not(self):
@@ -829,7 +822,7 @@ class TestHandContactCountsAsActivity:
         )
         state.idle_timer, state.escape_timer = 50, 60
         state.player_fighting_dir[0] = 1
-        assert player_movement._player_fight_collision(state, 0, slot) == 0
+        assert player_movement.mob_collision_test(state, slot, 0) == 0
         assert (state.idle_timer, state.escape_timer) == (50, 60)
 
     def test_hand_blows_reach_the_dragon_proximity_check(self, monkeypatch):
@@ -863,7 +856,7 @@ class TestGeneratorBlowsLeaveTheFloorAlone:
         )
         state.player_fighting_dir[0] = 1
         before = list(state.playfield_floor_descriptors)
-        player_movement._player_fight_collision(state, 0, slot)
+        player_movement.mob_collision_test(state, slot, 0)
         assert draws == [4]
         assert list(state.playfield_floor_descriptors) == before
 
@@ -950,7 +943,7 @@ class TestCharacterFightTables:
                 "getrandom": staticmethod(lambda _bound: 0),
             })()
 
-            player_movement._player_fight_collision(state, 0, slot)
+            player_movement.mob_collision_test(state, slot, 0)
 
             remaining = (0x0B - expected_damage) & 0x0F
             if remaining < 9:
@@ -978,7 +971,7 @@ class TestLockedTreasureCollision:
         state.rng = _rng_rolling(10, 0)
         state.movement_type = 2
 
-        assert player_try_move(state, 0, gin.JOY_RIGHT, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_RIGHT) == _NO_MOVE
         assert player.keysnum == 0
         assert player.stundelay == 30
         assert state.mobs.obj_type(slot) == int(MazeObjIds.KEY)
@@ -995,7 +988,7 @@ class TestLockedTreasureCollision:
         state.rng = _rng_rolling(10, roll)
         state.movement_type = 2
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert state.mobs.obj_type(slot) == int(reward)
 
@@ -1005,7 +998,7 @@ class TestLockedTreasureCollision:
         state.rng = _rng_rolling(10, 1)
         state.movement_type = 2
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert state.mobs.obj_type(slot) == int(MazeObjIds.TREASURE_BAG)
 
@@ -1013,7 +1006,7 @@ class TestLockedTreasureCollision:
         state, player, slot = self._state(keys=0)
         state.movement_type = 2
 
-        assert player_try_move(state, 0, gin.JOY_RIGHT, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_RIGHT) == _NO_MOVE
         assert player.keysnum == 0
         assert state.mobs.obj_type(slot) == int(MazeObjIds.TREASURE_LOCKED)
         assert state.dialog_first_encounter_flags & (1 << 27)
@@ -1087,7 +1080,7 @@ class TestMobCollisionDispatch:
         )
         state.movement_type = 2
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert player.stundelay == 0
         assert state.mobs.picture[marker] == 0x8001
@@ -1123,7 +1116,7 @@ class TestMobCollisionDispatch:
         )
         state.player_fighting_dir[0] = 1
 
-        assert player_movement._player_fight_collision(state, 0, slot) == 0
+        assert player_movement.mob_collision_test(state, slot, 0) == 0
         assert state.mobs.picture[slot] != 0
         assert state.players[0].score == 0
 
@@ -1136,7 +1129,7 @@ class TestMobCollisionDispatch:
             vpos=native_v(160) << 7, obj_type=int(MazeObjIds.MONST_SUPERSORC),
         )
 
-        assert player_movement._player_fight_collision(state, 0, slot) == 0
+        assert player_movement.mob_collision_test(state, slot, 0) == 0
         assert state.mobs.picture[slot] != 0
         assert state.mobs.hpos[slot] & 0x30 == 0x20
 
@@ -1150,7 +1143,8 @@ class TestMobCollisionDispatch:
         )
         state.player_fighting_dir[0] = 1
 
-        assert player_movement._player_fight_collision(state, 0, slot) == 1
+        assert player_movement.mob_collision_test(state, slot, 0) == 0
+        assert state.player_fight_contact                       # 0x52492
         assert state.mobs.hpos[slot] & 0x0F == 0x0B
         assert not state.mobs.hpos[slot] & 0x10
         assert state.players[0].score == 0
@@ -1166,7 +1160,7 @@ class TestMobCollisionDispatch:
         state.player_fighting_dir[0] = 1
         seed_before = state.rng.seed
 
-        player_movement._player_fight_collision(state, 0, slot)
+        player_movement.mob_collision_test(state, slot, 0)
 
         assert state.rng.seed != seed_before
 
@@ -1181,7 +1175,8 @@ class TestMobCollisionDispatch:
             vpos=native_v(160) << 7, obj_type=int(MazeObjIds.MONST_GRUNT),
         )
 
-        assert player_movement._player_fight_collision(state, 0, slot) == 1
+        assert player_movement.mob_collision_test(state, slot, 0) == 0
+        assert state.player_fight_contact                       # 0x52492
         assert state.player_fighting_dir[0] != 0
 
     def test_two_pixel_frame_latches_acid_only_once(self):
@@ -1197,13 +1192,14 @@ class TestMobCollisionDispatch:
         state.frame_counter = 1  # Warrior's +1 px animation boost: 2 px total.
         state.movement_type = 2
 
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
 
         assert player.health == 1000
         assert player.stundelay == 0x20
         assert state.mobs.picture[acid] != 0
         assert player.mob_slot == (5 << 5) | 5
-        assert player_movement._player_record_cell(state, 0) == player.mob_slot
+        assert mob_cell_of(
+            state.mobs.hpos[player.mob_slot], state.mobs.vpos[player.mob_slot]) == player.mob_slot
 
     def test_diagonal_flank_contact_only_starts_the_acid_windup(self):
         """The right probe's lower flank (0x4270C) touches the puddle, which
@@ -1222,9 +1218,7 @@ class TestMobCollisionDispatch:
         state.frame_counter = 1
         state.movement_type = 2
 
-        player_try_move(
-            state, 0, gin.JOY_RIGHT | gin.JOY_DOWN, 0,
-        )
+        step_hero(state, 0, gin.JOY_RIGHT | gin.JOY_DOWN)
 
         assert player.health == 1000
         assert state.mobs.picture[acid] != 0
@@ -1241,7 +1235,7 @@ class TestMobCollisionDispatch:
         state.thief_current_pos = slot
         state.player_fighting_dir[0] = 1
 
-        assert player_movement._player_fight_collision(state, 0, slot) == -1
+        assert player_movement.mob_collision_test(state, slot, 0) == -1
         assert state.mobs.obj_type(slot) != int(MazeObjIds.PLAYERSTART)
         assert state.thief_mob_slot == 0
         assert state.players[0].score == 500
@@ -1266,7 +1260,7 @@ class TestMobCollisionDispatch:
         )
         state.movement_type = 2
 
-        assert player_try_move(state, 0, gin.JOY_RIGHT, 0) == 0xE0
+        assert step_hero(state, 0, gin.JOY_RIGHT) == 0xE0
         assert hpos_x(state.mobs.hpos[player.mob_slot]) == 82
 
 
@@ -1277,7 +1271,7 @@ class TestMobCollisionDispatch:
 def _squeeze_move(state: GameState, delta: int) -> int:
     """A move with the stick held that way: 0x4FEE8 reads the stick itself."""
     state.player_input_raw[0] = ~delta & 0xFFFF
-    return player_try_move(state, 0, delta, 0)
+    return step_hero(state, 0, delta)
 
 
 class TestCornerSqueezeGeometry:
@@ -1410,7 +1404,7 @@ class TestCornerSqueezeGeometry:
 
         state.player_input_raw[0] = ~gin.JOY_RIGHT & 0xFFFF
         result = corner_squeeze_geometry(
-            state, (10 << 5) | 10, 0, gin.JOY_RIGHT,
+            state, (10 << 5) | 10, 0,
         )
 
         assert result == 0
@@ -1442,7 +1436,7 @@ class TestCornerSqueezeGeometry:
 
         state.player_input_raw[0] = ~gin.JOY_LEFT & 0xFFFF
         result = corner_squeeze_geometry(
-            state, player.mob_slot, 0, gin.JOY_LEFT,
+            state, player.mob_slot, 0,
         )
 
         assert result == 0
@@ -1461,7 +1455,7 @@ class TestThiefRouteTracking:
         state.thief_victim_pos = start
 
         for _ in range(16):
-            player_try_move(state, 0, gin.JOY_RIGHT, 0)
+            step_hero(state, 0, gin.JOY_RIGHT)
 
         assert hpos_x(state.mobs.hpos[player.mob_slot]) == 172
         assert state.thief_victim_pos == ((10 << 5) | 11)
@@ -1487,7 +1481,7 @@ class TestDoorTraversal:
 
     @staticmethod
     def _walk_up(state: GameState, steps: int) -> list[int]:
-        return [player_try_move(state, 0, gin.JOY_UP, 0) for _ in range(steps)]
+        return [step_hero(state, 0, gin.JOY_UP) for _ in range(steps)]
 
     def test_door_opens_with_key(self):
         """The key is spent only once the hero reaches the door box."""
@@ -1567,7 +1561,7 @@ class TestPlayerScreenWindow:
         state.mobs.hpos[player.mob_slot] = ((100 + 223) << 7)
         before = state.mobs.hpos[player.mob_slot]
 
-        assert player_try_move(state, 0, gin.JOY_RIGHT, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_RIGHT) == _NO_MOVE
         assert state.mobs.hpos[player.mob_slot] == before
 
     def test_player_cannot_walk_past_the_bottom_screen_edge(self):
@@ -1575,7 +1569,7 @@ class TestPlayerScreenWindow:
         state.mobs.vpos[player.mob_slot] = (native_v(80 + 232) << 7)
         before = state.mobs.vpos[player.mob_slot]
 
-        assert player_try_move(state, 0, gin.JOY_DOWN, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_DOWN) == _NO_MOVE
         assert state.mobs.vpos[player.mob_slot] == before
 
     def test_player_offscreen_flag_bypasses_both_screen_edges(self):
@@ -1584,9 +1578,7 @@ class TestPlayerScreenWindow:
         state.mobs.hpos[player.mob_slot] = ((100 + 223) << 7)
         state.mobs.vpos[player.mob_slot] = (native_v(80 + 231) << 7)
 
-        assert player_try_move(
-            state, 0, gin.JOY_RIGHT | gin.JOY_DOWN, 0
-        ) != _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_RIGHT | gin.JOY_DOWN) != _NO_MOVE
 
 
 # ---------------------------------------------------------------------------
@@ -1620,7 +1612,7 @@ class TestWraparound:
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
         # Move right many times to cross the boundary
         for _ in range(24):
-            player_try_move(state, 0, gin.JOY_RIGHT, 0)
+            step_hero(state, 0, gin.JOY_RIGHT)
         x_after = hpos_x(state.mobs.hpos[player.mob_slot])
         # With wrap, position should be small (wrapped around)
         assert x_after < x_before, "x should have wrapped around"
@@ -1632,7 +1624,7 @@ class TestWraparound:
         player = _active_player_at(state, 0, (10 << 5) | 31)
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
         for _ in range(20):
-            player_try_move(state, 0, gin.JOY_RIGHT, 0)
+            step_hero(state, 0, gin.JOY_RIGHT)
         x_after = hpos_x(state.mobs.hpos[player.mob_slot])
         assert x_after < x_before
 
@@ -1642,11 +1634,11 @@ class TestWraparound:
         state.mobs.vpos[player.mob_slot] = encode_vpos_at_y(495, 3, 3)
 
         state.movement_type = 2
-        assert player_try_move(state, 0, gin.JOY_DOWN, 0) != _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_DOWN) != _NO_MOVE
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == 496
 
         state.movement_type = 2
-        assert player_try_move(state, 0, gin.JOY_DOWN, 0) == _NO_MOVE
+        assert step_hero(state, 0, gin.JOY_DOWN) == _NO_MOVE
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == 496
 
 
@@ -1675,7 +1667,7 @@ class TestRawInputBitLayout:
         y_before = vpos_y(state.mobs.vpos[player.mob_slot])
         # Active low: clear bit 7 (UP) in the raw word.
         state.player_input_raw[0] = 0xFFFF & ~gin.JOY_UP
-        player_try_move(state, 0, gin.direction_bits(state, 0), 0)
+        step_hero(state, 0, gin.direction_bits(state, 0))
         y_after = vpos_y(state.mobs.vpos[player.mob_slot])
         assert y_after < y_before, "raw UP press (bit 7) must move the player up"
 
@@ -1684,7 +1676,7 @@ class TestRawInputBitLayout:
         player = _active_player_at(state, 0, (10 << 5) | 10)
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
         state.player_input_raw[0] = 0xFFFF & ~gin.JOY_RIGHT   # clear bit 4
-        player_try_move(state, 0, gin.direction_bits(state, 0), 0)
+        step_hero(state, 0, gin.direction_bits(state, 0))
         x_after = hpos_x(state.mobs.hpos[player.mob_slot])
         assert x_after > x_before, "raw RIGHT press (bit 4) must move the player right"
 
@@ -1695,7 +1687,7 @@ class TestRawInputBitLayout:
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
         y_before = vpos_y(state.mobs.vpos[player.mob_slot])
         state.player_input_raw[0] = 0xFFFF & ~0x0C   # clear bits 2 and 3
-        player_try_move(state, 0, gin.direction_bits(state, 0), 0)
+        step_hero(state, 0, gin.direction_bits(state, 0))
         assert hpos_x(state.mobs.hpos[player.mob_slot]) == x_before
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == y_before
 
@@ -1710,7 +1702,7 @@ class TestPerCharacterSpeed:
         player.character = character
         player.powers = powers
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
         return hpos_x(state.mobs.hpos[player.mob_slot]) - x_before
 
     def test_warrior_moves_one_pixel(self):
@@ -1800,14 +1792,14 @@ class TestPlayerSpeedTables:
 
         for _ in range(80):
             state.movement_type = 2
-            player_try_move(state, 0, gin.JOY_DOWN, 0)
+            step_hero(state, 0, gin.JOY_DOWN)
             state.frame_counter += 1
 
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == 112
         x_before = hpos_x(state.mobs.hpos[player.mob_slot])
         for _ in range(8):
             state.movement_type = 2
-            player_try_move(state, 0, gin.JOY_DOWN | gin.JOY_RIGHT, 0)
+            step_hero(state, 0, gin.JOY_DOWN | gin.JOY_RIGHT)
             state.frame_counter += 1
         assert hpos_x(state.mobs.hpos[player.mob_slot]) > x_before
         assert vpos_y(state.mobs.vpos[player.mob_slot]) == 112
@@ -1818,12 +1810,12 @@ class TestPlayerSpeedTables:
         _active_player_at(state, 0, (5 << 5) | 5)
         state.frame_counter = 0
         x0 = hpos_x(state.mobs.hpos[state.players[0].mob_slot])
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
         assert (hpos_x(state.mobs.hpos[state.players[0].mob_slot])) - x0 == 1
 
         state = GameState()
         _active_player_at(state, 0, (5 << 5) | 5)
         state.frame_counter = 1
         x0 = hpos_x(state.mobs.hpos[state.players[0].mob_slot])
-        player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        step_hero(state, 0, gin.JOY_RIGHT)
         assert (hpos_x(state.mobs.hpos[state.players[0].mob_slot])) - x0 == 2

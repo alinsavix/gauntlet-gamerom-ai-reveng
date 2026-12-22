@@ -66,14 +66,15 @@ None of these is a known difference in play the harness can see; each is a limit
   not worth it. A long pass also runs VBLANK more than once: level 1's load spans 28 fields on MAME, and the 27 extra
   VBLANKs step the playfield colour pulse (0x403C4) about 13 times with the frame counter standing still, so the
   pulsing colours run a phase apart from the harness's for the rest of the level (S-263). Only the pulse reads them.
-* **Calls still in another order than the ROM's** (S-273, S-274, S-278, S-285, S-310). `tools/rom_callgraph.py --order` lists
-  three routines, `mob_collision_test` (3), `player_tile_interact` (2) and `show_level_start_screen` (1). All make their calls in the ROM's order
+* **Calls still in another order than the ROM's** (S-273, S-274, S-278, S-285, S-310, S-311). `tools/rom_callgraph.py --order` lists
+  four routines, `player_try_move_core` (19), `mob_collision_test` (3), `player_tile_interact` (2) and `show_level_start_screen` (1). All make their calls in the ROM's order
   when they run; what is left is how the tool sees them. It takes the ROM's calls by address, and a fight's killing
   blow runs after the damage roll (0x523F6) but at a lower address, in the ghost arm's tail (0x5232C). And the ROM's
   first random draw in `player_tile_interact` is the poisoned potion's hurt line (0x51696), which gauntpy draws
   through `_play_random_character_voice`, filed under another routine, so the tool first sees the food arm's draw. The start screen selects a secret room's
   bank and a treasure room's through two routines of the ROM, which are one in gauntpy (`maze_select_bank`), and the
-  tool takes that one for the wrong ROM name.
+  tool takes that one for the wrong ROM name. The movement core's four arms share exits and wall pushes in the ROM,
+  which jumps forward to one copy at the end; gauntpy names them in each arm, so the tool meets them sooner.
 * **What the screen comparison does not reach** (S-271, S-282, S-283): most of any crowded level, where MAME soon
   runs late and plays another game. Each screen flight starts MAME just before what it is there to show.
 
@@ -86,6 +87,43 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-311 · Hero movement, in the ROM's own shape
+
+gauntpy moved a hero with the ROM's results but not its structure: probes, wall answers, shoves and the move into the next
+cell were spread over helpers that matched no routine, a fight had a return value of its own, and an occupied cell
+was dealt with later, by `main_move_players`. `player_movement.py` now has one function for each of the ROM's, with its
+arguments, results and order:
+
+* `player_try_move` (0x41BF0) takes the speed in position units and the raw joystick word, and calls
+  `player_try_move_core` (0x41C30), whose four arms run right, left, down, up. Everything ends at `_finish_move`
+  (0x424CA), which meets what stands in the new cell and moves the record. A shove enters the core for the other hero.
+* `probe_up`, `probe_down`, `probe_left` and `probe_right` (0x425D0-0x4270C) return the blocking cell. The lookup they
+  share (0x42648) is the monsters' own (0x407A6), the same code twice in the ROM, so it is one function.
+* `push_wall_right`, `push_wall_left`, `push_wall_down` and `push_wall_up` (0x4280E-0x429D0), and `settle_pushed_wall`
+  (0x427B4).
+* `mob_collision_test` (0x52192) answers as the ROM's does: nonzero lets the hero through, 0 blocks, and a fight sets
+  0x904A0E on the way. `main_move_players` clears that before the move and reads it after.
+* `supersorc_place` (0x5FDE0) finds the Super Sorcerer a cell, and its two callers move the record, as in the ROM.
+
+**What it turned up.**
+
+* **One difference in play.** The ROM turns a hero with the table at 0x5811C, where opposite directions held together
+  give 0, up. gauntpy read 0x580FC, where they give 8, none, and kept the old facing. A joystick cannot do that, and
+  the flights' pilot never does, but a keyboard can.
+* The old code returned early for a hero with no slot and for a move into row 0, and kept its own guards against a hero
+  shoving itself. The ROM has none of these, and gauntpy no longer does.
+* doc/ had the wall pushes as door routines, with up and down the wrong way round, and called the hero's index they
+  read from the stack a coordinate. What a zero return means was marked as inferred; it is now confirmed.
+
+**Checked** in the new `test_rom_movement.py`, which enters each routine at its own address with the ROM's registers, from
+the same random surroundings on both sides: the probes, the pushes, the wall's settling, and 1,200 whole moves with
+every speed and every stick position, comparing all 1024 records and the words a move writes. Aimed cases cover the
+nudge off a wall's corner at every overlap, and a step onto a transporter. Eleven mistakes planted in the code show what
+the tests catch: nine fail, and the other two cannot change a result. `rom_xcheck_plugin.py` runs on parallel workers
+now, and all 84,501 hero moves the suite makes match. All 50 flights and the 24 checks pass, and 4,609 tests. The data
+flow is down from 173 reviewed differences to 164; the call graph stays at 70, one gone and one the tool cannot
+follow (a call through a register).
 
 ### S-310 · The maze decoder and level setup, in the ROM's own shape
 

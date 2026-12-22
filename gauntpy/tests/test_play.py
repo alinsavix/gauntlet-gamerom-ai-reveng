@@ -681,7 +681,7 @@ class TestBuildState:
     def test_level_20_upper_right_passage_accepts_continued_downward_motion(self):
         from gauntpy.game.coords import hpos_x, vpos_y
         from gauntpy.game.subsystems.input import JOY_DOWN
-        from gauntpy.game.subsystems.player_movement import player_try_move
+        from hero_step import step_hero
 
         state = play.build_state(20, Character.ELF, maze_number=19, keys=1)
         player = state.players[0]
@@ -689,7 +689,7 @@ class TestBuildState:
         for frame in range(60):
             state.frame_counter = frame
             state.movement_type = 2
-            player_try_move(state, 0, JOY_DOWN, 0)
+            step_hero(state, 0, JOY_DOWN)
 
         assert hpos_x(state.mobs.hpos[player.mob_slot]) == 492
         assert vpos_y(state.mobs.vpos[player.mob_slot]) > 352
@@ -697,7 +697,7 @@ class TestBuildState:
     def test_level_18_top_wall_coordinate_allows_lateral_movement(self):
         from gauntpy.game.coords import encode_hpos, encode_vpos_at_y, hpos_x, mob_cell_of
         from gauntpy.game.subsystems.input import JOY_LEFT, JOY_RIGHT
-        from gauntpy.game.subsystems.player_movement import player_try_move
+        from hero_step import step_hero
 
         for direction, expected_x in ((JOY_LEFT, 266), (JOY_RIGHT, 270)):
             state = play.build_state(18, Character.ELF, maze_number=17)
@@ -712,7 +712,7 @@ class TestBuildState:
             state.level_flags_4 |= 0x80
             state.movement_type = 2
 
-            player_try_move(state, 0, direction, 0)
+            step_hero(state, 0, direction)
 
             assert hpos_x(state.mobs.hpos[player.mob_slot]) == expected_x
 
@@ -722,7 +722,7 @@ class TestBuildState:
         )
         from gauntpy.game.subsystems.camera import snap_camera
         from gauntpy.game.subsystems.input import JOY_DOWN
-        from gauntpy.game.subsystems.player_movement import player_try_move
+        from hero_step import step_hero
 
         state = play.build_state(17, Character.ELF, maze_number=16)
         player = state.players[0]
@@ -737,7 +737,7 @@ class TestBuildState:
         snap_camera(state)
         state.movement_type = 2
 
-        player_try_move(state, 0, JOY_DOWN, 0)
+        step_hero(state, 0, JOY_DOWN)
 
         live = player.mob_slot
         assert (hpos_x(state.mobs.hpos[live]), vpos_y(state.mobs.vpos[live])) == (
@@ -774,7 +774,7 @@ class TestBuildState:
         )
         from gauntpy.game.subsystems.camera import snap_camera
         from gauntpy.game.subsystems.input import JOY_DOWN, JOY_LEFT, JOY_RIGHT, JOY_UP
-        from gauntpy.game.subsystems.player_movement import player_try_move
+        from hero_step import step_hero
 
         expected = (
             (JOY_LEFT, (14, 10)),
@@ -796,7 +796,7 @@ class TestBuildState:
             snap_camera(state)
             state.movement_type = 2
 
-            player_try_move(state, 0, direction, 0)
+            step_hero(state, 0, direction)
 
             live = player.mob_slot
             assert (

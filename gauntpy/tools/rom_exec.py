@@ -504,27 +504,29 @@ class RomMachine:
 
 def player_try_move(
     machine: RomMachine, state, player_index: int, delta: int,
-    movement_type: int = 2,
+    movement_type: int = 2, speed: int | None = None,
 ) -> int:
-    """ROM ``player_try_move`` (0x41BF0); returns the result word."""
+    """ROM ``player_try_move`` (0x41BF0), at the hero's own speed unless given one; returns the result word."""
     from gauntpy.game.subsystems.player_movement import _player_speed_units
 
     machine.w16(0x904BF2, movement_type)
-    speed = _player_speed_units(state, state.players[player_index])
+    if speed is None:
+        speed = _player_speed_units(state, state.players[player_index])
     joystick = (0xFF & ~delta) & 0xFF
     # corner_squeeze_geometry reads the stick from RAM rather than its argument (0x4FEE8).
     machine.w16(0x904920 + 2 * player_index, joystick)
     return machine.call(0x41BF0, player_index, speed, joystick, count=200_000) & 0xFFFF
 
 
-def rom_try_move(state, player_index: int, delta: int, movement_type: int = 2, as_is: bool = False):
+def rom_try_move(state, player_index: int, delta: int, movement_type: int = 2, as_is: bool = False,
+                 speed: int | None = None):
     """One ROM step from ``state``: ``(result word, slot, H less palette, V)``.
 
     Raises ``RuntimeError`` if the routine did not return: D0 then holds no result.
     """
     machine = RomMachine.from_state(state, as_is=as_is)
     machine.install_slapstic()                    # an exit reads the maze table, 0x52EF2
-    result = player_try_move(machine, state, player_index, delta, movement_type)
+    result = player_try_move(machine, state, player_index, delta, movement_type, speed)
     if not machine.halted:
         where = f"faulted at {machine.fault_pc:#x}" if machine.fault_pc else "ran out of instructions"
         raise RuntimeError(f"player_try_move {where}")

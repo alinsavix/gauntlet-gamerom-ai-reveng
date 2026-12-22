@@ -464,9 +464,13 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
     if moving and attack:                       # 0x41078: blinked out -- jump
         if (((slot * 2) | 2) ^ frame_word) & 0x1E:
             return
-        dest = supersorc_place(state, slot)
-        if dest is None:
+        dest = supersorc_place(state, slot, state.getrandom(4))         # 0x4108E
+        if not dest:
             return
+        if dest != slot:
+            if state.monster_iter_ptr == slot:                          # 0x410A6: keep the walk marker live
+                state.monster_iter_ptr = dest
+            state.mobs.move_slot(slot, dest)                            # 0x410B0
         _anim_add_high(state, dest, 0xE0)       # 0x410B8
         state.mobs.hpos[dest] &= ~(_HPOS_FLAG_MOVING | _HPOS_FLAG_ATTACK)
         monster_update_anim_tile(
@@ -516,20 +520,18 @@ def _supersorc_shoot(state: GameState, slot: int) -> None:
 
 
 # ROM: direct game:0x5FDE0 | Represents the register-body placement search; the separate 0x5FDB8 ABI wrapper has no standalone Python definition.
-def supersorc_place(state: GameState, slot: int, start: int | None = None) -> int | None:
-    """Relocate the Super Sorcerer behind a player (§3.3, 0x5FDE0).
+def supersorc_place(state: GameState, slot: int, start: int) -> int:
+    """Find the Super Sorcerer a cell behind a player (§3.3, 0x5FDE0).
 
     Tries all four players cyclically from ``start``, skipping inactive ones: its
     own blink draws a random one (0x4108E), and a hero who touches it passes
     themself (0x5FDB8). For each it tests three directions behind that player's
     facing (biases {0,-1,+1}) requiring clear runs of {4,3,3} on-screen empty
     cells, staying within rows 1-31, and rejects a destination crowded by another
-    MOB. On the first success it relocates the creature and turns it back towards
-    the player and returns its new slot; otherwise it changes nothing and returns
-    None (0x5FF8C).
+    MOB. On the first success it writes that cell's position into the creature's record,
+    turns it back towards the player and returns the cell; the caller moves the record
+    there. Otherwise it changes nothing and returns 0 (0x5FF8C).
     """
-    if start is None:
-        start = state.getrandom(4)
     for i in range(4):
         pi = (start + i) & 3
         p = state.players[pi]
@@ -549,7 +551,7 @@ def supersorc_place(state: GameState, slot: int, start: int | None = None) -> in
                 # the player it just materialised behind.
                 _supersorc_relocate(state, slot, dest, (direction + 4) & 0x07)
                 return dest
-    return None                              # 0x5FF8C: nowhere to go
+    return 0                                 # 0x5FF8C: nowhere to go
 
 
 # ROM: part game:0x5FDE0 | Extracts a behind-player clear-run candidate test; correspondence does not certify viewport-test polarity.
@@ -608,31 +610,27 @@ def _supersorc_too_crowded(state: GameState, dest: int) -> bool:
     return False
 
 
-# ROM: part game:0x5FDE0,game:0x40FAE | Extracts placement position/facing writes at 0x5FF2C and caller iteration-marker repair at 0x410A6.
+# ROM: part game:0x5FDE0 | Extracts the placement's position and facing writes at 0x5FF2C-0x5FF62.
 def _supersorc_relocate(state: GameState, slot: int, dest: int,
                         direction: int) -> None:
-    """Move the Super Sorcerer's record to ``dest`` and face ``direction``.
+    """Give the Super Sorcerer's record ``dest``'s position and face it along ``direction``.
 
     0x5FF2C keeps the low six bits of both position words -- the flags and
     palette/tier or size fields -- and only rewrites the cell part. It writes
     them into the record where it stands, and the caller moves the record after
-    (0x410B0), so a Super Sorcerer whose chosen cell is its own still lands on
+    (0x410B0, or 0x527CE when a hero's touch sent it), so a Super Sorcerer whose chosen cell is its own still lands on
     that cell's grid position, four pixels left of the cell as every arrival is.
     """
-    if dest != slot and state.monster_iter_ptr == slot:     # 0x410A6: keep the walk marker live
-        state.monster_iter_ptr = dest
     # 0x5FF2C masks with 0x3F, deliberately clearing low-field bit 6.
     low_h = state.mobs.hpos[slot] & 0x3F
     low_v = state.mobs.vpos[slot] & 0x3F
     x = (dest & 0x1F) * 16 - 4
     y = (dest >> 5) * 16
-    if dest != slot:
-        state.mobs.move_slot(slot, dest)
-    state.mobs.hpos[dest] = replace_position(low_h, encode_hpos(x))
-    state.mobs.vpos[dest] = replace_position(
+    state.mobs.hpos[slot] = replace_position(low_h, encode_hpos(x))
+    state.mobs.vpos[slot] = replace_position(
         low_v, encode_vpos_at_y(y),
     )
-    _set_direction(state, dest, direction)
+    _set_direction(state, slot, direction)
 
 
 #: 0x44A76 -- ``attract_demo_init`` loads ``monster_generation_retry_timer``.

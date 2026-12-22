@@ -327,8 +327,6 @@ class GameState:
     collision_dist_H: int = 0
     shothit_dist_V: int = 0
     collision_dist_V: int = 0
-    # D1 after a movable wall's failed pushes: what the last ray march hit.
-    movable_wall_blocker: int = 0
     # 0x904A0E: a fight arm ran during this hero's move, however deep in the call.
     player_fight_contact: bool = False
     # 0x9048C8 ``active_mob_ids`` entries 4-11: the MOB slot that fired each
@@ -552,7 +550,7 @@ class GameState:
     # 0x904BD8: per-player tile position for camera extent calculation.
     # Each entry is the packed slot (row<<5|col) of that player's cell, which
     # is ``Player.mob_slot`` itself except on the rare frame where an occupied
-    # destination held the migrating record back (player_movement.migrate_player_record).
+    # destination held the migrating record back (player_movement._finish_move).
     player_tile_or_tport_dest: list[int] = field(default_factory=lambda: [0] * 4)
 
     # =========================================================================

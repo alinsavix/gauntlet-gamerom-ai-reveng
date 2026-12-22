@@ -154,10 +154,7 @@ def test_game_logic_reads_positions_as_native_words():
 # S-253 to S-257). Each such comparison here is audited; a new one has to be checked against the ROM.
 _AUDITED_SLOT_COMPARISONS = {
     ("game/low_ram.py", "rom_object_type"): "the ROM's type for a hero's own record, the thief's excepted",
-    ("game/subsystems/mob_probes.py", "_probe_candidate_deferred"): "the mover's own record and powers",
-    ("game/subsystems/player_movement.py", "resolve_entered_cell"): "the mover's own record",
     ("game/subsystems/player_transport.py", "tport_player_move"): "the transporting hero's own record",
-    ("game/subsystems/players.py", "main_move_players"): "the mover's own record and its cell test (0x424CA)",
 }
 
 

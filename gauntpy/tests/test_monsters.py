@@ -1738,7 +1738,7 @@ class TestIterationAndContact:
         """A moved player is hit at the cell its record migrated into.
 
         Identity is location for a hero exactly as it is for a monster
-        (``player_movement.migrate_player_record``), so a creature stepping into the
+        (``player_movement._finish_move``), so a creature stepping into the
         cell the hero now owns finds it there -- no pixel overlay involved.
         """
         state = GameState()
@@ -1800,6 +1800,13 @@ class TestIterationAndContact:
         assert state.players[0].health == 1000 - 4 * 8
 
 
+def _placed(state, origin, start=0):
+    """The cell found, with the record moved there as both of the ROM's callers move it."""
+    destination = supersorc_place(state, origin, start)
+    state.mobs.move_slot(origin, destination)
+    return destination
+
+
 class TestSuperSorcerer:
     """0x4106A -- fade out, teleport, fade in, fire."""
 
@@ -1843,7 +1850,7 @@ class TestSuperSorcerer:
         _place_monster(state, origin, MazeObjIds.MONST_SUPERSORC)
         self._blinked_out(state, origin)
 
-        destination = supersorc_place(state, origin)
+        destination = _placed(state, origin)
 
         assert destination == pack_slot(10, 6)
         assert decode_hpos(state.mobs.hpos[destination])[0] == 6 * 16 - 4
@@ -1862,7 +1869,7 @@ class TestSuperSorcerer:
         _place_monster(state, origin, MazeObjIds.MONST_SUPERSORC)
         self._blinked_out(state, origin)
 
-        destination = supersorc_place(state, origin)
+        destination = _placed(state, origin)
 
         assert destination == pack_slot(6, 6)
         assert state.mobs.state(destination) & 7 == 3
@@ -1881,7 +1888,7 @@ class TestSuperSorcerer:
         _arena(state, pack_slot(20, 18))
         _place_monster(state, origin, MazeObjIds.MONST_SUPERSORC)
 
-        destination = supersorc_place(state, origin, 1)
+        destination = _placed(state, origin, 1)
 
         assert rng.calls == 0
         assert destination == pack_slot(20, 16)
@@ -1901,7 +1908,7 @@ class TestSuperSorcerer:
                     state.mobs.picture[slot] = 0x8000
         word = state.mobs.state_link[origin]
 
-        assert supersorc_place(state, origin) is None
+        assert supersorc_place(state, origin, 0) == 0
         assert state.mobs.state_link[origin] == word
 
     def test_teleport_is_turn_staggered(self):

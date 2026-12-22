@@ -512,7 +512,7 @@ class TestVisibleMobsCoverEverythingOnScreen:
     def test_a_hero_walks_its_band_along_with_it(self):
         """A hero obeys the rule bands rely on, like every other creature.
 
-        ``players.migrate_player_record`` moves the record into the cell the
+        ``player_try_move_core``'s tail moves the record into the cell the
         hero stands in (``MobTable.move_slot`` -- "identity is location"), so
         the band the chain walk enters at follows the sprite down the maze and
         the plain geometric window is all the renderer needs.

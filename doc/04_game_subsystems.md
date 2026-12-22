@@ -618,12 +618,13 @@ affects that frame's input.
 
 ### 4.2 Player Movement (`player_try_move`, 0x41BF0)
 
-**Confidence: Verified**, except the meaning of a zero return from the four
-door-traversal helpers, which is a **Strong inference** from every consuming
-branch.
+**Confidence: Verified**: each routine below was run under Unicorn on hundreds
+of crowded random surroundings and compared with gauntpy's
+(`gauntpy/tests/test_rom_movement.py`).
 
 The core collision-checked movement function takes three normal stack
-arguments, `uint16 player_index, int16 delta, uint16 movement_flags`, and
+arguments, `uint16 player_index, int16 delta, uint16 movement_flags` (the
+hero's speed in position units, and its raw active-low joystick word), and
 returns a result word in `D0.w`. It is a frameless wrapper, but saves
 `D2-D7/A2-A6` before reading the arguments at their resulting stack offsets.
 Before entering the core it ORs `player_deferred_move_flags[player]`
@@ -648,9 +649,10 @@ active-low bit (0x10 right, 0x20 left, 0x40 down, 0x80 up) at 0x41E7E,
 function handles:
 
 - Orthogonal and diagonal movement with wall collision
-- Door traversal (calls `door_traverse_right/left/up/down`)
-- Squeeze-through corner geometry check
-- Ray-march functions for each direction
+- Squeeze-through corner geometry check (`squeeze_through_check`, 0x42744)
+- Movable walls (calls `door_traverse_right/left/up/down`, which push them, and
+  through those the `ray_march_*` functions for each direction)
+- Shoving other heroes, and passing IT to them
 
 The internal movement graph does not use the normal stack ABI. The reentry at
 `player_try_move_core` receives the doubled player index in `D0.w`, delta in
@@ -997,18 +999,20 @@ ROM execution and MAME 0.289 show the same 0/2-pixel hero cadence; smoothing it
 in the renderer or forcing the hero forward on every push frame would change
 the game-side MOB words.
 
-gauntpy implements this in `player_movement.migrate_player_record`, called
-from `player_try_move` after the position write and again from
-`resolve_entered_cell`, the occupied-cell tail that `main_move_players` runs
-after the move and `_shove_player` runs after a shove, so a consumed pickup
-lets the record follow the hero into the cell it just cleared on the same
-frame. It never migrates into a managed
-low slot (0-0x1F) and never overwrites an occupied cell.
+gauntpy's `player_movement` has one function for each of these routines, with
+the ROM's arguments, results and order: `player_try_move`,
+`player_try_move_core`, `probe_up/down/left/right`, `push_wall_right/left/down/up`
+(0x4280E-0x429D0), `settle_pushed_wall` (0x427B4) and `mob_collision_test`.
+The core's tail at 0x424CA, which its nudges jump to, is `_finish_move`.
 
-Door traversal is a register/shared-stack convention: `D2.w` is the current
-offset, `A2-A4` are MOB arrays, and the helper reads the caller's saved `D5`
-coordinate from the stack. Its `D0.w` result is consumed through Z; all callers
-use zero as the handled-path branch. The four ray marchers receive current
+The wall pushes are named `door_traverse_*` in this project's index, but have
+nothing to do with doors, and `door_traverse_up` (0x4293A) pushes down the
+screen, `door_traverse_down` (0x429D0) up. They are a register/shared-stack
+convention: `D2.w` is the wall's doubled slot, `A2-A4` are MOB arrays, and the
+helper reads the pushing hero's doubled index out of the caller's saved `D5` on
+the stack, for the poof and for the secret trick of pushing a wall into an exit.
+The `D0.w` result is consumed through Z: zero means the wall moved or
+dissolved, and otherwise `D1.w` holds the cell that stopped it. The four ray marchers receive current
 offset, clearance, coordinates, and arrays in `D2-D5/A2-A4`; they return a
 the blocking cell's doubled offset in `D1.w`, or `-1` with N set when the way is clear, and set
 bit 31 of `D2` when it is clear. The top and bottom edges of the maze block as offset 0.
@@ -2328,7 +2332,7 @@ Their low words, at columns 28 and 30, are type 1, which is not traversable.
 `tools/thief_walk.py`'s `seam` scenario reaches it, with a trail down over the
 row seam. The same scenario shows that a thief cannot follow a hero *up* over
 the row seam: the hero's record goes from row 1 straight to row 31, since row 0
-is the low slots (`migrate_player_record`), so the trail on row 1 points up, and
+is the low slots, so the trail on row 1 points up, and
 the thief's next cell is in row 0, 0x00–0x1F. It stands on row 1 stepping for
 it. Both sides do the same for the whole 2,000-frame run, and so does a whole
 game: `game_run.py --pilot 1 --seam --seed 1304` leads a hero up over the seam

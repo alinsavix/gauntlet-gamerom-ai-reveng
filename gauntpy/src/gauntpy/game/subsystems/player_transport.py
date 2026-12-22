@@ -457,8 +457,7 @@ def _tport_landing_trick(state: GameState, player_index: int,
 
 
 # ROM: part game:0x4FEB2 | Player branch of the corner-transport entry; the ROM also has a thief-selector branch, which this Python function does not own.
-def corner_squeeze_geometry(state: GameState, packed_slot: int,
-                            player_index: int, delta: int) -> int:
+def corner_squeeze_geometry(state: GameState, packed_slot: int, player_index: int) -> int:
     """0x4FEB2 -- resolve the player branch of corner-squeeze geometry.
 
     An empty neighbour is the destination; an occupied but permitted neighbour
@@ -469,12 +468,12 @@ def corner_squeeze_geometry(state: GameState, packed_slot: int,
     frames rather than jumping.  Returns -2 on success, 0 when the shape blocks.
     """
     from .player_movement import (
-        _direction_from_input as _direction_from_input,
+        _JOYSTICK_NIBBLE_TO_DIRECTION,
         _direction_neighbor as _direction_neighbor,
     )
 
     # 0x4FEE8 reads the raw stick, not the move's word, which may hold a shove too.
-    direction = _direction_from_input(~state.player_input_raw[player_index] & 0xF0)
+    direction = _JOYSTICK_NIBBLE_TO_DIRECTION[state.player_input_raw[player_index] >> 4 & 0x0F]
     if direction == 8:
         return 0
     state.player_tport_route_state[player_index] = packed_slot  # 0x4FEDA
@@ -678,8 +677,7 @@ def tport_player_move(state: GameState, player_index: int) -> None:
 
 # ROM: direct game:0x42744 | Transport-power, recursive-pass and candidate-type gate before corner_squeeze_geometry.
 def squeeze_through_check(state: GameState, candidate_slot: int,
-                          current_slot: int, player_index: int,
-                          delta: int) -> int:
+                          current_slot: int, player_index: int) -> int:
     """0x42744 -- gate and dispatch invulnerable corner squeezing."""
     player = state.players[player_index]
     if not (player.powers & _POWER_TRANSPORT):
@@ -698,6 +696,4 @@ def squeeze_through_check(state: GameState, candidate_slot: int,
         return 0
     if int(MazeObjIds.MONST_GHOST) <= obj_type <= int(MazeObjIds.MONST_IT):
         return 0
-    return corner_squeeze_geometry(
-        state, current_slot, player_index, delta,
-    )
+    return corner_squeeze_geometry(state, current_slot, player_index)

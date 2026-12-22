@@ -34,11 +34,11 @@ CONTRACTS = (
     (0x52192, "mob_collision_test", "uint16 candidate_slot, uint16 player_index", "D0.l boolean collision/interaction result", "", ("move.w 0xa(a6), d2", "move.w 0xe(a6), d3")),
     (0x42598, "mob_collision_test_preserve_d1_a", "D1.w candidate offset, D5.w doubled player index", "D0.l boolean; Z reflects result; D1 preserved", "register wrapper", ("move.w d1, -(a7)", "tst.l d0")),
     (0x425B4, "mob_collision_test_preserve_d1_b", "D1.w candidate offset, D5.w doubled player index", "D0.l boolean; Z reflects result; D1 preserved", "register wrapper", ("move.w d1, -(a7)", "tst.l d0")),
-    (0x4280E, "door_traverse_right", "D2.w current offset; A2/A3/A4 MOB arrays; saved D5 coordinate at 0x0A(A7)", "D0.w status; caller consumes Z (zero = path handled)", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
-    (0x428A4, "door_traverse_left", "D2.w current offset; A2/A3/A4 MOB arrays; saved D5 coordinate at 0x0A(A7)", "D0.w status; caller consumes Z (zero = path handled)", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
-    (0x4293A, "door_traverse_up", "D2.w current offset; A2/A3/A4 MOB arrays; saved D5 coordinate at 0x0A(A7)", "D0.w status; caller consumes Z (zero = path handled)", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
-    (0x429D0, "door_traverse_down", "D2.w current offset; A2/A3/A4 MOB arrays; saved D5 coordinate at 0x0A(A7)", "D0.w status; caller consumes Z (zero = path handled)", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
-    (0x427B4, "failed_door_post", "D2.w current offset, D4/D5 coordinates, D6/D7 state; A2/A3/A4 MOB arrays", "void", "BSR-only register entry", ("move.w d5, d1",)),
+    (0x4280E, "door_traverse_right", "D2.w pushed wall's doubled slot; A2/A3/A4 MOB arrays; saved D5 doubled player index at 0x0A(A7)", "Z set = wall moved or dissolved; else D1.w blocking cell", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
+    (0x428A4, "door_traverse_left", "D2.w pushed wall's doubled slot; A2/A3/A4 MOB arrays; saved D5 doubled player index at 0x0A(A7)", "Z set = wall moved or dissolved; else D1.w blocking cell", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
+    (0x4293A, "door_traverse_up", "D2.w pushed wall's doubled slot; A2/A3/A4 MOB arrays; saved D5 doubled player index at 0x0A(A7)", "Z set = wall moved or dissolved; else D1.w blocking cell", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
+    (0x429D0, "door_traverse_down", "D2.w pushed wall's doubled slot; A2/A3/A4 MOB arrays; saved D5 doubled player index at 0x0A(A7)", "Z set = wall moved or dissolved; else D1.w blocking cell", "register/shared-caller-stack entry", ("move.w 0xa(a7), d1", "move.w 0xe(a7), d1")),
+    (0x427B4, "failed_door_post", "D2.w pushed wall's doubled slot, D4/D5 its new H/V; D6/D7 preserved; A2/A3/A4 MOB arrays", "void", "BSR-only register entry", ("move.w d5, d1",)),
     (0x5E35E, "ray_march_right", "D2.w current offset, D3.w clearance, D4/D5 coordinates; A2/A3/A4 MOB arrays", "D1.w candidate offset or -1; N signals failure; failure sets D2 bit 31", "register entry", ("move.w d2, d1", "moveq 0xff, d1")),
     (0x5E2A2, "ray_march_left", "D2.w current offset, D3.w clearance, D4/D5 coordinates; A2/A3/A4 MOB arrays", "D1.w candidate offset or -1; N signals failure; failure sets D2 bit 31", "register entry", ("move.w d2, d1", "moveq 0xff, d1")),
     (0x5E1D8, "ray_march_up", "D2.w current offset, D3.w clearance, D4/D5 coordinates; A2/A3/A4 MOB arrays", "D1.w candidate offset or -1; N signals failure; failure sets D2 bit 31", "register entry", ("moveq 0xff, d1",)),
@@ -107,7 +107,7 @@ def main() -> None:
             "return": return_value,
             "exceptional_convention": convention,
             "direct_control_sites": ";".join(f"0x{site:05X}" for site in sites[address]),
-            "confidence": "Strong inference" if name.startswith("door_traverse_") else "Verified",
+            "confidence": "Verified",
         }
         for address, name, arguments, return_value, convention, _ in CONTRACTS
     ]

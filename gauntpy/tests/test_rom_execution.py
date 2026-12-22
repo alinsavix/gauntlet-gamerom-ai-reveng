@@ -23,7 +23,7 @@ from gauntpy.game.subsystems import player_transport
 from gauntpy.game.subsystems import players as gp
 from gauntpy.game.subsystems.monster_shooting import monster_create_shot
 from gauntpy.game.subsystems.shot_effects import shot_impact_spawn
-from gauntpy.game.subsystems.player_movement import player_try_move
+from hero_step import step_hero
 
 _TOOL = Path(__file__).resolve().parents[1] / "tools" / "rom_exec.py"
 if "gauntpy_rom_exec" in sys.modules:       # one copy per process: it keeps the coverage record
@@ -79,7 +79,7 @@ def _step_both(state: GameState, delta: int, watch: list[int] = ()):
     hero = machine.player_slot(0)
     rom = (result, hero, machine.hpos(hero) & ~0xF, machine.vpos(hero))
     rom += tuple((machine.hpos(s), machine.vpos(s)) for s in watch)
-    python_result = player_try_move(state, 0, delta, 0)
+    python_result = step_hero(state, 0, delta)
     hero = state.players[0].mob_slot
     python = (python_result & 0xFFFF, hero, state.mobs.hpos[hero] & ~0xF, state.mobs.vpos[hero])
     python += tuple((state.mobs.hpos[s], state.mobs.vpos[s]) for s in watch)
@@ -178,7 +178,7 @@ def test_pushing_a_movable_wall_matches_the_rom(name):
         result = rom_exec.player_try_move(machine, state, 0, delta)
         rom_hero = machine.player_slot(0)
         rom_walls = _movable_walls(machine)
-        python_result = player_try_move(state, 0, delta, 0)
+        python_result = step_hero(state, 0, delta)
         hero = state.players[0].mob_slot
         python_walls = {
             s: (state.mobs.hpos[s], state.mobs.vpos[s])
@@ -230,7 +230,7 @@ def test_a_pushed_movable_wall_takes_the_walk_marker_along_as_the_rom_does(name)
         machine.w16(0x904A60, 2 * state.monster_iter_ptr)
         hits = machine.count_calls(0x427E4)
         rom_exec.player_try_move(machine, state, 0, delta)
-        player_try_move(state, 0, delta, 0)
+        step_hero(state, 0, delta)
         assert _movable_walls(machine) == {
             s: (state.mobs.hpos[s], state.mobs.vpos[s])
             for s in range(32, 1024) if state.mobs.picture[s] == 0x20F6
@@ -265,7 +265,7 @@ def test_a_shove_into_an_occupied_cell_matches_the_rom(obj_type, picture):
             result, machine.player_slot(0), shoved, machine.hpos(shoved) & ~0xF,
             machine.keys(1), machine.picture(occupied),
         )
-        python_result = player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        python_result = step_hero(state, 0, gin.JOY_RIGHT)
         python = (
             python_result & 0xFFFF, mover.mob_slot, target.mob_slot,
             state.mobs.hpos[target.mob_slot] & ~0xF, target.keysnum,
@@ -293,7 +293,7 @@ def test_walking_into_a_record_in_the_movers_own_colour_matches_the_rom(delta, r
     machine.install_slapstic()
     result = rom_exec.player_try_move(machine, state, 0, delta, movement_type)
     assert machine.halted
-    ours = player_try_move(state, 0, delta, 0)
+    ours = step_hero(state, 0, delta)
     assert (result, machine.player_slot(0), machine.record(hero.mob_slot), machine.record(copy_cell),
             machine.r16(0x904BF2)) == (
         ours & 0xFFFF, hero.mob_slot, _python_record(state, hero.mob_slot), _python_record(state, copy_cell),
@@ -558,7 +558,7 @@ def _compare_contact(state, monkeypatch, rom_slot=_TARGET):
         shot_damage, "dragon_player_proximity",
         lambda *args, **kwargs: (our_dragon.append(args), real(*args, **kwargs)),
     )
-    ours = player_movement._player_fight_collision(state, 0, rom_slot)
+    ours = player_movement.mob_collision_test(state, rom_slot, 0)
     mobs = state.mobs
     assert (
         result & 0xFFFF == 0xFFFF, bool(machine.r16(0x904A0E)),
@@ -567,7 +567,7 @@ def _compare_contact(state, monkeypatch, rom_slot=_TARGET):
         machine.picture(rom_slot), machine.hpos(rom_slot),
         machine.r16(0x903800 + 2 * rom_slot) >> 10,
     ) == (
-        ours == -1, ours == 1,
+        ours == -1, state.player_fight_contact,
         state.idle_timer & 0xFFFF, state.escape_timer & 0xFFFF, state.rng.seed & 0xFFFF,
         bool(state.player_fighting_dir[0]), state.players[0].anim_counter, len(our_dragon),
         mobs.picture[rom_slot], mobs.hpos[rom_slot],
@@ -671,7 +671,7 @@ def test_touching_a_super_sorcerer_sends_it_behind_that_hero(toucher):
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     result = machine.call(0x52192, target, toucher)
     assert machine.halted
-    assert player_movement._player_fight_collision(state, toucher, target) == -1
+    assert player_movement.mob_collision_test(state, target, toucher) == -1
     assert result & 0xFFFF == 0xFFFF
     assert machine.r16(0x904BFC) == state.rng.seed == 0
     rom_home = [s for s in range(32, 1024)
@@ -696,7 +696,7 @@ def test_a_super_sorcerer_jumps_over_a_wall_that_is_out():
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.call(0x52192, target, 0)
     assert machine.halted
-    player_movement._player_fight_collision(state, 0, target)
+    player_movement.mob_collision_test(state, target, 0)
     assert state.mobs.obj_type(target) != int(MazeObjIds.MONST_SUPERSORC)
     assert [machine.record(slot) for slot in range(0x20, 1024)] == [
         _python_record(state, slot) for slot in range(0x20, 1024)]
@@ -713,7 +713,7 @@ def test_a_super_sorcerer_with_nowhere_to_go_faces_the_hero_who_touched_it():
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     result = machine.call(0x52192, target, 0)
     assert machine.halted
-    assert player_movement._player_fight_collision(state, 0, target) == 0
+    assert player_movement.mob_collision_test(state, target, 0) == 0
     assert result == 0
     assert machine.picture(target) == state.mobs.picture[target]
     assert machine.r16(rom_exec._STATE + 2 * target) >> 10 == state.mobs.state(target)
@@ -748,7 +748,7 @@ def test_killing_the_thief_by_hand_matches_the_rom(item):
     machine.w16(0x904B9A, 0)
     result = machine.call(0x52192, _TARGET, 0)
     assert machine.halted and result & 0xFFFF == 0xFFFF
-    assert player_movement._player_fight_collision(state, 0, _TARGET) == -1
+    assert player_movement.mob_collision_test(state, _TARGET, 0) == -1
     assert machine.record(_TARGET) == _python_record(state, _TARGET)
     assert machine.r16(0x904BFC) == state.rng.seed
     assert (machine.r16(0x90490C), machine.r16(0x9048C6)) == (0, 0)
@@ -775,7 +775,7 @@ def test_fighting_a_start_marker_with_no_thief_out_matches_the_rom():
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.call(0x52192, _TARGET, 0)
     assert machine.halted
-    player_movement._player_fight_collision(state, 0, _TARGET)
+    player_movement.mob_collision_test(state, _TARGET, 0)
     assert state.mobs.picture[0] == 0
     assert [machine.record(slot) for slot in range(0, 1024)] == [
         _python_record(state, slot) for slot in range(0, 1024)]
@@ -1219,10 +1219,7 @@ def test_a_transport_in_a_real_level_matches_the_rom(maze, centred):
             for _ in range(24):
                 rom_exec.player_try_move(machine, state, 0, delta)
                 state.movement_type = 2
-                origin = (player.mob_slot, state.mobs.hpos[player.mob_slot],
-                          state.mobs.vpos[player.mob_slot])
-                player_try_move(state, 0, delta, 0, track_thief=False)
-                player_movement.resolve_entered_cell(state, 0, origin)
+                step_hero(state, 0, delta)
                 assert machine.r16(0x904BCE) == state.player_tport_phase[0] & 0xFFFF
                 if state.player_tport_phase[0] >= 0:
                     break

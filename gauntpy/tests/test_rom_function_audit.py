@@ -26,7 +26,7 @@ OMITTED = {
     0x400F6, 0x40140, 0x4014C,
     0x43826,
     0x56E58, 0x56E6E, 0x56E84, 0x56E90, 0x56E98, 0x56EAA,
-    0x41C30, 0x42598, 0x425B4, 0x5DE44, 0x5DED4, 0x5E542,
+    0x42598, 0x425B4, 0x5DE44, 0x5DED4, 0x5E542,
     0x5E5D2, 0x5EA26, 0x5EAC2, 0x5F598, 0x5F772, 0x5FC56,
     0x5554E, 0x555C4, 0x5F644,
     0x449CC, 0x5317C,
@@ -67,7 +67,7 @@ def test_every_callable_has_exactly_one_audit_class():
     assert not (MISSING & OMITTED)
     assert not (PARTIAL & OMITTED)
     assert exceptions <= inventory
-    assert len(inventory - exceptions) == 277
+    assert len(inventory - exceptions) == 278
 
 
 def test_crosswalk_matches_the_callable_inventory_and_class_totals():
@@ -81,9 +81,9 @@ def test_crosswalk_matches_the_callable_inventory_and_class_totals():
         status: sum(row["status"] == status for row in rows)
         for status in {"complete", "partial", "unnecessary", "missing_gameplay"}
     } == {
-        "complete": 277,
+        "complete": 278,
         "partial": 0,
-        "unnecessary": 45,
+        "unnecessary": 44,
         "missing_gameplay": 0,
     }
 
@@ -108,6 +108,12 @@ def test_direct_python_ports_keep_canonical_function_names():
         0x41B16: ("gauntpy.game.subsystems.monster_shooting", "find_unused_shot"),
         0x41B52: ("gauntpy.game.subsystems.monster_shooting", "monster_shooter_in_view"),
         0x41B7E: ("gauntpy.game.subsystems.monster_movement", "apply_direction_from_delta"),
+        0x41BF0: ("gauntpy.game.subsystems.player_movement", "player_try_move"),
+        0x41C30: ("gauntpy.game.subsystems.player_movement", "player_try_move_core"),
+        0x425D0: ("gauntpy.game.subsystems.player_movement", "probe_up"),
+        0x4260C: ("gauntpy.game.subsystems.player_movement", "probe_down"),
+        0x426D4: ("gauntpy.game.subsystems.player_movement", "probe_left"),
+        0x4270C: ("gauntpy.game.subsystems.player_movement", "probe_right"),
         0x4526A: ("gauntpy.game.subsystems.display", "maze_show"),
         0x45940: ("gauntpy.game.subsystems.score", "draw_player_score"),
         0x459A2: ("gauntpy.game.subsystems.score", "draw_player_health"),
@@ -131,6 +137,7 @@ def test_direct_python_ports_keep_canonical_function_names():
         0x50BB8: ("gauntpy.game.subsystems.player_transport", "scan_move_path_interactions"),
         0x51E80: ("gauntpy.game.subsystems.player_items", "door_open_start"),
         0x5214C: ("gauntpy.game.subsystems.score", "player_add_score_with_mult"),
+        0x52192: ("gauntpy.game.subsystems.player_movement", "mob_collision_test"),
         0x52B40: ("gauntpy.game.subsystems.level_transitions", "player_exit_sequence"),
         0x5303A: ("gauntpy.game.subsystems.shot_effects", "wall_crumble"),
         0x540E8: ("gauntpy.game.subsystems.dragon", "dragon_find_free_shot_slot"),

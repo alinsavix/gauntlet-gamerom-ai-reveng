@@ -399,7 +399,7 @@ internally.
 
 The most intricate geometry in the game.
 
-- `player_try_move(player_index, delta, movement_flags)` → `0x00F0` means no
+- `player_try_move(player_index, speed, joystick)` → `0x00F0` means no
   movement; anything else means it moved.
 - The four `mob_probe_*` leaves (up 0x406B6, down 0x40732, left 0x4083A,
   right 0x408A0) → first blocking slot, or −1 when clear. **Each branches to

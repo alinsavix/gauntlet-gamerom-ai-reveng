@@ -124,6 +124,12 @@ def _state_with_hero(slot: int, *, keys: int = 0, powers: int = 0) -> GameState:
     return state
 
 
+def _step_hero(state: GameState, delta: int) -> int:
+    """gauntpy's ``player_try_move`` with these directions held, called as 0x4AA0A-0x4AA1E calls it."""
+    state.player_fight_contact = False
+    return pm.player_try_move(state, 0, pm._player_speed_units(state, state.players[0]), 0xFFFF & ~delta)
+
+
 def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: int | None = None,
           trick: int = 0, health: int = 500, potions: int = 0, progress: int = 0, players: int = 1,
           maze: int = 0, picture: int | None = None, fake: bool = False, eaten: int = 0, powers: int = 0,
@@ -198,14 +204,11 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: in
             state.movement_type = 2
             # corner_squeeze_geometry reads the stick itself (0x4FEE8), as rom_exec sets it for the ROM.
             state.player_input_raw[0] = 0xFFFF & ~delta
-            origin = (player.mob_slot, state.mobs.hpos[player.mob_slot],
-                      state.mobs.vpos[player.mob_slot])
-            moved = pm.player_try_move(state, 0, delta, 0, track_thief=False)
-            _, refused = pm.resolve_entered_cell(state, 0, origin)
+            moved = _step_hero(state, delta)
             if not state.player_fight_contact:        # 0x4AA36, as for the ROM above
                 state.player_fighting_dir[0] = 0
             slot = player.mob_slot
-            ours = (0xF0 if refused else moved & 0xFFFF, slot, state.mobs.hpos[slot] & ~0xF,
+            ours = (moved, slot, state.mobs.hpos[slot] & ~0xF,
                     state.mobs.vpos[slot], player.keysnum, our_calls[0],
                     bool(state.player_fighting_dir[0]))
             if beyond is not None:
@@ -691,9 +694,7 @@ def _starts(state: GameState, delta: int) -> int | None:
     for _ in range(24):
         state.movement_type = 2
         state.player_input_raw[0] = 0xFFFF & ~delta     # corner_squeeze_geometry reads the stick (0x4FEE8)
-        origin = (player.mob_slot, state.mobs.hpos[player.mob_slot], state.mobs.vpos[player.mob_slot])
-        pm.player_try_move(state, 0, delta, 0, track_thief=False)
-        pm.resolve_entered_cell(state, 0, origin)
+        _step_hero(state, delta)
         if player.status != PlayerStatus.ALIVE_HERE:
             return None
         if state.player_tport_phase[0] >= 0:
@@ -712,9 +713,7 @@ def _land(state: GameState, delta: int, stick: int) -> str:
         rom_exec.player_try_move(machine, state, 0, delta)
         state.movement_type = 2
         state.player_input_raw[0] = 0xFFFF & ~delta
-        origin = (player.mob_slot, state.mobs.hpos[player.mob_slot], state.mobs.vpos[player.mob_slot])
-        pm.player_try_move(state, 0, delta, 0, track_thief=False)
-        pm.resolve_entered_cell(state, 0, origin)
+        _step_hero(state, delta)
         if machine.r16(0x904BCE) != state.player_tport_phase[0] & 0xFFFF:
             return "the transport starts differently"
         if state.player_tport_phase[0] >= 0:

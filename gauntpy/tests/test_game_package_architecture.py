@@ -24,7 +24,7 @@ COMPATIBILITY_EXPORTS = {
         main_health_countdown player_damage_sample_update player_hurt_palette_vblank
         player_inv_update player_join player_join_finalize player_lowhealth
         player_resetall player_resetcounters player_start_inner setup_infopanel
-        show_continue_prompt speech_welcome migrate_player_record player_try_move
+        show_continue_prompt speech_welcome player_try_move
         corner_squeeze_geometry handle_tport nearby_mob_clearance_test player_tport
         scan_move_path_interactions squeeze_through_check tile_on_screen_test
         tport_check_dest tport_player_move tport_transition_arm

@@ -762,7 +762,7 @@ _TILE_MARKERS = frozenset((
 #: 62 px of "correction" that would fling the hub across the maze.
 _ROM_MARKER_TYPES = _SOLID_WALL_MARKERS | _TILE_MARKERS
 
-#: The solid-wall marker word (doc/04 sec 5.4; ``player_movement._slot_is_blocking``).
+#: The solid-wall marker word (doc/04 sec 5.4; ``player_movement``'s wall arms).
 WALL_MARKER_PICTURE = 0x8000
 #: Floor/animated marker word (ROM 0x460B8-0x46100).
 TILE_MARKER_PICTURE = 0x8001

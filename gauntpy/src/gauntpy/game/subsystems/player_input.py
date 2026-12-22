@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..constants import GameMode
 from ..state import NUM_PLAYERS, GameState
-from .input import direction_bits, fire_held
+from .input import fire_held
 from .player_lifecycle import player_join
 
 
@@ -79,14 +79,6 @@ def player_joystick_word(state: GameState, player_index: int) -> int:
     if state.game_mode == int(GameMode.DEMO):
         return demo_record_word(state, player_index)
     return state.player_input_raw[player_index]
-
-
-# ROM: helper | Python input-interface helper combining replay selection with active-high direction masking.
-def _joystick_direction_bits(state: GameState, player_index: int) -> int:
-    """``input.direction_bits`` over ``player_joystick_word`` (active high)."""
-    if state.game_mode == int(GameMode.DEMO):
-        return ~demo_record_word(state, player_index) & _JOY_DIRECTIONS
-    return direction_bits(state, player_index)
 
 
 # ROM: helper | Python input-interface helper combining replay selection with the active-low Fire predicate.

@@ -49,6 +49,7 @@ from gauntpy.game.subsystems import (
 from gauntpy.game.subsystems import input as gin
 from gauntpy.game.subsystems import players as gp
 from gauntpy.game.subsystems.sound import main_update_sound
+from hero_step import step_hero
 
 
 # =============================================================================
@@ -3308,7 +3309,7 @@ class TestPoisonedPickups:
             with patch.object(gp, "player_try_move", return_value=0xF0) as move:
                 gp.main_move_players(state)
 
-            assert move.call_args.args[2] == expected_direction
+            assert move.call_args.args[3] == 0xFFFF & ~expected_direction
 
     def test_last_dizzy_frame_expires_before_input_remap(self):
         state = _active_state()
@@ -3322,7 +3323,7 @@ class TestPoisonedPickups:
             gp.main_move_players(state)
 
         assert state.player_dizzy_timer[0] == 0
-        assert move.call_args.args[2] == player_movement._JOY_UP
+        assert move.call_args.args[3] == 0xFFFF & ~player_movement._JOY_UP
 
 
 # =============================================================================
@@ -3755,7 +3756,7 @@ class TestCornerSqueezeUsesTheSameTransition:
         """0x4FEE8 reads the raw stick, so only that direction picks the landing."""
         state, player = self._world()
         slot = player.mob_slot
-        assert player_transport.corner_squeeze_geometry(state, slot, 0, 0x90) == -2
+        assert player_transport.corner_squeeze_geometry(state, slot, 0) == -2
         assert state.player_tile_or_tport_dest[0] == slot + 1
 
     def test_it_arms_rather_than_commits(self):
@@ -3765,7 +3766,7 @@ class TestCornerSqueezeUsesTheSameTransition:
         )
 
         assert player_transport.corner_squeeze_geometry(
-            state, player.mob_slot, 0, 0x10,        # JOY_RIGHT
+            state, player.mob_slot, 0,
         ) == -2
 
         assert state.player_tport_phase[0] == 0
@@ -3778,7 +3779,7 @@ class TestCornerSqueezeUsesTheSameTransition:
         from gauntpy.game.subsystems.score import main_score_update
 
         state, player = self._world()
-        player_transport.corner_squeeze_geometry(state, player.mob_slot, 0, 0x10)
+        player_transport.corner_squeeze_geometry(state, player.mob_slot, 0)
         target = state.player_tile_or_tport_dest[0]
         for frame in range(80):
             state.frame_counter = frame
@@ -3796,7 +3797,7 @@ class TestCornerSqueezeUsesTheSameTransition:
         from gauntpy.game.subsystems.score import main_score_update
 
         state, player = self._world()
-        player_transport.corner_squeeze_geometry(state, player.mob_slot, 0, JOY_RIGHT)
+        player_transport.corner_squeeze_geometry(state, player.mob_slot, 0)
         target = state.player_tile_or_tport_dest[0]
         state.player_input_raw[0] = JOY_IDLE & ~JOY_RIGHT
 
@@ -4468,11 +4469,11 @@ class TestForcefieldIsChargedAfterTheMove:
         state.forcefield_segment_table = [0x8000 | (3 << 10) | pack_slot(5, 3)]
         state.player_input_raw[0] = JOY_IDLE & ~JOY_RIGHT
 
-        def _step(st, index, delta, flags, *, track_thief=True):
+        def _step(st, index, _speed, _joystick):
             # The real mover writes H/V and migrates the record inside
             # ``player_try_move``, before the forcefield check at 0x4AA42.
             st.mobs.hpos[st.players[index].mob_slot] = (5 * 16) << 7
-            player_movement.migrate_player_record(st, index)
+            return step_hero(st, index)
 
         monkeypatch.setattr(gp, "player_try_move", _step)
 

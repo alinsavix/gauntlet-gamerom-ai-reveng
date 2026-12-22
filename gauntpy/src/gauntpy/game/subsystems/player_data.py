@@ -46,8 +46,6 @@ _NO_MOVE = 0x00F0
 # transporter and the squeeze-through is what the ROM is actually doing.
 _POWER_TRANSPORT = int(PlayerPower.TRANSPORT)
 
-# Maze geometry (mirrors coords.py, kept inline to avoid the import).
-_MAZE_ROWS = 32
 _FIGHT_PASS_TYPES = frozenset((
     int(MazeObjIds.TILE_STUN),
     int(MazeObjIds.TILE_TRAP1),

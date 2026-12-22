@@ -84,12 +84,9 @@ from .player_lifecycle import (
     speech_welcome as speech_welcome,
 )
 from .player_movement import (
-    _direction_from_input,
-    _player_record_cell,
-    _track_thief_victim_move,
-    migrate_player_record as migrate_player_record,
+    _FIGHT_DIRECTION_MAP,
+    _player_speed_units,
     player_try_move as player_try_move,
-    resolve_entered_cell,
 )
 from .player_transport import (
     corner_squeeze_geometry as corner_squeeze_geometry,
@@ -105,8 +102,8 @@ from .player_transport import (
 )
 from .player_input import (
     _JOY_DIRECTIONS,
+    _JOY_FIRE_BIT,
     _demo_playback,
-    _joystick_direction_bits,
     _joystick_fire_held,
     demo_playback_start as demo_playback_start,
     demo_record_word as demo_record_word,
@@ -420,19 +417,16 @@ def _power_timers_tick(state: GameState, player_index: int) -> None:
         state.player_dizzy_timer[player_index] -= 1                  # 0x4A89E
 
 
-# ROM: part game:0x4A53A | Extracted dizzy-direction remapping within the live-input arm; 0x4A4FA is the remap table, not this function's entry.
-def _player_movement_direction_bits(
-    state: GameState, player_index: int,
-) -> int:
-    """Return the ROM-remapped movement nibble for a dizzy live player."""
-    if (
-        state.game_mode != int(GameMode.NORMAL)
-        or not state.player_dizzy_timer[player_index]
-    ):
-        return _joystick_direction_bits(state, player_index)
-    raw = player_joystick_word(state, player_index)
-    index = (state.frame_counter & 0x30) + ((raw >> 4) & 0x0F)
-    return (~_DIZZY_DIRECTION_REMAP[index]) & _JOY_DIRECTIONS
+# ROM: part game:0x4A53A | The joystick word for this frame, D6 at 0x4A8A2-0x4A906: hardware sample with the dizzy remap, or the demo record.
+def _hero_joystick(state: GameState, player_index: int) -> int:
+    """0x4A8A2 -- the active-low word that steers this hero, its directions mixed up while dizzy."""
+    joystick = player_joystick_word(state, player_index)
+    if state.game_mode == int(GameMode.DEMO):
+        return joystick & 0xF3                                       # 0x4A904
+    if state.game_mode == int(GameMode.NORMAL) and state.player_dizzy_timer[player_index]:
+        remapped = _DIZZY_DIRECTION_REMAP[(state.frame_counter & 0x30) + (joystick >> 4 & 0x0F)]
+        joystick = joystick & ~_JOY_DIRECTIONS | remapped            # 0x4A8E6-0x4A8EA
+    return joystick
 
 
 # ROM: part game:0x4A53A | Status-8 exit-animation cleanup and end-of-level countdown arm at 0x4A6AA onward.
@@ -473,7 +467,6 @@ def _status8_complete(state: GameState, player_index: int) -> None:
 
 
 # ROM: direct game:0x4A53A | Player frame-service/status-dispatch boundary, with its per-status arms and tails extracted into helpers.
-# ROM: part game:0x41C30 | Contains the movement core's occupied-destination tile-interaction/rollback/migration tail at 0x424EC-0x42588, rescheduled after player_try_move.
 def main_move_players(state: GameState) -> None:
     """0x4A53A -- per-frame processing for all four player slots (§4.1).
 
@@ -579,9 +572,6 @@ def main_move_players(state: GameState) -> None:
             if state.player_tport_phase[player_index] >= 0:
                 continue
 
-            # 0x4A7F0: only a hero who gets this far has the word rewritten (0x4AC96),
-            # so a lobber leads a transporting hero by the last step taken.
-            state.player_joystick[player_index] = _NO_MOVE
             _power_timers_tick(state, player_index)
 
             # 0x4A8A2-0x4A8B4: the branch that decides where this frame's joystick
@@ -598,116 +588,37 @@ def main_move_players(state: GameState) -> None:
             if state.game_mode == int(GameMode.NORMAL):               # 0x4A8A8
                 active_processed += 1                                 # 0x4A8B4
 
-            fire_held = _joystick_fire_held(state, player_index)
-            walking = False
-            movement_origin: tuple[int, int, int] | None = None
-            movement_destination: int | None = None
+            joystick = _hero_joystick(state, player_index)            # D6
+            moved = _NO_MOVE                                          # -6(a6), 0x4A7F0
 
-            # Stun (0x4A908-0x4A91C).  ``player_stundelay`` (0x904A54) counts down
-            # one per frame and, while it is still non-zero afterwards, the ROM
-            # branches straight to the forcefield check: the speed lookup, the
-            # facing update, the shot test and player_try_move are all skipped, so
-            # a stunned hero neither moves nor acts on its joystick -- but is still
-            # charged for standing in a forcefield.
+            # A stunned hero goes straight to the forcefield check: it neither turns, nor
+            # acts on its joystick, but is still charged for standing in a forcefield.
             if player.stundelay:                                     # 0x4A90E
                 player.stundelay -= 1
-            stunned = player.stundelay != 0                          # 0x4A918
-            dirn = _player_movement_direction_bits(state, player_index)
-            if (not stunned and dirn
-                    and (not state.player_shooting[player_index]
-                         or player.anim_counter
-                         > _FIGHTING_ANIM_END[player_index])):
-                rom_direction = _direction_from_input(dirn)
-                if rom_direction < 8:
-                    player.direction = rom_direction
-            # 0x4A9A4-0x4A9BC: the latch holds the facing the fight began with, plus
-            # one, so turning more than one step off that facing ends the fight and
-            # lets this frame's move call start another.
-            if (not stunned
-                    and (state.player_fighting_dir[player_index]
-                         - player.direction) & 0x07 >= 3):
-                state.player_fighting_dir[player_index] = 0
-            # Fire is armed only by main_handle_shots (0x47B72), which runs before
-            # this routine advances the demo record: a newly loaded SHOOT record
-            # starts its throw on the following frame.
-
-            # 0x4A9C0 keeps a just-armed throw still through its four-count wind-up;
-            # a held Fire line otherwise bypasses the movement call at 0x4A9DE.
-            shooting_windup = (
-                state.player_shooting[player_index]
-                and (player.anim_counter & 0xFFFF)
-                <= _FIGHTING_ANIM_END[player_index]
-            )
-            fight_ready = (
-                not state.player_fighting_dir[player_index]
-                or (player.anim_counter & 0x0F) == 0x07
-            )
-            if not stunned and not fire_held and not shooting_windup and fight_ready:
-                # Movement: delegate fully to WP-5 (§4.2 / 0x41BF0).  The joystick
-                # comes from the demo record in DEMO and the hardware sample
-                # otherwise -- chosen at the read, per 0x50690, never by writing
-                # one into the other.
-                if dirn:
-                    state.movement_type = 2
-                    movement_origin = (
-                        player.mob_slot,
-                        state.mobs.hpos[player.mob_slot],
-                        state.mobs.vpos[player.mob_slot],
-                    )
-                    moved_dirs = player_try_move(
-                        state, player_index, dirn, 0, track_thief=False,
-                    )
-                    state.player_joystick[player_index] = moved_dirs
-                    walking = moved_dirs != _NO_MOVE
-                    # A wall nudge reports no step, but the record may have changed cell.
-                    # 0x4258C: within one cell the thief hears nothing.
-                    movement_destination = _player_record_cell(state, player_index)
-                    if movement_destination == movement_origin[0]:
-                        movement_destination = None
-                    # 0x424EC-0x4254C, inside the move and so before the forcefield below: an
-                    # *empty* entered cell needs no interaction, because ``player_try_move``
-                    # has already migrated the record into it. An occupied one is offered to
-                    # ``player_tile_interact`` -- and if the tile is consumed the record
-                    # follows the hero into the cell it just cleared, on the same frame. A
-                    # refused step rolls the hero back, so the next frame offers the same
-                    # cell again, as on the ROM.
-                    _, refused = resolve_entered_cell(
-                        state, player_index, movement_origin,
-                    )
-                    # A started teleport still tells the thief about the pad (0x42576).
-                    if refused:
-                        movement_destination = None
-                        state.player_joystick[player_index] = _NO_MOVE
-                        walking = False
-                    if movement_destination is not None:
-                        _track_thief_victim_move(
-                            state, player_index, movement_destination,
-                        )
-                    # 0x4AA36: a call that touched nothing ends the fight, however it
-                    # left, and a squeeze leaves early.
-                    if not state.player_fight_contact:
-                        state.player_fighting_dir[player_index] = 0
-                else:
-                    # 0x4AA1E still calls the wrapper, which folds and clears any
-                    # shove-cancelled direction even with the stick centred.
-                    state.player_deferred_move_flags[player_index] = 0
+            if not player.stundelay:                                 # 0x4A918
+                speed = _player_speed_units(state, player)           # D3
+                # 0x4A9C0: a throw holds the hero still, facing as it began, through its
+                # wind-up. Fire is armed only by main_handle_shots (0x47B72), which runs before
+                # this routine advances the demo record, so a demo throw starts a frame later.
+                throwing = (state.player_shooting[player_index]
+                            and player.anim_counter <= _FIGHTING_ANIM_END[player_index])
+                if joystick & _JOY_DIRECTIONS != _JOY_DIRECTIONS and not throwing:
+                    player.direction = _FIGHT_DIRECTION_MAP[joystick >> 4 & 0x0F]   # 0x4A998
+                # 0x4A9A4-0x4A9BC: the latch holds the facing the fight began with, plus one, so
+                # turning more than one step off it ends the fight and lets this frame's move
+                # start another.
+                if (state.player_fighting_dir[player_index] - player.direction) & 0x07 >= 3:
                     state.player_fighting_dir[player_index] = 0
-                    # The core it calls ends at the cell test (0x424CA) all the same. A hero's
-                    # words name its own cell except when the thief has left it with no position
-                    # (H and V 0, the bottom-left corner): then it migrates there if the corner is
-                    # empty, or meets what stands there.
-                    # Either way the thief hears of the cell, as after a step: a move into it
-                    # (0x42526) or a teleport it started (0x42576), unless the cell refused it.
-                    entered = _player_record_cell(state, player_index)
-                    if entered != player.mob_slot:
-                        origin = (player.mob_slot, state.mobs.hpos[player.mob_slot],
-                                  state.mobs.vpos[player.mob_slot])
-                        if migrate_player_record(state, player_index):
-                            _track_thief_victim_move(state, player_index, entered)
-                        else:
-                            _, refused = resolve_entered_cell(state, player_index, origin)
-                            if not refused:
-                                _track_thief_victim_move(state, player_index, entered)
+                # 0x4A9DE-0x4AA06: held Fire stands still, and a fight strikes once in sixteen.
+                if (not throwing
+                        and joystick & _JOY_FIRE_BIT
+                        and (not state.player_fighting_dir[player_index]
+                             or player.anim_counter & 0x0F == 7)):
+                    state.movement_type = 2                          # 0x4AA0A
+                    state.player_fight_contact = False
+                    moved = player_try_move(state, player_index, speed, joystick)
+                    if not state.player_fight_contact:               # 0x4AA36
+                        state.player_fighting_dir[player_index] = 0
 
             # Forcefield contact damage (0x4AA42-0x4AAB8; §4.3 TRAP 5).  It sits
             # *after* the move, which is why walking into a live segment is charged
@@ -733,9 +644,13 @@ def main_move_players(state: GameState) -> None:
                 player.hurt_cooldown = 0x12                        # 0x4AAFC-0x4AB06
 
             _advance_player_sprite(
-                state, player_index, walking=walking, fire_held=fire_held,
+                state, player_index, walking=moved != _NO_MOVE,
+                fire_held=not joystick & _JOY_FIRE_BIT,
             )
             keys_held += player.keysnum                  # 0x4AC8C: add.w -2(a6),d2
+            # 0x4AC9A: only a hero who gets this far has the word rewritten, so a lobber
+            # leads a transporting hero by the last step taken.
+            state.player_joystick[player_index] = moved
         else:                                        # 0x4ACA2-0x4ACC8
             if player.state_timer < 0x8000:
                 player.state_timer = (player.state_timer - 1) & 0xFFFF

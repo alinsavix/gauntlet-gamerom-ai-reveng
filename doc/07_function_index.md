@@ -281,7 +281,7 @@ runtime, movement, collision, and path contracts.
 | 0x50662 | `tport_player_move` | Full teleport state machine: find destination, animate, move |
 | 0x50B88 | `tport_restore_player_picture` | Stack-argument leaf: map player index through `active_mob_ids` and restore the player's MOB picture from `tport_saved_picture[player]` when transporter movement completes |
 | 0x5214C | `player_add_score_with_mult` | Add score × bonus multiplier to player's score |
-| 0x41BF0 | `player_try_move` | Frameless entry to the movement core: saves D2–D7/A2–A6, reads `player_index`, `delta` and `movement_flags` from `0x32(A7)`/`0x36(A7)`/`0x3A(A7)`, folds and clears the pending flags at `player_deferred_move_flags` (0x9048B4), points A2/A3/A4 at the picture, hpos and vpos arrays, decrements `movement_type` (0x904BF2), and BSRs into `player_try_move_core` at 0x41C30. Returns the core's result word: 0xF0 with the bit of each axis that stepped or shoved cleared |
+| 0x41BF0 | `player_try_move` | Frameless entry to the movement core: saves D2–D7/A2–A6, reads `player_index`, `delta` (the speed in position units) and `movement_flags` (the active-low joystick word) from `0x32(A7)`/`0x36(A7)`/`0x3A(A7)`, folds and clears the pending flags at `player_deferred_move_flags` (0x9048B4), points A2/A3/A4 at the picture, hpos and vpos arrays, decrements `movement_type` (0x904BF2), and BSRs into `player_try_move_core` at 0x41C30. Returns the core's result word: 0xF0 with the bit of each axis that stepped or shoved cleared |
 | 0x42648 | `tile_lookup_core` | Read mob_picture[d1]; nonzero records (with the rounded anchor for bit-15 pictures) set carry when both anchor distances are below 0x7C0, saving them at 0x904024/0x904026; no type filter, so the calling probe stops at the first overlapping record of any kind |
 | 0x4260C | `probe_down` | Rejects offsets ≥ 0x7C0 (bottom edge), then probes the row below at packed offset +0x40 and its two horizontal neighbours (±2, ±4 with 0x3E column wrap) through `tile_lookup_core`; carry set means blocked |
 | 0x425D0 | `probe_up` | For doubled live slots ≤ 0x7E (row one), bypasses row-zero MOB contents and sets carry when the proposed full V word exceeds 0xF080; otherwise probes the row above at packed offset −0x40 and its two horizontal neighbours (±2, ±4 with 0x3E column wrap) through `tile_lookup_core`; carry set means blocked |
@@ -294,16 +294,16 @@ runtime, movement, collision, and path contracts.
 | 0x408A0 | `mob_probe_right` | Mirrored frameless probe (three BSRs to `mob_probe_candidate` at 0x408CC, 0x408DC, 0x408EE) for the cell to the right plus its two vertical neighbours |
 | 0x407A6 | `mob_probe_candidate` | Shared BSR-only helper for the four directional probes: reject an empty candidate, compute wrapped horizontal/vertical separation for an occupied cell, store signed/absolute deltas at 0x904024–0x90402A, and return the distance comparison in condition codes |
 | 0x4FEB2 | `corner_squeeze_geometry` | Resolves diagonal squeeze geometry and transporter entry for `packed_slot`/`player_index`: derives a direction from the table at 0x580FC and neighbour offsets from 0x5B64A/0x5B65C, tests the surrounding tile types (0xF, 0x10, 0x11, 0x2F, 0x3C, 0x3E and the range 0x12–0x1B) in `vram.mob_picture`/0x903800, and on a clear diagonal commits via `handle_tport`, `thief_start_tport_anim`, `path_grid_set_high_direction_if_empty` and sound 0x28, returning `D0.l` = -2; a blocked shape, or a cell that is any hero's in-flight transport destination (0x500F0-0x50134), returns 0 |
-| 0x4280E | `door_traverse_right` | Ray-march rightward via ray_march_right; spawn passage marker |
-| 0x428A4 | `door_traverse_left` | Ray-march leftward via ray_march_left |
-| 0x4293A | `door_traverse_up` | Ray-march upward via ray_march_up |
-| 0x429D0 | `door_traverse_down` | Ray-march downward via ray_march_down |
+| 0x4280E | `door_traverse_right` | Despite its name, pushes a movable wall one pixel right: probes with `ray_march_right`; if clear, stores the new H and runs `failed_door_post`; into an exit or transporter, dissolves the wall (`tport_cycle_start`, and `secret_player` for trick 10 at an exit). Returns zero for a wall moved or dissolved, else the blocking cell in D1 |
+| 0x428A4 | `door_traverse_left` | The same push one pixel left, via `ray_march_left` |
+| 0x4293A | `door_traverse_up` | Despite its name, the same push one pixel *down* the screen, via `ray_march_up` |
+| 0x429D0 | `door_traverse_down` | Despite its name, the same push one pixel *up* the screen, via `ray_march_down` |
 | 0x5E35E | `ray_march_right` | Scan rightward: 3 neighbors, distance test in X/Y |
 | 0x5E2A2 | `ray_march_left` | Mirror of ray_march_right but column-- |
 | 0x5E1D8 | `ray_march_up` | Despite its name, the march down the screen: the cell in row + 1, then its left and right neighbours. At row 31 it blocks with D1 = 0 once V goes negative |
 | 0x5E10C | `ray_march_down` | Despite its name, the march up the screen: the same for row − 1. In rows 0 and 1 it blocks with D1 = 0 above V 0xF080 |
 | 0x414A4 | `monster_update_anim_tile` | Inline sub-function in `monsters_everything`: reads direction from high byte of `mob_anim[mob]`, masks to 6-bit counter+direction index, looks up tile from per-type animation table (via pointer at `0x40DB2`), writes to `mob_picture`. Reached only from particular branches, not after every move (`04_game_subsystems.md` §3.3). |
-| 0x427B4 | `failed_door_post` | Compute tile position and update MOB display after failed door traversal |
+| 0x427B4 | `failed_door_post` | Despite its name, settles a movable wall that has just been pushed: if its position now names another cell and that is empty, moves its record there with `move_mob_slot`, taking `monster_iter_ptr` along when it was that wall |
 | 0x5DE44 | `moblist_remove_and_clear_regs` | Register-state unlink-and-clear entry: repair both links, the global head, and bucket heads, then zero all five slot words |
 | 0x5DED4 | `moblist_unlink_regs` | Register-state unlink entry used by `moblist_remove`: repair forward/back links and list heads, then preserve the removed slot's upper object-state bits rather than clearing its five array words |
 | 0x49DE6 | `player_death_sequence` | Per-frame death/name-entry handler; decrements the reused `player_state_timer` countdown |
@@ -347,10 +347,9 @@ and body-checked by
 ### 4.2 Player movement / collision callable contracts
 
 **Confidence: Verified** for caller locations, stack/register inputs, and
-returns below. The four door-traversal rows are a **Strong inference** only for
-the semantic interpretation “zero = path handled”; their shared-stack input
-and Z-consuming callers are verified. Normal stack-ABI rows have no convention
-exception.
+returns below. The meaning of the four `door_traverse_*` returns is confirmed by
+running them (`gauntpy/tests/test_rom_movement.py`). Normal stack-ABI rows have
+no convention exception.
 
 | Address | Name | Arguments | Return | Convention exception |
 |---|---|---|---|---|
@@ -371,11 +370,11 @@ exception.
 | 0x52192 | `mob_collision_test` | `uint16 candidate_slot, uint16 player_index` | `D0.l` boolean | — |
 | 0x42598 | `mob_collision_test_preserve_d1_a` | `D1.w` candidate, `D5.w` doubled player | `D0.l` boolean; Z reflects result; preserves `D1` | Register wrapper |
 | 0x425B4 | `mob_collision_test_preserve_d1_b` | Same as prior row | Same as prior row | Register wrapper |
-| 0x4280E | `door_traverse_right` | `D2.w` current; `A2-A4` arrays; caller-saved `D5` coordinate | `D0.w` status; caller consumes Z | Register/shared-caller-stack entry |
+| 0x4280E | `door_traverse_right` | `D2.w` the wall's doubled slot; `A2-A4` arrays; caller-saved `D5` doubled player index | Z set = moved or dissolved; else `D1.w` the blocking cell | Register/shared-caller-stack entry |
 | 0x428A4 | `door_traverse_left` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
 | 0x4293A | `door_traverse_up` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
 | 0x429D0 | `door_traverse_down` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
-| 0x427B4 | `failed_door_post` | `D2.w` current, `D4-D7` coordinates/state; `A2-A4` arrays | void | BSR-only register entry |
+| 0x427B4 | `failed_door_post` | `D2.w` the wall's doubled slot, `D4.w`/`D5.w` its new H and V; `A2-A4` arrays | void | BSR-only register entry |
 | 0x5E35E | `ray_march_right` | `D2.w` current, `D3.w` clearance, `D4/D5` coordinates; `A2-A4` arrays | `D1.w` candidate or `-1`; N = failure; failure sets D2 bit 31 | Register entry |
 | 0x5E2A2 | `ray_march_left` | Same as prior row | Same as prior row | Register entry |
 | 0x5E1D8 | `ray_march_up` | Same as prior row | Same as prior row | Register entry |
@@ -1112,7 +1111,7 @@ These functions are called from multiple top-level subsystems:
 | 0x41B7E | `apply_direction_from_delta` | Face a creature toward the MOB it hit: full-word H/V deltas, an axis under 0x400 counts as aligned (vertical wins), signs folded as `(0x20-d3)&0x1C` / `(0x30-d3)&0x1C`; writes the state direction bits |
 | 0x40A78 | `shot_collision_candidate_core` | BSR-only candidate evaluator used by `shot_mob_collision`: reject empty/self/out-of-range slots, handle wrapped MOB coordinates, update signed/absolute separation scratch words, and return the candidate type/result in D2 |
 | 0x41B52 | `monster_shooter_in_view` | BSR-only viewport gate before a monster fires: compare its byte-scale H/V coordinates with the culling origins; return D4=-1 when inside the allowed rectangle and zero otherwise |
-| 0x41C30 | `player_try_move_core` | Internal register-state reentry for `player_try_move`; initializes the active player's MOB slot/coordinates and runs the directional collision/door/squeeze logic. Several branches BSR here to retry movement. |
+| 0x41C30 | `player_try_move_core` | Internal register-state reentry for `player_try_move`; initializes the active player's MOB slot/coordinates and runs the directional probe, squeeze, movable-wall, wall, shove and contact logic. The four shove arms BSR here to move the shoved hero one pixel. |
 | 0x42598 | `mob_collision_test_preserve_d1_a` | First of two byte-identical register wrappers: convert doubled MOB offsets D1/D5 back to slot IDs, call `mob_collision_test`, restore D1, and return its boolean in condition codes |
 | 0x425B4 | `mob_collision_test_preserve_d1_b` | Second byte-identical copy of the D1-preserving `mob_collision_test` wrapper, reached by the alternate movement branches |
 | 0x5E888 | `pf_floor_draw_xy` (aka `refresh_floor_visual`) | Refresh floor visual after wall removal |

@@ -23,7 +23,7 @@ from gauntpy.game.subsystems.level_transitions import player_exit_sequence
 from gauntpy.game.subsystems.monster_contact import _it_tag
 from gauntpy.game.subsystems.player_items import _player_give_item_id
 from gauntpy.game.subsystems.player_lifecycle import player_start_inner
-from gauntpy.game.subsystems.player_movement import player_try_move
+from hero_step import step_hero
 from gauntpy.game.subsystems.score import (
     demo_message_show,
     dialog_first_encounter,
@@ -329,7 +329,7 @@ def test_passing_it_to_another_hero_matches_the_rom():
     sounds = _sounds(machine)
     rom_exec.player_try_move(machine, state, 0, gin.JOY_RIGHT, 2)
     assert machine.halted
-    player_try_move(state, 0, gin.JOY_RIGHT, 0)
+    step_hero(state, 0, gin.JOY_RIGHT)
     assert machine.r16(0x9049DC) == state.player_it == 1
     assert sounds == state.sound_log
     assert machine.r16(0x904A54 + 2) == state.players[1].stundelay
@@ -809,7 +809,7 @@ def test_a_corner_squeeze_refuses_another_heros_destination():
         machine = _rom(state)
         rom_result = rom_exec.player_try_move(machine, state, 0, gin.JOY_RIGHT, 2)
         state.player_input_raw[0] = ~gin.JOY_RIGHT & 0xFFFF
-        python_result = player_try_move(state, 0, gin.JOY_RIGHT, 0)
+        python_result = step_hero(state, 0, gin.JOY_RIGHT)
         assert rom_result == python_result & 0xFFFF
         assert machine.r16(0x904BD8) == state.player_tile_or_tport_dest[0]
         assert machine.r16(0x904BCE) == state.player_tport_phase[0] & 0xFFFF

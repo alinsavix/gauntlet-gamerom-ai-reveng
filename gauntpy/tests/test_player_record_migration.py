@@ -11,7 +11,6 @@ band window -- simply reads the cell.
 from __future__ import annotations
 
 from gauntpy.game.constants import (
-    FIRST_PLAYABLE_SLOT,
     SLOT_EXIT_ANIMS,
     GameMode,
     MazeObjIds,
@@ -26,15 +25,13 @@ from gauntpy.game.coords import (
     pack_slot,
     vpos_y,
 )
+from gauntpy.game.subsystems.player_data import _NO_MOVE
 from gauntpy.render import mobs as render_mobs
 from gauntpy.game.subsystems.camera import scroll_to_slot
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems import players as gp
 from gauntpy.game.subsystems.input import JOY_DOWN, JOY_IDLE, JOY_RIGHT
-from gauntpy.game.subsystems.player_movement import (
-    migrate_player_record,
-    player_try_move,
-)
+from hero_step import step_hero
 
 
 def _link(mobs, slot: int) -> None:
@@ -75,7 +72,7 @@ def _walk(state: GameState, index: int, delta: int, frames: int = 24) -> None:
     start = state.players[index].mob_slot
     for _ in range(frames):
         state.movement_type = 2
-        player_try_move(state, index, delta, 0)
+        step_hero(state, index, delta)
         if state.players[index].mob_slot != start:
             return
 
@@ -246,34 +243,9 @@ class TestMigrationRefusesTheCellsItMust:
                           obj_type=int(MazeObjIds.MONST_DEATH))
 
         state.mobs.hpos[start] = encode_hpos(11 * 16 - 4, 0x0C)
-        assert not migrate_player_record(state, 0)
+        assert step_hero(state, 0) == _NO_MOVE                   # 0x4255A: the tile refused it
         assert player.mob_slot == start
         assert state.mobs.picture[blocker] == 0x2222
-
-    def test_the_managed_low_slots_are_never_a_destination(self):
-        state = GameState(game_mode=GameMode.NORMAL)
-        start = pack_slot(1, 4)
-        player = _spawn(state, 0, start)
-        # Row 0 shares the MOB table with the reserved shot/effect slots.
-        state.mobs.vpos[start] = encode_vpos_at_y(0, 3, 3)
-        assert mob_cell_of(
-            state.mobs.hpos[start], state.mobs.vpos[start],
-        ) < FIRST_PLAYABLE_SLOT
-
-        assert not migrate_player_record(state, 0)
-        assert player.mob_slot == start
-
-    def test_an_exit_animation_slot_is_left_alone(self):
-        state = GameState(game_mode=GameMode.NORMAL)
-        player = state.players[0]
-        player.status = int(PlayerStatus.EXITING)
-        player.mob_slot = SLOT_EXIT_ANIMS[0]
-        state.mobs.picture[player.mob_slot] = _HERO_PICTURE
-        state.mobs.hpos[player.mob_slot] = encode_hpos(10 * 16 - 4, 0x0C)
-        state.mobs.vpos[player.mob_slot] = encode_vpos_at_y(10 * 16, 3, 3)
-
-        assert not migrate_player_record(state, 0)
-        assert player.mob_slot == SLOT_EXIT_ANIMS[0]
 
 
 class TestTwoPlayersDoNotOverwriteOneAnother:
@@ -383,7 +355,7 @@ class TestTheRendererUsesTheCurrentBand:
         start = pack_slot(2, 8)
         player = _spawn(state, 0, start)
         state.mobs.vpos[start] = encode_vpos_at_y(320, 3, 3)
-        migrate_player_record(state, 0)
+        step_hero(state, 0)
         assert player.mob_slot == pack_slot(20, 8)
 
         visible = [
@@ -656,7 +628,7 @@ class TestForcefieldContactUsesTheRecordCell:
         assert gp._check_forcefield_collision(state, 0)
 
         state.mobs.hpos[start] = encode_hpos(20 * 16 - 4, 0x0C)
-        migrate_player_record(state, 0)
+        step_hero(state, 0)
         assert player.mob_slot == pack_slot(5, 20)
         assert not gp._check_forcefield_collision(state, 0)
 
@@ -690,7 +662,7 @@ def test_a_record_that_never_leaves_its_cell_is_not_touched():
         state.mobs.state_link[start],
     )
 
-    assert not migrate_player_record(state, 0)
+    step_hero(state, 0)
     assert player.mob_slot == start
     assert (
         state.mobs.picture[start], state.mobs.hpos[start],

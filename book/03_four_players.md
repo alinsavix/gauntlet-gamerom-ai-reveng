@@ -456,10 +456,9 @@ They have fewer decisions to make, but there are many more of them.
   responses and their 0x540 nudge threshold, and the four shove arms with
   the class table at `0x41BD0` and `player_deferred_move_flags`, are
   described in [game subsystems](../doc/04_game_subsystems.md) §4.2. The
-  probe and wall-response behavior was confirmed by executing the
-  original `player_try_move` on test positions; the shove is from
-  disassembly and a MAME 0.289 capture of the attract demo, where the
-  Wizard shoves the Elf.
+  probes, wall responses and shoves were confirmed by executing the
+  original `player_try_move` on test positions, and a MAME 0.289 capture
+  of the attract demo shows the Wizard shoving the Elf.
 - Joining's candidate tests are at `0x48C62` and `0x48C76`, and the
   power-up box at `0x4C7BC–0x4C98E`. Both were compared with the original
   routines executed under Unicorn.
