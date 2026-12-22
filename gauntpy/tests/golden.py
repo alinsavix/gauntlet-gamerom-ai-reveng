@@ -1,4 +1,4 @@
-"""WP-21 sub-deliverable 2 -- golden frame traces.
+"""Golden frame traces.
 
 Serializes a ``GameState`` to a compact, deterministic, JSON-safe digest each
 frame, runs a fixed scripted-input sequence through ``tick()``, and compares
@@ -89,7 +89,7 @@ def digest_frame(state: GameState) -> dict[str, Any]:
                 "potionsnum": p.potionsnum,          # 0x904055
                 "bonusmult": p.bonusmult,
                 "mob_slot": p.mob_slot,
-                "direction": p.direction,
+                "facing_dir": p.facing_dir,
             }
             for p in state.players
         ],
@@ -139,7 +139,7 @@ def load_golden(name: str) -> list[dict[str, Any]]:
 def save_golden(name: str, trace: list[dict[str, Any]]) -> None:
     """Write (or rewrite) a golden fixture. Not called by any test -- run it
     by hand (``python -c "from golden import *; save_golden(...)"``) only
-    when a landed work package legitimately changes the scripted run's
+    when a change to gauntpy rightly changes the scripted run's
     behaviour and the new trace has been reviewed by eye."""
     path = GOLDENS_DIR / name
     with path.open("w", encoding="utf-8") as fh:

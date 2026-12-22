@@ -1,9 +1,5 @@
 """Input sampling and debouncing -- ``input_debounce`` (0x40644).
 
-This module is the worked example of a completed work package: one main-loop
-call, ported from the documented behaviour, with the ROM's own names kept and
-every non-obvious constant cited.
-
 A joystick switch is springy metal, and metal bounces. The original keeps a
 16-frame history of each of the two button bits per player, built with a
 hand-written ``lsr.w #1,d0`` / ``roxl.w`` pair -- one of the game ROM's few
@@ -24,16 +20,13 @@ from __future__ import annotations
 from ..state import NUM_PLAYERS, GameState
 
 #: Raw input bit assignments (``05_data_reference.md`` §3.11). The
-#: start/join/character-commit press is on the *Magic* line, not Fire --
-#: corrected at 0x48402-0x48416 against 0x905F58.
+#: start/join/character-commit press is on the *Magic* line, not Fire
+#: (0x48402-0x48416 reads 0x905F58).
 JOY_MAGIC_BIT = 0x01  # bit 0 -> shift register A (0x905F58)
 JOY_FIRE_BIT = 0x02   # bit 1 -> shift register B (0x905F60)
 
 # Direction bits per 05_data_reference.md §3.11: RIGHT=4, LEFT=5, DOWN=6, UP=7.
-# Bits 2-3 (JOY_SPARE1/2) are unconnected.  A former reading placed the four
-# directions at bits 2-5, which read the spare lines for UP/DOWN and swapped
-# LEFT/RIGHT -- corrected here to match §3.11, §6.2 (demo format), and §22
-# (character select).
+# Bits 2-3 (JOY_SPARE1/2) are unconnected.
 JOY_RIGHT = 0x10  # bit 4
 JOY_LEFT = 0x20   # bit 5
 JOY_DOWN = 0x40   # bit 6

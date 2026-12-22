@@ -2,29 +2,21 @@
 
 from __future__ import annotations
 
-from ..constants import MazeObjIds
+from ..constants import MazeObjIds, LFLAG4_SHOTS_HURT, LFLAG4_SHOTS_STUN, PlayerPower, GameMode
 from ..low_ram import rom_object_type
 from ..state import GameState
-from ..playfield import pf_replace as pf_replace
-from .shot_data import (
-    CONSUMED as CONSUMED,
-)
+from ..playfield import pf_replace
+from .shot_data import CONSUMED
 from .shot_effects import (
-    _potion_blast,
-    _sound,
-    _spawn_maze_object,
-    _speech,
-    playfield_showscore,
-    shot_impact_spawn,
-    tport_cycle_start,
+    _potion_blast, _spawn_maze_object, playfield_showscore, shot_impact_spawn, tport_cycle_start,
     wall_crumble,
 )
-from .shot_state import (
-    _channel_clear,
-    _is_maxtier,
-    _shot_tier,
-    _u16,
-)
+from .shot_state import _channel_clear, _is_maxtier, _shot_tier, _u16
+from .player_data import SPEECH_CHARNAME_TBL
+from .monster_data import MAZEOBJ_HSIZE_TIER_TBL
+from .score import dialog_first_encounter
+from .secret_rooms import secret_trick_progress, secret_trick_set, TRICK_NOUSEINVUL
+from .sound import sound_play, sound_speech_play
 
 SURVIVES = 0       # resolve_shot_hit: pierce / reflect / no effect
 
@@ -49,11 +41,6 @@ _SHOT_DAMAGE_RAND_TBL = [
     1, 0, 0, 0,
 ]
 
-# player_powers bit 4 = shot-power upgrade (0x4AFCE tests byte 1 bit 4).  §26.
-_POWER_SHOTPOWER = 0x10
-# player_powers bit 1 = armour (0x4B1B6), bit 10 = reflect (0x4B4B0).
-_POWER_ARMOR = 0x02
-_POWER_REFLECT = 0x400
 
 # Supershot forces damage 3 regardless of class (0x4B00E).  §26.
 _SUPERSHOT_DAMAGE = 3
@@ -76,20 +63,6 @@ _MONSTSHOT_DAMAGE_TBL = [
     7, 6, 9, 8,       # 0x1C  ... armoured
     8, 7, 10, 9,      # 0x20  shot tier 3
     7, 6, 9, 8,       # 0x24  ... armoured
-]
-
-# mazeobj_hsize_tier_tbl -- ROM 0x5864C, 64 bytes indexed by object type.  The
-# low nibble of hpos is the MOB palette; for monsters it doubles as the
-# three-step health/tier value, live while it stays in ``[base-2, base]``.
-_MAZEOBJ_HSIZE_TIER_TBL = [
-    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x04, 0x04, 0x08, 0x0B, 0x0B, 0x04,
-    0x00, 0x01, 0x0B, 0x08, 0x05, 0x05, 0x05, 0x05,
-    0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05,
-    0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x01, 0x01,
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-    0x01, 0x01, 0x01, 0x01, 0x08, 0x01, 0x00, 0x00,
 ]
 
 # mazeobj_base_picture_tbl -- ROM 0x5868C, 64 words.  Generator degradation
@@ -125,8 +98,6 @@ _SHOT_STUN_MAX = 0x5A
 _SHOT_HURT_COOLDOWN = 0x12
 _SHOT_HP_HIT = 2
 _SUPERSHOT_HP_HIT = 10
-_LFLAG4_SHOTSTUN = 0x01
-_LFLAG4_SHOTHURT = 0x02
 
 # Score multipliers the ROM loads into D5 before the 0x4BD66 tail.
 _SCORE_MULT_GHOST = 10
@@ -152,12 +123,11 @@ _DOOR_LIMIT = 0x02C0
 
 # Secret-wall prize roll (0x4B56A-0x4B5D2).
 _PRIZE_HIDDENPOT_BASE = 0xA728
-_GAME_MODE_SECRET = -3           # 0xFFFD, the secret-room game mode
 
 
 # ROM: part game:0x4AF50 | Extracts player health-redraw writes from the player and monster projectile damage arms.
 def _hurt_latch(state: GameState, victim_index: int) -> None:
-    """``ori.b #2, player_redraw[victim]`` -- WP-14's ``health_dirty`` latch.
+    """``ori.b #2, player_redraw[victim]`` -- the ``health_dirty`` latch.
 
     The ROM raises it at 0x4B102/0x4B152 (player-versus-player) and 0x4B282
     (monster shot); the stun-only path deliberately does not, because it
@@ -170,28 +140,18 @@ def _hurt_latch(state: GameState, victim_index: int) -> None:
 def _trick_bump(state: GameState, player_index: int, trick_id: int) -> None:
     """0x4B694 / 0x4B852 / 0x4B90E -- the signed-byte secret-room progress bump.
 
-    WP-15 owns ``secret_tricks_flags``; these sites only notice the event.  The
-    ROM's shape is ``tst.b`` then ``blt`` to ``move.b #1``, otherwise
+    The ROM's shape is ``tst.b`` then ``blt`` to ``move.b #1``, otherwise
     ``addq.b #1``, so a byte that has already gone negative restarts at one
-    instead of wrapping.  Both halves go through the WP-15 entry points, which
-    carry the ``cmpi.b #<trick>,secret_trick_id`` guard themselves.
+    instead of wrapping.  Both writers carry the ``cmpi.b #<trick>,secret_trick_id``
+    guard themselves.
     """
-    from .secret_rooms import secret_trick_progress, secret_trick_set
     if state.secret_tricks_flags[player_index] & 0x80:
         secret_trick_set(state, player_index, trick_id, 1)
     else:
         secret_trick_progress(state, player_index, trick_id)
 
 
-# ROM: part game:0x4AF50 | Extracts objective set/clear sites at 0x4B052 and 0x4B312 through the shared Python objective writer.
-def _trick_set(state: GameState, player_index: int, trick_id: int,
-               value: int) -> None:
-    """0x4B052 / 0x4B312 -- the ``move.b #n`` and ``clr.b`` progress sites."""
-    from .secret_rooms import secret_trick_set
-    secret_trick_set(state, player_index, trick_id, value)
-
-
-# 0x4B67E / 0x4B68A: two secret-room tasks with no WP-15 name of their own ride
+# 0x4B67E / 0x4B68A: two secret-room tasks with no name of their own ride
 # the same "watch what you shoot" bump as TRICK_WATCHSHOOT2 (0x4B672).
 _TASK_SHOOT_SECRET_A = 0x52
 _TASK_SHOOT_SECRET_B = 0x5B
@@ -211,34 +171,15 @@ def _kill_bookkeeping(state: GameState) -> None:
 # function that raises them, at exactly seven ``jsr $4C440`` sites, and the
 # record number is the bit number of the mask it pushes (``1 << record``).
 # score.py owns the message and speech tables behind them.
-_DIALOG_FOOD_SHOT = 1          # 0x4B930 "SOME FOOD DESTROYED BY SHOTS"
-_DIALOG_POTION_SHOT = 6        # 0x4BA46 "SHOOTING A POTION HAS A LESSER EFFECT"
-_DIALOG_POISON_SHOT = 7        # 0x4B8F0/0x4BA40 "SHOOTING POISON SLOWS MONSTERS"
-_DIALOG_DEMON_SHOT = 10        # 0x4B2D8 ordinary monster shot (channels 4-7)
-_DIALOG_LOBBER_SHOT = 11       # 0x4B2CE special channel (>= 8), no tier bits
-_DIALOG_DRAGON_SHOT = 14       # 0x4B292 shot tier 2/3 -- "SHOOT DRAGON'S HEAD"
-_DIALOG_STRONG_SHOT = 16       # 0x4B2BE shot tier 1
-_DIALOG_PLAYER_SHOT = 18       # 0x4B178 shot by another player
-_DIALOG_WALL_SHOT = 22         # 0x4B6F8 destructible wall
-
-
-# ROM: adapter game:0x4C440 | Converts a dialog record index to a mask and delegates to the dialog owner; not a direct dialog body.
-def _dialog(state: GameState, player_index: int, record: int,
-            value: int = 0) -> int:
-    """``dialog_first_encounter`` (0x4C440) -- WP-14 owns the dialog records.
-
-    Returns 1 when the selected record carries speech, which is the value the
-    ROM's food and potion paths test before speaking for themselves.  A record
-    whose message slot is empty returns 0, exactly as the ROM's NULL-record
-    path does.
-
-    Ghost/grunt/sorcerer (records 8, 9 and 12) are deliberately *not* raised
-    here: those three never fire projectiles, so their encounter records come
-    from ``monster_playerhit`` (0x495A6, the computed-mask calls at 0x4986A
-    and 0x49A2C) -- WP-8's contact path, not this one.
-    """
-    from .score import dialog_first_encounter
-    return dialog_first_encounter(state, player_index, 1 << record, value)
+_DIALOG_FOOD_SHOT = 1 << 1          # 0x4B930 "SOME FOOD DESTROYED BY SHOTS"
+_DIALOG_POTION_SHOT = 1 << 6        # 0x4BA46 "SHOOTING A POTION HAS A LESSER EFFECT"
+_DIALOG_POISON_SHOT = 1 << 7        # 0x4B8F0/0x4BA40 "SHOOTING POISON SLOWS MONSTERS"
+_DIALOG_DEMON_SHOT = 1 << 10        # 0x4B2D8 ordinary monster shot (channels 4-7)
+_DIALOG_LOBBER_SHOT = 1 << 11       # 0x4B2CE special channel (>= 8), no tier bits
+_DIALOG_DRAGON_SHOT = 1 << 14       # 0x4B292 shot tier 2/3 -- "SHOOT DRAGON'S HEAD"
+_DIALOG_STRONG_SHOT = 1 << 16       # 0x4B2BE shot tier 1
+_DIALOG_PLAYER_SHOT = 1 << 18       # 0x4B178 shot by another player
+_DIALOG_WALL_SHOT = 1 << 22         # 0x4B6F8 destructible wall
 
 
 # ROM: direct game:0x49A3C | Accumulates per-player Death damage and dissolves/removes the target above the threshold.
@@ -298,7 +239,7 @@ def _shot_damage(state: GameState, shooter_id: int) -> int:
         shot_class = state.players[shooter_id].character & 0xFFFF
     else:
         shot_class = shooter_id
-    if shot_class < 4 and (state.players[shooter_id].powers & _POWER_SHOTPOWER):
+    if shot_class < 4 and (state.players[shooter_id].powers & PlayerPower.SHOTPOWER):
         shot_class += 8
     shot_class = min(shot_class, len(_SHOT_DAMAGE_BASE_TBL) - 1)
 
@@ -319,7 +260,7 @@ def _monstshot_damage_index(state: GameState, victim, shooter_id: int) -> int:  
     channel when those bits are clear.
     """
     index = (victim.character & 0x03)
-    if victim.powers & _POWER_ARMOR:
+    if victim.powers & PlayerPower.ARMOR:
         index += 4
     tier = _shot_tier(state, shooter_id)
     if tier == 0x30:
@@ -374,15 +315,15 @@ def _handle_player_victim(state: GameState, slot: int, shooter_id: int) -> int:
 
     # ---- player versus player (0x4B046) ----
     from .secret_rooms import TRICK_NOHURTFRIENDS
-    _trick_set(state, shooter_id, TRICK_NOHURTFRIENDS, 1)
+    secret_trick_set(state, shooter_id, TRICK_NOHURTFRIENDS, 1)
 
     hurt = False
-    if not victim.invuln_timer and (state.level_flags_4 & _LFLAG4_SHOTSTUN):
+    if not victim.invuln_timer and (state.level_flags_4 & LFLAG4_SHOTS_STUN):
         victim.stundelay = min(victim.stundelay + _SHOT_STUN_ADD, _SHOT_STUN_MAX)
         state.player_fighting_dir[victim_index] = 0
         victim.hurt_cooldown = _SHOT_HURT_COOLDOWN
         hurt = True
-    elif not victim.invuln_timer and (state.level_flags_4 & _LFLAG4_SHOTHURT):
+    elif not victim.invuln_timer and (state.level_flags_4 & LFLAG4_SHOTS_HURT):
         victim.health = max(0, victim.health - _SHOT_HP_HIT)
         _hurt_latch(state, victim_index)
         victim.hurt_cooldown = _SHOT_HURT_COOLDOWN
@@ -393,11 +334,11 @@ def _handle_player_victim(state: GameState, slot: int, shooter_id: int) -> int:
         victim.hurt_cooldown = _SHOT_HURT_COOLDOWN
         hurt = True
     elif shooter_id != victim_index:
-        _dialog(state, shooter_id, _DIALOG_PLAYER_SHOT)
+        dialog_first_encounter(state, shooter_id, _DIALOG_PLAYER_SHOT)
 
     if hurt:
         dragon_player_proximity(state, slot)
-        _sound(state, _SOUND_PLAYER_HIT)
+        sound_play(state, _SOUND_PLAYER_HIT)
     return _finish(state, slot, shooter_id)
 
 
@@ -409,8 +350,7 @@ def _monster_shot_on_player(state: GameState, slot: int, shooter_id: int,
 
     if victim.invuln_timer:
         # 0x4B306: an invulnerable player is immune, and loses trick 8.
-        from .secret_rooms import TRICK_NOUSEINVUL
-        _trick_set(state, victim_index, TRICK_NOUSEINVUL, 0)
+        secret_trick_set(state, victim_index, TRICK_NOUSEINVUL, 0)
         return _finish(state, slot, shooter_id)
 
     damage = _MONSTSHOT_DAMAGE_TBL[index]
@@ -418,19 +358,19 @@ def _monster_shot_on_player(state: GameState, slot: int, shooter_id: int,
     _hurt_latch(state, victim_index)
 
     if index >= 0x18:
-        _dialog(state, victim_index, _DIALOG_DRAGON_SHOT, damage)
+        dialog_first_encounter(state, victim_index, _DIALOG_DRAGON_SHOT, damage)
         # 0x4B2A2: only the dragon's own fire counts against "don't get hit".
         from .secret_rooms import TRICK_NOGETHIT, secret_trick_progress
         secret_trick_progress(state, victim_index, TRICK_NOGETHIT)
     elif index >= 0x10:
-        _dialog(state, victim_index, _DIALOG_STRONG_SHOT, damage)
+        dialog_first_encounter(state, victim_index, _DIALOG_STRONG_SHOT, damage)
     elif index >= 8:
-        _dialog(state, victim_index, _DIALOG_LOBBER_SHOT, damage)
+        dialog_first_encounter(state, victim_index, _DIALOG_LOBBER_SHOT, damage)
     else:
-        _dialog(state, victim_index, _DIALOG_DEMON_SHOT, damage)
+        dialog_first_encounter(state, victim_index, _DIALOG_DEMON_SHOT, damage)
 
     victim.hurt_cooldown = _SHOT_HURT_COOLDOWN
-    _sound(state, _SOUND_PLAYER_HIT)
+    sound_play(state, _SOUND_PLAYER_HIT)
     return _finish(state, slot, shooter_id)
 
 
@@ -441,7 +381,7 @@ def _handle_monster(state: GameState, slot: int, shooter_id: int, damage: int,
     mobs = state.mobs
     mobs.hpos[slot] = _u16(mobs.hpos[slot] - damage)
     tier = mobs.hpos[slot] & 0x0F
-    base = _MAZEOBJ_HSIZE_TIER_TBL[obj_type & 0x3F]
+    base = MAZEOBJ_HSIZE_TIER_TBL[obj_type & 0x3F]
     # The ROM tests ``(tier - base + 2) < 3`` unsigned, i.e. the live window.
     if 0 <= (tier - base + 2) <= 2:
         return _score_tail(state, slot, shooter_id, damage, obj_type, multiplier)
@@ -597,10 +537,8 @@ def _handle_generic_wall(state: GameState, raw_target: int,
     Also the entry point for a bare playfield tile code (0x400-0x7FF), which
     has no MOB of its own.
     """
-    from .shot_collision import (
-        shot_reflect_calc as shot_reflect_calc,
-    )
-    if shooter_id < 4 and (state.players[shooter_id].powers & _POWER_REFLECT):
+    from .shot_collision import shot_reflect_calc
+    if shooter_id < 4 and (state.players[shooter_id].powers & PlayerPower.REFLECT):
         state.shot_direction[shooter_id] = shot_reflect_calc(
             state, raw_target, shooter_id,
         )
@@ -617,7 +555,7 @@ def _handle_generic_wall(state: GameState, raw_target: int,
 def _handle_secret_wall(state: GameState, slot: int, shooter_id: int) -> int:
     """0x4B528 -- reveal the wall, roll a prize, credit the trick."""
     mobs = state.mobs
-    _sound(state, _SOUND_SECRET_WALL)
+    sound_play(state, _SOUND_SECRET_WALL)
     # 0x4B53C then 0x4B55A: stamp floor over the tile, spawn the burst at the
     # position that stamp deliberately leaves behind, then free the MOB.
     pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))
@@ -626,12 +564,12 @@ def _handle_secret_wall(state: GameState, slot: int, shooter_id: int) -> int:
 
     roll = state.getrandom(0x10)
     spawn = True
-    if state.game_mode != _GAME_MODE_SECRET:
+    if state.game_mode != int(GameMode.DEMO):
         if roll >= state.level_players_active * 2 + 2:
             spawn = False
 
     if spawn:
-        if state.game_mode == _GAME_MODE_SECRET:
+        if state.game_mode == int(GameMode.DEMO):
             prize = int(MazeObjIds.POT_INVULN)
         elif roll < 2:
             prize = int(MazeObjIds.MONST_DEATH)
@@ -669,7 +607,7 @@ def _handle_destructible_wall(state: GameState, raw_target: int, slot: int,
                               shooter_id: int, damage: int) -> int:
     """0x4B6F2 -- crumble it, and let a supershot carry on through."""
     if shooter_id < 4:
-        _dialog(state, shooter_id, _DIALOG_WALL_SHOT)
+        dialog_first_encounter(state, shooter_id, _DIALOG_WALL_SHOT)
 
     if wall_crumble(state, slot, damage):
         shot_impact_spawn(state, slot, shooter_id)
@@ -698,9 +636,7 @@ def _handle_wall_tail(state: GameState, shooter_id: int) -> int:
 # ROM: part game:0x4AF50 | Extracted door collision gate and impact branch at 0x4B416; 0x4AEA0 is a callee.
 def _handle_door(state: GameState, slot: int, shooter_id: int) -> int:
     """0x4B416 -- doors only notice a shot inside the 0x2C0 box."""
-    from .shot_collision import (
-        shot_onscreen_check as shot_onscreen_check,
-    )
+    from .shot_collision import shot_onscreen_check
     if shot_onscreen_check(state, slot, _DOOR_LIMIT, _DOOR_LIMIT) == 0:
         return SURVIVES
     shot_impact_spawn(state, slot, shooter_id)
@@ -722,7 +658,7 @@ def _handle_playerstart(state: GameState, slot: int, shooter_id: int) -> int:
             and not state.players[shooter_id].supershot):
         state.thief_speed = _u16(state.thief_speed + 0x80)
     else:
-        # 0x4B7E8: WP-10 owns the whole removal transaction -- the 500-point
+        # 0x4B7E8: thief.py owns the whole removal transaction -- the 500-point
         # bounty, the dissolve, the carried-item handover and the dropped
         # pickup.
         from .thief import thief_remove_and_drop_loot
@@ -762,7 +698,7 @@ def _handle_food(state: GameState, slot: int, shooter_id: int) -> int:
         picture = mobs.picture[slot]
         if picture == _PIC_SLOWMO_FOOD:
             state.monster_slowmo_timer = _SLOWMO_FOOD_FRAMES
-            _sound(state, _SOUND_SLOWMO)
+            sound_play(state, _SOUND_SLOWMO)
 
     shot_impact_spawn(state, slot, shooter_id)
     mobs.unlink_and_clear(slot)
@@ -770,13 +706,13 @@ def _handle_food(state: GameState, slot: int, shooter_id: int) -> int:
         return _finish(state, slot, shooter_id)
 
     if picture == _PIC_SLOWMO_FOOD:
-        _dialog(state, shooter_id, _DIALOG_POISON_SHOT)
+        dialog_first_encounter(state, shooter_id, _DIALOG_POISON_SHOT)
         spoke = 1
     else:
         # 0x4B904: shooting ordinary food is what TRICK_WATCHSHOOT1 counts.
         from .secret_rooms import TRICK_WATCHSHOOT1
         _trick_bump(state, shooter_id, TRICK_WATCHSHOOT1)
-        spoke = _dialog(state, shooter_id, _DIALOG_FOOD_SHOT)
+        spoke = dialog_first_encounter(state, shooter_id, _DIALOG_FOOD_SHOT)
 
     if state.players[shooter_id].supershot:
         dragon_player_proximity(state, slot)
@@ -788,15 +724,15 @@ def _handle_food(state: GameState, slot: int, shooter_id: int) -> int:
 
     if not spoke and state.getrandom(3) == 0:
         if state.getrandom(5) == 0:
-            _speech(state, 0x61)
+            sound_speech_play(state, 0x61)
         else:
             character = state.players[shooter_id].character & 0x03
-            _speech(state, _SHOT_FOOD_SPEECH[shooter_id * 4 + character])
-            _speech(state, 0x9A)
+            sound_speech_play(state, SPEECH_CHARNAME_TBL[shooter_id * 4 + character])
+            sound_speech_play(state, 0x9A)
     return _finish(state, slot, shooter_id)
 
 
-# ROM: part game:0x4AF50 | Extracted shot-potion and slow-motion branch at 0x4B9CE; current code arms a flash latch, not an immediate blast scan.
+# ROM: part game:0x4AF50 | Extracted shot-potion and slow-motion branch at 0x4B9CE; it arms a flash latch, not an immediate blast scan.
 def _handle_potion(state: GameState, slot: int, shooter_id: int) -> int:
     """0x4B9CE -- a shot potion detonates; some pictures start slow motion."""
     mobs = state.mobs
@@ -805,16 +741,16 @@ def _handle_potion(state: GameState, slot: int, shooter_id: int) -> int:
         picture = mobs.picture[slot]
         if picture == _PIC_SLOWMO_POTION:
             state.monster_slowmo_timer = _SLOWMO_POTION_FRAMES
-            _sound(state, _SOUND_SLOWMO)
+            sound_play(state, _SOUND_SLOWMO)
 
     shot_impact_spawn(state, slot, shooter_id)
     mobs.unlink_and_clear(slot)
     if state.mazenum_current < 0x73:
-        _sound(state, _SOUND_POTION_BREAK)
+        sound_play(state, _SOUND_POTION_BREAK)
     if shooter_id >= 4:
         return _finish(state, slot, shooter_id)
 
-    spoke = _dialog(
+    spoke = dialog_first_encounter(
         state, shooter_id,
         _DIALOG_POISON_SHOT if picture == _PIC_SLOWMO_POTION
         else _DIALOG_POTION_SHOT,
@@ -823,7 +759,7 @@ def _handle_potion(state: GameState, slot: int, shooter_id: int) -> int:
     if picture != _PIC_SLOWMO_POTION and state.mazenum_current < 0x73:
         # 0x4BA6A: the shot potion blasts as if the shooter had drunk it.
         # The ROM only stamps ``potion_player`` here and lets the blast scan
-        # inside monsters_everything pick it up; the port's WP-12 entry does
+        # inside monsters_everything pick it up; the port's potions.py entry does
         # the scan directly, so drive it and then restore the ROM's own
         # ``shooter + 4`` encoding of that word.
         _potion_blast(state, shooter_id)
@@ -831,11 +767,11 @@ def _handle_potion(state: GameState, slot: int, shooter_id: int) -> int:
         if not spoke and state.getrandom(4) == 0 and \
                 state.players[shooter_id].supershot:
             if state.getrandom(4) == 0:
-                _speech(state, 0x8B)
+                sound_speech_play(state, 0x8B)
             else:
                 character = state.players[shooter_id].character & 0x03
-                _speech(state, _SHOT_FOOD_SPEECH[shooter_id * 4 + character])
-                _speech(state, 0x9C)
+                sound_speech_play(state, SPEECH_CHARNAME_TBL[shooter_id * 4 + character])
+                sound_speech_play(state, 0x9C)
 
     if state.players[shooter_id].supershot:
         dragon_player_proximity(state, slot)
@@ -873,15 +809,6 @@ _TYPES_WALL = frozenset((2, 3, 7, 8, 9))
 _TYPES_GRUNT_CLASS = frozenset((19, 20, 21, 23))
 _TYPES_TREASURE = frozenset((46, 47, 48, 50, 52))
 
-# shot_food_speech_tbl (0x596F6): sixteen longwords indexed by
-# ``character + shooter*4``, spoken as "<name> ... shot the food" with the
-# 0x9A ("shot the food") or 0x9C ("shot the potion") suffix.
-_SHOT_FOOD_SPEECH = [
-    0xBD, 0xBE, 0xBF, 0xC0,
-    0xC1, 0xC2, 0xC3, 0xC4,
-    0xC5, 0xC6, 0xC7, 0xC8,
-    0xC9, 0xCA, 0xCB, 0xCC,
-]
 
 
 # ROM: direct game:0x4AF50 | Main target-type hit resolver; internal computed-dispatch arms are split into named Python functions.
@@ -1009,7 +936,7 @@ def dragon_player_proximity(
             state.dragon_anim_ctr = _DRAGON_WAKE_FRAMES
         else:
             state.dragon_anim_ctr = -state.dragon_anim_ctr
-        _sound(state, 0xD5)
+        sound_play(state, 0xD5)
     elif state.dragon_state & _ST_STUNNED:
         state.dragon_state &= ~_ST_STUNNED
-        _sound(state, 0xD5)
+        sound_play(state, 0xD5)

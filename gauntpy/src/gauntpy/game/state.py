@@ -36,7 +36,7 @@ class Player:
     potionsnum: int = 0                         # 0x904055, byte
     bonusmult: int = 1                          # player_bonusmult
     mob_slot: int = 0                           # active_mob_ids: the live cell
-    direction: int = 0                          # facing, 0-7
+    facing_dir: int = 0                         # 0x9049A4, 0-7
     anim_counter: int = 0
     state_timer: int = 0xFFFF                   # 0x904A26, low-health cadence
     stundelay: int = 0                          # player_stundelay
@@ -46,12 +46,12 @@ class Player:
     death_damage_counter: int = 0               # 0x904B3A
     damage_sample_timer: int = 0                # 0x904AE6, signed word; 60 at each spawn
     pending_damage: int = 0                     # 0x904AD6, word
-    cumulative_damage: int = 0                  # 0x904ADE, saturates at 0x7D00
+    damage_total: int = 0                  # 0x904ADE, saturates at 0x7D00
     damage_sample_count: int = 0                # 0x904AEE, word
-    coin_count: int = 0                         # 0x904B2A, player_coincount
+    coincount: int = 0                         # 0x904B2A, player_coincount
 
     # --- death / high-score name entry (§10.3, 0x49D0E and 0x49DE6) ----------
-    score_per_coin: int = 0                     # 0x904B1A, longword
+    scorepercoin: int = 0                     # 0x904B1A, longword
     #: 0x904A4A. ``rank_high_score`` returns 0-9 to qualify; 10 (and anything
     #: else outside 0-9) means "did not rank", which is what skips initials
     #: entry at 0x49D50/0x49D60.
@@ -59,23 +59,23 @@ class Player:
     initials_cursor: int = 0                    # 0x904A3A byte 0
     #: 0x904A3B-0x904A3D, the three editable character codes ('A' by default).
     initials: list[int] = field(default_factory=lambda: [0x41, 0x41, 0x41])
-    name_entry_velocity: int = 0                # 0x904A2E, signed word +-0xA0
+    name_entry_scroll_velocity: int = 0                # 0x904A2E, signed word +-0xA0
     name_entry_repeat_delay: int = 0            # 0x904A36, byte
 
-    # ROM: helper | Python ALIVE_HERE bit predicate; not the ROM's four-status active-party count.
+    # ROM: helper | Python ALIVEHERE bit predicate; not the ROM's four-status active-party count.
     @property
     def active(self) -> bool:
         """On the level right now and taking input."""
-        return bool(self.status & PlayerStatus.ALIVE_HERE)
+        return bool(self.status & PlayerStatus.ALIVEHERE)
 
 
 # =============================================================================
-# WP-14 · info-panel record types.
+# Info-panel record types.
 #
 # These live here, next to ``Player``, for the same reason ``Player`` does:
 # ``GameState`` needs the type to declare a typed, default-constructed field,
 # and anything defined in ``subsystems/`` would make ``state`` import a
-# subsystem that already imports ``state``. They carry no behaviour -- WP-14's
+# subsystem that already imports ``state``. They carry no behaviour:
 # ``subsystems/score.py`` owns every write.
 # =============================================================================
 
@@ -130,7 +130,7 @@ class GameState:
         self.eeprom_storage: EepromStorage = MemoryEepromStorage()
 
     # =========================================================================
-    # Shared core -- owned by no work package. Do not append here.
+    # Shared core
     # =========================================================================
     mobs: MobTable = field(default_factory=MobTable)
     rng: GameRandom = field(default_factory=GameRandom)
@@ -152,7 +152,7 @@ class GameState:
     dialog_timer: int = 0            # 0x904A9E, gates the 16-call world band
 
     # =========================================================================
-    # WP-3 · maze and level
+    # maze and level
     # =========================================================================
     mazenum_current: int = 0        # 0x904000
     levelnum_current: int = 0       # 0x904004
@@ -160,10 +160,8 @@ class GameState:
     # stored as its 4 big-endian bytes rather than one 32-bit field because
     # the pre-existing wrap_h/wrap_v comments below already read
     # level_flags_4 as a standalone byte at 0x90491F. gex.constants'
-    # LFLAG1_*/LFLAG2_*/LFLAG3_*/LFLAG4_* masks are longword-relative
-    # (bits 24-31/16-23/8-15/0-7); only LFLAG4 tests directly against its
-    # byte here without shifting -- see gauntpy.game.maze._split_flags/_join_flags
-    # for the reassembly WP-3 needs internally.
+    # Each byte's bits are the LFLAG1_* to LFLAG4_* masks in constants.py;
+    # maze._split_flags and _join_flags turn the longword into the bytes and back.
     # 0x904876: the hero main_move_players last served (0x4A60C), which is who a trick
     # credits at an exit (0x52C46), even when a moving exit landed on someone else.
     current_player: int = 0
@@ -179,7 +177,7 @@ class GameState:
     wrap_v: bool = False            # 0x90491F bit 4, from LFLAG4_WRAP_V
 
     # =========================================================================
-    # WP-4 · input
+    # input
     # =========================================================================
     # Switches are active low, so "nothing pressed" is all bits set. Defaulting
     # these to 0 would mean every button held on frame one.
@@ -193,7 +191,7 @@ class GameState:
     debounce_shift_fire: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)   # 0x905F60
 
     # =========================================================================
-    # WP-5 · player movement and collision
+    # player movement and collision
     # =========================================================================
     movement_type: int = 0            # 0x904BF2
     # 0x9048F0: active-low directions actually moved this frame; 0xF0 = still,
@@ -203,7 +201,7 @@ class GameState:
     )
 
     # =========================================================================
-    # WP-6 · player lifecycle, health, powers, tile interaction
+    # player lifecycle, health, powers, tile interaction
     # =========================================================================
     player_it: int = 0xFFFF         # 0x9049DC, 0xFFFF = nobody is IT
     # 0x9049E0: randomly selected PLAYERSTART cell retained after its marker is
@@ -248,22 +246,22 @@ class GameState:
     # poisoned food or potion arms with 0x4B0 frames (0x51C68/0x5166E).
     # Wholesome food and potions clear it (0x51BF8/0x51CDA) and
     # main_move_players runs it down (0x4A892-0x4A89E).
-    player_dizzy_timer: list[int] = field(
+    dizzy_timer: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
     # 0x905F50 ``invis_timer``, 2 B x 4: countdown for the POWER_INVIS pickup
     # (loaded 0x4B0 at 0x517D4).  main_move_players decrements it and clears
-    # PlayerPower.INVIS when it reaches zero (0x4A808-0x4A80E).
-    player_invis_timer: list[int] = field(
+    # PlayerPower.INVISIBILITY when it reaches zero (0x4A808-0x4A80E).
+    invis_timer: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
     # 0x905F38 ``repulse_timer``, 2 B x 4: countdown for the POWER_REPULSE
     # pickup, loaded per character from the table at 0x5B72C at 0x5181A.  Its
-    # expiry clears PlayerPower.REPULSE (0x4A820-0x4A826) -- bit 9, the bit
+    # expiry clears PlayerPower.REPULSIVE (0x4A820-0x4A826) -- bit 9, the bit
     # 0x4185C tests to make monsters flee -- so this is the *repulsiveness*
     # countdown.  Reflection is bit 10 (type 0x38), read at 0x4B4B0, and has no
     # timer at all.
-    player_repulse_timer: list[int] = field(
+    repulse_timer: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
     # 0x904BCE, 2 B × 4 ``player_tport_phase``: per-player transport phase.
@@ -281,7 +279,7 @@ class GameState:
     player_tport_route_state: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
-    # Demo playback state (§4.1 section 2).  WP-17 populates demo_streams.
+    # Demo playback state (§4.1 section 2).  attract.py populates demo_streams.
     demo_active_player: int = 0     # current player slot being driven by demo
     demo_streams: list[list[int]] = field(
         default_factory=lambda: [[] for _ in range(NUM_PLAYERS)]
@@ -289,12 +287,12 @@ class GameState:
     demo_stream_pos: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
-    demo_timers: list[int] = field(
+    demo_timer: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
 
     # =========================================================================
-    # WP-7 · shots and hit resolution
+    # shots and hit resolution
     # =========================================================================
     death_hits: int = 0             # 0x904A5C, global Death hit counter
 
@@ -307,7 +305,7 @@ class GameState:
         default_factory=lambda: [0] * 12
     )
     # 0x90492A, ``shot_timer_next``: eight words counting down to the next
-    # demon/lobber shot.  main_handle_shots (0x47510) decrements them; WP-8's
+    # demon/lobber shot.  main_handle_shots (0x47510) decrements them;
     # monster_create_shot (0x490FE) is the ROM's writer.
     shot_timer_next: list[int] = field(default_factory=lambda: [0] * 8)
     # 0x9048BE, ``reflect_count``: reflections left on each player's live shot.
@@ -343,11 +341,11 @@ class GameState:
     # the stage here; wall_crumble writes the resulting descriptor/palette to
     # playfield RAM. Rendering consumes those words, not this dictionary.
     # 0x90486E ``secret_need_hint``: set when a secret wall is shot open, so
-    # the next level start screen offers the hint.  WP-7 writes, WP-15 reads.
+    # the next level start screen offers the hint.  shot_damage.py writes, level_transitions.py reads.
     secret_need_hint: int = 0
     # 0x9049AC ``player_fighting_dir``: per-player fighting direction
     # (1=up, 2=up-right, ..., 8=up-left).  resolve_shot_hit clears it when a
-    # shot stuns its victim (0x4B0B0); WP-5/WP-6 otherwise own it.
+    # shot stuns its victim (0x4B0B0); player_movement.py/player_lifecycle.py otherwise own it.
     player_fighting_dir: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
@@ -365,7 +363,7 @@ class GameState:
     )
 
     # =========================================================================
-    # WP-8 · monsters and generators
+    # monsters and generators
     # =========================================================================
     monster_slowmo_timer: int = 0   # 0x9048B2, global monster slow motion
     # 0x904A60, ``monster_iter_ptr``: the MOB **slot** the chain walk stops at.
@@ -391,7 +389,7 @@ class GameState:
     monster_cull_v_origin: int = 0            # 0x904A64
     # 0x9048F8/0x904900 ``lobber_shot_vec_h/v`` and 0x904A66/0x904A6E
     # ``lobber_shot_h_accum/v_accum``: one entry per lobber channel (MOB slots
-    # 9-12).  monster_create_shot seeds all four when a rock is thrown; WP-7's
+    # 9-12).  monster_create_shot seeds all four when a rock is thrown; shots.py's
     # ``_advance_lobber`` (0x479C2) then adds the vector to the accumulator
     # every frame and copies only its top bits into the MOB word, so the low
     # bits carry the sub-pixel remainder.  That remainder is what makes a
@@ -408,7 +406,7 @@ class GameState:
     )
 
     # =========================================================================
-    # WP-9 · dragon
+    # dragon
     # =========================================================================
     # 0x904890, dragon transition/state bitmask. Bit 0 is the sleeping/wake
     # transition, bit 1 is stun, bit 2 is turn, and bit 3 holds sustained fire.
@@ -435,7 +433,7 @@ class GameState:
     dragon_seg_mob_ids: list[int] = field(default_factory=lambda: [0] * 4)
 
     # =========================================================================
-    # WP-10 · thief and mugger
+    # thief and mugger
     # =========================================================================
     thief_mode: int = 0             # 0x904BA0
     thief_victim: int = -1          # 0x904B9A, wealthiest-player target index
@@ -464,7 +462,7 @@ class GameState:
     special_bonus_score: int = 0
     # 0x904BB8-0x904BBE, collision and transporter state.
     thief_collision_direction_code: int = 0
-    thief_stolen_item: int = 0
+    thief_anim_counter: int = 0
     thief_tport_active: int = 0
     path_direction_grid: bytearray = field(
         default_factory=lambda: bytearray(0xC00)
@@ -480,7 +478,7 @@ class GameState:
     shot_direction: list[int] = field(default_factory=lambda: [0] * 12)   # each shot's creator sets it
 
     # =========================================================================
-    # WP-11 · living maze (walls, doors, transporters, forcefields)
+    # living maze (walls, doors, transporters, forcefields)
     # =========================================================================
     # 0x904030, transporter colour animation position (bounces 0-5)
     tport_cycle_pos: int = 0
@@ -521,7 +519,7 @@ class GameState:
     cyclic_wall_assignments: list[int] = field(default_factory=lambda: [0] * 256)
     # 0x9048A6, random wall timer (negative = disabled, 0 = process, positive = countdown; §19)
     random_wall_timer: int = -1
-    # 0x9048A0, random wall low water mark (first WALL_RANDOM slot; set by level setup WP-3)
+    # 0x9048A0, random wall low water mark (first WALL_RANDOM slot; set by level setup in maze.py)
     random_wall_low_mark: int = 0
     # 0x9048A2, random wall target index
     random_wall_target: int = 0
@@ -532,7 +530,7 @@ class GameState:
     door_endpoint_dir: list[int] = field(default_factory=lambda: [0] * 8)
 
     # =========================================================================
-    # WP-12 · potions and magic
+    # potions and magic
     # =========================================================================
     # 0x90401E is copied to playfield color RAM 0x910510 at VBLANK.  The main
     # loop restores it from 0x904020 before gameplay, while potion use replaces
@@ -543,7 +541,7 @@ class GameState:
     potion_player: int = 0
 
     # =========================================================================
-    # WP-13 · camera
+    # camera
     # =========================================================================
     scroll_x: int = 0
     scroll_y: int = 0
@@ -554,7 +552,7 @@ class GameState:
     player_tile_or_tport_dest: list[int] = field(default_factory=lambda: [0] * 4)
 
     # =========================================================================
-    # WP-14 · scoring, HUD, dialogs
+    # scoring, HUD, dialogs
     # =========================================================================
     # 0x90493A: 4-slot popup timers (one per floating score channel, slots 17-20)
     score_display_timer: list[int] = field(default_factory=lambda: [0] * 4)
@@ -564,7 +562,7 @@ class GameState:
     score_dirty: list[int] = field(default_factory=lambda: [1] * 4)
     health_dirty: list[int] = field(default_factory=lambda: [1] * 4)
     # 0x90497C: 4 effect animation counters (shared documentation name
-    # ``mob_effect_anim_counter``; WP-8 did not add this field so WP-14 owns it).
+    # ``mob_effect_anim_counter``).
     mob_effect_anim_counter: list[int] = field(default_factory=lambda: [0] * 4)
     # Diagnostic shadow of what draw_player_score / draw_player_health last
     # wrote. Rendering reads alpha_ram itself, not this convenience latch.
@@ -602,17 +600,17 @@ class GameState:
     # 0x904A96 ``ptr_dialog_pos``: the alpha address of the box's first cell, set as it is
     # drawn (0x4C59E, 0x4C81E, 0x4CA48); the expiry erases through it and leaves it a row
     # below the box (0x4CCDC-0x4CD02).
-    dialog_pos_ptr: int = 0
-    # 0x904BD6 ``thief_tport_timer``: the shared thief/effect transition
+    ptr_dialog_pos: int = 0
+    # 0x904BD6 ``tport_frame_counter``: the shared thief/effect transition
     # counter main_score_update's part 1b advances. 0xFFFF/-1 = idle. Its two
     # companions are 0x904BCC (the thief picture saved across the dissolve) and
-    # 0x904BE0 (the slot the thief re-emerges in). WP-14 owns them because
-    # part 1b is their only reader; WP-10 arms them when a thief teleports.
+    # 0x904BE0 (the slot the thief re-emerges in). score.py owns them because
+    # part 1b is their only reader; thief.py arms them when a thief teleports.
     # It boots 0 and is parked at -1 only when a thief is deployed (0x4DFA2), leaves (0x4F6A2)
     # or ends a transport (0x4725A); a thief's transport starts it at 0 (0x4FC24).
-    thief_tport_timer: int = 0
+    tport_frame_counter: int = 0
     thief_tport_saved_picture: int = 0
-    thief_tport_dest: int = 0
+    tport_transition_mob: int = 0
     # 0x905C54/0x905D54: one-based transporter route records. Bits 15-8 name
     # the linked transporter ID; low nibble is direction+1.
     tport_route_forward: list[int] = field(default_factory=lambda: [0] * 33)
@@ -620,12 +618,12 @@ class GameState:
     # 0x904BC4 ``tport_saved_picture``: one word per player, the hero's MOB
     # picture parked across a transporter transition by part 2's save milestone
     # and put back by ``tport_restore_player_picture`` (0x50B88).
-    player_tport_saved_picture: list[int] = field(
+    tport_saved_picture: list[int] = field(
         default_factory=lambda: [0] * NUM_PLAYERS
     )
 
     # =========================================================================
-    # WP-15 · exits, treasure rooms, secret rooms
+    # exits, treasure rooms, secret rooms
     # =========================================================================
     # 0x9049E8: treasure room countdown in frames (0 = not in treasure room)
     treasure_timer: int = 0
@@ -657,12 +655,12 @@ class GameState:
     secret_saved_keys: int = 0
     secret_saved_potions: int = 0
     secret_saved_supershot: int = 0
-    # 0x904872: per-player trick progress/violation flags (WP-15 tracks, WP-7 writes)
+    # 0x904872: per-player trick progress/violation flags (written through secret_rooms.py)
     secret_tricks_flags: list[int] = field(default_factory=lambda: [0] * 4)
     # 0x904A50 player_treascount: per-player treasure pickups on this level, the
     # bonus tally's treasure factor (show_level_end_bonus_screen 0x4D57E/0x4D638).
     # The ROM bumps it in player_tile_interact's treasure arm (0x519F8) and
-    # clears it in player_start_inner (0x48E86); WP-15 owns the counter and
+    # clears it in player_start_inner (0x48E86); secret_rooms.py owns the counter and
     # exposes ``secret_rooms.treasure_collected()`` as that write site.
     player_treascount: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)
     # 0x904AF6 player_eatcount: foods each hero has eaten in a row, a byte each. A food eaten by
@@ -705,7 +703,7 @@ class GameState:
     exit_anim_frame: int = 0
 
     # =========================================================================
-    # WP-16 · coins, credits, session lifecycle
+    # coins, credits, session lifecycle
     # =========================================================================
     # 0x904FEC: coin insertion counters (4 × 2-bit per-channel values, packed
     # word).  coincheck compares this against last_coin_state to detect new
@@ -719,11 +717,11 @@ class GameState:
     two_player_mode: int = 1
     # Character currently displayed during selection (per player, before commit).
     # 0x9048E8: same address as player.character, but used as the tentative value
-    # during SELECTING status before the player commits.
+    # during SELECT status before the player commits.
     pending_character: list[int] = field(default_factory=lambda: [0] * NUM_PLAYERS)
 
     # =========================================================================
-    # WP-17 · attract mode and demo playback
+    # attract mode and demo playback
     # =========================================================================
     # 0x904B7C, shared attract/display countdown for the current attract screen.
     # Reloaded by start_attract_screen; 0xFFFF is the disabled sentinel (§10.5)
@@ -741,7 +739,7 @@ class GameState:
     # Latched when TITLE starts, before title_intro_state advances. True selects
     # the ROM's 8-record first-intro motion; later cycles use the 4-record script.
     title_logo_full_program: bool = False
-    # main_logo_updcolors cadence counter (palette cycling proper is WP-2).
+    # main_logo_updcolors cadence counter (the colours themselves are display.py's).
     logo_color_timer: int = 0
     logo_color_dir: int = 1          # 0x904A16
     logo_cycle_timer: int = 0        # 0x904A18
@@ -753,7 +751,7 @@ class GameState:
     logo_scroll_timer: int = 0       # 0x904A14
 
     # =========================================================================
-    # WP-18 · sound
+    # sound
     #
     # The command queue, the recovery/retry machine and the speech gate are all
     # implemented (subsystems/sound.py). What the port deliberately does not do
@@ -766,7 +764,7 @@ class GameState:
     sound_queue: list[int] = field(default_factory=list)
     # Permanent history of every command accepted by the immediate fast path or
     # by main_update_sound's queue drain. Never cleared automatically -- this is
-    # the WP-18 test oracle.
+    # what the sound tests read.
     sound_log: list[int] = field(default_factory=list)
     # 0x9049EE, sound-board recovery holdoff. The only nonzero writer is
     # sound_system_reset, which loads 0xB4 (180 frames). Nonzero blocks both
@@ -790,7 +788,7 @@ class GameState:
     sound_incoming: list[int] = field(default_factory=list)
 
     # =========================================================================
-    # WP-19 · EEPROM and configuration
+    # EEPROM and configuration
     # =========================================================================
     game_settings: int = 0            # 0x904A24, EEPROM options word; bit layout in subsystems/eeprom.py
     # 0x904012, longword: 36,000 frames (~10 min at 60 Hz) between EEPROM checks.
@@ -830,10 +828,10 @@ class GameState:
     )
     playfield_forcefield_cells: set[int] = field(default_factory=set)
     # The level's art, from bytes 5 and 6 of its record.
-    playfield_floorcolor: int = 0       # 0x904B58
-    playfield_wallcolor: int = 0        # 0x904B5A
-    playfield_floorpattern: int = 0     # 0x904B5C
-    playfield_wallpattern: int = 0      # 0x904B5E
+    floorcolor: int = 0       # 0x904B58
+    wallcolor: int = 0        # 0x904B5A
+    floorpattern: int = 0     # 0x904B5C
+    wallpattern: int = 0      # 0x904B5E
     # 0x910500-0x9105FF: 128 16-bit IRGB playfield color entries.
     playfield_color_ram: list[int] = field(default_factory=lambda: [0] * 128)
     # 0x910400-0x9104FF: the corresponding 128-entry shadow bank.
@@ -855,14 +853,14 @@ class GameState:
     )
 
     # =========================================================================
-    # WP-20 · boot and orchestration
+    # boot and orchestration
     # =========================================================================
     # Level-transition scratch, written by player_exit_sequence / maze_checknum
     # (subsystems/exits.py) and consumed by show_level_end_bonus_screen.
     maze_next: int = 0              # 0x904B54, next maze number
     level_next: int = 0            # next level number (transient, ROM 0x52DC6 tail)
-    # Cabinet rotation state, EEPROM-backed (doc/06 §3.2). Nominally owned by
-    # WP-19's config load; kept here with the rest of the transition machinery
+    # Cabinet rotation state, EEPROM-backed (doc/06 §3.2). Loaded by
+    # eeprom.py; kept here with the rest of the transition machinery
     # that reads and advances it. Fresh-EEPROM defaults per doc/06 §3.2 table.
     maze_number: int = 5           # 0x904010, rotation resume position
     maze_stride: int = 0         # 0x90400E, extra mazes per level (0-7)

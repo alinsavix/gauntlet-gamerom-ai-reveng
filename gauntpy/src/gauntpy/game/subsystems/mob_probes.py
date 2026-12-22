@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-from ..coords import POS_SHIFT, native_v
 from ..state import GameState
-from .player_data import (
-    _PROBE_OVERLAP as _PROBE_OVERLAP,
-    _TOP_PLAYER_BOUNDARY_V as _TOP_PLAYER_BOUNDARY_V,
-    _VERTICAL_BOUNDARY as _VERTICAL_BOUNDARY,
-)
+from .player_data import _PROBE_OVERLAP, _TOP_PLAYER_BOUNDARY_V, _VERTICAL_BOUNDARY
 
 #: What a probe returns when no record overlaps the mover. Cell 0 is a real answer (the edges).
 NO_OVERLAP = -1

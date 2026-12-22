@@ -7,7 +7,7 @@ Player panel rebuilding remains a call to the lifecycle/HUD owner.
 
 from __future__ import annotations
 
-from ..constants import PlayerStatus
+from ..constants import PlayerStatus, GSETTING_ALLOW_CONTEST_FLAG
 from ..state import GameState
 
 
@@ -104,15 +104,15 @@ def secret_getname(state: GameState) -> None:
     """Port secret_getname 0x54EC6, including its alpha-RAM setup."""
     winner = state.secret_player
     player = state.players[winner]
-    if not (state.game_settings & 0x2000):
+    if not (state.game_settings & GSETTING_ALLOW_CONTEST_FLAG):
         state.global_delay_timer = 0x0385
-        player.status = int(PlayerStatus.ALIVE_NEXT)
+        player.status = int(PlayerStatus.ALIVENEXT)
         state.secret_player = -1
         return
     player.name_entry_repeat_delay = _NAME_ENTRY_VELOCITY_LIMIT
-    player.name_entry_velocity = 0
+    player.name_entry_scroll_velocity = 0
     player.initials_cursor = 0
-    player.status = int(PlayerStatus.SECRET_NAME_ENTRY)
+    player.status = int(PlayerStatus.SCODE)
     state.global_delay_timer = 0x0A8D
     state.secret_name_buffer = [ord("A")] + [ord(" ")] * (_SECRET_NAME_LENGTH - 1)
     from .score import write_secret_name_entry
@@ -132,7 +132,7 @@ def secret_name_entry_update(state: GameState) -> None:
     # one and caps at 0xA0 with an unsigned compare, so a negative velocity jumps
     # straight to the top. Down or left zeroes any nonzero velocity (``tst`` then
     # ``bhi``) and otherwise takes one off, so it alternates 0 and -1.
-    velocity = player.name_entry_velocity & 0xFFFF
+    velocity = player.name_entry_scroll_velocity & 0xFFFF
     if dirs & 0x09:
         velocity = (velocity + 1) & 0xFFFF
         if velocity > _NAME_ENTRY_VELOCITY_LIMIT:
@@ -145,12 +145,12 @@ def secret_name_entry_update(state: GameState) -> None:
     else:
         velocity = 0
     velocity = velocity - 0x10000 if velocity & 0x8000 else velocity
-    player.name_entry_velocity = velocity
+    player.name_entry_scroll_velocity = velocity
 
     delay = player.name_entry_repeat_delay
     if delay:
         delay -= 1
-    from .score import secret_name_draw_char, write_secret_code_result
+    from .score import name_entry_draw_char, write_secret_code_result
     from .score import PLAYER_TEXT_PALETTE_WORDS
 
     cursor_attribute = 0xB000 + (winner << 10)
@@ -159,7 +159,7 @@ def secret_name_entry_update(state: GameState) -> None:
             state.secret_name_buffer[cursor] = name_entry_step_char(
                 state.secret_name_buffer[cursor], velocity, bool(cursor),
             )
-            secret_name_draw_char(state, winner, cursor, cursor_attribute)   # 0x550FC
+            name_entry_draw_char(state, winner, cursor, cursor_attribute)   # 0x550FC
         delay = ((_NAME_ENTRY_VELOCITY_LIMIT - abs(velocity))
                  >> _NAME_ENTRY_REPEAT_SHIFT) + _NAME_ENTRY_REPEAT_BASE
     player.name_entry_repeat_delay = delay & 0xFF
@@ -172,7 +172,7 @@ def secret_name_entry_update(state: GameState) -> None:
         if backspace:
             state.secret_name_buffer[cursor] = _NAME_ENTRY_SPACE       # 0x551AC
         # 0x551B4-0x551E8: the committed cell in the player's text palette.
-        secret_name_draw_char(state, winner, cursor, PLAYER_TEXT_PALETTE_WORDS[winner])
+        name_entry_draw_char(state, winner, cursor, PLAYER_TEXT_PALETTE_WORDS[winner])
         if backspace:
             cursor = max(0, cursor - 1)
         else:
@@ -180,7 +180,7 @@ def secret_name_entry_update(state: GameState) -> None:
             state.global_delay_timer = 0x0385
         player.initials_cursor = cursor
         if 0 <= cursor < _SECRET_NAME_LENGTH:                          # 0x55204-0x5523E
-            secret_name_draw_char(state, winner, cursor, cursor_attribute)
+            name_entry_draw_char(state, winner, cursor, cursor_attribute)
 
     if state.global_delay_timer >= 5 and cursor < _SECRET_NAME_LENGTH:
         return
@@ -188,7 +188,7 @@ def secret_name_entry_update(state: GameState) -> None:
         state.secret_name_buffer[cursor] = _NAME_ENTRY_SPACE
     secret_code_build(state)
     write_secret_code_result(state, winner)
-    player.status = int(PlayerStatus.ALIVE_NEXT)
+    player.status = int(PlayerStatus.ALIVENEXT)
     state.secret_player = -1
     state.debounce_shift_magic[winner] = 0
     state.debounce_shift_fire[winner] = 0
@@ -200,7 +200,7 @@ def highscore_check(state: GameState, player_index: int) -> None:
     """0x49D0E -- rank the dead player and open initials entry (§10.3).
 
     Ranks ``player_scorepercoin`` through OS ``rank_high_score``
-    (0x1C6, WP-14's ``score.rank_high_score``) for that player's character
+    (0x1C6, ``score.rank_high_score``) for that player's character
     class and stores the result in ``player_highscore_rank`` (0x904A4A).
 
       * a rank of 0-9 (0x49D4C/0x49D5C) opens the editor: the repeat delay
@@ -217,17 +217,17 @@ def highscore_check(state: GameState, player_index: int) -> None:
 
     player = state.players[player_index]
     rank = score.rank_high_score(
-        state, int(player.character), player.score_per_coin
+        state, int(player.character), player.scorepercoin
     )                                                        # OS 0x1C6
     player.highscore_rank = rank                             # 0x904A4A
 
     if 0 <= rank < _HIGHSCORE_NO_RANK:                       # 0x49D4C/0x49D5C
         player.name_entry_repeat_delay = _NAME_ENTRY_VELOCITY_LIMIT  # 0x49D78
         player.state_timer = _NAME_ENTRY_TIMEOUT             # 0x49D88
-        player.name_entry_velocity = 0                       # 0x49D98
+        player.name_entry_scroll_velocity = 0                       # 0x49D98
         player.initials_cursor = 0                           # 0x49D9C
         # The initials stay as this slot last left them: only boot sets them (0x49CEE).
-        player.status = int(PlayerStatus.DYING)              # 0x49DA6
+        player.status = int(PlayerStatus.INITIALS)              # 0x49DA6
         if 0x708 < state.games_played_counter < 0x8000:      # 0x49DAC-0x49DB6, signed
             state.games_played_counter = 0x708
     else:
@@ -289,7 +289,7 @@ def _name_entry_commit_pressed(state: GameState, player_index: int) -> bool:
 def _name_entry_finish(state: GameState, player_index: int) -> None:
     """0x4A07A-0x4A116 -- insert the record and end the dwell.
 
-    Builds ``{score_per_coin, initials[3]}`` and hands it to OS
+    Builds ``{scorepercoin, initials[3]}`` and hands it to OS
     ``write_high_score_entry`` (0x1B4) at the stored rank, clears the status
     (0x4A0D8), zeroes both debounce registers so the commit press cannot leak
     into the next screen (0x4A0F2/0x4A0F6), loads the 600-frame GAME OVER dwell
@@ -304,7 +304,7 @@ def _name_entry_finish(state: GameState, player_index: int) -> None:
             state,
             int(player.character),
             player.highscore_rank,
-            player.score_per_coin,
+            player.scorepercoin,
             _name_entry_initials(player),
         )
     # The rank stays: the next death's highscore_check (0x49D48) sets it again.
@@ -320,8 +320,7 @@ def _name_entry_finish(state: GameState, player_index: int) -> None:
 def player_death_sequence(state: GameState, player_index: int) -> None:
     """0x49DE6 -- the status-0x04 per-frame handler (§4.1, player lifecycle).
 
-    **Exact timing, ROM-verified -- the previous "count up to 0x40" was a
-    guess and is wrong in both direction and length.**  0x49E12-0x49E1E is a
+    **Exact timing, ROM-verified.**  0x49E12-0x49E1E is a
     *countdown*: ``player_state_timer`` (0x904A26) is decremented once per
     frame while it is non-zero, and the state ends when it reaches zero
     (0x4A06C).  There is no fixed 0x40 death animation anywhere in the
@@ -384,14 +383,14 @@ def _name_entry_edit(state: GameState, player_index: int) -> None:
 
     # 0x49E20-0x49E34: the raw input word's direction nibble, active-high.
     dirs = (~(state.player_input_raw[player_index] >> 4)) & 0x0F
-    velocity = player.name_entry_velocity
+    velocity = player.name_entry_scroll_velocity
     if dirs & 0x09:                                  # 0x49E46: up / right
         velocity = min(velocity + 1, _NAME_ENTRY_VELOCITY_LIMIT) if velocity >= 0 else 0
     elif dirs & 0x06:                                # 0x49E68: down / left
         velocity = max(velocity - 1, -_NAME_ENTRY_VELOCITY_LIMIT) if velocity <= 0 else 0
     else:                                            # 0x49E80
         velocity = 0
-    player.name_entry_velocity = velocity            # 0x49E86
+    player.name_entry_scroll_velocity = velocity            # 0x49E86
 
     cursor = player.initials_cursor                  # 0x49E0C: byte 0
     delay = player.name_entry_repeat_delay           # 0x49E8A

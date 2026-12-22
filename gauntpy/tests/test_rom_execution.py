@@ -41,7 +41,7 @@ def _cell(row: int, col: int) -> int:
 
 def _hero(state: GameState, index: int, slot: int, **fields):
     player = state.players[index]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.mob_slot = slot
     player.health = fields.pop("health", 500)
     for name, value in fields.items():
@@ -283,7 +283,7 @@ def test_walking_into_a_record_in_the_movers_own_colour_matches_the_rom(delta, r
     itself, reports the step and moves nowhere. Seeds 12437 and 12545."""
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
-    hero = _hero(state, 0, _cell(5, 5), coin_count=1)
+    hero = _hero(state, 0, _cell(5, 5), coincount=1)
     state.mobs.hpos[hero.mob_slot] |= 0x0C
     copy_cell = _cell(row, col)
     state.mobs.create(copy_cell, tile=0x0E48, hpos=((col * 16 - 4) << 7) | 0x0C,
@@ -335,7 +335,7 @@ def test_collecting_a_key_pile_matches_the_rom(keys, potions, pile):
 def test_the_death_drop_matches_the_rom(keys):
     state = GameState(game_mode=GameMode.NORMAL)
     slot = _cell(10, 10)
-    _hero(state, 0, slot, health=0, keysnum=keys, coin_count=1)
+    _hero(state, 0, slot, health=0, keysnum=keys, coincount=1)
     state.mobs.hpos[slot] = (163 << 7) | 0x0C
     state.mobs.vpos[slot] = native_v(158) << 7
     state.level_players_active = 1
@@ -352,7 +352,7 @@ def test_a_hero_dying_under_a_transport_sparkle_matches_the_rom(hero):
     """0x4696E-0x46992: the sparkle in slot 0x19 plus the player goes with the hero."""
     state = GameState(game_mode=GameMode.NORMAL)
     slot = _cell(10, 10)
-    _hero(state, hero, slot, health=0, coin_count=1)
+    _hero(state, hero, slot, health=0, coincount=1)
     state.mobs.hpos[slot] = (163 << 7) | (0x0C + hero)
     state.mobs.vpos[slot] = native_v(158) << 7
     state.level_players_active = 1
@@ -385,10 +385,10 @@ def test_a_hero_dying_under_a_transport_sparkle_matches_the_rom(hero):
 def test_the_death_blocks_game_state_matches_the_rom(level, maze, next_maze, survivor, bonus):
     state = GameState(game_mode=GameMode.NORMAL)
     dead, live = _cell(10, 10), _cell(14, 14)
-    _hero(state, 0, dead, health=0, coin_count=1)
+    _hero(state, 0, dead, health=0, coincount=1)
     state.level_players_active = 1
     if survivor:
-        _hero(state, 1, live, health=500, coin_count=1, bonusmult=bonus)
+        _hero(state, 1, live, health=500, coincount=1, bonusmult=bonus)
         state.level_players_active = 2
     state.levelnum_current, state.mazenum_current = level, maze
     state.maze_next, state.maze_number = next_maze, 5
@@ -521,7 +521,7 @@ _MONSTERS = range(int(MazeObjIds.MONST_GHOST), int(MazeObjIds.MONST_IT) + 1)
 def _contact_state(obj_type, *, fighting=False, movement_type=1, seed=0x1234, keys=0, low=None):
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = seed
-    player = _hero(state, 0, _HERO, keysnum=keys, coin_count=1)
+    player = _hero(state, 0, _HERO, keysnum=keys, coincount=1)
     state.mobs.hpos[_HERO] |= 0x0C
     state.level_players_active = 1
     state.level_flags_4 |= 0x80
@@ -537,7 +537,7 @@ def _contact_state(obj_type, *, fighting=False, movement_type=1, seed=0x1234, ke
     state.movement_type = movement_type
     player.anim_counter = 99
     if fighting:
-        state.player_fighting_dir[0] = player.direction + 1
+        state.player_fighting_dir[0] = player.facing_dir + 1
     return state
 
 
@@ -612,7 +612,7 @@ def test_walking_into_a_monster_charges_the_hero_the_record_names(obj_type, low,
     and hero 0 took the blow and the points."""
     state = _contact_state(obj_type, low=low)
     other = _cell(20, 20)
-    _hero(state, 1, other, coin_count=1)
+    _hero(state, 1, other, coincount=1)
     state.mobs.hpos[other] |= 0x0D
     state.level_players_active = 2
     state.mobs.set_state(_HERO, named)
@@ -647,9 +647,9 @@ def _rom_and_ours_touch_super_sorcerer(toucher):
     """Two heroes; only the toucher's rear is clear, or nobody's when walled in."""
     state = GameState(game_mode=GameMode.NORMAL)
     first, second = _cell(10, 9), _cell(20, 20)
-    _hero(state, 0, first, coin_count=1)
-    _hero(state, 1, second, coin_count=1)
-    state.players[1].direction = 0
+    _hero(state, 0, first, coincount=1)
+    _hero(state, 1, second, coincount=1)
+    state.players[1].facing_dir = 0
     state.mobs.hpos[first] |= 0x0C
     state.mobs.hpos[second] |= 0x0D
     state.level_players_active = 2
@@ -728,7 +728,7 @@ def test_killing_the_thief_by_hand_matches_the_rom(item):
     """0x5227A has no thief test of its own; a real thief carries loot and has a slot."""
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
-    player = _hero(state, 0, _HERO, coin_count=1)
+    player = _hero(state, 0, _HERO, coincount=1)
     state.mobs.hpos[_HERO] |= 0x0C
     state.level_players_active = 1
     state.level_flags_4 |= 0x80
@@ -741,7 +741,7 @@ def test_killing_the_thief_by_hand_matches_the_rom(item):
     state.thief_victim = 0
     state.idle_timer, state.escape_timer = 77, 88
     state.movement_type = 1
-    state.player_fighting_dir[0] = player.direction + 1
+    state.player_fighting_dir[0] = player.facing_dir + 1
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.cpu.mem_write(0x904BB4, int(item).to_bytes(4, "big"))
     machine.w16(0x904BA4, _TARGET)
@@ -760,7 +760,7 @@ def test_fighting_a_start_marker_with_no_thief_out_matches_the_rom():
     and removes the record thief_current_pos names: 0, the top-left wall marker."""
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
-    player = _hero(state, 0, _HERO, coin_count=1)
+    player = _hero(state, 0, _HERO, coincount=1)
     state.mobs.hpos[_HERO] |= 0x0C
     state.level_players_active = 1
     _wall(state, 0)
@@ -771,7 +771,7 @@ def test_fighting_a_start_marker_with_no_thief_out_matches_the_rom():
     state.thief_mode = 0x91                        # the mugger, gone: it carries nothing
     state.thief_victim = 3
     state.movement_type = 1
-    state.player_fighting_dir[0] = player.direction + 1
+    state.player_fighting_dir[0] = player.facing_dir + 1
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.call(0x52192, _TARGET, 0)
     assert machine.halted
@@ -794,7 +794,7 @@ def test_a_thief_fleeing_over_a_jump_it_never_took_matches_the_rom(nibble):
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
     near, far, thief = _cell(4, 7), _cell(2, 13), _cell(4, 8)
-    _hero(state, 0, _cell(12, 12), coin_count=1)
+    _hero(state, 0, _cell(12, 12), coincount=1)
     state.mobs.hpos[_cell(12, 12)] |= 0x0C
     state.level_players_active = 1
     for pad in (far, near):
@@ -807,7 +807,7 @@ def test_a_thief_fleeing_over_a_jump_it_never_took_matches_the_rom(nibble):
     state.thief_mode = THIEF_ESCAPE | THIEF_ENTER_OK | 0x04
     state.thief_victim, state.thief_victim_pos = 0, _cell(12, 12)
     state.thief_previous_pos, state.thief_next_pos = _cell(5, 7), near
-    state.thief_tport_timer = -1
+    state.tport_frame_counter = -1
     state.tport_route_forward[1] = 0x200 | nibble     # far -> near; the thief never went
     state.tport_route_reverse[2] = 0x104              # near -> far, as the hero's jump left it
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
@@ -815,13 +815,13 @@ def test_a_thief_fleeing_over_a_jump_it_never_took_matches_the_rom(nibble):
     assert machine.halted
     ours = thief_enter_tport(state, near)
     landing = far + 5 if nibble == 0 else _cell(3, 13)
-    assert state.thief_tport_dest == landing
+    assert state.tport_transition_mob == landing
     assert (
         result & 0xFFFF, machine.r16(0x904BE0), machine.r16(0x904BA6), machine.r16(0x904BA2),
         machine.r16(0x904BD6), machine.r16(0x904BBE), machine.r16(0x905C54 + 2 * 2),
     ) == (
-        ours & 0xFFFF, state.thief_tport_dest, state.thief_next_pos, state.thief_previous_pos,
-        state.thief_tport_timer & 0xFFFF, state.thief_tport_active, state.tport_route_forward[2],
+        ours & 0xFFFF, state.tport_transition_mob, state.thief_next_pos, state.thief_previous_pos,
+        state.tport_frame_counter & 0xFFFF, state.thief_tport_active, state.tport_route_forward[2],
     )
     assert [machine.record(slot) for slot in range(1024)] == [
         _python_record(state, slot) for slot in range(1024)]
@@ -838,7 +838,7 @@ def test_a_thief_fleeing_over_a_route_never_learned_matches_the_rom(stray):
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
     near, far, thief = _cell(4, 7), _cell(2, 13), _cell(4, 8)
-    _hero(state, 0, _cell(12, 12), coin_count=1)
+    _hero(state, 0, _cell(12, 12), coincount=1)
     state.mobs.hpos[_cell(12, 12)] |= 0x0C
     state.level_players_active = 1
     for pad in (far, near):
@@ -851,19 +851,19 @@ def test_a_thief_fleeing_over_a_route_never_learned_matches_the_rom(stray):
     state.thief_mode = THIEF_ESCAPE | THIEF_ENTER_OK | 0x04
     state.thief_victim, state.thief_victim_pos = 0, _cell(12, 12)
     state.thief_previous_pos, state.thief_next_pos = _cell(5, 7), near
-    state.thief_tport_timer = -1
+    state.tport_frame_counter = -1
     state.cyclic_wall_assignments[0xFE], state.cyclic_wall_assignments[0xFF] = stray >> 8, stray & 0xFF
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     result = machine.call(0x4FAD4, near)
     assert machine.halted
     ours = thief_enter_tport(state, near)
-    assert ours == -1 and state.thief_tport_dest == ((stray & 0x3E0) + ((stray + 5) & 0x1F))
+    assert ours == -1 and state.tport_transition_mob == ((stray & 0x3E0) + ((stray + 5) & 0x1F))
     assert (
         result & 0xFFFF, machine.r16(0x904BE0), machine.r16(0x904BA6), machine.r16(0x904BA2),
         machine.r16(0x904BD6), machine.r16(0x905C54 + 2 * 2),
     ) == (
-        ours & 0xFFFF, state.thief_tport_dest, state.thief_next_pos, state.thief_previous_pos,
-        state.thief_tport_timer & 0xFFFF, state.tport_route_forward[2],
+        ours & 0xFFFF, state.tport_transition_mob, state.thief_next_pos, state.thief_previous_pos,
+        state.tport_frame_counter & 0xFFFF, state.tport_route_forward[2],
     )
     assert [machine.record(slot) for slot in range(1024)] == [
         _python_record(state, slot) for slot in range(1024)]
@@ -877,13 +877,13 @@ def test_a_hero_starting_while_its_hurt_flash_runs_keeps_it_as_the_rom_does():
 
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
-    _hero(state, 0, _cell(5, 5), coin_count=1)
+    _hero(state, 0, _cell(5, 5), coincount=1)
     state.mobs.hpos[_cell(5, 5)] |= 0x0C
     state.level_players_active = 1
     state.mobs.create(_cell(10, 10), tile=0, hpos=(10 * 16) << 7, vpos=encode_vpos_at_y(10 * 16),
                       obj_type=int(MazeObjIds.PLAYERSTART))
     joining = state.players[2]
-    joining.status, joining.health, joining.hurt_cooldown = int(PlayerStatus.ALIVE_NEXT), 750, 12
+    joining.status, joining.health, joining.hurt_cooldown = int(PlayerStatus.ALIVENEXT), 750, 12
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     state.ptr_maze_data = bytes(11)                        # gauntpy places a hero only in a loaded maze
     machine.w16(0x905F30 + 2 * 2, 12)
@@ -908,7 +908,7 @@ def test_a_popup_raised_by_a_landing_is_aged_in_the_same_pass_as_the_rom_does(he
 
     state = GameState(game_mode=GameMode.NORMAL)
     start, landing = _cell(6, 6), _cell(6, 8)
-    _hero(state, hero, start, coin_count=1)
+    _hero(state, hero, start, coincount=1)
     state.mobs.hpos[start] |= 0x0C + hero
     state.level_players_active = 1
     maze_place_object(state, landing, int(MazeObjIds.TREASURE_BAG), 1)
@@ -1012,7 +1012,7 @@ def test_a_hero_whose_record_the_thief_took_lands_blank_and_can_lock_the_game_up
 
     state = GameState(game_mode=GameMode.NORMAL)
     start, landing, grunt = _cell(6, 6), _cell(8, 8), _cell(9, 8)
-    _hero(state, 0, start, coin_count=1)
+    _hero(state, 0, start, coincount=1)
     state.mobs.hpos[start] |= 0x0C
     state.level_players_active = 1
     state.mobs.create(0x19, tile=0x17A2, hpos=state.mobs.hpos[start], vpos=state.mobs.vpos[start], obj_type=0,
@@ -1087,7 +1087,7 @@ def test_the_games_counter_matches_the_rom():
     """0x46A4C-0x46A9E: one more game, and past 2000 a score reset is requested."""
     for before in (5, 1999, 2000):
         state = GameState(game_mode=GameMode.NORMAL)
-        _hero(state, 0, _HERO, health=0, coin_count=1)
+        _hero(state, 0, _HERO, health=0, coincount=1)
         state.level_players_active = 1
         state.frame_counter = 1
         state.game_settings = 0x6090
@@ -1114,9 +1114,9 @@ def _real_level(maze, hero_slot=None, avoid=()):
         s for s in range(33, 1023) if s not in avoid and not state.mobs.picture[s]
     )
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.mob_slot = hero
-    player.health, player.coin_count = 500, 1
+    player.health, player.coincount = 500, 1
     state.level_players_active = 1
     state.mobs.create(
         hero, tile=0x1E0D, hpos=(((hero & 0x1F) * 16 - 4) << 7) | 0x0C,
@@ -1371,7 +1371,7 @@ def _walk_layout(seed: int, odd_angle: bool = False) -> GameState:
     cols = [c for c in range(1, 32) if 0 <= c * 16 - state.scroll_x < 0xF8]
     cells = [_cell(r, c) for r in rows for c in cols]
     hero = rng.choice(cells)
-    _hero(state, 0, hero, character=rng.randrange(4), coin_count=1)
+    _hero(state, 0, hero, character=rng.randrange(4), coincount=1)
     state.mobs.hpos[hero] |= 0x0C
     state.level_players_active = 1
     kinds = (list(range(int(MazeObjIds.MONST_GHOST), int(MazeObjIds.MONST_IT)))
@@ -1392,7 +1392,7 @@ def _walk_layout(seed: int, odd_angle: bool = False) -> GameState:
     if odd_angle:
         state.level_flags = rng.randrange(1, 0x100) & 0x73 or 0x01
         if rng.random() < 0.7:
-            state.players[0].powers |= int(PlayerPower.REPULSE)
+            state.players[0].powers |= int(PlayerPower.REPULSIVE)
     return state
 
 
@@ -1448,7 +1448,7 @@ def test_creatures_with_no_hero_in_sight_match_the_rom(seed, owner):
     from gauntpy.game.subsystems.monsters import main_move_monsters
 
     state = _walk_layout(seed, odd_angle=seed % 2 == 1)
-    state.players[0].powers |= int(PlayerPower.INVIS)
+    state.players[0].powers |= int(PlayerPower.INVISIBILITY)
     state.shot_owner_mob[11] = owner
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.pin_stale_aim()
@@ -1473,7 +1473,7 @@ def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant, monkeypatch):
 
     old, new = _cell(6, 6), _cell(12, 12)
     state = GameState(game_mode=GameMode.NORMAL)
-    _hero(state, 0, _cell(20, 20), coin_count=1)
+    _hero(state, 0, _cell(20, 20), coincount=1)
     state.mobs.hpos[_cell(20, 20)] |= 0x0C
     state.level_players_active = 1
     state.level_flags_3 |= 0x40                              # ExitMoves, bit 14 of 0x90491C's long
@@ -1493,10 +1493,10 @@ def test_an_exit_moving_onto_a_cell_matches_the_rom(occupant, monkeypatch):
         state.thief_current_pos = state.thief_mob_slot = new
         state.thief_mode = 0x01
         state.thief_victim = 0
-        state.thief_tport_timer = -1
+        state.tport_frame_counter = -1
         state.thief_item_carried = (500 << 6) | 0x30
     elif occupant == "a hero":
-        _hero(state, 1, new, coin_count=1)
+        _hero(state, 1, new, coincount=1)
         state.mobs.hpos[new] |= 0x0D
         state.level_players_active = 2
     for row in (4, 11, 13, 18):                              # a chain on both sides of the two cells
@@ -1557,7 +1557,7 @@ def test_initials_count_down_beside_a_secret_winner_naming_itself_as_in_the_rom(
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
     initials, winner = state.players[0], state.players[1]
-    initials.status, winner.status = int(PlayerStatus.DYING), int(PlayerStatus.SECRET_NAME_ENTRY)
+    initials.status, winner.status = int(PlayerStatus.INITIALS), int(PlayerStatus.SCODE)
     initials.state_timer, initials.name_entry_repeat_delay, initials.initials_cursor = 721, 3, 2
     winner.state_timer, winner.name_entry_repeat_delay = 423, 160
     state.secret_player = 1
@@ -1584,7 +1584,7 @@ def test_the_end_of_an_exit_removes_the_animation_slot_as_the_rom_does(landed):
     ROM left that record in the maze; gauntpy removed it instead of the animation."""
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
-    _hero(state, 0, _cell(4, 4), coin_count=1)
+    _hero(state, 0, _cell(4, 4), coincount=1)
     state.mobs.hpos[_cell(4, 4)] |= 0x0C
     hero, anim, exit_cell, landing = state.players[3], 0x18, _cell(13, 1), _cell(12, 3)
     state.mobs.create(exit_cell, tile=0x8001, hpos=(1 * 16) << 7, vpos=encode_vpos_at_y(13 * 16),
@@ -1592,7 +1592,7 @@ def test_the_end_of_an_exit_removes_the_animation_slot_as_the_rom_does(landed):
     state.mobs.create(anim, tile=0x17A2, hpos=((1 * 16 - 4) << 7) | 0x0F, vpos=encode_vpos_at_y(13 * 16),
                       obj_type=0, state=3, link_into_chain=False)
     state.mobs.insert(anim, depth_key=exit_cell)
-    hero.status, hero.character, hero.direction, hero.anim_counter = int(PlayerStatus.EXITING), 3, 4, 0x1F
+    hero.status, hero.character, hero.facing_dir, hero.anim_counter = int(PlayerStatus.EXITING), 3, 4, 0x1F
     hero.mob_slot = anim
     if landed:
         state.mobs.create(landing, tile=0x17A2, hpos=((3 * 16 - 4) << 7) | 0x0F,
@@ -1625,7 +1625,7 @@ def test_a_hero_with_no_position_tells_the_thief_of_the_corner_as_the_rom_does(c
     state = GameState(game_mode=GameMode.NORMAL)
     state.rng.seed = 0x1234
     cell = _cell(31, 26)
-    _hero(state, 0, cell, coin_count=1)
+    _hero(state, 0, cell, coincount=1)
     state.mobs.hpos[cell], state.mobs.vpos[cell] = 0, 0
     state.level_players_active = 1
     if corner is not None:
@@ -1649,7 +1649,7 @@ def test_the_tally_leaves_the_treasure_timer_and_voice_as_the_rom_does():
     from gauntpy.game.subsystems.treasure_rooms import show_level_end_bonus_screen
 
     state = GameState(game_mode=GameMode.NORMAL)
-    _hero(state, 0, _cell(5, 5), coin_count=1)
+    _hero(state, 0, _cell(5, 5), coincount=1)
     state.mazenum_current, state.levelnum_current = 104, 209
     state.treasure_timer, state.treasure_voice_set = 300, 2
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
@@ -1675,7 +1675,7 @@ def test_a_leftover_fake_countdown_speaks_the_bytes_the_rom_does(voice, monkeypa
             continue                             # 0x4D330 rolls a new voice set here
         state = GameState(game_mode=GameMode.NORMAL)
         state.rng.seed = 0x1234
-        _hero(state, 0, _cell(5, 5), coin_count=1)
+        _hero(state, 0, _cell(5, 5), coincount=1)
         state.mobs.hpos[_cell(5, 5)] |= 0x0C
         state.level_players_active = 1
         state.mazenum_current, state.levelnum_current = 104, 53

@@ -1,6 +1,6 @@
-"""WP-17: attract state machine, screen rotation, and input lockout.
+"""Attract state machine, screen rotation, and input lockout.
 
-Acceptance (PLAN.md §6 WP-17): screens rotate on their documented timers; the
+What these tests hold it to: screens rotate on their documented timers; the
 input lockout blocks screen switches but never blocks a coin.
 
 Plus the expiry half of ``main_attract`` (0x44860-0x4491A) the first pass left
@@ -11,18 +11,13 @@ out: legend paging, the ``start_attract_to_game`` hand-off at 0x448CE, the
 from __future__ import annotations
 
 from gauntpy.game.coords import hpos_x, vpos_y
-from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus
+from gauntpy.game.constants import (
+    GameMode, MazeObjIds, PlayerStatus, GSETTING_ATTRACT_SOUNDS, GSETTING_TEXT_REDUCE,
+)
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.attract import (
-    main_attract,
-    main_logo_updcolors,
-    start_attract_screen,
-    _LOADED_TIMER,
-    _INPUT_THRESHOLD,
-    _SETTINGS_ATTRACT_SOUND,
-    _SOUND_SCREEN_CHANGE,
-    _SOUND_THEME_FADE,
-    _TITLE_SETTINGS_REFRESH_CYCLE,
+    main_attract, main_logo_updcolors, start_attract_screen, _LOADED_TIMER, _INPUT_THRESHOLD,
+    _SOUND_SCREEN_CHANGE, _SOUND_THEME_FADE, _TITLE_SETTINGS_REFRESH_CYCLE,
 )
 
 # Active-low idle: no button, no direction pressed.
@@ -106,7 +101,7 @@ class TestScreenRotation:
         """A player actually on the level stops the machine (0x445D0)."""
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[0].status = int(PlayerStatus.ALIVEHERE)
         state.attract_timer = 500
         main_attract(state)
         assert state.attract_timer == 500, "no attract work during gameplay"
@@ -131,7 +126,7 @@ class TestSelectPhaseExpiry:
     def test_select_phase_counts_down(self):
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = int(PlayerStatus.SELECTING)
+        state.players[0].status = int(PlayerStatus.SELECT)
         state.attract_timer = 300
         main_attract(state)
         assert state.attract_timer == 299
@@ -140,7 +135,7 @@ class TestSelectPhaseExpiry:
         """0x448D6: ``subq.w #1,game_mode`` takes NORMAL to SCORES."""
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = int(PlayerStatus.SELECTING)
+        state.players[0].status = int(PlayerStatus.SELECT)
         _expire(state)
         assert state.game_mode == int(GameMode.SCORES)
         assert state.attract_timer == _LOADED_TIMER[int(GameMode.SCORES)]
@@ -149,7 +144,7 @@ class TestSelectPhaseExpiry:
         """0x448A8-0x448CE: a player still holding health is owed a game."""
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = int(PlayerStatus.SELECTING)
+        state.players[0].status = int(PlayerStatus.SELECT)
         state.players[0].health = 500
         _expire(state)
         assert state.game_mode == int(GameMode.NORMAL)
@@ -242,7 +237,7 @@ class TestInputLockout:
         """0x445DC jumps straight past them when game_mode is 0."""
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = int(PlayerStatus.SELECTING)
+        state.players[0].status = int(PlayerStatus.SELECT)
         state.attract_timer = 100
         state.player_input_raw = [_IDLE & ~0x02] * 4   # everyone holding FIRE
         main_attract(state)
@@ -360,16 +355,16 @@ class TestStartAttractScreen:
 
     def test_thirteenth_title_rereads_the_operator_settings(self, tmp_path):
         """0x444A4-0x444C2: an operator-menu change is picked up without a
-        reboot, through WP-19's real loader."""
-        from gauntpy.game.subsystems.eeprom import eeprom_save_settings
+        reboot, through eeprom.py's real loader."""
+        from gauntpy.game.subsystems.eeprom import eeprom_write
         from gauntpy.host.eeprom import bind_eeprom_storage
 
         saved = GameState()
         saved.eeprom_save_path = str(tmp_path / "eeprom.json")
         bind_eeprom_storage(saved)
-        saved.game_settings = _SETTINGS_ATTRACT_SOUND
+        saved.game_settings = GSETTING_ATTRACT_SOUNDS
         saved.two_player_mode = 0
-        eeprom_save_settings(saved)
+        eeprom_write(saved)
 
         state = GameState()
         state.eeprom_save_path = saved.eeprom_save_path
@@ -380,7 +375,7 @@ class TestStartAttractScreen:
             start_attract_screen(state, int(GameMode.TITLE))
         assert state.game_settings == 0, "no re-read before the 13th screen"
         start_attract_screen(state, int(GameMode.TITLE))
-        assert state.game_settings == _SETTINGS_ATTRACT_SOUND
+        assert state.game_settings == GSETTING_ATTRACT_SOUNDS
         assert state.two_player_mode == 0
 
 
@@ -401,7 +396,7 @@ class TestDemoInit:
         assert state.demo_streams[1][:2] == [1, 243]
         assert 254 in state.demo_streams[1], "the 0xFE join record must be present"
         assert state.demo_active_player == 1
-        assert state.demo_timers == [0, 1, 0, 0], "armed as the screen starts (0x44A48-0x44A70)"
+        assert state.demo_timer == [0, 1, 0, 0], "armed as the screen starts (0x44A48-0x44A70)"
         assert state.players[1].character == 3   # Elf
 
     def test_join_records_are_the_documented_pair(self):
@@ -422,7 +417,7 @@ class TestDemoInit:
         # The maze populated the MOB table (walls/monsters/items).
         assert state.mobs.depth_list_head != 0
         elf = state.players[1]
-        assert elf.status == int(PlayerStatus.ALIVE_HERE)
+        assert elf.status == int(PlayerStatus.ALIVEHERE)
         assert state.mobs.obj_type(elf.mob_slot) == 0           # a hero's record: type 0, as the ROM makes it
         assert elf.health == 2000, "player_join credits it the free-play health (0x48A6A, 0x488EC)"
         assert state.level_players_active >= 1
@@ -498,7 +493,7 @@ class TestDemoInit:
             furthest_stream_pos = max(
                 furthest_stream_pos, state.demo_stream_pos[1],
             )
-            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVE_NEXT))
+            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVENEXT))
             if elf.mob_slot:
                 x = hpos_x(state.mobs.hpos[elf.mob_slot])
                 y = vpos_y(state.mobs.vpos[elf.mob_slot])
@@ -539,7 +534,7 @@ class TestDemoInit:
         for _ in range(7200):
             tick(state)
             elf_became_it |= state.player_it == 1
-            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVE_NEXT))
+            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVENEXT))
             monsters = sum(
                 1 for slot in range(32, 1024)
                 if int(MazeObjIds.MONST_GHOST)
@@ -576,7 +571,7 @@ class TestDemoInit:
                 int(reset_state.game_mode) == int(GameMode.DEMO)
                 and reset_state.level_players_active == 0
                 and any(
-                    player.status == int(PlayerStatus.ALIVE_NEXT)
+                    player.status == int(PlayerStatus.ALIVENEXT)
                     for player in reset_state.players
                 )
             ):
@@ -606,18 +601,17 @@ class TestDemoInit:
 
     def test_rom_reduce_text_setting_preserves_the_demo_dialog_timing(self, tmp_path):
         from gauntpy.game.mainloop import tick
-        from gauntpy.game.subsystems.score import GAME_SETTINGS_REDUCE_TEXT
 
         state = GameState()
         state.eeprom_save_path = str(tmp_path / "demo-eeprom.json")
-        state.game_settings |= GAME_SETTINGS_REDUCE_TEXT
+        state.game_settings |= GSETTING_TEXT_REDUCE
         start_attract_screen(state, int(GameMode.DEMO))
         elf = state.players[1]
         reached_exit = False
 
         for _ in range(7200):
             tick(state)
-            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVE_NEXT))
+            reached_exit |= elf.status in (int(PlayerStatus.EXITING), int(PlayerStatus.ALIVENEXT))
 
         assert reached_exit
         assert state.demo_stream_pos[1] >= 148
@@ -674,7 +668,7 @@ def test_demo_follows_the_mame_capture(tmp_path):
             assert (
                 state.rng.seed, elf.mob_slot,
                 state.mobs.hpos[slot] & 0xFFFF, state.mobs.vpos[slot] & 0xFFFF,
-                state.demo_stream_pos[1], state.demo_timers[1],
+                state.demo_stream_pos[1], state.demo_timer[1],
                 state.player_it & 0xFFFF, elf.potionsnum,
             ) == (seed, slot, h, v, offset, timer, it, potions), iteration
         if iteration == 309:
@@ -735,11 +729,11 @@ class TestTitleLogoMotionSelection:
     def test_attract_sound_bit_is_settings_bit_14(self):
         """0x444DA masks game_settings with 0x4000 -- "Music/attract sound
         enable" in doc/05_data_reference.md §1.10."""
-        assert _SETTINGS_ATTRACT_SOUND == 1 << 14
+        assert GSETTING_ATTRACT_SOUNDS == 1 << 14
 
     def test_sound_enabled_titles_cycle_full_short_short(self):
         state = GameState()
-        state.game_settings = _SETTINGS_ATTRACT_SOUND
+        state.game_settings = GSETTING_ATTRACT_SOUNDS
         start_attract_screen(state, int(GameMode.TITLE))
         assert state.title_logo_full_program is True
         assert state.title_intro_state == 2

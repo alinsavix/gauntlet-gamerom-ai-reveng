@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from ..constants import MazeObjIds, PlayerPower
 from ..state import GameState
+from ..coords import HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
 from .secret_rooms import TRICK_NOUSEINVUL, secret_trick_progress, secret_trick_set
 from .score import dialog_first_encounter, player_add_score_with_mult
 from .shot_damage import death_damage_accumulate
-from .sound import sound_play as _sound_play
-from .monster_data import _HPOS_FLAG_ATTACK, _HPOS_FLAG_MOVING, _MAZEOBJ_HSIZE_TIER_TBL
+from .sound import sound_play
+from .monster_data import MAZEOBJ_HSIZE_TIER_TBL
 
 # Contact-hurt feedback, from monster_playerhit (0x49876-0x4988A / 0x4967A).
 _SOUND_MONSTER_HIT = 0x1E       # "Monster Hits Player"
@@ -28,7 +29,6 @@ _CHARACTER_HURT_SOUND_BANKS = (
 # hurt_speech_cooldown_base, ROM 0x57B32, indexed by active player count.
 _HURT_SPEECH_COOLDOWN_BASE = (0, 8, 12, 14, 20)
 
-_POWER_ARMOR = PlayerPower.ARMOR        # selects the powered half of a table
 
 # monster_contact_damage_table -- transcribed from ROM 0x57A2E (row76.bin
 # offset 0x17A2E), 64 words = 16 rows × 4 character columns (Warrior, Valkyrie,
@@ -76,7 +76,7 @@ _ACID_CONTACT_SCORE = 0x1E
 _IT_TAG_SCORE = 0x0A
 _IT_TAG_STUN = 0x10
 #: death_touch_timer reload values (0x49730/0x49746/0x49752).  Negative means
-#: "new contact" to WP-6, which negates it into a countdown.
+#: "new contact" to main_move_players, which negates it into a countdown.
 _DEATH_TOUCH_NEW = -0x10        # 0xFFF0
 _DEATH_TOUCH_REFRESH = 0x10
 _DEATH_TOUCH_WHILE_ACID = 1
@@ -126,7 +126,7 @@ def _contact_damage(p, row: int) -> int:  # noqa: ANN001
     """
     if not 0 <= row <= 7:
         return 0
-    armored = 0x20 if (p.powers & _POWER_ARMOR) else 0
+    armored = 0x20 if (p.powers & PlayerPower.ARMOR) else 0
     return _MONSTER_CONTACT_DAMAGE_TABLE[row * 4 + (p.character & 0x03) + armored]
 
 
@@ -144,7 +144,7 @@ def monster_playerhit(state: GameState, player_index: int,
     """
     obj_type = state.mobs.obj_type(monster_slot)
     tier = state.mobs.hpos[monster_slot] & 0x0F
-    row = tier - _MAZEOBJ_HSIZE_TIER_TBL.get(obj_type, 0) + 2
+    row = tier - MAZEOBJ_HSIZE_TIER_TBL[obj_type] + 2
 
     if obj_type == int(MazeObjIds.MONST_IT):
         _it_tag(state, player_index, monster_slot)
@@ -155,7 +155,7 @@ def monster_playerhit(state: GameState, player_index: int,
         return          # lobber: no contact damage, only its thrown rocks hurt
     row += offset
     if obj_type == int(MazeObjIds.MONST_SORC):     # 0x49666: touching a hero ends its phase
-        state.mobs.hpos[monster_slot] &= ~_HPOS_FLAG_ATTACK
+        state.mobs.hpos[monster_slot] &= ~HPOS_FLAG_ATTACK
 
     if obj_type == int(MazeObjIds.MONST_GHOST):
         # 0x49634: the ghost explodes on contact, pays (row+1)*10, and only
@@ -173,8 +173,8 @@ def monster_playerhit(state: GameState, player_index: int,
 
     # Attack-state windup (0x498EE): a creature that is not yet in its moving
     # state only *enters* it on this contact and deals nothing this frame.
-    if not (state.mobs.hpos[monster_slot] & _HPOS_FLAG_MOVING):
-        state.mobs.hpos[monster_slot] |= _HPOS_FLAG_MOVING
+    if not (state.mobs.hpos[monster_slot] & HPOS_FLAG_MOVING):
+        state.mobs.hpos[monster_slot] |= HPOS_FLAG_MOVING
         if obj_type == int(MazeObjIds.MONST_ACID):
             _acid_windup(state, player_index, monster_slot, row)
         return
@@ -197,7 +197,7 @@ def _contact_apply(state: GameState, player_index: int, monster_slot: int,
         # 0x4979E: Death also feeds the per-player Death-damage counter, which
         # dismisses the MOB past 200 (§3.6 / §26).  The amount is read from the
         # same contact table: row 6 column 0, or row 14 when armored -- 4 / 3.
-        index = (_DEATH_DAMAGE_ROW_ARMORED if (p.powers & _POWER_ARMOR)
+        index = (_DEATH_DAMAGE_ROW_ARMORED if (p.powers & PlayerPower.ARMOR)
                  else _DEATH_DAMAGE_ROW)
         death_damage_accumulate(state, player_index, monster_slot,
                                 _MONSTER_CONTACT_DAMAGE_TABLE[index])
@@ -214,9 +214,9 @@ def _contact_apply(state: GameState, player_index: int, monster_slot: int,
         if mask is not None:
             dialog_first_encounter(state, player_index, mask, damage)
         if obj_type == int(MazeObjIds.MONST_GHOST):
-            _sound_play(state, _SOUND_GHOST_HIT)            # 0x1F
+            sound_play(state, _SOUND_GHOST_HIT)            # 0x1F
         elif obj_type != int(MazeObjIds.MONST_DEATH):
-            _sound_play(state, _SOUND_MONSTER_HIT)          # 0x1E
+            sound_play(state, _SOUND_MONSTER_HIT)          # 0x1E
     else:
         # 0x49892: the branch taken at 0x497F8 lands past the damage, the
         # dialog and the sound and runs one extra test -- being touched while
@@ -263,7 +263,7 @@ def player_hurt_speech_timer(state: GameState, player_index: int) -> None:
 
     character = int(state.players[player_index].character) & 0x03
     sounds = _CHARACTER_HURT_SOUND_BANKS[character]
-    _sound_play(state, sounds[state.getrandom(len(sounds))])
+    sound_play(state, sounds[state.getrandom(len(sounds))])
 
 
 # ROM: part game:0x495A6 | Extracted acid contact windup and immediate attract-mode damage branch at 0x49922.
@@ -304,7 +304,7 @@ def _acid_windup(state: GameState, player_index: int, monster_slot: int,
     )
     p.stundelay = 0x20                                  # 0x49996
     if p.invuln_timer == 0:
-        _sound_play(state, _SOUND_ACID_SLIME)   # 0x36
+        sound_play(state, _SOUND_ACID_SLIME)   # 0x36
 
 
 # ROM: part game:0x495A6 | Extracts the death-touch sound-timer setup and refresh at 0x49712-0x49752.
@@ -330,7 +330,7 @@ def _it_tag(state: GameState, player_index: int, monster_slot: int) -> None:
     with no label.
     """
     p = state.players[player_index]
-    _sound_play(state, _SOUND_IT_TAG)           # 0x35
+    sound_play(state, _SOUND_IT_TAG)           # 0x35
     from .score import player_it_label_clear, player_it_label_set
     if state.player_it != 0xFFFF:
         player_it_label_clear(state, state.player_it)   # 0x49686-0x4969A

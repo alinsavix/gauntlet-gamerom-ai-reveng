@@ -30,9 +30,9 @@ def _diagnostic_state() -> GameState:
     state.player_it = 1
     state.dialog_timer = 45
     state.demo_stream_pos = [0, 118, 0, 20]
-    state.demo_timers = [0, 14, 0, 3]
+    state.demo_timer = [0, 14, 0, 3]
     player = state.players[1]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.character = Character.ELF
     player.health = 1600
     player.score = 250

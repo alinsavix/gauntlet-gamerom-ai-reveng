@@ -199,40 +199,37 @@ def test_frame_overflow_sets_then_decays():
         assert state.frame_overflow == expected
 
 
-#: Main-loop calls and the work package that owns each. Every one of the 28 has
-#: a body; this roster is what keeps that claim honest -- deleting an
-#: implementation, or adding a call nobody owns, fails the assertions below.
-#: The former ``@stub`` marker this test used to consult is gone from every
-#: subsystem, so consulting it only ever proved that nothing was marked.
+#: The 28 main-loop calls, each of which has a body: removing one, or adding a
+#: call that is not listed, fails the assertions below.
 IMPLEMENTED_CALLS = {
-    "input_debounce",                  # WP-4
-    "sound_response",                  # WP-18
-    "main_update_sound",               # WP-18
-    "eeprom_periodic_write",           # WP-19
-    "main_cycle_tport_and_ffield",     # WP-11
-    "main_open_doors",                 # WP-11
-    "main_walls_cyclic_move",          # WP-11
-    "main_walls_random_move",          # WP-11
-    "main_move_players",               # WP-6
-    "main_health_countdown",           # WP-6
-    "main_handle_death",               # WP-6
-    "main_scroll_playfield",           # WP-13
-    "coincheck",                       # WP-16
-    "character_select_input_update",   # WP-16
-    "main_start_game",                 # WP-16
-    "main_handle_shots",               # WP-7
-    "main_msgbox_countdown",           # WP-14
-    "main_score_update",               # WP-14
-    "main_score_display",              # WP-14
-    "main_treasure_timer",             # WP-15
-    "main_exit_move",                  # WP-15
-    "main_move_monsters",              # WP-8
-    "main_handle_dragon",              # WP-9
-    "main_thief_anim",                 # WP-10
-    "main_start_thief",                # WP-10
-    "main_handle_potions",             # WP-12
-    "main_logo_updcolors",             # WP-17
-    "main_attract",                    # WP-17
+    "input_debounce",
+    "sound_response",
+    "main_update_sound",
+    "eeprom_periodic_write",
+    "main_cycle_tport_and_ffield",
+    "main_open_doors",
+    "main_walls_cyclic_move",
+    "main_walls_random_move",
+    "main_move_players",
+    "main_health_countdown",
+    "main_handle_death",
+    "main_scroll_playfield",
+    "coincheck",
+    "character_select_input_update",
+    "main_start_game",
+    "main_handle_shots",
+    "main_msgbox_countdown",
+    "main_score_update",
+    "main_score_display",
+    "main_treasure_timer",
+    "main_exit_move",
+    "main_move_monsters",
+    "main_handle_dragon",
+    "main_thief_anim",
+    "main_start_thief",
+    "main_handle_potions",
+    "main_logo_updcolors",
+    "main_attract",
 }
 
 

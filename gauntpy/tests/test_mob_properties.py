@@ -1,4 +1,4 @@
-"""WP-21 sub-deliverable 4 -- property tests over ``MobTable`` and health.
+"""Property tests over ``MobTable`` and health.
 
 Hand-rolled, not ``hypothesis``-based: ``hypothesis`` is not a project
 dependency (``pyproject.toml``'s ``dev`` group lists only ``pytest``), so
@@ -8,7 +8,7 @@ specifically because this is *test* code generating *test* inputs -- PLAN.md
 ``state.getrandom()``" rule are about the simulation itself, not about how a
 test builds its fixtures.
 
-Covers PLAN.md §6 WP-21.4's four invariants: the depth chain is never
+Four invariants: the depth chain is never
 cyclic, a slot is never in the chain twice, SLIP band heads always point
 into the chain, and health stays within its documented bounds.
 """
@@ -145,7 +145,7 @@ def test_coin_health_writer_preserves_signed_longword_wraparound(seed):
     player = state.players[0]
     for value in values:
         player.health = value
-        player.coin_count = 2
+        player.coincount = 2
         state.last_coin_state = 0
         state.coin_counters = 1
         state.health_dirty[0] = 0

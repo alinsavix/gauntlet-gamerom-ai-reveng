@@ -1,6 +1,6 @@
-"""Tests for the camera scroll system (WP-13).
+"""Tests for the camera scroll system.
 
-Acceptance criteria from PLAN.md §6 WP-13:
+What these tests hold it to:
 1. One player running away stops dragging the camera at 200 px (0xC8).
 2. Camera never exceeds the playfield scroll clamps.
 3. Wraparound levels track correctly across the seam.
@@ -43,7 +43,7 @@ def _active_player(state: GameState, index: int, slot: int, px: int, py: int) ->
     into the hpos array (identity-is-location convention, §1.2).
     """
     player = state.players[index]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.mob_slot = slot
     state.mobs.hpos[slot] = px << 7
     state.mobs.vpos[slot] = native_v(py) << 7
@@ -241,7 +241,7 @@ class TestRubberBand:
 
 class TestScrollClamp:
     def test_clamp_to_minimum_x(self):
-        """scroll_x clamps to 5 when it would fall below that (§17 scroll_set_position)."""
+        """scroll_x clamps to 5 when it would fall below that (§17 set_scroll_pos)."""
         state = _gameplay_state()
         # Player at far-left: target_x = 0 - 104 = -104, very negative.
         # Start scroll_x = 5; delta = -109 <= -3 -> scroll_x -= 2 = 3; clamp to 5.
@@ -272,7 +272,7 @@ class TestScrollClamp:
         assert state.scroll_y == 1
 
     def test_no_clamp_when_wrap_h_true(self):
-        """With wrap_h=True the X clamp is skipped (§17 scroll_set_position)."""
+        """With wrap_h=True the X clamp is skipped (§17 set_scroll_pos)."""
         state = _gameplay_state()
         state.wrap_h = True
         # Player at far-left: target_x approaches -104; scroll steps below 5.

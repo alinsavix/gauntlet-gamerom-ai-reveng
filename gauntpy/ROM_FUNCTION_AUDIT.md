@@ -79,7 +79,7 @@ and `monster_playerhit` call site.
   character/player/difficulty adjustment, spawn-bonus attenuation, monotonic
   food-removal sweep, deferred loot, and special pickup draws.
 - `thief_test_move_tile` (`0x4E7FC`) includes transporter and corner recovery.
-- The four `door_traverse_*` entries use the shared ROM-shaped ray march.
+- The four `push_wall_*` entries use the shared ROM-shaped ray march.
 - `scroll_to_slot` (`0x46C5E`) accepts and centers an arbitrary packed slot.
 - `score_screen_color_cycle` (`0x4DE76`) was already a correct 16-word rotation;
   the audit had miscounted its twelve-iteration move loop as eleven.

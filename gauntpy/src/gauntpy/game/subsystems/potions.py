@@ -1,4 +1,4 @@
-"""Potions and magic -- WP-12.
+"""Potions and magic.
 
 The ``potion_effect_matrix`` (0x5DA98) is 28 records x 16 bytes for object types
 0x12-0x2D, indexed ``(object_type << 4) + character + trigger_flags``, where bit
@@ -24,14 +24,16 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from ..constants import GameMode, MazeObjIds
+from ..constants import GameMode, MazeObjIds, PlayerPower
 from ..mob import EndlessWalk
 from ..state import GameState
+from ..coords import HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
 from .display import ALPHA_PALETTE_INIT
-from .monster_state import _ANIM_ACID_IDLE, monster_update_anim_tile
-from .monster_data import _HPOS_FLAG_ATTACK, _HPOS_FLAG_MOVING
+from .monster_state import _ANIM_TILES_ACID, monster_update_anim_tile
 from .monsters import _in_cull_rect, _update_cull_rect
-from .sound import sound_play as _sound_play
+from .sound import sound_play
+from .monster_data import MAZEOBJ_HSIZE_TIER_TBL
+from .score import dialog_first_encounter
 
 
 # =============================================================================
@@ -55,7 +57,6 @@ _DIALOG_POTION_BEFORE_MAGIC = 0x00000010
 _DIALOG_POTION_USED = 0x00080000
 
 # Magic power is player_powers' low-byte bit 5 (ROM 0x4159C / 0x498F2).
-_POWER_MAGIC = 0x0020
 
 # Matrix covers object types 0x12..0x2D (§data ref 0x5DA98).
 _MATRIX_FIRST_TYPE = 0x12
@@ -72,7 +73,7 @@ _DEATH_POTION_SCORE_TABLE = (1000, 4000, 2000, 6000, 1000, 8000, 1000, 2000)
 _DEATH_POTION_POPUP_TYPE_TABLE = (2, 5, 3, 7, 2, 9, 2, 3)
 # 0x40D78, by bonus multiplier: the blast's points for anything but Death. Past
 # 8 the index runs on into the next table.
-_POTION_HIT_SCORE = (0, 10, 20, 30, 40, 50, 60, 70, 80, 8, 1, 4, 2, 4, 4, 4)
+_MONSTER_KILL_SCORE_BY_MULTIPLIER = (0, 10, 20, 30, 40, 50, 60, 70, 80, 8, 1, 4, 2, 4, 4, 4)
 
 # The blast is not global.  0x41560-0x41584 subtracts the two camera-derived
 # monster culling origins from the target's H/V words and rejects it with an
@@ -84,19 +85,6 @@ _POTION_HIT_SCORE = (0, 10, 20, 30, 40, 50, 60, 70, 80, 8, 1, 4, 2, 4, 4, 4)
 # 0x49052-0x49072. Gauntpy uses the same alternate pass; direct test callers
 # also re-anchor here.
 
-# Per-type tier bases from ``mazeobj_hsize_tier_tbl`` (0x5864C), used to decide
-# whether tier-nibble damage kills a monster (§26 / §4.6).
-_TIER_BASE = {
-    int(MazeObjIds.MONST_GHOST): 4,
-    int(MazeObjIds.MONST_GRUNT): 4,
-    int(MazeObjIds.MONST_DEMON): 8,
-    int(MazeObjIds.MONST_LOBBER): 0xB,
-    int(MazeObjIds.MONST_SORC): 0xB,
-    int(MazeObjIds.MONST_AUX_GRUNT): 4,
-    int(MazeObjIds.MONST_DEATH): 0,
-    int(MazeObjIds.MONST_ACID): 1,
-    int(MazeObjIds.MONST_SUPERSORC): 0xB,
-}
 
 # ``mazeobj_base_picture_tbl`` at 0x5868C, entries 0x1C--0x2D.  A nonzero
 # generator matrix entry replaces both its type and its exact base picture.
@@ -168,7 +156,7 @@ def main_handle_potions(state: GameState) -> None:
         if not _magic_press_edge(state, p.index):
             continue
         if state.mazenum_current >= 0x73:
-            _sound_play(state, _SOUND_POTION_UNAVAILABLE)
+            sound_play(state, _SOUND_POTION_UNAVAILABLE)
             continue
         if p.potionsnum > 0:                       # 0x47076: none branches to 0x4712A
             # 0x4707E stores the bare player index before inventory, dialog, and
@@ -179,28 +167,18 @@ def main_handle_potions(state: GameState) -> None:
             # palette. VBLANK copies this latch into playfield color 0/8.
             state.playfield_color_latch = ALPHA_PALETTE_INIT[p.index * 4 + 7]
             p.potionsnum -= 1
-            _sound_play(state, _SOUND_POTION)
-            from .player_lifecycle import player_inv_update
+            sound_play(state, _SOUND_POTION)
+            from .score import player_inv_update
 
             player_inv_update(state, p.index)                 # 0x470BA
-            _dialog_first_encounter(state, p.index, _DIALOG_POTION_USED)
+            dialog_first_encounter(state, p.index, _DIALOG_POTION_USED)
             _apply_dragon_potion(state)
             continue
 
-        _dialog_first_encounter(                   # 0x4712A
+        dialog_first_encounter(                   # 0x4712A
             state, p.index, _DIALOG_POTION_BEFORE_MAGIC
         )
-        _sound_play(state, _SOUND_POTION_UNAVAILABLE)
-
-
-# ROM: adapter game:0x4C440 | Lazy-import delegation to the dialog implementation, not another copy of its ROM body.
-def _dialog_first_encounter(
-    state: GameState, player_index: int, encounter_mask: int
-) -> int:
-    """Use WP-14's dialog owner without creating an import-time dependency."""
-    from .score import dialog_first_encounter
-
-    return dialog_first_encounter(state, player_index, encounter_mask)
+        sound_play(state, _SOUND_POTION_UNAVAILABLE)
 
 
 # ROM: part game:0x46FEA | Extracts normal debounce and demo-record Magic tests at 0x47020-0x47048.
@@ -218,11 +196,7 @@ def _magic_press_edge(state: GameState, player_index: int) -> bool:
 # ROM: part game:0x46FEA | Extracts dragon potion transitions at 0x470D2-0x47128; the visibility predicate is a callee.
 def _apply_dragon_potion(state: GameState) -> None:
     """0x470D2-0x47128 -- apply the dragon's private potion transition."""
-    from .dragon import (
-        _ST_STUNNED,
-        _ST_WAKING,
-        dragon_any_segment_near_screen,
-    )
+    from .dragon import _ST_STUNNED, _ST_WAKING, dragon_any_segment_near_screen
 
     if not dragon_any_segment_near_screen(state):
         return
@@ -231,7 +205,7 @@ def _apply_dragon_potion(state: GameState) -> None:
             state.dragon_anim_ctr = 0x31
         elif state.dragon_anim_ctr < 0:
             state.dragon_anim_ctr = -state.dragon_anim_ctr
-        _sound_play(state, _SOUND_DRAGON_POTION)
+        sound_play(state, _SOUND_DRAGON_POTION)
         return
     if state.dragon_state & _ST_STUNNED:
         state.dragon_state &= ~_ST_STUNNED
@@ -266,7 +240,7 @@ def potion_blast(state: GameState, player_index: int, *,
     """
     state.potion_player = player_index | (0x04 if shot_triggered else 0)
     character = state.players[player_index].character & 0x03
-    magic_powered = bool(state.players[player_index].powers & _POWER_MAGIC)
+    magic_powered = bool(state.players[player_index].powers & PlayerPower.MAGIC)
     trigger = character
     if shot_triggered:
         trigger |= 0x04
@@ -331,19 +305,19 @@ def _potion_scan_order(state: GameState, start_slot: int) -> Iterator[int]:
 
 
 # ROM: part game:0x40E6A | Extracts per-target potion matrix, reveal, destruction and generator-demotion branches.
-# ROM: part game:0x49446 | Inlines Death popup selection and returned-score lookup; legacy audit names only the two data tables rather than this executable owner.
+# ROM: part game:0x49446 | Inlines Death popup selection and returned-score lookup.
 def _apply_potion_effect(state: GameState, slot: int, obj_type: int,
                          trigger: int, player_index: int) -> None:
     if obj_type == int(MazeObjIds.MONST_SUPERSORC):
-        if state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK:
+        if state.mobs.hpos[slot] & HPOS_FLAG_ATTACK:
             state.mobs.state_link[slot] &= 0x1FFF
-            state.mobs.hpos[slot] &= ~(_HPOS_FLAG_MOVING | _HPOS_FLAG_ATTACK)
+            state.mobs.hpos[slot] &= ~(HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK)
             monster_update_anim_tile(state, slot, obj_type)
             return
     elif obj_type == int(MazeObjIds.MONST_ACID):
-        if not state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK:
-            state.mobs.picture[slot] = _ANIM_ACID_IDLE[0]
-            state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK
+        if not state.mobs.hpos[slot] & HPOS_FLAG_ATTACK:
+            state.mobs.picture[slot] = _ANIM_TILES_ACID[0]
+            state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
             state.mobs.state_link[slot] &= 0x1FFF
             return
 
@@ -359,7 +333,7 @@ def _apply_potion_effect(state: GameState, slot: int, obj_type: int,
         )
         award = _DEATH_POTION_SCORE_TABLE[index]
     else:
-        award = _POTION_HIT_SCORE[player.bonusmult & 0x0F]
+        award = _MONSTER_KILL_SCORE_BY_MULTIPLIER[player.bonusmult & 0x0F]
     player.score = (player.score + award) & 0xFFFF_FFFF
 
     entry = _POTION_EFFECT_MATRIX[obj_type][trigger & 0x0F]
@@ -380,11 +354,11 @@ def _apply_potion_effect(state: GameState, slot: int, obj_type: int,
     # its nibble leaves the three values below the type's base (0x416AA).
     hpos = state.mobs.hpos[slot]
     low = ((hpos & 0xFF) - entry) & 0xFF
-    if ((_TIER_BASE[obj_type] - low) & 0x0F) >= 3:
+    if ((MAZEOBJ_HSIZE_TIER_TBL[obj_type] - low) & 0x0F) >= 3:
         state.mobs.unlink_and_clear(slot)
         return
     hpos = (hpos & 0xFF00) | low
     if obj_type == int(MazeObjIds.MONST_SORC):     # 0x416B4: back out of its attack
-        hpos &= ~_HPOS_FLAG_ATTACK
+        hpos &= ~HPOS_FLAG_ATTACK
         state.mobs.state_link[slot] &= 0x1FFF
     state.mobs.hpos[slot] = hpos

@@ -1,4 +1,4 @@
-"""Tests for the ROM/asset bridge (WP-1).
+"""Tests for the ROM/asset bridge.
 
 The golden-image comparisons skip when gex's reference images are not there
 (``python-gex/tests/reference_images``). ``TestMissingRoms`` points the bridge at

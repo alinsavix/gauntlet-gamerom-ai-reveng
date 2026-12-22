@@ -27,7 +27,7 @@ _SCENARIOS = Path(__file__).parents[1] / "scenarios"
 def _ready_state():
     state = GameState(game_mode=GameMode.NORMAL)
     state.ptr_maze_data = bytes(11)
-    state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+    state.players[0].status = int(PlayerStatus.ALIVEHERE)
     state.players[0].mob_slot = 100
     state.level_players_active = 1
     return state

@@ -1,4 +1,4 @@
-"""The thief and mugger -- WP-10.
+"""The thief and mugger.
 
 Reference: ``doc/04_game_subsystems.md`` §9, ``doc/05_data_reference.md``,
 and the checked ``row76.bin`` routines at 0x4DEB8-0x4FEB0.
@@ -9,22 +9,16 @@ from __future__ import annotations
 from ..alpha_memory import write_path_grid_byte as _write_path_grid_byte
 
 from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds
-from ..low_ram import link_word, rom_object_type
+from ..low_ram import rom_object_type
 from ..coords import (
-    POS_SHIFT,
-    encode_hpos,
-    encode_vpos_at_y,
-    hpos_x,
-    position_field,
-    vpos_v,
+    POS_SHIFT, encode_hpos, encode_vpos_at_y, hpos_x, position_field, vpos_v, WORLD_PIXELS,
 )
 from ..state import GameState
-from .player_transport import tport_find_id as tport_find_id
+from ..words import signed_word
+from .player_transport import tport_find_id
 from .score import player_add_score_with_mult
-from .sound import sound_play as _sound_play
-from .sound import sound_speech_play as _sound_speech_play
+from .sound import sound_play, sound_speech_play
 
-_WORLD_PIXELS = 512
 
 
 # ram.thief_mode, 0x904BA0.
@@ -412,7 +406,7 @@ def thief_setup(state: GameState) -> None:
 def _thief_delay_frames(state: GameState) -> int:
     """The target-score delay arithmetic at 0x4E568-0x4E620."""
     player = state.players[state.thief_victim]
-    wealth = (player.score >> 13) // max(1, player.coin_count)   # 0x4E584 divu; a victim has a coin
+    wealth = (player.score >> 13) // max(1, player.coincount)   # 0x4E584 divu; a victim has a coin
     level_delta = min(state.levelnum_current - 6, 100)              # 0x4E59A-0x4E5A2, no floor
     # The ROM halves and fifths it with asr (0x4E5A6, 0x4E5E6), as >> does for a negative.
     if state.mazenum_current >= 0x68:
@@ -488,10 +482,10 @@ def _thief_deploy(state: GameState) -> None:
     state.thief_direction = 8
     state.thief_enter_time = 0x3C
     state.thief_collision_direction_code = 0        # 0x4DF9C
-    state.thief_tport_timer = -1                    # 0x4DFA2
+    state.tport_frame_counter = -1                    # 0x4DFA2
     path_grid_set_high_direction_if_empty(state, slot, 8)
     thief_compute_path(state)
-    _sound_play(state, 0x2D if state.thief_mode & THIEF_IS_MUGGER else 0x29)
+    sound_play(state, 0x2D if state.thief_mode & THIEF_IS_MUGGER else 0x29)
 
 
 # ROM: direct game:0x4DEB8 | Thief arrival timer and deployment entry.
@@ -598,11 +592,11 @@ def thief_steal_from_player(state: GameState, player_index: int) -> int:
         state.thief_mode |= THIEF_ENTER_OK_MUGGER
         if hasattr(state, "health_dirty"):
             state.health_dirty[player_index] = 1
-        _sound_play(state, 0x26)
+        sound_play(state, 0x26)
         return 1
 
     state.thief_mode |= THIEF_JUMPJUMP
-    state.thief_stolen_item = 0
+    state.thief_anim_counter = 0
     if player.powers & 0x00FF:
         state.thief_item_carried = int(MazeObjIds.POT_INVULN)
         for mask in _THIEF_STEALABLE_POWER_MASKS:
@@ -626,7 +620,7 @@ def thief_steal_from_player(state: GameState, player_index: int) -> int:
     setup_infopanel(state, player_index)                         # 0x4E3F8
     dialog_first_encounter(state, player_index, _DIALOG_KILL_THIEF)  # 0x4E40A
     state.thief_mode |= THIEF_ENTER_OK
-    _sound_play(state, 0x26)
+    sound_play(state, 0x26)
     return 1
 
 
@@ -676,14 +670,14 @@ def thief_remove_and_drop_loot(
 
     # 0x4F662-0x4F6A6 tears down an in-flight thief transporter transition
     # before creating the replacement pickup.
-    if state.thief_tport_timer >= 0:
-        transition_slot = state.thief_tport_dest
+    if state.tport_frame_counter >= 0:
+        transition_slot = state.tport_transition_mob
         if transition_slot != current_slot:                          # 0x4F670
             state.mobs.unlink_and_clear(transition_slot)
         if state.mobs.picture[_THIEF_TPORT_ANIM_SLOT]:
             state.mobs.depth_remove(_THIEF_TPORT_ANIM_SLOT - 1)
             state.mobs.picture[_THIEF_TPORT_ANIM_SLOT] = 0
-        state.thief_tport_timer = -1
+        state.tport_frame_counter = -1
         # thief_tport_active (0x904BBE) stays set: only main_thief_anim clears it (0x4ECDC).
 
     state.thief_current_pos = 0
@@ -691,12 +685,13 @@ def thief_remove_and_drop_loot(
     if item_type:                                                    # 0x4F6A8
         # This exact path indexes the base-picture table directly, rather than
         # using maze placement's randomized invulnerable-food picture variant.
-        from ..maze import placement_base_picture, placement_geometry
+        from ..maze import placement_geometry
+        from ...maze_rom import base_picture
 
         hpos, vpos = placement_geometry(item_type, drop_slot)
         state.mobs.create(
             drop_slot,
-            placement_base_picture(item_type),
+            base_picture(item_type),
             hpos,
             vpos,
             item_type,
@@ -727,9 +722,9 @@ def _damage_player_from_escape_contact(state: GameState, player_index: int) -> N
     if hasattr(state, "health_dirty"):
         state.health_dirty[player_index] = 1
     if state.getrandom(8) == 1:
-        _sound_play(state, (0x66, 0x67, 0x68)[state.getrandom(3)])
+        sound_play(state, (0x66, 0x67, 0x68)[state.getrandom(3)])
     else:
-        _sound_play(state, 0x1E)
+        sound_play(state, 0x1E)
 
 
 # ROM: direct game:0x4F742 | Prospective-cell interaction: -1 lets the thief's move stand, 0 blocks it.
@@ -746,8 +741,8 @@ def thief_handle_tile_collision(state: GameState, candidate_mob_slot: int) -> in
         if state.thief_mode & THIEF_ESCAPE:                           # 0x4F788
             if not state.thief_collision_direction_code:              # 0x4F794
                 state.thief_collision_direction_code = state.thief_direction + 1
-                state.thief_stolen_item = 0                           # 0x4F86A-0x4F876
-            elif state.thief_stolen_item > 0x0F:                      # 0x4F79A
+                state.thief_anim_counter = 0                           # 0x4F86A-0x4F876
+            elif state.thief_anim_counter > 0x0F:                      # 0x4F79A
                 _damage_player_from_escape_contact(
                     state, state.mobs.state(slot),                    # 0x4F7AE-0x4F7BC
                 )
@@ -762,9 +757,9 @@ def thief_handle_tile_collision(state: GameState, candidate_mob_slot: int) -> in
     if int(MazeObjIds.MONST_GHOST) <= obj_type <= int(MazeObjIds.GEN_AUX_GRUNT3):  # 0x4F89A
         if not state.thief_collision_direction_code:                  # 0x4F8A6
             state.thief_collision_direction_code = state.thief_direction + 1
-            state.thief_stolen_item = 0
+            state.thief_anim_counter = 0
             return 0
-        if state.thief_stolen_item <= 0x0F:                           # 0x4F8AA
+        if state.thief_anim_counter <= 0x0F:                           # 0x4F8AA
             return 0
         from .shot_effects import shot_impact_spawn
 
@@ -865,8 +860,8 @@ def thief_start_tport_anim(state: GameState, destination_pos: int) -> None:
 
     state.thief_tport_active = 1
     handle_tport(state, state.thief_current_pos, 4)
-    state.thief_tport_timer = 0
-    state.thief_tport_dest = destination_pos
+    state.tport_frame_counter = 0
+    state.tport_transition_mob = destination_pos
     state.thief_next_pos = destination_pos
     if state.mobs.is_occupied(destination_pos):
         state.mobs.unlink_and_clear(destination_pos)
@@ -889,7 +884,7 @@ def thief_start_tport_anim(state: GameState, destination_pos: int) -> None:
                 state, state.thief_current_pos, state.thief_previous_pos,
             ),
         )
-    _sound_play(state, 0x28)
+    sound_play(state, 0x28)
 
 
 # ROM: direct game:0x4FAD4 | Follows learned transporter routes, checks the landing and starts transition.
@@ -1077,12 +1072,12 @@ def thief_move_engine(
                 vpos[current] = saved_v                           # 0x4F49C
 
     # 0x4F4A2-0x4F4DA: the cell the body is now in.
-    x = _s16(_s16(hpos[current]) >> POS_SHIFT & 0xFFFF)
-    y = _s16(_s16(vpos[current]) >> POS_SHIFT & 0xFFFF)
+    x = signed_word(signed_word(hpos[current]) >> POS_SHIFT & 0xFFFF)
+    y = signed_word(signed_word(vpos[current]) >> POS_SHIFT & 0xFFFF)
     new_cell = ((x + 12) >> 4 & 0x1F) + ((((y + 8) & 0x1F0) ^ 0x1F0) << 1)
     # 0x4F4DC-0x4F546: a step of more than two pixels on either axis ends a fight.
-    dh = _s16(position_field(saved_h) - position_field(hpos[current]))
-    dv = _s16(position_field(saved_v) - position_field(vpos[current]))
+    dh = signed_word(position_field(saved_h) - position_field(hpos[current]))
+    dv = signed_word(position_field(saved_v) - position_field(vpos[current]))
     if not (-0x100 <= dh <= 0x100 and -0x100 <= dv <= 0x100):
         state.thief_collision_direction_code = 0
     if (not state.thief_tport_active and new_cell != current         # 0x4F54C-0x4F568
@@ -1096,12 +1091,6 @@ def thief_move_engine(
     return state.thief_collision_direction_code + got_somewhere
 
 
-# ROM: helper | Python signed-16-bit view of a word.
-def _s16(value: int) -> int:
-    value &= 0xFFFF
-    return value - 0x10000 if value & 0x8000 else value
-
-
 # ROM: helper | Reads a player shot's direction word at 0x9049C4, as 0x4FD44 and 0x4E9F2 do.
 def _shot_direction(state: GameState, player_index: int) -> int:
     return state.shot_direction[player_index]
@@ -1110,10 +1099,10 @@ def _shot_direction(state: GameState, player_index: int) -> int:
 # ROM: helper | Generic Python shortest wrapped-axis delta utility.
 def _wrapped_axis_delta(value: int, wraps: bool) -> int:
     if wraps:
-        if value > _WORLD_PIXELS // 2:
-            value -= _WORLD_PIXELS
-        elif value < -_WORLD_PIXELS // 2:
-            value += _WORLD_PIXELS
+        if value > WORLD_PIXELS // 2:
+            value -= WORLD_PIXELS
+        elif value < -WORLD_PIXELS // 2:
+            value += WORLD_PIXELS
     return value
 
 
@@ -1178,19 +1167,19 @@ def _escape_animation(state: GameState) -> bool:
     """
     if not state.thief_mode & THIEF_JUMPJUMP:
         return False
-    counter = state.thief_stolen_item
+    counter = state.thief_anim_counter
     if counter < 0x1C:
-        state.thief_stolen_item = counter + 1
+        state.thief_anim_counter = counter + 1
         return False
     slot = _slot_for_thief(state)
     if slot:
         state.mobs.picture[slot] = _THIEF_ESCAPE_ANIM[((counter - 0x1C) >> 2) & 7]
-    state.thief_stolen_item = counter + 1
-    if state.thief_stolen_item > _TAUNT_THRESHOLD:
+    state.thief_anim_counter = counter + 1
+    if state.thief_anim_counter > _TAUNT_THRESHOLD:
         state.thief_mode &= ~THIEF_JUMPJUMP
         laugh, speech = _TAUNT_PAIRS[state.getrandom(2)]
-        _sound_play(state, laugh)
-        _sound_speech_play(state, speech)
+        sound_play(state, laugh)
+        sound_speech_play(state, speech)
     return True
 
 
@@ -1265,16 +1254,16 @@ def _set_thief_animation(state: GameState, movement_result: int) -> None:
     slot = _slot_for_thief(state)
     direction = state.thief_direction
     if state.thief_collision_direction_code:
-        counter = state.thief_stolen_item
-        state.thief_stolen_item = (counter + 1) & 0xFFFF
+        counter = state.thief_anim_counter
+        state.thief_anim_counter = (counter + 1) & 0xFFFF
         # Standing still is direction 8, past the fight table's end: the ROM reads the idle
         # pictures that follow it (0x58D1A, 0x58DEC).
         table = (_MUGGER_WALK_ANIM + _MUGGER_IDLE_ANIM if state.thief_mode & THIEF_IS_MUGGER
                  else _THIEF_WALK_ANIM + _THIEF_IDLE_ANIM)
         state.mobs.picture[slot] = table[direction * 8 + ((counter >> 2) & 7)]
     elif movement_result and direction < 8:
-        counter = state.thief_stolen_item
-        state.thief_stolen_item = (counter + 1) & 0xFFFF
+        counter = state.thief_anim_counter
+        state.thief_anim_counter = (counter + 1) & 0xFFFF
         table = _MUGGER_COMPACT_ANIM if state.thief_mode & THIEF_IS_MUGGER else _THIEF_COMPACT_ANIM
         state.mobs.picture[slot] = table[direction * 4 + ((counter >> 2) & 3)]
     else:
@@ -1293,7 +1282,7 @@ def main_thief_anim(state: GameState) -> None:
     """
     if not state.thief_current_pos or state.thief_enter_time >= 0:
         return
-    if state.thief_tport_timer >= 0:                 # 0x4E900-0x4E908
+    if state.tport_frame_counter >= 0:                 # 0x4E900-0x4E908
         return
     if _escape_animation(state):
         return

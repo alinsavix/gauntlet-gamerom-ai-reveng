@@ -1,6 +1,6 @@
-"""WP-7 tests: shots and hit resolution.
+"""Shots and hit resolution.
 
-Acceptance criteria (PLAN §6, WP-7 brief):
+What these tests hold it to:
   1. Monster dies after the documented number of hits at each tier.
      Ghost (base=4): takes 4 hits of damage 1 each.
   2. Supershot pierces non-Death/IT monsters (resolve_shot_hit returns 0).
@@ -32,7 +32,7 @@ from gauntpy.game.subsystems import (
     shots,
 )
 from gauntpy.game.subsystems.shot_damage import _WALL_MOVE_DISSOLVE, resolve_shot_hit
-from gauntpy.game.playfield_vram import read_tile_descriptor, write_tile_descriptor
+from gauntpy.game.playfield_vram import read_tile_descriptor, pf_stamp_update
 from gauntpy.game.subsystems.shots import main_handle_shots
 from gauntpy.game.subsystems.shot_effects import (
     shot_impact_spawn,
@@ -60,7 +60,7 @@ def _make_state() -> GameState:
     from gauntpy.game.constants import GameMode
     state = GameState(game_mode=GameMode.NORMAL)
     p = state.players[0]
-    p.status = int(PlayerStatus.ALIVE_HERE)
+    p.status = int(PlayerStatus.ALIVEHERE)
     p.character = Character.WARRIOR
     p.health = 500
     p.bonusmult = 1
@@ -377,7 +377,7 @@ class TestDeathHits:
         """Each of the four player shooters increments the shared counter."""
         state = _make_state()
         for player_index in range(4):
-            state.players[player_index].status = int(PlayerStatus.ALIVE_HERE)
+            state.players[player_index].status = int(PlayerStatus.ALIVEHERE)
 
         for player_index in range(4):
             slot = 200 + player_index
@@ -463,7 +463,7 @@ class TestDeathDamageAccumulate:
         """Each player has an independent death_damage_counter.  §3.6."""
         state = _make_state()
         state.players[0].supershot = 1
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].supershot = 0
 
         SLOT = 103
@@ -752,7 +752,7 @@ class TestMonsterShotDamageIndex:
     def _hit(self, character, armour, tier, shooter_id=4):
         state = _make_state()
         victim = state.players[1]
-        victim.status = int(PlayerStatus.ALIVE_HERE)
+        victim.status = int(PlayerStatus.ALIVEHERE)
         victim.character = character
         victim.health = 1000
         victim.powers = 0x02 if armour else 0
@@ -792,7 +792,7 @@ class TestMonsterShotDamageIndex:
 
     def test_damage_marks_the_health_panel_dirty(self):
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 301, 1)
         _arm_monster_shot(state, 4)
@@ -802,7 +802,7 @@ class TestMonsterShotDamageIndex:
 
     def test_health_clamps_at_zero(self):
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 2
         _place_player_mob(state, 302, 1)
         _arm_monster_shot(state, 4)
@@ -812,7 +812,7 @@ class TestMonsterShotDamageIndex:
     def test_collision_finds_the_players_migrated_record(self):
         state = _make_state()
         victim = state.players[1]
-        victim.status = int(PlayerStatus.ALIVE_HERE)
+        victim.status = int(PlayerStatus.ALIVEHERE)
         victim.health = 100
         # The hero's record migrates into the cell it stands in, so the probe
         # finds it as that cell's own occupant -- no port-side overlay.
@@ -832,7 +832,7 @@ class TestMonsterShotDamageIndex:
     ):
         state = _make_state()
         for player in state.players:
-            player.status = int(PlayerStatus.ALIVE_HERE)
+            player.status = int(PlayerStatus.ALIVEHERE)
             player.health = 100
         slot = 300 + victim_index
         _place_player_mob(state, slot, victim_index)
@@ -852,7 +852,7 @@ class TestAcidImmunity:
     def test_acid_slowed_player_ignores_monster_shots(self):
         """0x4B306: an invulnerable victim takes no monster-shot damage."""
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         state.players[1].invuln_timer = 30
         _place_player_mob(state, 303, 1)
@@ -863,7 +863,7 @@ class TestAcidImmunity:
 
     def test_acid_slowed_victim_loses_trick_eight(self):
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].invuln_timer = 30
         state.secret_trick_id = 8
         state.secret_tricks_flags[1] = 3
@@ -885,7 +885,7 @@ class TestPlayerVersusPlayer:
     def test_shotstun_takes_priority_when_both_lflag4_bits_are_set(self):
         state = _make_state()
         state.level_flags_4 = 0x03
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 309, 1)
 
@@ -897,7 +897,7 @@ class TestPlayerVersusPlayer:
     def test_shotstun_flag_stuns_and_clears_the_fighting_dir(self):
         state = _make_state()
         state.level_flags_4 = 0x01           # LFLAG4 bit 0: ShotStun
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         state.player_fighting_dir[1] = 5
         _place_player_mob(state, 310, 1)
@@ -915,7 +915,7 @@ class TestPlayerVersusPlayer:
         state = _make_state()
         state.level_flags_4 = 0x01                 # ShotStun
         victim = state.players[1]
-        victim.status = int(PlayerStatus.ALIVE_HERE)
+        victim.status = int(PlayerStatus.ALIVEHERE)
         victim.health = 100
         _place_player_mob(state, 310, 1)
         victim.mob_slot = 310
@@ -932,7 +932,7 @@ class TestPlayerVersusPlayer:
     def test_stun_clamps_at_0x5a(self):
         state = _make_state()
         state.level_flags_4 = 0x01
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].stundelay = 0x50
         _place_player_mob(state, 311, 1)
         resolve_shot_hit(state, 311, 0)
@@ -941,7 +941,7 @@ class TestPlayerVersusPlayer:
     def test_shothurt_flag_costs_two_health(self):
         state = _make_state()
         state.level_flags_4 = 0x02           # LFLAG4 bit 1: ShotHurt
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 312, 1)
         resolve_shot_hit(state, 312, 0)
@@ -952,7 +952,7 @@ class TestPlayerVersusPlayer:
         state = _make_state()
         state.level_flags_4 = 0
         state.players[0].supershot = 1
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 313, 1)
         resolve_shot_hit(state, 313, 0)
@@ -961,7 +961,7 @@ class TestPlayerVersusPlayer:
     def test_plain_shot_with_no_flags_does_nothing(self):
         state = _make_state()
         state.level_flags_4 = 0
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 314, 1)
         assert resolve_shot_hit(state, 314, 0) == -1
@@ -970,7 +970,7 @@ class TestPlayerVersusPlayer:
     def test_trick_0x11_credits_shooting_another_player(self):
         state = _make_state()
         state.secret_trick_id = 0x11
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         _place_player_mob(state, 315, 1)
         resolve_shot_hit(state, 315, 0)
         assert state.secret_tricks_flags[0] == 1
@@ -1139,7 +1139,7 @@ class TestDispatchLeaves:
 
     def test_the_character_speech_line_comes_from_0x596f6(self):
         state = _make_state()
-        state.players[2].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[2].status = int(PlayerStatus.ALIVEHERE)
         state.players[2].character = Character.WIZARD
         SLOT = 358
         state.dialog_first_encounter_flags |= 0x02
@@ -1260,7 +1260,7 @@ class TestDestructibleWall:
         state.players[0].character = Character.ELF      # damage 1
         SLOT = 371
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE)
-        write_tile_descriptor(state, SLOT, (0x71A0, 0x71A1, 0x71A2, 0x71A3))
+        pf_stamp_update(state, SLOT, (0x71A0, 0x71A1, 0x71A2, 0x71A3))
         for _ in range(2):
             resolve_shot_hit(state, SLOT, 0)
             assert state.mobs.picture[SLOT] != 0
@@ -1368,7 +1368,7 @@ class TestShotCollision:
         cell = (10 << 5) | 10
         player = state.players[0]
         player.mob_slot = hero_record
-        player.status = PlayerStatus.ALIVE_HERE
+        player.status = PlayerStatus.ALIVEHERE
         state.mobs.picture[hero_record] = 0x100
         state.mobs.hpos[hero_record] = (160 << 7) | 0x0C
         state.mobs.vpos[hero_record] = native_v(160) << 7
@@ -1387,7 +1387,7 @@ class TestShotCollision:
         player = state.players[0]
         # Identity is location: the hero's record *is* the cell it occupies.
         player.mob_slot = cell
-        player.status = PlayerStatus.ALIVE_HERE
+        player.status = PlayerStatus.ALIVEHERE
         state.mobs.picture[cell] = 0x100
         state.mobs.hpos[cell] = (160 << 7) | 0x0C
         state.mobs.vpos[cell] = native_v(160) << 7
@@ -1564,7 +1564,7 @@ class TestMainHandleShots:
     def test_live_monster_channel_damages_the_hero_in_the_cell(self):
         state, slot = self._monster_shot(0)
         victim = state.players[1]
-        victim.status = int(PlayerStatus.ALIVE_HERE)
+        victim.status = int(PlayerStatus.ALIVEHERE)
         victim.health = 100
         _place_player_mob(state, (10 << 5) | 10, 1, x=160, y=160)
 
@@ -2125,7 +2125,7 @@ class TestReflection:
 
 
 # =============================================================================
-# HUD latches -- the ROM's player_redraw bits (0x904908), WP-14's
+# HUD latches -- the ROM's player_redraw bits (0x904908), score.py's
 # score_dirty / health_dirty
 # =============================================================================
 
@@ -2193,7 +2193,7 @@ class TestHudLatches:
     def test_monster_shot_damage_marks_the_victims_health_dirty(self):
         """0x4B282: ``ori.b #2`` on the victim, not the shooter."""
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 405, 1)
         _arm_monster_shot(state, 4)
@@ -2207,7 +2207,7 @@ class TestHudLatches:
     def test_shothurt_marks_the_victims_health_dirty(self):
         state = _make_state()
         state.level_flags_4 = 0x02
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 406, 1)
         _clear_latches(state)
@@ -2220,7 +2220,7 @@ class TestHudLatches:
         state = _make_state()
         state.level_flags_4 = 0
         state.players[0].supershot = 1
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 407, 1)
         _clear_latches(state)
@@ -2233,7 +2233,7 @@ class TestHudLatches:
         """The 0x4B074 stun path has no ``ori.b #2`` -- no health changed."""
         state = _make_state()
         state.level_flags_4 = 0x01
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         _place_player_mob(state, 408, 1)
         _clear_latches(state)
@@ -2244,7 +2244,7 @@ class TestHudLatches:
 
     def test_an_acid_immune_victim_leaves_the_health_panel_clean(self):
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 100
         state.players[1].invuln_timer = 30
         _place_player_mob(state, 409, 1)
@@ -2256,7 +2256,7 @@ class TestHudLatches:
         assert state.health_dirty[1] == 0
 
     def test_the_info_panel_picks_a_shot_kill_up_on_the_next_turn(self):
-        """End to end: the latch is what WP-14's main_score_display consumes."""
+        """End to end: the latch is what score.py's main_score_display consumes."""
         from gauntpy.game.subsystems.score import info_panel, main_score_display
 
         state = _make_state()
@@ -2278,7 +2278,7 @@ class TestHudLatches:
 
 
 class TestScoreEffectAnimationInterop:
-    """The impact/dissolve MOBs WP-7 spawns must age under WP-14's part 3."""
+    """The impact/dissolve MOBs a shot spawns must age under main_score_update's part 3."""
 
     def test_an_impact_effect_ages_and_expires(self):
         from gauntpy.game.subsystems.score import main_score_update
@@ -2322,6 +2322,11 @@ def _records_raised(state: GameState) -> set:
     return {bit for bit in range(32) if flags & (1 << bit)}
 
 
+def _record(mask: int) -> int:
+    """The record number a one-bit dialog mask names."""
+    return mask.bit_length() - 1
+
+
 class TestEncounterRecords:
     def test_shooting_food_raises_record_1(self):
         """0x4B930 pushes 0x02: 'SOME FOOD DESTROYED BY SHOTS'."""
@@ -2329,8 +2334,8 @@ class TestEncounterRecords:
         SLOT = 420
         _place_typed(state, SLOT, MazeObjIds.FOOD_DESTRUCTABLE, picture=0x0963)
         resolve_shot_hit(state, SLOT, 0)
-        assert _records_raised(state) == {shot_damage._DIALOG_FOOD_SHOT}
-        assert shot_damage._DIALOG_FOOD_SHOT == 1
+        assert _records_raised(state) == {_record(shot_damage._DIALOG_FOOD_SHOT)}
+        assert _record(shot_damage._DIALOG_FOOD_SHOT) == 1
 
     def test_shooting_a_potion_raises_record_6(self):
         """0x4BA46 pushes 0x40: 'SHOOTING A POTION HAS A LESSER EFFECT'."""
@@ -2338,8 +2343,8 @@ class TestEncounterRecords:
         SLOT = 421
         _place_typed(state, SLOT, MazeObjIds.POT_DESTRUCTABLE, picture=0x0987)
         resolve_shot_hit(state, SLOT, 0)
-        assert shot_damage._DIALOG_POTION_SHOT in _records_raised(state)
-        assert shot_damage._DIALOG_POTION_SHOT == 6
+        assert _record(shot_damage._DIALOG_POTION_SHOT) in _records_raised(state)
+        assert _record(shot_damage._DIALOG_POTION_SHOT) == 6
         assert state.playfield_color_latch == 0xFF00
 
     def test_shooting_poison_raises_record_7_instead(self):
@@ -2348,18 +2353,18 @@ class TestEncounterRecords:
         SLOT = 422
         _place_typed(state, SLOT, MazeObjIds.FOOD_DESTRUCTABLE, picture=0x25ED)
         resolve_shot_hit(state, SLOT, 0)
-        assert _records_raised(state) == {shot_damage._DIALOG_POISON_SHOT}
-        assert shot_damage._DIALOG_POISON_SHOT == 7
+        assert _records_raised(state) == {_record(shot_damage._DIALOG_POISON_SHOT)}
+        assert _record(shot_damage._DIALOG_POISON_SHOT) == 7
 
         state = _make_state()
         SLOT = 423
         _place_typed(state, SLOT, MazeObjIds.POT_DESTRUCTABLE, picture=0x20FC)
         resolve_shot_hit(state, SLOT, 0)
-        assert _records_raised(state) == {shot_damage._DIALOG_POISON_SHOT}
+        assert _records_raised(state) == {_record(shot_damage._DIALOG_POISON_SHOT)}
 
     def _monster_shot_record(self, shooter_id, tier):
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 500
         _place_player_mob(state, 424, 1)
         _arm_monster_shot(state, shooter_id, tier)
@@ -2368,40 +2373,40 @@ class TestEncounterRecords:
 
     def test_an_ordinary_monster_shot_raises_the_demon_record_10(self):
         """0x4B2D8 pushes 0x400 -- channels 4-7 are the demon shots."""
-        assert self._monster_shot_record(4, 0) == {shot_damage._DIALOG_DEMON_SHOT}
-        assert shot_damage._DIALOG_DEMON_SHOT == 10
+        assert self._monster_shot_record(4, 0) == {_record(shot_damage._DIALOG_DEMON_SHOT)}
+        assert _record(shot_damage._DIALOG_DEMON_SHOT) == 10
 
     def test_a_special_channel_shot_raises_the_lobber_record_11(self):
         """0x4B2CE pushes 0x800 -- channels 8-11 are the lobber shots."""
-        assert self._monster_shot_record(8, 0) == {shot_damage._DIALOG_LOBBER_SHOT}
-        assert shot_damage._DIALOG_LOBBER_SHOT == 11
+        assert self._monster_shot_record(8, 0) == {_record(shot_damage._DIALOG_LOBBER_SHOT)}
+        assert _record(shot_damage._DIALOG_LOBBER_SHOT) == 11
 
     def test_a_tier_one_shot_raises_record_16(self):
-        assert self._monster_shot_record(4, 0x10) == {shot_damage._DIALOG_STRONG_SHOT}
-        assert shot_damage._DIALOG_STRONG_SHOT == 16
+        assert self._monster_shot_record(4, 0x10) == {_record(shot_damage._DIALOG_STRONG_SHOT)}
+        assert _record(shot_damage._DIALOG_STRONG_SHOT) == 16
 
     def test_a_tier_two_or_three_shot_raises_the_dragon_record_14(self):
         """0x4B292 pushes 0x4000 -- \"SHOOT DRAGON'S HEAD\"."""
-        assert self._monster_shot_record(4, 0x20) == {shot_damage._DIALOG_DRAGON_SHOT}
-        assert self._monster_shot_record(4, 0x30) == {shot_damage._DIALOG_DRAGON_SHOT}
-        assert shot_damage._DIALOG_DRAGON_SHOT == 14
+        assert self._monster_shot_record(4, 0x20) == {_record(shot_damage._DIALOG_DRAGON_SHOT)}
+        assert self._monster_shot_record(4, 0x30) == {_record(shot_damage._DIALOG_DRAGON_SHOT)}
+        assert _record(shot_damage._DIALOG_DRAGON_SHOT) == 14
 
     def test_shooting_another_player_raises_record_18(self):
         state = _make_state()
         state.level_flags_4 = 0
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         _place_player_mob(state, 425, 1)
         resolve_shot_hit(state, 425, 0)
-        assert _records_raised(state) == {shot_damage._DIALOG_PLAYER_SHOT}
-        assert shot_damage._DIALOG_PLAYER_SHOT == 18
+        assert _records_raised(state) == {_record(shot_damage._DIALOG_PLAYER_SHOT)}
+        assert _record(shot_damage._DIALOG_PLAYER_SHOT) == 18
 
     def test_shooting_a_destructible_wall_raises_record_22(self):
         state = _make_state()
         SLOT = 426
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE)
         resolve_shot_hit(state, SLOT, 0)
-        assert _records_raised(state) == {shot_damage._DIALOG_WALL_SHOT}
-        assert shot_damage._DIALOG_WALL_SHOT == 22
+        assert _records_raised(state) == {_record(shot_damage._DIALOG_WALL_SHOT)}
+        assert _record(shot_damage._DIALOG_WALL_SHOT) == 22
 
     def test_the_box_is_shown_once_per_game(self):
         state = _make_state()
@@ -2420,11 +2425,11 @@ class TestEncounterRecords:
 
         None of those three families fire projectiles, so no shot path can
         reach them; the ROM raises them from monster_playerhit's computed-mask
-        calls at 0x4986A/0x49A2C, which is WP-8's.
+        calls at 0x4986A/0x49A2C.
         """
         contact_only = {8, 9, 12}
         state = _make_state()
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 5000
         _place_player_mob(state, 429, 1)
 
@@ -2451,12 +2456,12 @@ class TestEncounterRecords:
     def test_player_shot_record_shows_the_rom_message_and_speaks(self):
         state = _make_state()
         # Entry 18 of the table at 0x5A280 is speech 0x9E.
-        assert shot_damage._dialog(state, 0, shot_damage._DIALOG_PLAYER_SHOT) == 1
+        assert shot_damage.dialog_first_encounter(state, 0, shot_damage._DIALOG_PLAYER_SHOT) == 1
         assert state.dialog_message == [
             "  SHOTS DO NOT HURT  ",
             " OTHER PLAYERS (YET) ",
         ]
-        assert shot_damage._DIALOG_PLAYER_SHOT in _records_raised(state)
+        assert _record(shot_damage._DIALOG_PLAYER_SHOT) in _records_raised(state)
 
 
 # =============================================================================
@@ -2509,7 +2514,7 @@ def _probe_indices(cell: int, direction: int):
     index = (cell * 2) & 0xFFFF
     yield index
     row_base = index & 0x7C0
-    for h_delta, v_delta in shot_collision._PROBE_OFFSETS[direction & 7]:
+    for h_delta, v_delta in shot_collision._SHOT_COLLISION_PROBE_OFFSETS[direction & 7]:
         index = ((index + h_delta) & 0xFFFF) & 0x3E
         index = (index + v_delta + row_base) & 0xFFFF
         yield index
@@ -2540,7 +2545,7 @@ class TestProbeWrapWindows:
         for y in range(512):
             state.mobs.hpos[1] = 0
             state.mobs.vpos[1] = native_v(y) << 7
-            if shot_state._shot_cell(state, 1) >> 5 != 31:
+            if shot_state.shot_cell(state, 1) >> 5 != 31:
                 continue
             rows += 1
             assert y >= 488, y
@@ -2629,12 +2634,12 @@ class TestWallCrumbleStages:
 
     def _wall(self, slot: int, wallpattern: int) -> GameState:
         state = _make_state()
-        state.playfield_wallpattern = wallpattern
+        state.wallpattern = wallpattern
         _place_typed(state, slot, MazeObjIds.WALL_DESTRUCTABLE)
         if wallpattern >= 6:
-            write_tile_descriptor(state, slot, self.DESCS[0], 0x7000)
+            pf_stamp_update(state, slot, self.DESCS[0], 0x7000)
         else:
-            write_tile_descriptor(state, slot, (0x71A0, 0x71A1, 0x71A2, 0x71A3))
+            pf_stamp_update(state, slot, (0x71A0, 0x71A1, 0x71A2, 0x71A3))
         return state
 
     def test_shrub_levels_walk_the_three_stamp_records(self):
@@ -2701,7 +2706,7 @@ class TestWallCrumbleStages:
         state.level_flags_2 = 0x80
         before = read_tile_descriptor(state, SLOT)
         stamped = []
-        monkeypatch.setattr(maze, "set_cell_descriptor", lambda *args: stamped.append(args))
+        monkeypatch.setattr(maze, "refresh_tile_visual", lambda *args: stamped.append(args))
         assert wall_crumble(state, SLOT, 1) == -1
         assert not stamped
         assert read_tile_descriptor(state, SLOT) == before
@@ -2711,7 +2716,7 @@ class TestWallCrumbleStages:
         """0x530F6: a tile whose stamp is in no record reads back huge."""
         SLOT = 404
         state = self._wall(SLOT, 6)
-        write_tile_descriptor(state, SLOT, (0x7123, 0x7124, 0x7125, 0x7126))
+        pf_stamp_update(state, SLOT, (0x7123, 0x7124, 0x7125, 0x7126))
         assert wall_crumble(state, SLOT, 0) == -1
         assert state.mobs.picture[SLOT] == 0
 
@@ -2727,7 +2732,7 @@ class TestWallCrumbleStages:
         SLOT = 406
         state = self._wall(SLOT, 0)
         assert wall_crumble(state, SLOT, 2) == 0
-        write_tile_descriptor(state, SLOT, (0x71A0, 0x71A1, 0x71A2, 0x71A3))
+        pf_stamp_update(state, SLOT, (0x71A0, 0x71A1, 0x71A2, 0x71A3))
         assert wall_crumble(state, SLOT, 2) == 0
         assert state.mobs.picture[SLOT] != 0
 
@@ -2917,7 +2922,7 @@ class TestPlayfieldShowscore:
 class TestThiefShotDead:
     """The thief MOB carries PLAYERSTART, so 0x4B784 is its dispatch case.
 
-    WP-10 owns the whole 0x4F5C8 removal transaction; these check the handoff
+    thief.py has the whole 0x4F5C8 removal transaction; these check the handoff
     and that ``shots.py`` keeps no copy of it.
     """
 
@@ -2990,8 +2995,8 @@ class TestThiefShotDead:
         destination = (9 << 5) | 12
         self._deploy_thief(state, source)
         state.thief_tport_active = 1
-        state.thief_tport_timer = 8
-        state.thief_tport_dest = destination
+        state.tport_frame_counter = 8
+        state.tport_transition_mob = destination
         state.mobs.create(
             destination, 0x1709, 0x3000, 0x3000,
             MazeObjIds.PLAYERSTART,
@@ -3000,7 +3005,7 @@ class TestThiefShotDead:
 
         resolve_shot_hit(state, source, 0)
 
-        assert state.thief_tport_timer == -1
+        assert state.tport_frame_counter == -1
         assert state.thief_tport_active == 1, "only main_thief_anim clears it (0x4ECDC)"
         assert state.mobs.picture[0x1D] == 0
         assert state.mobs.link[0x1D] == 0
@@ -3076,7 +3081,7 @@ class TestPfReplace:
     def test_replacing_with_floor_clears_the_cell(self):
         state = _make_state()
         SLOT = (9 << 5) | 9
-        state.playfield_wallpattern = 0
+        state.wallpattern = 0
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE)
         playfield.pf_replace(state, SLOT, int(MazeObjIds.TILE_FLOOR))
         assert state.mobs.picture[SLOT] == 0
@@ -3086,7 +3091,7 @@ class TestPfReplace:
     def test_replacing_with_a_marker_stamps_the_new_tile(self):
         state = _make_state()
         SLOT = (9 << 5) | 9
-        state.playfield_wallpattern = 0
+        state.wallpattern = 0
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE)
         playfield.pf_replace(state, SLOT, int(MazeObjIds.WALL_REGULAR))
         assert state.mobs.obj_type(SLOT) == int(MazeObjIds.WALL_REGULAR)
@@ -3118,7 +3123,7 @@ class TestWallDestroyPosition:
         """0x53106 stamps floor without clearing H/V, so 0x4B70C's burst
         still knows where the wall was."""
         state = _make_state()
-        state.playfield_wallpattern = 6
+        state.wallpattern = 6
         SLOT = (9 << 5) | 9
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE,
                      picture=0x8000, x=160, y=160)
@@ -3134,7 +3139,7 @@ class TestWallDestroyPosition:
         state = _make_state()
         state.level_flags_2 = 0x80
         SLOT = (9 << 5) | 9
-        state.playfield_wallpattern = 0
+        state.wallpattern = 0
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE,
                      picture=0x8000, x=160, y=160)
         assert wall_crumble(state, SLOT, 1) == -1
@@ -3146,7 +3151,7 @@ class TestWallDestroyPosition:
 
 
 # =============================================================================
-# Residual scan -- nothing in WP-7 is left as a stub or a stand-in
+# Residual scan -- nothing in the shot modules is left as a stub or a stand-in
 # =============================================================================
 
 _STUB_MARKERS = (
@@ -3208,7 +3213,7 @@ class TestNoResidualStubs:
 
 
 # =============================================================================
-# Secret-room progress (WP-15's counter) raised from the exact WP-7 sites
+# Secret-room progress (secret_rooms.py's counter) raised from the exact shot sites
 # =============================================================================
 
 from gauntpy.game.subsystems.secret_rooms import (
@@ -3375,7 +3380,7 @@ class TestNoHurtFriendsTrick:
 
     def _shoot_player(self, state: GameState, shooter_id: int = 0) -> None:
         _place_player_mob(state, 320, 1)
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 500
         resolve_shot_hit(state, 320, shooter_id)
 
@@ -3422,7 +3427,7 @@ class TestNoGetHitTrick:
     """0x4B2A2 -- only the dragon's own fire counts against the victim."""
 
     def _hit_player(self, state: GameState, tier: int, shooter_id: int = 4):
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].health = 1000
         _place_player_mob(state, 321, 1)
         _arm_monster_shot(state, shooter_id, tier)
@@ -3462,7 +3467,7 @@ class TestNoUseInvulTrick:
         state = _make_state()
         state.secret_trick_id = TRICK_NOUSEINVUL
         state.secret_tricks_flags[1] = 3
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].invuln_timer = 30
         _place_player_mob(state, 322, 1)
         _arm_monster_shot(state, 4)
@@ -3473,7 +3478,7 @@ class TestNoUseInvulTrick:
         state = _make_state()
         state.secret_trick_id = TRICK_NOGETHIT
         state.secret_tricks_flags[1] = 3
-        state.players[1].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[1].status = int(PlayerStatus.ALIVEHERE)
         state.players[1].invuln_timer = 30
         _place_player_mob(state, 323, 1)
         _arm_monster_shot(state, 4)
@@ -3491,7 +3496,7 @@ class TestTrickWiringUsesWp15:
         assert writes == [], "a raw secret_tricks_flags write is left in shots.py"
 
     def test_the_only_direct_read_is_the_signed_byte_test(self):
-        """0x4B696 ``tst.b`` has no WP-15 entry point, so it stays inline."""
+        """0x4B696 ``tst.b`` stays inline."""
         import inspect
         source = _shots_source()
         assert source.count("state.secret_tricks_flags[") == 1
@@ -3499,23 +3504,17 @@ class TestTrickWiringUsesWp15:
             inspect.getsource(shot_damage._trick_bump)
         )
 
-    def test_the_progress_helpers_delegate(self, monkeypatch):
-        from gauntpy.game.subsystems import secret_rooms
-        calls = []
-        monkeypatch.setattr(secret_rooms, "secret_trick_progress",
-                            lambda *a: calls.append(("progress",) + a[1:]))
-        monkeypatch.setattr(secret_rooms, "secret_trick_set",
-                            lambda *a: calls.append(("set",) + a[1:]))
+    def test_a_negative_progress_byte_restarts_at_one(self):
+        """0x4B694 ``blt`` to ``move.b #1``; otherwise ``addq.b #1``."""
         state = _make_state()
+        state.secret_trick_id = TRICK_WATCHSHOOT1
         shot_damage._trick_bump(state, 0, TRICK_WATCHSHOOT1)
+        assert state.secret_tricks_flags[0] == 1
+        shot_damage._trick_bump(state, 0, TRICK_WATCHSHOOT1)
+        assert state.secret_tricks_flags[0] == 2
         state.secret_tricks_flags[0] = 0x80
         shot_damage._trick_bump(state, 0, TRICK_WATCHSHOOT1)
-        shot_damage._trick_set(state, 2, TRICK_NOUSEINVUL, 0)
-        assert calls == [
-            ("progress", 0, TRICK_WATCHSHOOT1),
-            ("set", 0, TRICK_WATCHSHOOT1, 1),
-            ("set", 2, TRICK_NOUSEINVUL, 0),
-        ]
+        assert state.secret_tricks_flags[0] == 1
 
 
 # =============================================================================
@@ -3556,7 +3555,7 @@ class TestSupershotReadPastItsTable:
 class TestDragonTestPastTheRecordTable:
 
     def _hit(self, state: GameState, slot: int) -> int:
-        return shot_collision._dragon_hitbox_retry(state, slot, 0, 0, 0, -1, False)
+        return shot_collision.dragon_shot_hitbox_adjust(state, slot, 0, 0, 0, -1, False)
 
     def test_separation_word_that_reads_as_a_dragon_restarts_the_clocks(self):
         state = _make_state()

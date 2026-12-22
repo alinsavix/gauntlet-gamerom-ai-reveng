@@ -212,7 +212,7 @@ def _join_four_players(state: GameState) -> None:
         player.character = player_index
         player.health = 20000
         player.potionsnum = 20
-        player.direction = player_index * 2
+        player.facing_dir = player_index * 2
         if player_index and not player.active:
             player_join(state, player_index)
         if not player.active:
@@ -228,7 +228,7 @@ def _fill_projectile_channels(state: GameState) -> None:
     from .game.subsystems.players import player_create_shot
 
     for player_index, direction in enumerate((2, 4, 0, 6)):
-        state.players[player_index].direction = direction
+        state.players[player_index].facing_dir = direction
         state.reflect_count[player_index] = 4      # as the fire press does (0x47BC8)
         player_create_shot(state, player_index)
 

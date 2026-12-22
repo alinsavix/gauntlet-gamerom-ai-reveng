@@ -3,30 +3,17 @@
 from __future__ import annotations
 
 from ..constants import SLOT_DEMON_SHOTS, SLOT_LOBBER_SHOTS, MazeObjIds, PlayerPower
-from ..coords import position_field
+from ..coords import position_field, HPOS_FLAG_ATTACK
 from ..state import GameState
-from .shot_state import lobber_accumulator_seed, shot_create_cell, shot_picture
-from .sound import sound_play as _sound_play
-from .monster_data import (
-    _DIR_DELTAS,
-    _HPOS_FLAG_ATTACK,
-)
-from .monster_state import (
-    _aim_direction,
-    _delta_units,
-    _monster_index,
-    _set_direction,
-)
+from ..words import signed_word
+from .shot_state import lobber_accumulator_seed, shot_create_cell, shot_picture, _SHOT_COUNTER_RELOAD
+from .sound import sound_play
+from .monster_data import _DIR_DELTAS
+from .monster_state import _aim_direction, _delta_units, _monster_index, _set_direction
+from .player_data import JOYSTICK_NIBBLE_TO_DIRECTION
 
 # Lobber-throw sound (§3.5).
 _SOUND_LOBBER_THROW = 0x49
-
-# Player power bits monster_find_and_shoot reads out of ``player_powers``
-# (0x9048E0).  The ROM tests the *high byte* bits 0 and 1 -- word bits 8 and 9
-# -- which ``powerup_bit_masks`` (0x59B64) assigns to Invisibility and
-# Repulsiveness; ``PlayerPower`` is the ROM-authoritative transcription.
-_POWER_INVIS = PlayerPower.INVIS        # not targeted at all (0x4176C/0x417C0)
-_POWER_REPULSE = PlayerPower.REPULSE    # fled from instead (0x4185C)
 
 # monster_shoot_axis_thresholds (0x40D8A) -- ten rows of two words, indexed by
 # monster index.  Word 0 feeds the 0x80 odd-angle picker (0x418F2), word 1 the
@@ -100,7 +87,7 @@ def monster_find_and_shoot(state: GameState, slot: int, obj_type: int) -> None:
         p = state.players[target]
         dx = _delta_units(state.mobs.hpos[p.mob_slot], state.mobs.hpos[slot])
         dv = _delta_units(state.mobs.vpos[p.mob_slot], state.mobs.vpos[slot])
-        repulsive = bool(p.powers & _POWER_REPULSE)
+        repulsive = bool(p.powers & PlayerPower.REPULSIVE)
 
     override = _oddangle_override(state, obj_type)
     thresholds = _MONSTER_SHOOT_AXIS_THRESHOLDS[index]
@@ -140,7 +127,7 @@ def _lobber_throw(state: GameState, slot: int, direction: int,
         return direction
     lead = _lobber_lead(state, slot, direction, target, dx, dv)
     monster_create_shot(state, slot, direction, shot_slot, lead=lead)
-    _sound_play(state, _SOUND_LOBBER_THROW)
+    sound_play(state, _SOUND_LOBBER_THROW)
     return direction
 
 
@@ -209,13 +196,13 @@ def _find_target_player(state: GameState, slot: int) -> int:
     """
     it = state.player_it
     if (it != 0xFFFF and 0 <= it < len(state.players)
-            and not (state.players[it].powers & _POWER_INVIS)):
+            and not (state.players[it].powers & PlayerPower.INVISIBILITY)):
         return it
 
     best = -1
     best_dist = None
     for p in state.players:
-        if not p.mob_slot or (p.powers & _POWER_INVIS):
+        if not p.mob_slot or (p.powers & PlayerPower.INVISIBILITY):
             continue
         dx = _delta_units(state.mobs.hpos[p.mob_slot], state.mobs.hpos[slot])
         dv = _delta_units(state.mobs.vpos[p.mob_slot], state.mobs.vpos[slot])
@@ -263,10 +250,10 @@ def _shot_gate_word(state: GameState, slot: int) -> int:
 # 0x57BC8) the lobber pair.  Every entry is a multiple of 0x100 -- a whole
 # pixel is 0x80 -- so none of them can disturb the low field of the word they
 # are added to, and they are added exactly as the ROM writes them.
-_MONSTER_SHOT_SPAWN_H = (0x200, 0x500, 0x600, 0x200, 0x200, 0x000, -0x200, -0x100)
-_MONSTER_SHOT_SPAWN_V = (0x500, 0x400, 0x000, 0x000, -0x200, -0x100, 0x000, 0x400)
-_LOBBER_SHOT_SPAWN_H = (0x500, 0x300, 0x200, 0x000, 0x000, 0x000, 0x200, 0x300)
-_LOBBER_SHOT_SPAWN_V = (0x100, 0x000, 0x000, 0x000, 0x000, 0x300, 0x200, 0x200)
+_MONSTER_SHOT_SPAWN_H_OFFSET = (0x200, 0x500, 0x600, 0x200, 0x200, 0x000, -0x200, -0x100)
+_MONSTER_SHOT_SPAWN_V_OFFSET = (0x500, 0x400, 0x000, 0x000, -0x200, -0x100, 0x000, 0x400)
+_LOBBER_SHOT_SPAWN_H_OFFSET = (0x500, 0x300, 0x200, 0x000, 0x000, 0x000, 0x200, 0x300)
+_LOBBER_SHOT_SPAWN_V_OFFSET = (0x100, 0x000, 0x000, 0x000, 0x000, 0x300, 0x200, 0x200)
 
 # The constants the ROM adds *underneath* the position field.  0x49192/0x491A2
 # mask the shooter's own words with 0xFF80 first, so these are not offsets at
@@ -280,25 +267,16 @@ _DEMON_SHOT_HPOS_LOW = 0x0D + 0x01
 _LOBBER_SHOT_HPOS_LOW = 0x01
 _SHOT_VPOS_LOW = 0x09
 
-#: ``shot_counter_reload`` (0x578C2), one word per shot channel 0-11.
-_SHOT_COUNTER_RELOAD = (
-    0x000F, 0x0001, 0x0001, 0x0000,      # player channels
-    0x0001, 0x0001, 0x0001, 0x0001,      # demon channels
-    0x0020, 0x0020, 0x0020, 0x0020,      # lobber channels
-)
 #: 0x49104 -- frames before that channel may fire again.
 _SHOT_COOLDOWN = 0x3C
 #: The lobber's flight is a lead: the target's own velocity plus four times the
-#: separation.  ``player_speed_normal`` (0x580C8) and the per-direction
+#: separation.  ``lobber_lead_distance`` (0x580C8) and the per-direction
 #: components at 0x580D8/0x580EA build the first term.
-_LEAD_PLAYER_SPEED = (0x60, 0x70, 0x60, 0x80, 0x80, 0x80, 0x80, 0xA0)
-_LEAD_COS = (0, 2, 2, 2, 0, -2, -2, -2, 0)  # 0x580D8, index 8 = still
-_LEAD_SIN = (2, 2, 0, -2, -2, -2, 0, 2, 0)  # 0x580EA, index 8 = still
+_LOBBER_LEAD_DISTANCE = (0x60, 0x70, 0x60, 0x80, 0x80, 0x80, 0x80, 0xA0)
+_PLAYER_DELTA_X = (0, 2, 2, 2, 0, -2, -2, -2, 0)  # 0x580D8, index 8 = still
+_PLAYER_DELTA_Y = (2, 2, 0, -2, -2, -2, 0, 2, 0)  # 0x580EA, index 8 = still
 # ``joystick_nibble_to_direction`` (0x580FC), indexed by the achieved-movement
 # word at 0x9048F0. A neutral 0xF nibble selects 8, the zero-padded table row.
-_JOYSTICK_NIBBLE_TO_DIRECTION = (
-    8, 8, 8, 8, 8, 7, 1, 0, 8, 5, 3, 4, 8, 6, 2, 8,
-)
 _LEAD_DELTA_SCALE = 4                        # 0x419BC/0x419C6
 _LEAD_SPAWN_SCALE = 4                        # 0x419F4/0x41A0C
 
@@ -325,7 +303,7 @@ def monster_create_shot(state: GameState, slot: int, direction: int,
     rom_dir = direction & 0x07
 
     state.shot_timer_next[shot_slot - 5] = _SHOT_COOLDOWN
-    state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK          # 0x4910E
+    state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK          # 0x4910E
     # 0x49114-0x4913E rebuilds the state word as (state & 0x3FF) + (direction
     # << 10): the shooter faces its shot and its wind-up starts at frame 0.
     state.mobs.set_state(slot, direction & 0x07)
@@ -343,12 +321,12 @@ def monster_create_shot(state: GameState, slot: int, direction: int,
     base_h = position_field(state.mobs.hpos[slot])
     base_v = position_field(state.mobs.vpos[slot])
     if lead is None:
-        off_h = _MONSTER_SHOT_SPAWN_H[rom_dir]
-        off_v = _MONSTER_SHOT_SPAWN_V[rom_dir]
+        off_h = _MONSTER_SHOT_SPAWN_H_OFFSET[rom_dir]
+        off_v = _MONSTER_SHOT_SPAWN_V_OFFSET[rom_dir]
         hpos_low = _DEMON_SHOT_HPOS_LOW
     else:
-        off_h = _LOBBER_SHOT_SPAWN_H[rom_dir]
-        off_v = _LOBBER_SHOT_SPAWN_V[rom_dir]
+        off_h = _LOBBER_SHOT_SPAWN_H_OFFSET[rom_dir]
+        off_v = _LOBBER_SHOT_SPAWN_V_OFFSET[rom_dir]
         hpos_low = _LOBBER_SHOT_HPOS_LOW
     state.mobs.hpos[shot_slot] = (base_h + off_h + hpos_low) & 0xFFFF
     state.mobs.vpos[shot_slot] = (base_v + off_v + _SHOT_VPOS_LOW) & 0xFFFF
@@ -410,16 +388,15 @@ def _lobber_lead(state: GameState, slot: int, direction: int, target: int,
     the separation, less the muzzle offset -- so a lobber leads a running hero
     and drops the rock where they are heading.
     """
-    from .monster_state import _s16
 
     p = state.players[target]
     speed_row = ((p.character & 0x03)
                  + (4 if p.powers & PlayerPower.SPEED else 0))
-    speed = _LEAD_PLAYER_SPEED[speed_row]
+    speed = _LOBBER_LEAD_DISTANCE[speed_row]
     move_nibble = (state.player_joystick[target] >> 4) & 0x0F
-    rom_move = _JOYSTICK_NIBBLE_TO_DIRECTION[move_nibble]
-    vec_h = speed * _LEAD_COS[rom_move]
-    vec_v = speed * _LEAD_SIN[rom_move]
+    rom_move = JOYSTICK_NIBBLE_TO_DIRECTION[move_nibble]
+    vec_h = speed * _PLAYER_DELTA_X[rom_move]
+    vec_v = speed * _PLAYER_DELTA_Y[rom_move]
 
     # The separation terms: the ROM adds 2 to the horizontal delta first
     # (0x419BA); both deltas are already in its own axes.
@@ -427,9 +404,9 @@ def _lobber_lead(state: GameState, slot: int, direction: int, target: int,
     vec_v += dv * _LEAD_DELTA_SCALE
 
     rom_dir = direction & 0x07
-    vec_h -= (_LOBBER_SHOT_SPAWN_H[rom_dir] >> 8) * _LEAD_SPAWN_SCALE
-    vec_v -= (_LOBBER_SHOT_SPAWN_V[rom_dir] >> 8) * _LEAD_SPAWN_SCALE
-    return _s16(vec_h), _s16(vec_v)
+    vec_h -= (_LOBBER_SHOT_SPAWN_H_OFFSET[rom_dir] >> 8) * _LEAD_SPAWN_SCALE
+    vec_v -= (_LOBBER_SHOT_SPAWN_V_OFFSET[rom_dir] >> 8) * _LEAD_SPAWN_SCALE
+    return signed_word(vec_h), signed_word(vec_v)
 
 
 # monster_shooter_in_view compares the *high bytes*, i.e. 2-pixel units, and

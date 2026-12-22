@@ -16,7 +16,6 @@ if TYPE_CHECKING:
 class HostSession:
     """The state selected by a host runner, independent of window lifetime.
 
-    Legacy GameState-based synthetic APIs still own their metadata attachment.
     This caller-owned boundary does not attach a host object to GameState.
     """
 

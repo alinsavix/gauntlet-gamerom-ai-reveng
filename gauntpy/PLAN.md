@@ -170,7 +170,6 @@ gauntpy/
         score.py       WP-14                           DONE
         exits.py       WP-15 exit scanning/movement    DONE
         level_transitions.py  level handoffs and spawning
-        level_data.py  shared level constants
         treasure_rooms.py  treasure countdown and tally
         secret_rooms.py    secret objectives and payout
         session.py     WP-16                           DONE
@@ -206,17 +205,22 @@ Where a container already supplies the prefix, drop it — and only then:
 |---------------|---------|---------|
 | `player_health`, `player_score`, `player_keysnum` | `Player.health`, `.score`, `.keysnum` | the `Player` is the `player_` |
 | `mob_picture`, `mob_hpos`, `mob_link`, `mob_state_link` | `MobTable.picture`, `.hpos`, `.link`, `.state_link` | the `MobTable` is the `mob_` |
-| `mob_depth_list_head` | `MobTable.depth_list_head` | same |
+| `mob_depth_list_tail` | `MobTable.depth_list_tail` | same |
 | `GAMEMODE_NORMAL`, `GAMEMODE_TREAS_EXIT` | `GameMode.NORMAL`, `.TREAS_EXIT` | the enum is the `GAMEMODE_` |
+| `PSTATUS_INITIALS`, `POWER_REPULSIVE_BIT`, `MAZEOBJ_KEY` | `PlayerStatus.INITIALS`, `PlayerPower.REPULSIVE`, `MazeObjIds.KEY` | same |
 
 Everything that lives directly on `GameState` keeps its documented name in
 full: `game_mode`, `dialog_timer`, `frame_overflow`, `frame_counter`,
 `player_input_raw`, `debounce_shift_magic`, `monster_slowmo_timer`,
 `monster_iter_ptr`, `death_hits`, `levelnum_current`, `mazenum_current`.
 
+`tests/test_document_names.py` holds the RAM fields, the one-to-one routines and
+the constants to this. When the document's name misleads, change the document's
+(`ISSUES.md` S-313).
+
 ### Deliberate deviations
 
-Only two, both recorded here so they do not look like drift:
+Two are recorded here and eight fields in that test, so they do not look like drift:
 
 | Ours | Docs | Why |
 |------|------|-----|
@@ -408,7 +412,7 @@ The most intricate geometry in the game.
   crossing a 16-pixel cell. Up/down can also return `0x0400` at the vertical
   boundary — callers must not treat every non-negative value as a slot.
 - Diagonal movement, the squeeze-through corner check, the four ray marchers.
-- Door traversal (`door_traverse_{left,right,up,down}`) and the per-player door
+- Wall pushes (`push_wall_{left,right,up,down}`) and the per-player door
   endpoint records.
 - Wraparound levels (LFLAG4 bits 4–5) — the maze is a torus.
 

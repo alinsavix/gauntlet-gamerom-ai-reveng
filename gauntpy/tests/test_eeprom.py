@@ -1,4 +1,4 @@
-"""EEPROM persistence and configuration decoding -- WP-19.
+"""EEPROM persistence and configuration decoding.
 
 Pins down the two documented ``game_settings`` (0x904A24) fields this package
 owns -- Game Difficulty (bits 5-7) and Coins to Start (bits 8-9), per
@@ -47,11 +47,11 @@ def test_write_then_reload_round_trips_the_settings_word(tmp_path):
     # Any word *without* bit 12: that bit is the ROM's "restore factory
     # defaults" request (0x432D8), so a word carrying it never round-trips.
     writer = _persisted_state(game_settings=0x2345, eeprom_save_path=save_path)
-    ee.eeprom_save_settings(writer)
+    ee.eeprom_write(writer)
 
     reader = _persisted_state(eeprom_save_path=save_path)
     assert reader.game_settings == 0  # untouched until loaded
-    ee.eeprom_load_settings(reader)
+    ee.eeprom_load_config(reader)
 
     assert reader.game_settings == 0x2345
     assert reader.eeprom_settings_cache == 0x2345
@@ -62,7 +62,7 @@ def test_load_with_no_file_uses_the_factory_word(tmp_path):
     one_time_init installs ``game_default_settings`` (ROM 0x40070) instead of
     whatever happened to be in RAM."""
     state = _persisted_state(game_settings=0x55AA, eeprom_save_path=str(tmp_path / "missing.json"))
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
     assert state.game_settings == ee.GAME_DEFAULT_SETTINGS == 0xE090
     assert state.eeprom_settings_cache == 0xE090, "the change-detection shadow follows"
 
@@ -72,7 +72,7 @@ def test_a_stored_restore_defaults_request_is_honoured(tmp_path):
     save_path = tmp_path / "eeprom.json"
     save_path.write_text('{"game_settings": 4096}')     # 0x1000
     state = _persisted_state(eeprom_save_path=str(save_path))
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
     assert state.game_settings == 0xE090
 
 
@@ -90,7 +90,7 @@ def test_periodic_write_flushes_only_when_the_timer_expires_and_the_word_changed
     assert state.eeprom_write_timer == ee.EEPROM_WRITE_INTERVAL, "reloads to 0x8CA0 (36,000 frames)"
 
     reader = _persisted_state(eeprom_save_path=save_path)
-    ee.eeprom_load_settings(reader)
+    ee.eeprom_load_config(reader)
     assert reader.game_settings == 0xABCD
 
 
@@ -165,7 +165,7 @@ def test_a_corrupt_save_file_falls_back_to_defaults(tmp_path):
     save_path.write_text("{ this is not json")
 
     state = _persisted_state(game_settings=0x0123, eeprom_save_path=str(save_path))
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
     assert state.game_settings == ee.GAME_DEFAULT_SETTINGS == 0xE090
     assert state.eeprom_settings_cache == 0xE090
 
@@ -175,7 +175,7 @@ def test_a_save_file_missing_the_key_falls_back_to_defaults(tmp_path):
     save_path.write_text('{"something_else": 1}')
 
     state = _persisted_state(game_settings=0x0123, eeprom_save_path=str(save_path))
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
     assert state.game_settings == ee.GAME_DEFAULT_SETTINGS
 
 
@@ -193,7 +193,7 @@ def test_rotation_keys_from_before_the_naming_policy_are_not_migrated(tmp_path):
     }))
 
     state = _persisted_state(eeprom_save_path=str(save_path))
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
 
     assert (state.maze_number, state.maze_stride) == (5, 0)
     assert (state.treas_mazerand_num, state.treas_mazerand_adder) == (104, 0)
@@ -204,7 +204,7 @@ def test_a_factory_fresh_load_does_not_immediately_re_flush(tmp_path):
     factory word without syncing it would burn a write cycle on every boot."""
     save_path = tmp_path / "eeprom.json"
     state = _persisted_state(eeprom_save_path=str(save_path), eeprom_write_timer=1)
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
     ee.eeprom_periodic_write(state)
     assert not save_path.exists()
 
@@ -212,7 +212,7 @@ def test_a_factory_fresh_load_does_not_immediately_re_flush(tmp_path):
 def test_a_directory_where_the_save_file_should_be_is_survivable(tmp_path):
     (tmp_path / "eeprom.json").mkdir()
     state = _persisted_state(game_settings=0x55AA, eeprom_save_path=str(tmp_path / "eeprom.json"))
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
     assert state.game_settings == ee.GAME_DEFAULT_SETTINGS
 
 
@@ -223,10 +223,10 @@ def test_saving_creates_missing_parent_directories(tmp_path):
         two_player_mode=0,
         eeprom_save_path=str(save_path),
     )
-    ee.eeprom_save_settings(state)
+    ee.eeprom_write(state)
 
     reader = _persisted_state(eeprom_save_path=str(save_path))
-    ee.eeprom_load_settings(reader)
+    ee.eeprom_load_config(reader)
     assert reader.game_settings == 0x0F0F
     assert reader.two_player_mode == 0
 
@@ -234,8 +234,8 @@ def test_saving_creates_missing_parent_directories(tmp_path):
 def test_saving_leaves_no_temporary_file_behind(tmp_path):
     save_path = tmp_path / "eeprom.json"
     state = _persisted_state(game_settings=0x1357, eeprom_save_path=str(save_path))
-    ee.eeprom_save_settings(state)
-    ee.eeprom_save_settings(state)          # a second flush must overwrite cleanly
+    ee.eeprom_write(state)
+    ee.eeprom_write(state)          # a second flush must overwrite cleanly
 
     assert sorted(p.name for p in tmp_path.iterdir()) == ["eeprom.json"]
 
@@ -245,7 +245,7 @@ def test_a_persisted_word_is_masked_to_sixteen_bits(tmp_path):
     save_path.write_text('{"game_settings": 66666}')
 
     state = _persisted_state(eeprom_save_path=str(save_path))
-    ee.eeprom_load_settings(state)
+    ee.eeprom_load_config(state)
     assert state.game_settings == 66666 & 0xFFFF
 
 
@@ -254,10 +254,10 @@ def test_loading_syncs_the_change_detection_cache(tmp_path):
     had just been read back unchanged -- an EEPROM has finite write cycles."""
     save_path = tmp_path / "eeprom.json"
     writer = _persisted_state(game_settings=0x2468, eeprom_save_path=str(save_path))
-    ee.eeprom_save_settings(writer)
+    ee.eeprom_write(writer)
 
     reader = _persisted_state(eeprom_save_path=str(save_path), eeprom_write_timer=1)
-    ee.eeprom_load_settings(reader)
+    ee.eeprom_load_config(reader)
     save_path.unlink()
 
     ee.eeprom_periodic_write(reader)
@@ -343,10 +343,10 @@ class TestHighScorePersistence:
     def test_save_and_reload_round_trips_the_ladders(self, tmp_path):
         writer = self._played_state(tmp_path)
         write_high_score_entry(writer, 2, 0, 123456, "ZZZ")
-        ee.eeprom_save_settings(writer)
+        ee.eeprom_write(writer)
 
         reader = _persisted_state(eeprom_save_path=str(tmp_path / "eeprom.json"))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
 
         assert high_scores(reader)[2][0] == (123456, "ZZZ")
         assert len(high_scores(reader)[2]) == ee.HIGHSCORE_RANKS
@@ -360,10 +360,10 @@ class TestHighScorePersistence:
 
         writer = self._played_state(tmp_path)
         write_high_score_entry(writer, 0, 0, 999999, "NEW")
-        ee.eeprom_save_settings(writer)
+        ee.eeprom_write(writer)
 
         reader = _persisted_state(eeprom_save_path=str(tmp_path / "eeprom.json"))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert reader.high_scores[0][0] == (999999, "NEW")
         assert high_scores(reader)[0][0] != FACTORY_HIGHSCORE_RECORDS[0][0]
 
@@ -374,7 +374,7 @@ class TestHighScorePersistence:
         save_path.write_text('{"game_settings": 57488, "games_played": 0}')
 
         state = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(state)
+        ee.eeprom_load_config(state)
 
         assert state.game_settings == 57488
         assert state.high_scores == [[], [], [], []]
@@ -392,7 +392,7 @@ class TestHighScorePersistence:
         save_path.write_text(payload)
 
         state = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(state)
+        ee.eeprom_load_config(state)
 
         assert state.high_scores == [[], [], [], []]
 
@@ -401,19 +401,19 @@ class TestHighScorePersistence:
         anything larger (ROM 0x3ABC-0x3AC6); three bytes is three bytes."""
         writer = self._played_state(tmp_path)
         write_high_score_entry(writer, 1, 0, 0x1234567, "BIG")
-        ee.eeprom_save_settings(writer)
+        ee.eeprom_write(writer)
 
         reader = _persisted_state(eeprom_save_path=str(tmp_path / "eeprom.json"))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert high_scores(reader)[1][0] == (ee.HIGHSCORE_MAX_SCORE, "BIG")
 
     def test_saved_initials_survive_the_base40_codec(self, tmp_path):
         writer = self._played_state(tmp_path)
         write_high_score_entry(writer, 3, 0, 5000, "a1 ")
-        ee.eeprom_save_settings(writer)
+        ee.eeprom_write(writer)
 
         reader = _persisted_state(eeprom_save_path=str(tmp_path / "eeprom.json"))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert high_scores(reader)[3][0] == (5000, "A1 ")
 
 
@@ -444,7 +444,7 @@ class TestHighScoreChangeDetection:
 
         assert save_path.exists()
         reader = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert high_scores(reader)[0][0] == (12345, "NEW")
 
     def test_an_unchanged_ladder_is_not_rewritten(self, tmp_path, monkeypatch):
@@ -458,7 +458,7 @@ class TestHighScoreChangeDetection:
 
         flushes = []
         monkeypatch.setattr(
-            ee, "eeprom_save_settings", lambda s: flushes.append(s.game_settings)
+            ee, "eeprom_write", lambda s: flushes.append(s.game_settings)
         )
         state.eeprom_write_timer = 1
         ee.eeprom_periodic_write(state)
@@ -477,7 +477,7 @@ class TestHighScoreChangeDetection:
         ee.eeprom_periodic_write(state)
 
         reader = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert [entry for entry in high_scores(reader)[0][:2]] == [
             (23456, "TWO"), (12345, "ONE")
         ]
@@ -491,7 +491,7 @@ class TestHighScoreChangeDetection:
         ee.eeprom_periodic_write(state)
 
         reader = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert reader.game_settings == 6 << 5
         assert high_scores(reader)[2][0] == (4242, "RID")
 
@@ -506,7 +506,7 @@ def test_the_boot_handshake_restores_scores_before_anything_reads_them(tmp_path)
     writer = _persisted_state(game_settings=0x6090, eeprom_save_path=str(save_path))
     high_scores(writer)
     write_high_score_entry(writer, 1, 0, 31337, "BOO")
-    ee.eeprom_save_settings(writer)
+    ee.eeprom_write(writer)
 
     booted = _persisted_state(eeprom_save_path=str(save_path))
     one_time_init(booted)
@@ -525,7 +525,7 @@ def _saved_ladder_boot(tmp_path, game_settings, **fields):
     write_high_score_entry(writer, 1, 0, 31337, "BOO")
     for name, value in fields.items():
         setattr(writer, name, value)
-    ee.eeprom_save_settings(writer)
+    ee.eeprom_write(writer)
     booted = _persisted_state(eeprom_save_path=str(save_path))
     one_time_init(booted)
     return booted, save_path
@@ -592,10 +592,10 @@ class TestRotationValidation:
     (ROM 0x42FF2-0x43066, read byte by byte in this order)."""
 
     def test_the_documented_ranges_and_defaults(self):
-        assert (ee.MAZE_NUMBER_DEFAULT, ee.MAZE_NUMBER_MIN) == (5, 5)
+        assert (ee.MAZE_NUMBER_DEFAULT, ee.MAZENUM_FIRST) == (5, 5)
         assert ee.MAZE_STRIDE_MASK == 0x07
-        assert ee.TREASURE_MAZE_DEFAULT == ee.TREASURE_MAZE_MIN == 0x68 == 104
-        assert ee.TREASURE_MAZE_MAX == 0x72 == 114
+        assert ee.TREASURE_MAZE_DEFAULT == ee.MAZENUM_TREASURE_FIRST == 0x68 == 104
+        assert ee.MAZENUM_TREASURE_LAST == 0x72 == 114
         assert ee.TREASURE_STRIDE_MASK == 0x03
 
     def test_a_fresh_cabinets_defaults_are_already_valid(self):
@@ -658,7 +658,7 @@ class TestRotationValidation:
             maze_number=999, maze_stride=0x1F,
             treas_mazerand_num=7, treas_mazerand_adder=0x1F,
         )
-        ee.eeprom_load_settings(state)
+        ee.eeprom_load_config(state)
         assert (state.maze_number, state.maze_stride,
                 state.treas_mazerand_num, state.treas_mazerand_adder) == (5, 7, 104, 3)
 
@@ -674,10 +674,10 @@ class TestRotationPersistence:
 
     def test_save_and_reload_round_trips_the_rotation(self, tmp_path):
         writer = self._rotated(tmp_path)
-        ee.eeprom_save_settings(writer)
+        ee.eeprom_write(writer)
 
         reader = _persisted_state(eeprom_save_path=str(tmp_path / "eeprom.json"))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
 
         assert (reader.maze_number, reader.maze_stride,
                 reader.treas_mazerand_num, reader.treas_mazerand_adder) == (47, 3, 110, 2)
@@ -689,7 +689,7 @@ class TestRotationPersistence:
         save_path.write_text('{"game_settings": 57488, "games_played": 0}')
 
         state = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(state)
+        ee.eeprom_load_config(state)
 
         assert state.game_settings == 57488
         assert (state.maze_number, state.maze_stride,
@@ -707,7 +707,7 @@ class TestRotationPersistence:
         save_path.write_text(payload)
 
         state = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(state)
+        ee.eeprom_load_config(state)
 
         assert (state.maze_number, state.maze_stride,
                 state.treas_mazerand_num, state.treas_mazerand_adder) == (5, 0, 104, 0)
@@ -719,7 +719,7 @@ class TestRotationPersistence:
         state.maze_number = 4
         state.treas_mazerand_num = 200
         state.maze_stride = 0xFF
-        ee.eeprom_save_settings(state)
+        ee.eeprom_write(state)
 
         stored = json.loads((tmp_path / "eeprom.json").read_text())["rotation"]
         assert stored == {
@@ -729,7 +729,7 @@ class TestRotationPersistence:
 
     def test_the_saved_block_names_the_four_documented_words(self, tmp_path):
         state = self._rotated(tmp_path)
-        ee.eeprom_save_settings(state)
+        ee.eeprom_write(state)
 
         stored = json.loads((tmp_path / "eeprom.json").read_text())["rotation"]
         assert sorted(stored) == sorted(ee._ROTATION_FIELDS)
@@ -737,7 +737,7 @@ class TestRotationPersistence:
 
 class TestRotationChangeDetection:
     def test_an_advanced_rotation_is_flushed(self, tmp_path):
-        """WP-15 advances the resume position as a lap wraps; that is cabinet
+        """maze_checknum advances the resume position as a lap wraps; that is cabinet
         state and has to outlive the power switch."""
         save_path = tmp_path / "eeprom.json"
         state = _persisted_state(eeprom_save_path=str(save_path), eeprom_write_timer=1)
@@ -748,7 +748,7 @@ class TestRotationChangeDetection:
 
         assert save_path.exists()
         reader = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert reader.maze_number == 63
 
     @pytest.mark.parametrize("field,value", [
@@ -766,7 +766,7 @@ class TestRotationChangeDetection:
         ee.eeprom_periodic_write(state)
 
         reader = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert getattr(reader, field) == value
 
     def test_an_unchanged_rotation_is_not_rewritten(self, tmp_path, monkeypatch):
@@ -777,7 +777,7 @@ class TestRotationChangeDetection:
         assert save_path.exists()
 
         flushes = []
-        monkeypatch.setattr(ee, "eeprom_save_settings", lambda s: flushes.append(s))
+        monkeypatch.setattr(ee, "eeprom_write", lambda s: flushes.append(s))
         state.eeprom_write_timer = 1
         ee.eeprom_periodic_write(state)
         assert flushes == []
@@ -801,7 +801,7 @@ class TestRotationChangeDetection:
         ee.eeprom_periodic_write(state)
 
         reader = _persisted_state(eeprom_save_path=str(save_path))
-        ee.eeprom_load_settings(reader)
+        ee.eeprom_load_config(reader)
         assert reader.maze_number == 77
 
 
@@ -814,7 +814,7 @@ def test_the_boot_handshake_restores_the_rotation_too(tmp_path):
     writer.maze_stride = 6
     writer.treas_mazerand_num = 112
     writer.treas_mazerand_adder = 1
-    ee.eeprom_save_settings(writer)
+    ee.eeprom_write(writer)
 
     booted = _persisted_state(eeprom_save_path=str(save_path))
     one_time_init(booted)

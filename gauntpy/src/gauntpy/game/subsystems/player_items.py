@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
-from ..constants import FIRST_PLAYABLE_SLOT, POWERUP_BIT_MASKS, POWERUP_ITEM_ID, MazeObjIds, PlayerStatus
+from ..constants import (
+    FIRST_PLAYABLE_SLOT, POWERUP_BIT_MASKS, POWERUP_ITEM_ID, MazeObjIds, PlayerStatus,
+    GSETTING_TEXT_REDUCE,
+)
 from ..low_ram import rom_object_type
 from ..playfield import pf_replace
 from ..state import NUM_PLAYERS, GameState
-from .sound import sound_play as _sound_play
-from .sound import sound_speech_play as _sound_speech_play
+from .sound import sound_play, sound_speech_play
 from .player_data import (
-    _LOW_HEALTH_THRESHOLD as _LOW_HEALTH_THRESHOLD,
-    _SPEECH_CHARNAME_TBL as _SPEECH_CHARNAME_TBL,
-    _STATE_TIMER_DISABLED as _STATE_TIMER_DISABLED,
-    _WALL_PICTURE as _WALL_PICTURE,
+    _LOW_HEALTH_THRESHOLD, SPEECH_CHARNAME_TBL,
+    _STATE_TIMER_DISABLED, _WALL_PICTURE,
+    MOVABLE_WALL_PICTURE,
+)
+from .score import dialog_first_encounter
+from .secret_rooms import (
+    TRICK_DIET, TRICK_NOFOOLED, TRICK_NOGREEDY1, TRICK_NOUSEINVUL, secret_trick_progress,
+    secret_trick_set, treasure_collected,
 )
 
 # =============================================================================
@@ -55,9 +61,9 @@ def initialize_player_temporary_power(
     player = state.players[player_index]
     player.powers |= POWERUP_BIT_MASKS[item_id]
     if obj_type == int(MazeObjIds.POWER_INVIS):
-        state.player_invis_timer[player_index] = _INVIS_TIMER_LOAD
+        state.invis_timer[player_index] = _INVIS_TIMER_LOAD
     elif obj_type == int(MazeObjIds.POWER_REPULSE):
-        state.player_repulse_timer[player_index] = (
+        state.repulse_timer[player_index] = (
             _CHARACTER_REPULSE_TIMER_INIT[player.character & 0x03]
         )
     elif obj_type == int(MazeObjIds.POWER_SUPERSHOT):
@@ -100,19 +106,6 @@ _DIALOG_FAKE_EXIT = 0x40000000      # record 30, 0x513EC
 #: illusion.  §8.2 calls hpos bits 5-4 the MOB's two software flags.
 _FAKE_EXIT_FLAG = 0x0010
 
-# Secret-room objective codes this subsystem reports progress on.  WP-15
-# (``secret_rooms.secret_trick_progress``/``secret_trick_set``) owns the counter and
-# the ``secret_trick_id`` guard; these are just the literals the ROM compares.
-_TRICK_NOGREEDY1 = 12       # 0x0C -- "don't be greedy": keys or potions
-_TRICK_NOUSEINVUL = 8       # 0x08 -- "don't use invulnerability"
-#: 0x5140A -- the fooled-by-a-fake objective, an assignment like 0x518B2.
-_TRICK_NOFOOLED = 11
-#: The food arm reports 0x0D (0x51C0C/0x51CEE).  The treasure arm's own codes
-#: -- 0x0E (0x519C2), 0x50 (0x519CE) and 0x5A (0x519DA) -- belong to the same
-#: ROM block as the count bump and are reported by ``secret_rooms.treasure_collected``.
-#: Note that WP-15's ``TRICK_NOGREEDY2 = 13``/``TRICK_DIET = 14`` comments read
-#: the other way round from the ROM's compares; these follow the ROM.
-_TRICK_FOOD = 0x0D
 #: Objective codes from the 0x50-0x5D band rather than the 1-17 trick
 #: numbering.  The hidden pot answers to two of them (0x518FA/0x51908), and in
 #: every such case the alternatives share one ``addq.b #1``.
@@ -156,21 +149,6 @@ _PICKUP_SCORE_POPUP_TYPES = (
 #: 0x4B0 frames (0x51C68/0x5166E).
 _POISON_DAMAGE = 0x32
 _DIZZY_TIMER_LOAD = 0x4B0
-_GAME_SETTINGS_REDUCE_TEXT = 0x0400
-
-
-# ROM: adapter game:0x4C440 | Delegation boundary for dialog_first_encounter; the implementing body is score.dialog_first_encounter.
-def _dialog(state: GameState, player_index: int, mask: int,
-            value: int = 0) -> None:
-    """``dialog_first_encounter`` (0x4C440) -- WP-14's real message box.
-
-    A cross-subsystem call, because score.py owns the record text, the one-shot
-    flags, the box geometry and the speech, and its ``dialog_timer`` is what
-    gates the gameplay band for the frames the box is up (§10.4).
-    """
-    from . import score
-
-    score.dialog_first_encounter(state, player_index, mask, value)
 
 
 # ROM: part game:0x511AC | Coalesces poison-food and poison-potion arms within the same tile-interaction entry; not a merger of separate callables.
@@ -181,60 +159,13 @@ def _poisoned(state: GameState, player_index: int) -> None:
     the dizzy countdown, speak a character-random hurt line, and show record 13
     with 50 as its interpolated value.
     """
-    from .player_lifecycle import (
-        _play_random_character_voice as _play_random_character_voice,
-    )
+    from .player_lifecycle import _play_random_character_voice
 
     player = state.players[player_index]
     player.health = max(0, player.health - _POISON_DAMAGE)   # 0x51C4A/0x51C5A
-    state.player_dizzy_timer[player_index] = _DIZZY_TIMER_LOAD  # 0x51C68
+    state.dizzy_timer[player_index] = _DIZZY_TIMER_LOAD  # 0x51C68
     _play_random_character_voice(state, player.character)
-    _dialog(state, player_index, _DIALOG_POISONED, _POISON_DAMAGE)
-
-
-# ROM: helper | Python delegation shim to the parameterized secret-task progress helper; no separate ROM progress callable.
-def _secret_trick_progress(state: GameState, player_index: int,
-                           trick_id: int, amount: int = 1) -> None:
-    """WP-15's ``secret_rooms.secret_trick_progress`` -- the ``addq.b #1`` hook shape.
-
-    Every progress site in the ROM is ``cmpi.b #<trick>,secret_trick_id`` followed
-    by a bump of that player's ``secret_tricks_flags`` byte, so the guard lives
-    in WP-15's routine and the call sites here stay one line each.
-    """
-    from .secret_rooms import secret_trick_progress
-
-    secret_trick_progress(state, player_index, trick_id, amount)
-
-
-# ROM: helper | Python delegation shim to the parameterized secret-task assignment helper; no separate ROM setter callable.
-def _secret_trick_set(state: GameState, player_index: int,
-                      trick_id: int, value: int) -> None:
-    """WP-15's ``secret_rooms.secret_trick_set`` -- the ``move.b #n`` hook shape."""
-    from .secret_rooms import secret_trick_set
-
-    secret_trick_set(state, player_index, trick_id, value)
-
-
-# ROM: part game:0x511AC | Delegated treasure-credit/progress arm at 0x519C2-0x519F8; the extracted counter writes are owned by secret_rooms.treasure_collected.
-def _treasure_collected(state: GameState, player_index: int) -> None:
-    """0x519F0-0x519F8 -- credit one treasure to the player who took it.
-
-    ``player_treascount`` (0x904A50) is the treasure factor of the per-player
-    level-end bonus (0x4D57E), so a pickup has to name its collector rather than
-    only bumping the level total.  WP-15 owns that counter and exposes
-    ``secret_rooms.treasure_collected`` as its single write site.
-
-    Function-local import for the same reason ``player_exit_sequence`` uses one:
-    exits.py re-enters this module for the post-transition respawn.
-
-    0x519C2/0x519CE/0x519DA -- the three objective codes that share the
-    ``addq.b #1`` at 0x519EC -- are part of the same ROM block and are reported
-    by ``secret_rooms.treasure_collected`` itself, so this arm must not repeat them or
-    a "collect six treasures" task would finish in three pickups.
-    """
-    from .secret_rooms import treasure_collected
-
-    treasure_collected(state, player_index)
+    dialog_first_encounter(state, player_index, _DIALOG_POISONED, _POISON_DAMAGE)
 
 
 # ROM: direct game:0x5E80C | Wall-marker sweep and exit conversion boundary; MOB placement remains a callee.
@@ -253,7 +184,7 @@ def maze_convert_walls_to_exits(state: GameState) -> int:
     one slot was converted, else 0 (§08 known-issues: this routine returns an
     ordinary 1, not -1).
     """
-    from ..maze import _place_one, set_cell_descriptor
+    from ..maze import _place_one, refresh_tile_visual
 
     converted = 0
     for slot in range(FIRST_PLAYABLE_SLOT, 0x400):
@@ -261,11 +192,11 @@ def maze_convert_walls_to_exits(state: GameState) -> int:
         if picture == _WALL_PICTURE:
             if state.mobs.obj_type(slot) == int(MazeObjIds.FORCEFIELDHUB):
                 continue          # 0x5E844: forcefields survive the escape
-        elif picture != _MOVABLE_WALL_PICTURE:
+        elif picture != MOVABLE_WALL_PICTURE:
             continue
 
         _place_one(state, slot, int(MazeObjIds.EXIT))
-        set_cell_descriptor(state, slot, int(MazeObjIds.EXIT))
+        refresh_tile_visual(state, slot, int(MazeObjIds.EXIT))
         converted = 1
 
         # The ROM releases the VBLANK semaphore every 64 slots (0x5E828) so a
@@ -279,39 +210,19 @@ def maze_convert_walls_to_exits(state: GameState) -> int:
 # Door helper (only call site: main_move_players at 0x4ACFC)
 # =============================================================================
 
-# ROM: adapter game:0x47FAC | Compatibility delegation to maze_objects.open_timed_doors, which now owns the actual sweep body.
-def open_timed_doors(state: GameState) -> None:
-    """0x47FAC -- remove every DOOR_HORIZ/DOOR_VERT and play sound 0x12.
-
-    Called once per level when the door-idle threshold is exceeded (§4.1
-    post-loop).  Sole call site at 0x4ACFC, within main_move_players -- which
-    is why the entry point lives here even though the sweep itself is
-    living-maze work.  The body is WP-11's ``maze_objects.open_timed_doors``:
-    the two were byte-for-byte the same routine, and one of them had to go.
-
-    That implementation carries the two details worth keeping: the ROM sweeps
-    MOB slots directly rather than walking the depth chain, and it plays
-    "Doors Open" **only when it actually removed something** (the flag test at
-    0x47FF0 gates the ``pea.l $12`` at 0x47FF4).
-    """
-    from .maze_objects import open_timed_doors as _open_timed_doors
-
-    _open_timed_doors(state)
-
-
 # ROM: merged game:0x51E80,game:0x51FAE,game:0x5207C | Door-front initializer includes both immediate vertical/horizontal endpoint scanners inline; main_open_doors remains an ordinary callee.
 def door_open_start(state: GameState, door_slot: int, player_index: int) -> None:
     """0x51E80 -- start the two opening fronts for a door a key just unlocked.
 
     The ROM gives every player its own pair of the eight front channels at
-    ``door_endpoint_pos``/``door_endpoint_dir`` (0x904A76/0x904A86), indexed
+    ``door_open_start`` (0x904A76/0x904A86, ``door_endpoint_pos``/``_dir`` here), indexed
     ``player * 2`` and ``player * 2 + 1``, seeds both with the door's own cell,
     and points them in opposite directions along the door line: up/down for a
     vertical door (0x51ED4/0x51EE2) and left/right for a horizontal one
     (0x51F20/0x51F30).  It then calls ``main_open_doors`` (0x51F9E) so the
     first cell of each front opens on the same frame.
 
-    Both the front records and their animator belong to WP-11, so this only
+    Both the front records and their animator belong to maze_objects.py, so this only
     seeds them and hands over; the picture ranges that decide how far a front
     travels stay that module's business.
     """
@@ -368,9 +279,7 @@ def _door_unlock(state: GameState, door_slot: int, player_index: int) -> None:
     The shared interaction tail removes the touched MOB at 0x51E64-0x51E6A,
     after the fronts have advanced. Neither removal redraws adjacent doors.
     """
-    from .player_lifecycle import (
-        player_inv_update as player_inv_update,
-    )
+    from .score import player_inv_update
 
     player = state.players[player_index]
     state.escape_timer = 0                          # 0x51DAE: clr.w (a3)
@@ -380,7 +289,7 @@ def _door_unlock(state: GameState, door_slot: int, player_index: int) -> None:
     from .maze_objects import _remove_door_slot
 
     _remove_door_slot(state, door_slot)
-    _sound_play(state, 0x12)                        # 0x51DDE: "Doors Open"
+    sound_play(state, 0x12)                        # 0x51DDE: "Doors Open"
     _tile_taken(state, player_index)
 
 
@@ -395,15 +304,9 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
     Each branch clears the escape timer (0x9048C6, ``a3`` here) itself; a taken
     tile leaves through ``_take_tile``.
     """
-    from .player_lifecycle import (
-        player_inv_update as player_inv_update,
-    )
-    from .player_transport import (
-        player_tport as player_tport,
-    )
-    from .level_transitions import (
-        player_exit_sequence as player_exit_sequence,
-    )
+    from .score import player_inv_update
+    from .player_transport import player_tport
+    from .level_transitions import player_exit_sequence
     from .score import player_add_score_with_mult
 
     player = state.players[player_index]
@@ -417,9 +320,11 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         # 0x5124C: the trigger becomes floor, then every matching trigger and
         # its type-7/8/9 wall group is dropped by maze_place_object_types.
         pf_replace(state, tile_mob_slot, int(MazeObjIds.TILE_FLOOR))    # 0x51254
-        if _drop_trap_walls(state, obj_type):
-            _sound_play(state, 0x27)
-        _dialog(state, player_index, _DIALOG_TRAP)
+        from ..maze import maze_place_object_types
+
+        if maze_place_object_types(state, obj_type):
+            sound_play(state, 0x27)
+        dialog_first_encounter(state, player_index, _DIALOG_TRAP)
         _tile_contact_progress(state, player_index)
         return -1
 
@@ -433,12 +338,12 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
             else:
                 stun_add = 120
                 sound_id = 0x32
-            _sound_play(state, sound_id)
+            sound_play(state, sound_id)
             player.stundelay += stun_add
             state.death_touch_timer[player_index] = -player.stundelay
             state.player_fighting_dir[player_index] = 0
             player.hurt_cooldown = 0x12
-        _dialog(state, player_index, _DIALOG_STUN_FLOOR)
+        dialog_first_encounter(state, player_index, _DIALOG_STUN_FLOOR)
         _tile_contact_progress(state, player_index)
         return -1
 
@@ -463,9 +368,9 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         # record, and satisfies the "don't be fooled" objective -- but does not
         # exit.  The playfield descriptor remains an exit-shaped illusion.
         if state.mobs.hpos[tile_mob_slot] & _FAKE_EXIT_FLAG:
-            _dialog(state, player_index, _DIALOG_FAKE_EXIT)   # 0x513F8
+            dialog_first_encounter(state, player_index, _DIALOG_FAKE_EXIT)   # 0x513F8
             state.mobs.unlink_and_clear(tile_mob_slot)        # 0x51404
-            _secret_trick_set(state, player_index, _TRICK_NOFOOLED, 1)
+            secret_trick_set(state, player_index, TRICK_NOFOOLED, 1)
             return -1
         # The tile's obj_type *is* the ROM exit_type (EXIT=0x10, EXITTO6=0x11).
         # The record stays, so the tile counts as unhandled (0x51E60).
@@ -478,9 +383,9 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
     # ── Key ───────────────────────────────────────────────────────────────────
     if obj_type == int(MazeObjIds.KEY):
         if player.keysnum + player.potionsnum >= 12:
-            _dialog(state, player_index, _DIALOG_INVENTORY_FULL)
+            dialog_first_encounter(state, player_index, _DIALOG_INVENTORY_FULL)
             if any(
-                candidate.status == int(PlayerStatus.ALIVE_HERE)
+                candidate.status == int(PlayerStatus.ALIVEHERE)
                 and candidate.health >= 0
                 and candidate.keysnum < 12
                 for candidate in state.players
@@ -490,9 +395,9 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
             _take_tile(state, tile_mob_slot, player_index)
             return -1
         # 0x514D4: a key counts against "don't be greedy" (keys or potions).
-        _secret_trick_progress(state, player_index, _TRICK_NOGREEDY1)
+        secret_trick_progress(state, player_index, TRICK_NOGREEDY1)
         state.escape_timer = 0                          # 0x514EA: clr.w (a3)
-        _sound_play(state, 0x13)                        # 0x514EC/0x514F2
+        sound_play(state, 0x13)                        # 0x514EC/0x514F2
         # 0x514F4-0x514FE: a key is worth 100, through the same
         # multiplier-aware award the treasure arm uses.
         player_add_score_with_mult(state, player_index, _KEY_SCORE)
@@ -521,7 +426,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         else:
             player.keysnum = (player.keysnum + 1) & 0xFF        # 0x51528
         player_inv_update(state, player_index)          # 0x51610
-        _dialog(state, player_index, _DIALOG_KEYS)      # 0x51620, record 3
+        dialog_first_encounter(state, player_index, _DIALOG_KEYS)      # 0x51620, record 3
         _take_tile(state, tile_mob_slot, player_index)
         return -1
 
@@ -535,13 +440,13 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
             _poisoned(state, player_index)              # 0x51644-0x516C8; no redraw bit
         else:
             # 0x516E0: a good potion cures the dizziness first, even one too many to carry.
-            state.player_dizzy_timer[player_index] = 0
+            state.dizzy_timer[player_index] = 0
             if player.keysnum + player.potionsnum >= 12:
-                _dialog(state, player_index, _DIALOG_INVENTORY_FULL)
+                dialog_first_encounter(state, player_index, _DIALOG_INVENTORY_FULL)
                 if (
                     obj_type != int(MazeObjIds.POT_INVULN)
                     or any(
-                        candidate.status == int(PlayerStatus.ALIVE_HERE)
+                        candidate.status == int(PlayerStatus.ALIVEHERE)
                         and candidate.health >= 0
                         and candidate.keysnum < 12
                         for candidate in state.players
@@ -551,12 +456,12 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
                 _take_tile(state, tile_mob_slot, player_index)
                 return -1
             player.potionsnum = (player.potionsnum + 1) & 0xFF
-            _sound_play(state, 0x26)                    # 0x51778
+            sound_play(state, 0x26)                    # 0x51778
             player_inv_update(state, player_index)      # 0x51786
-            _dialog(state, player_index, _DIALOG_SAVE_POTIONS)  # 0x51796, rec 5
+            dialog_first_encounter(state, player_index, _DIALOG_SAVE_POTIONS)  # 0x51796, rec 5
             # 0x5179C: the good-potion path only -- a *poisoned* potion is
             # never picked up, so it cannot make the player greedy.
-            _secret_trick_progress(state, player_index, _TRICK_NOGREEDY1)
+            secret_trick_progress(state, player_index, TRICK_NOGREEDY1)
         # Both records resist shots differently, but both disappear on pickup.
         _take_tile(state, tile_mob_slot, player_index)
         return -1
@@ -571,7 +476,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         # 0x4C762: an already-owned bit makes the grant return 0 without
         # re-ORing or repeating the speech, but the arm's own side-effects
         # below still run -- a second invisibility potion re-arms the timer.
-        _player_give_item(state, player_index, obj_type)
+        player_give_item_with_message(state, player_index, POWERUP_ITEM_ID[obj_type])
         initialize_player_temporary_power(state, player_index, obj_type)
         if obj_type == int(MazeObjIds.POWER_INVULN):
             # 0x5189E arms ``invuln_timer`` (0x905F40), the word that blocks
@@ -582,8 +487,8 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
             # tell.  Unlike every other trick site it *assigns* 1 rather than
             # bumping (0x518C8 ``move.b #$1``), so picking up a second one
             # cannot push the byte past the value the check expects.
-            _secret_trick_set(state, player_index, _TRICK_NOUSEINVUL, 1)
-        _sound_play(state, 0x26)                     # 0x5187A/0x51834/0x518A8
+            secret_trick_set(state, player_index, TRICK_NOUSEINVUL, 1)
+        sound_play(state, 0x26)                     # 0x5187A/0x51834/0x518A8
         state.escape_timer = 0                       # 0x51882: clr.w (a3)
         # 0x51884 joins the shared tail at 0x51626, past the keys arm's redraw:
         # a power-up never redraws the inventory panel itself.
@@ -601,14 +506,14 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         granted = (
             picture >= 0xA728
             and (picture - 0xA728) % 4 == 0
-            and _player_give_item_id(state, player_index, item_id)
+            and player_give_item_with_message(state, player_index, item_id)
         )
         # 0x518FA/0x51908: two *task* codes share this site, either of which
         # bumps the byte (0x51904 ``beq`` falls into the same ``addq.b #1``).
         # These are objective codes from the 0x50-0x5D band, not the 1-17
         # trick numbering, so they are passed as literals.
-        _secret_trick_progress(state, player_index, _TASK_HIDDENPOT_A)
-        _secret_trick_progress(state, player_index, _TASK_HIDDENPOT_B)
+        secret_trick_progress(state, player_index, _TASK_HIDDENPOT_A)
+        secret_trick_progress(state, player_index, _TASK_HIDDENPOT_B)
         if not granted:
             if player.keysnum + player.potionsnum < 12:
                 player.potionsnum = (player.potionsnum + 1) & 0xFF
@@ -618,7 +523,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
                 granted = True
         if not granted:
             return 0
-        _sound_play(state, 0x26)
+        sound_play(state, 0x26)
         state.escape_timer = 0                          # 0x5198C: clr.w (a3)
         _take_tile(state, tile_mob_slot, player_index)
         player_inv_update(state, player_index)
@@ -638,7 +543,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         return -1
 
     # ── Treasure ──────────────────────────────────────────────────────────────
-    # Each treasure collected is credited to its collector through WP-15's
+    # Each treasure collected is credited to its collector through
     # ``treasure_collected`` (the ROM's write site at 0x519F0-0x519F8), which
     # bumps ``player_treascount``.
     #
@@ -647,7 +552,7 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
     # no multiplier, sound, score, redraw bit or escape-timer clear, because
     # the bonus screen pays for the collected count instead.
     if obj_type == int(MazeObjIds.TREASURE):
-        _treasure_collected(state, player_index)
+        treasure_collected(state, player_index)
         if state.mazenum_current not in _TREASURE_ROOM_MAZES:
             _treasure_award(state, player_index, 100)
         _take_tile(state, tile_mob_slot, player_index)      # 0x51E6A
@@ -665,10 +570,10 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         if streak[player_index]:
             streak[player_index] = (streak[player_index] + 1) & 0xFF        # 0x51B00
             if streak[player_index] == 10 and state.level_players_active > 1:
-                _sound_speech_play(
-                    state, _SPEECH_CHARNAME_TBL[(player.character & 0x03) + player_index * 4],
+                sound_speech_play(
+                    state, SPEECH_CHARNAME_TBL[(player.character & 0x03) + player_index * 4],
                 )                                                          # 0x51B1E-0x51B42
-                _sound_speech_play(state, 0x9F)                             # 0x51B48
+                sound_speech_play(state, 0x9F)                             # 0x51B48
         else:
             for index in range(len(streak)):                                # 0x51B58-0x51B6C
                 streak[index] = 0
@@ -687,12 +592,12 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
                     state, tile_mob_slot, _PICKUP_SCORE_POPUP_TYPES[adaptive_index],
                 )
             player.health += health_gain
-            state.player_dizzy_timer[player_index] = 0  # 0x51CDA
-            _dialog(state, player_index, _DIALOG_FOOD)  # 0x51CDE, record 0
+            state.dizzy_timer[player_index] = 0  # 0x51CDA
+            dialog_first_encounter(state, player_index, _DIALOG_FOOD)  # 0x51CDE, record 0
             # The diet trick counts random food (0x51C0C) and wholesome food (0x51CEE),
             # each right after its dialog. Poisoned food does not count: its path
             # (0x51C3E-0x51CBE) goes to the shared tail without the bump.
-            _secret_trick_progress(state, player_index, _TRICK_FOOD)
+            secret_trick_progress(state, player_index, TRICK_DIET)
         # 0x51D06 is the shared tail; poison joins it at 0x51CBE.
         # 0x51D06-0x51D32: once the player is back at 200 or more the
         # low-health machinery is stood down -- the cadence timer takes its
@@ -707,9 +612,9 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
         # lines instead of the eating sound.
         if state.getrandom(0x20) > 0x1D:
             lines = _FOOD_SPEECH_IDS[player.character & 0x03]
-            _sound_play(state, lines[state.getrandom(len(lines))])
+            sound_play(state, lines[state.getrandom(len(lines))])
         else:
-            _sound_play(state, 0x0D)
+            sound_play(state, 0x0D)
         state.escape_timer = 0                           # 0x51D96: clr.w (a3)
         # "Non-destructible" means shots cannot destroy it; collect() deletes
         # both food types after a successful pickup.
@@ -737,14 +642,6 @@ def player_tile_interact(state: GameState, tile_mob_slot: int,
     return 0  # unhandled tile type
 
 
-# ROM: adapter game:0x5E7A6 | Delegates the trap-family replacement boundary to maze.maze_place_object_types.
-def _drop_trap_walls(state: GameState, trap_type: int) -> bool:
-    """0x5E7A6 -- replace this trap's remaining triggers and wall group."""
-    from ..maze import maze_place_object_types
-
-    return maze_place_object_types(state, trap_type)
-
-
 # ROM: part game:0x511AC | Shared taken-tile tail at 0x51E36-0x51E72: hero proximity, idle timer, then the record's removal.
 def _take_tile(state: GameState, slot: int, player_index: int) -> None:
     _tile_taken(state, player_index)
@@ -770,11 +667,11 @@ def _tile_contact_progress(state: GameState, player_index: int) -> None:
     dragon_player_proximity(state, state.players[player_index].mob_slot)
 
 
-# ROM: adapter game:0x4C72A | Converts Python object types to the ROM item-index argument and delegates to _player_give_item_id.
-def _player_give_item(state: GameState, player_index: int, obj_type: int) -> bool:
-    """0x4C72A ``player_give_item_with_message`` -- OR one power bit in.
+# ROM: direct game:0x4C72A | Owned-bit guard, power OR, one-shot latch and speech, with the box in score.powerup_box_draw and powerup_box_finish.
+def player_give_item_with_message(state: GameState, player_index: int, item_id: int) -> bool:
+    """0x4C72A -- OR one power bit in, and announce it.
 
-    Verified body: the power-up ID indexes ``powerup_bit_masks`` (0x59B64,
+    ``item_id`` (0-11) indexes ``powerup_bit_masks`` (0x59B64,
     ``constants.POWERUP_BIT_MASKS``); if the player already owns that bit the
     routine returns 0 without touching anything (0x4C762), otherwise it ORs the
     mask into ``player_powers`` (0x4C77C) and, for the high-byte pickups, raises
@@ -785,14 +682,6 @@ def _player_give_item(state: GameState, player_index: int, obj_type: int) -> boo
     whose timer freezes the gameplay band like any other box. Returns True when
     the bit was newly granted.
     """
-    return _player_give_item_id(state, player_index, POWERUP_ITEM_ID[obj_type])
-
-
-# ROM: direct game:0x4C72A | Current defining power-grant body: owned-bit guard, power OR, one-shot latch and speech, with the box in score.powerup_box_draw; legacy players.player_give_item_with_message does not exist.
-def _player_give_item_id(
-    state: GameState, player_index: int, item_id: int,
-) -> bool:
-    """0x4C72A for a caller that already decoded the 0-11 item ID."""
     mask = POWERUP_BIT_MASKS[item_id]
     player = state.players[player_index]
     if player.powers & mask:                 # 0x4C760-0x4C766
@@ -807,11 +696,11 @@ def _player_give_item_id(
     powerup_box_draw(state, player_index, item_id)
     speech = _POWERUP_SPEECH_IDS[item_id]
     if speech:
-        if not state.game_settings & _GAME_SETTINGS_REDUCE_TEXT:
+        if not state.game_settings & GSETTING_TEXT_REDUCE:
             index = (player.character & 0x03) + player_index * 4
-            _sound_speech_play(state, _SPEECH_CHARNAME_TBL[index])  # 0x4C8AE
-            _sound_speech_play(state, 0x8D)                         # 0x4C8F8
-        _sound_speech_play(state, speech)                           # 0x4C940
+            sound_speech_play(state, SPEECH_CHARNAME_TBL[index])  # 0x4C8AE
+            sound_speech_play(state, 0x8D)                         # 0x4C8F8
+        sound_speech_play(state, speech)                           # 0x4C940
     powerup_box_finish(state)
     return True
 
@@ -822,7 +711,7 @@ def _treasure_award(state: GameState, player_index: int, value: int) -> None:
     from .score import player_add_score_with_mult
 
     _treasure_bonus_multiplier(state, player_index)
-    _sound_play(state, 0x26)                                # 0x51AB0
+    sound_play(state, 0x26)                                # 0x51AB0
     player_add_score_with_mult(state, player_index, value)  # 0x51AC4
     state.health_dirty[player_index] = 1                    # 0x51ACE
     state.escape_timer = 0                                  # 0x51882
@@ -870,6 +759,3 @@ def _treasure_bonus_multiplier(state: GameState, player_index: int) -> None:
         victim.bonusmult = (victim.bonusmult - 1) & 0xFFFF  # 0x51A96
         state.health_dirty[other] = 1                      # 0x51AA2
 
-# Movable-wall base picture (§18); maze_convert_walls_to_exits recognises it
-# alongside the 0x8000 marker (ROM 0x5E832).
-_MOVABLE_WALL_PICTURE = 0x20F6

@@ -1,13 +1,12 @@
-"""WP-21 sub-deliverable 1 -- reusable contract-CSV checking infrastructure.
+"""Reusable contract-CSV checking infrastructure.
 
 ``test_mainloop.py`` already proved the shape: parse something transcribed
 into Python, load the matching CSV under ``doc/generated/``, and diff them so
 drift fails a test instead of rotting silently. That module hard-codes the
 diff for exactly one CSV (the call order). This module generalizes the two
 reusable halves -- *load a contract CSV* and *diff a transcribed table
-against it* -- so a future work package (WP-5 through WP-17, mostly) can drop
-a five-line test into its own ``test_<name>.py`` the moment it transcribes a
-ROM table into a Python dict, list, or enum:
+against it* -- so a ROM table transcribed into a Python dict, list, or enum
+can be checked by a five-line test:
 
     from .contracts import assert_table_matches_contract, contract_map, load_contract_csv
 
@@ -16,12 +15,8 @@ ROM table into a Python dict, list, or enum:
         expected = contract_map(rows, key_col="name", value_col="value", value_fn=parse_int)
         assert_table_matches_contract(MY_TRANSCRIBED_TABLE, expected, table_name="my_table")
 
-Most of ``doc/generated/*.csv`` pairs with a work package that has not landed
-yet -- there is no Python table to check most of them against. See
-``test_contracts.py`` for two worked examples against what actually exists
-today (WP-18's sound-command constants and ``mainloop.py``'s ROM address
-comments), which is the point: this module is dead weight until a package
-lands, and then it is a five-line test.
+See ``test_contracts.py`` for two examples: sound.py's command constants and
+``mainloop.py``'s ROM address comments.
 """
 
 from __future__ import annotations

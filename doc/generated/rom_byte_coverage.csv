@@ -94,7 +94,7 @@ start,end_inclusive,size_bytes,classification,rom_flags,catalog_rows,confidence
 0x56F5C,0x56FA7,76,named_rom_range,dead_slapstic_verify_suffix,dead_slapstic_verify_suffix,Verified
 0x56FA8,0x56FFF,88,named_rom_range,pad_56fa8,pad_56fa8,Verified
 0x57000,0x57001,2,named_rom_range,residue_word_57000,residue_word_57000,Verified
-0x57002,0x57011,16,named_rom_range,character_announcement_speech_ptrs,Per-player character announcement speech IDs (ROM pointer table),Verified
+0x57002,0x57011,16,named_rom_range,coin_slot_sounds,coin_slot_sounds,Verified
 0x57012,0x57045,52,named_rom_range,random_maze_flags,get_random_maze_flags,Verified
 0x57046,0x5704D,8,named_rom_range,slapstic_bitwise_addr_a,slapstic_bitwise_addr_a,Verified
 0x5704E,0x57055,8,named_rom_range,slapstic_bitwise_addr_b,slapstic_bitwise_addr_b,Verified
@@ -154,7 +154,7 @@ start,end_inclusive,size_bytes,classification,rom_flags,catalog_rows,confidence
 0x578C2,0x578D9,24,named_rom_range,shot_counter_reload,shot_counter_reload,Verified
 0x578DA,0x578E9,16,named_rom_range,random_item_group_ptrs,random_item_group_ptrs,Verified
 0x578EA,0x578F1,8,named_rom_range,random_item_group_counts,random_item_group_counts,Verified
-0x578F2,0x57909,24,named_rom_range,score_spin_picture_cycle,score_spin_picture_cycle,Verified
+0x578F2,0x57909,24,named_rom_range,tport_transition_pictures,tport_transition_pictures,Verified
 0x5790A,0x57919,16,named_rom_range,start_game_player_count_sounds,start_game_player_count_sounds,Verified
 0x5791A,0x57931,24,named_rom_range,random_item_group_values,random_item_group_values,Verified
 0x57932,0x57941,16,named_rom_range,player_transition_sound_ids,player_transition_sound_ids,Verified
@@ -164,7 +164,7 @@ start,end_inclusive,size_bytes,classification,rom_flags,catalog_rows,confidence
 0x5796E,0x57979,12,named_rom_range,later_level_speech_choices,later_level_speech_choices,Verified
 0x5797A,0x57989,16,named_rom_range,character_lowhealth_speech,character_lowhealth_speech,Verified
 0x5798A,0x579AD,36,named_rom_range,generator_spawn_object_type,generator_spawn_object_type,Verified
-0x579AE,0x579D1,36,named_rom_range,generator_spawn_vpos_correction,generator_spawn_vpos_correction,Verified
+0x579AE,0x579D1,36,named_rom_range,generator_spawn_tier_penalty,generator_spawn_tier_penalty,Verified
 0x579D2,0x579E1,16,named_rom_range,death_potion_score_table,death_potion_score_table,Verified
 0x579E2,0x579F1,16,named_rom_range,death_potion_popup_type_table,death_potion_popup_type_table,Verified
 0x579F2,0x57A2D,60,named_rom_range,score_popup_picture_table,score_popup_picture_table,Verified
@@ -329,9 +329,9 @@ start,end_inclusive,size_bytes,classification,rom_flags,catalog_rows,confidence
 0x5BA6C,0x5BA6D,2,named_rom_range,logo_bright_min,logo_bright_min,Verified
 0x5BA6E,0x5BA6F,2,named_rom_range,logo_bright_max,logo_bright_max,Verified
 0x5BA70,0x5BAAF,64,named_rom_range,forcefield_gfx_ptrs,forcefield_gfx_ptrs,Verified
-0x5BAB0,0x5BABF,16,named_rom_range,shot_reflect_hdelta,shot_reflect_hdelta,Verified
-0x5BAC0,0x5BACF,16,named_rom_range,shot_reflect_vdelta,shot_reflect_vdelta,Verified
-0x5BAD0,0x5BADF,16,named_rom_range,shot_reflect_sound_tbl,shot_reflect_sound_tbl,Verified
+0x5BAB0,0x5BABF,16,named_rom_range,player_shot_spawn_h_offset,player_shot_spawn_h_offset,Verified
+0x5BAC0,0x5BACF,16,named_rom_range,player_shot_spawn_v_offset,player_shot_spawn_v_offset,Verified
+0x5BAD0,0x5BADF,16,named_rom_range,player_shot_sound_ids,player_shot_sound_ids,Verified
 0x5BAE0,0x5BBDF,256,named_rom_range,floor_desc_base,floor_desc_base,Verified
 0x5BBE0,0x5C89F,3264,named_rom_range,wall_desc_blocks,wall_desc_blocks,Verified
 0x5C8A0,0x5C8A7,8,named_rom_range,floor_type10_desc,floor_type10_desc,Verified

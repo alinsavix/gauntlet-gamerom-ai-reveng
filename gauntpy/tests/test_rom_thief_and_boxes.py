@@ -21,7 +21,7 @@ from gauntpy.game.subsystems.camera import scroll_to_slot
 from gauntpy.game.subsystems.exits import main_exit_move
 from gauntpy.game.subsystems.level_transitions import player_exit_sequence
 from gauntpy.game.subsystems.monster_contact import _it_tag
-from gauntpy.game.subsystems.player_items import _player_give_item_id
+from gauntpy.game.subsystems.player_items import player_give_item_with_message
 from gauntpy.game.subsystems.player_lifecycle import player_start_inner
 from hero_step import step_hero
 from gauntpy.game.subsystems.score import (
@@ -66,10 +66,10 @@ def _state(slot: int = _HERO, character: int = 0, index: int = 0, settings: int 
 
 def _place_hero(state: GameState, index: int, slot: int, character: int = 0) -> None:
     player = state.players[index]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.character = character
     player.mob_slot = slot
-    player.health, player.coin_count = 500, 1
+    player.health, player.coincount = 500, 1
     state.mobs.create(
         slot, tile=0x1E0D, hpos=(((slot & 0x1F) * 16 - 4) << 7) | (0x0C + index),
         vpos=native_v((slot >> 5) * 16) << 7,
@@ -181,7 +181,7 @@ def test_a_power_up_box_matches_the_rom(character, index, item, settings):
     sounds = _sounds(machine)
     result = machine.call(0x4C72A, index, item, count=500_000)
     assert machine.halted and result == 1
-    assert _player_give_item_id(state, index, item)
+    assert player_give_item_with_message(state, index, item)
     assert _alpha(machine) == state.alpha_ram
     assert machine.r16(0x904A9E) == state.dialog_timer
     assert machine.r16(0x9048E0 + 2 * index) == state.players[index].powers
@@ -196,7 +196,7 @@ def test_a_power_up_retires_an_open_box_like_the_rom():
     machine.call(0x4C72A, 0, 0, count=500_000)
     assert machine.halted
     dialog_first_encounter(state, 0, 1 << 20, 0)
-    _player_give_item_id(state, 0, 0)
+    player_give_item_with_message(state, 0, 0)
     assert _alpha(machine) == state.alpha_ram
 
 
@@ -206,7 +206,7 @@ def test_a_second_grant_of_a_once_only_power_shows_no_box():
     machine = _rom(state)
     sounds = _sounds(machine)
     assert machine.call(0x4C72A, 0, 6, count=500_000) == 1
-    assert _player_give_item_id(state, 0, 6)
+    assert player_give_item_with_message(state, 0, 6)
     assert machine.r16(0x904A9E) == state.dialog_timer == 0
     assert sounds == state.sound_log == []
 
@@ -223,7 +223,7 @@ def test_the_demo_ending_with_a_box_up_matches_the_rom(box_open):
     hero = state.players[0]
     state.mobs.unlink_and_clear(hero.mob_slot)
     hero.mob_slot = 0
-    hero.status = int(PlayerStatus.ALIVE_NEXT)
+    hero.status = int(PlayerStatus.ALIVENEXT)
     state.level_players_active = 0
     state.attract_timer = 300
     machine = _rom(state)
@@ -234,7 +234,7 @@ def test_the_demo_ending_with_a_box_up_matches_the_rom(box_open):
         for address, value in ((0x904A9A, state.dialog_box_width), (0x904A9C, state.dialog_box_height),
                                (0x904AA0, state.dialog_box_column)):
             machine.w16(address, value)
-        machine.cpu.mem_write(0x904A96, struct.pack(">I", state.dialog_pos_ptr))
+        machine.cpu.mem_write(0x904A96, struct.pack(">I", state.ptr_dialog_pos))
     reached = machine.count_calls(0x480D4)
     machine.call(0x4800C, count=2_000_000)
     assert machine.halted, machine.fault_pc
@@ -352,7 +352,7 @@ def _thief_on_level(state: GameState, mode: int = 0) -> None:
     state.thief_mode = mode
     state.thief_victim = 0
     state.thief_enter_time = -1
-    state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
+    state.tport_frame_counter = -1          # parked, as a deployment leaves it (0x4DFA2)
 
 
 @pytest.mark.parametrize("fields", [
@@ -452,7 +452,7 @@ def test_the_thief_arriving_matches_the_rom(offset, mode):
     state.thief_victim = 0
     state.thief_start_location = start
     state.thief_enter_time = 0
-    state.thief_tport_timer = 5
+    state.tport_frame_counter = 5
     machine = _rom(state)
     sounds = _sounds(machine)
     machine.call(0x4DEB8, count=500_000)
@@ -460,7 +460,7 @@ def test_the_thief_arriving_matches_the_rom(offset, mode):
     main_start_thief(state)
     assert machine.r16(0x904B9E) == state.thief_enter_time & 0xFFFF
     assert machine.r16(0x904BA4) == state.thief_current_pos
-    assert machine.r16(0x904BD6) == state.thief_tport_timer & 0xFFFF
+    assert machine.r16(0x904BD6) == state.tport_frame_counter & 0xFFFF
     assert machine.picture(start) == state.mobs.picture[start]
     assert machine.hpos(start) == state.mobs.hpos[start]
     assert machine.vpos(start) == state.mobs.vpos[start]
@@ -552,7 +552,7 @@ def test_setting_up_the_thief_matches_the_rom(heroes):
 _THIEF_WORDS = {
     "thief_mode": 0x904BA0, "thief_previous_pos": 0x904BA2, "thief_current_pos": 0x904BA4,
     "thief_next_pos": 0x904BA6, "thief_enter_time": 0x904B9E, "thief_direction": 0x904B9C,
-    "thief_collision_direction_code": 0x904BB8, "thief_stolen_item": 0x904BBC,
+    "thief_collision_direction_code": 0x904BB8, "thief_anim_counter": 0x904BBC,
 }
 
 
@@ -585,7 +585,7 @@ def _off_anchor_thief(seed: int) -> GameState:
     state.thief_start_location = (5 << 5) | 5
     state.thief_mode = rng.choice([0, _MUGGER, 0x01, _MUGGER | 0x01])
     state.thief_victim = 0
-    state.thief_enter_time = state.thief_tport_timer = -1
+    state.thief_enter_time = state.tport_frame_counter = -1
     state.thief_speed = rng.choice([0x40, 0x80, 0xC0, 0x100])
     state.thief_direction = rng.randrange(8)
     for step in (-1, 1, -32, 32, -33, -31, 31, 33):

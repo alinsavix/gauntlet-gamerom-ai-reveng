@@ -25,7 +25,7 @@ from .state import GameState
 from .subsystems.attract import main_attract, main_logo_updcolors
 from .subsystems.boot import one_time_init
 from .subsystems.camera import main_scroll_playfield
-from .subsystems.display import alpha_palette_vblank, potion_flash_vblank
+from .subsystems.display import alpha_palette_vblank, potion_flash_vblank, player_palette_vblank
 from .subsystems.dragon import main_handle_dragon
 from .subsystems.eeprom import eeprom_periodic_write
 from .subsystems.exits import main_exit_move
@@ -38,11 +38,7 @@ from .subsystems.maze_objects import (
     playfield_palette_vblank,
 )
 from .subsystems.monsters import main_move_monsters
-from .subsystems.player_lifecycle import (
-    main_handle_death,
-    main_health_countdown,
-    player_hurt_palette_vblank,
-)
+from .subsystems.player_lifecycle import main_handle_death, main_health_countdown
 from .subsystems.players import main_move_players
 from .subsystems.potions import main_handle_potions
 from .subsystems.score import (
@@ -145,7 +141,7 @@ def tick(state: GameState, *, treasure_timer_paused: bool = False) -> None:
     state.vblank_scroll_word = (state.scroll_y << 7) & 0xFFFF     # 0x4018E-0x4019C
     state.vblank_hscroll_word = state.scroll_x & 0xFFFF           # 0x401A2
     potion_flash_vblank(state)
-    player_hurt_palette_vblank(state)
+    player_palette_vblank(state)
     alpha_palette_vblank(state)
     playfield_palette_vblank(state)
     state.frame_counter = (state.frame_counter + 1) & 0xFFFF

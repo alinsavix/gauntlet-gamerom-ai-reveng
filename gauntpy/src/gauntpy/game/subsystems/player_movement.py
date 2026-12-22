@@ -15,30 +15,27 @@ joystick in D7; here they are ``slot``, ``h``, ``v``, ``player_index``, ``speed`
 
 from __future__ import annotations
 
-from ..constants import GENERATOR_TYPES, GameMode, MazeObjIds, PlayerPower, PlayerStatus
-from ..coords import POS_SHIFT, mob_cell_of
+from ..constants import (
+    GENERATOR_TYPES, GameMode, MazeObjIds, PlayerPower, PlayerStatus, MAZENUM_SECRET_1,
+)
+from ..coords import mob_cell_of, POS_UNIT, POS_SHIFT
 from ..state import GameState
 from .mob_probes import NO_OVERLAP, mob_probe_candidate as tile_lookup_core
-from .sound import sound_play as _sound_play
+from .sound import sound_play
 from .player_data import (
-    _FIGHT_PASS_TYPES as _FIGHT_PASS_TYPES,
-    _NO_MOVE as _NO_MOVE,
-    _PLAYER_OFFSCREEN as _PLAYER_OFFSCREEN,
-    _TOP_PLAYER_BOUNDARY_V as _TOP_PLAYER_BOUNDARY_V,
-    _WALL_PICTURE as _WALL_PICTURE,
+    _FIGHT_PASS_TYPES, _NO_MOVE,
+    _PLAYER_OFFSCREEN, _TOP_PLAYER_BOUNDARY_V,
+    _WALL_PICTURE, MOVABLE_WALL_PICTURE,
 )
+from .input import JOY_DOWN, JOY_LEFT, JOY_RIGHT, JOY_UP
+from .score import dialog_first_encounter
+from .shot_effects import shot_impact_spawn
 
 _DIALOG_LOCKED_TREASURE = 0x08000000  # record 27, mob_collision_test 0x52614
 
 # The four direction switches of the raw word (05_data_reference.md §3.11), active low.
-_JOY_RIGHT = 0x10   # bit 4
-_JOY_LEFT  = 0x20   # bit 5
-_JOY_DOWN  = 0x40   # bit 6
-_JOY_UP    = 0x80   # bit 7
 
-_PIXEL = 1 << POS_SHIFT                               # 0x80, one pixel in a position word
 _EVEN_PIXEL = 0xFF7F                                  # the wall arms' andi.w: the odd pixel dropped
-_MOVABLE_WALL_PICTURE = 0x20F6                        # 0x41C84
 _NUDGE_OVERLAP = 0x540                                # 0x41CDA: a wall this far across may nudge the hero
 _SHOVE_SLIDE_OVERLAP = 0x3C0                          # 0x41E46: a shove this far across also slides
 # The windows are measured from the record's own position, not the sprite's far edge.
@@ -52,7 +49,7 @@ _GENERATOR_FIGHT_POWER = (3, 2, 0, 0, 4, 3, 0, 1)    # fight.c generpwr
 
 #: 0x41BD0, indexed [target character][mover character]: whether a hero
 #: pressing back toward the mover can still be shoved by that class.
-_SHOVE_PERMITTED = (
+_PLAYER_CHARACTER_COLLISION_BLOCK_MATRIX = (
     (0, 0, 0, 0),
     (0, 0, 0, 0),
     (2, 2, 0, 1),
@@ -79,18 +76,10 @@ _PLAYER_ANIM_RATE = [0x01, 0x03, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01]
 _PLAYER_SPEED_BOOST = 0x80
 # Mazes 0x73 and above (the treasure/secret rooms) bypass the tables entirely
 # and run everyone at 0x100 (0x4A920-0x4A962).
-_SPECIAL_MAZE_FIRST = 0x73
 _TPORT_PLACEHOLDER_PICTURE = 0x1709  # what a transporting record shows (0x50652, 0x509BE)
 _SPECIAL_MAZE_SPEED = 0x100
 # POWER_SPEED_BIT (05_data_reference.md §3): player_powers bit 0.
-_POWER_SPEED = int(PlayerPower.SPEED)
 
-# joystick_nibble_to_direction -- ROM 0x580FC, indexed by the active-low
-# joystick high nibble. Direction order is up, up-right, right, down-right,
-# down, down-left, left, up-left; 8 means no valid direction.
-_JOYSTICK_NIBBLE_TO_DIRECTION = [
-    8, 8, 8, 8, 8, 7, 1, 0, 8, 5, 3, 4, 8, 6, 2, 8,
-]
 # fight_direction_map -- ROM 0x5811C, the same table for the hero's facing (0x4A998), with 0
 # in place of 8: opposite directions held together turn the hero to face up.
 _FIGHT_DIRECTION_MAP = [
@@ -111,9 +100,9 @@ def _player_speed_units(state: GameState, player) -> int:  # noqa: ANN001
     the extra-speed power bit is set) and ``player_anim_rate`` decides whether
     this frame also gets the +0x80 boost.
     """
-    if state.mazenum_current >= _SPECIAL_MAZE_FIRST:
+    if state.mazenum_current >= MAZENUM_SECRET_1:
         return _SPECIAL_MAZE_SPEED
-    idx = (player.character & 0x03) + (4 if player.powers & _POWER_SPEED else 0)
+    idx = (player.character & 0x03) + (4 if player.powers & PlayerPower.SPEED else 0)
     units = _PLAYER_SPEED_NORMAL[idx]
     if state.frame_counter & _PLAYER_ANIM_RATE[idx]:
         units += _PLAYER_SPEED_BOOST
@@ -159,55 +148,55 @@ def player_try_move_core(state: GameState, player_index: int, speed: int, joysti
     result = _NO_MOVE
 
     # --- right (0x41C4A) ------------------------------------------------------------
-    if not joystick & _JOY_RIGHT and _on_screen_h(state, h + speed):
+    if not joystick & JOY_RIGHT and _on_screen_h(state, h + speed):
         h = (h + speed) & 0xFFFF
         blocker = probe_right(state, slot, h, v)
         if blocker == NO_OVERLAP:
-            result &= ~_JOY_RIGHT                                          # 0x41E7E
+            result &= ~JOY_RIGHT                                          # 0x41E7E
         elif squeeze_through_check(state, blocker, slot, player_index):    # 0x41C78
             thief_track_victim_move(state, blocker, player_index)          # 0x42576
             return result
-        elif mobs.picture[blocker] in (_MOVABLE_WALL_PICTURE, _WALL_PICTURE):
+        elif mobs.picture[blocker] in (MOVABLE_WALL_PICTURE, _WALL_PICTURE):
             h = (h - speed) & 0xFFFF
             wall = blocker
-            if mobs.picture[blocker] == _MOVABLE_WALL_PICTURE:             # 0x41C84
+            if mobs.picture[blocker] == MOVABLE_WALL_PICTURE:             # 0x41C84
                 wall = push_wall_right(state, blocker, player_index)
                 if wall != NO_OVERLAP:
                     wall = _push_wall_across_v(state, blocker, slot, player_index)
             if wall != NO_OVERLAP:                                         # 0x41CD2
-                h = (h + _PIXEL) & _EVEN_PIXEL
+                h = (h + POS_UNIT) & _EVEN_PIXEL
                 if state.collision_dist_V > _NUDGE_OVERLAP:
                     row = ((wall - slot) * 2) & 0x7C0
                     if row == 0x40:                                        # the row below: up, away from it
-                        if joystick & _JOY_DOWN and _on_screen_v(state, v + _PIXEL):
+                        if joystick & JOY_DOWN and _on_screen_v(state, v + POS_UNIT):
                             v = _nudge_up(state, player_index, slot, h, v)
                             return _finish_move(state, player_index, slot, h, v, result)
                     elif row == 0x7C0:                                     # the row above: down
-                        if joystick & _JOY_UP and _on_screen_v(state, v - _PIXEL):
+                        if joystick & JOY_UP and _on_screen_v(state, v - POS_UNIT):
                             v = _nudge_down(state, player_index, slot, h, v)
                             return _finish_move(state, player_index, slot, h, v, result)
         elif mobs.hpos[blocker] & 0x0F >= 0x0C:                            # 0x41D80: another hero
             h = (h - speed) & 0xFFFF
-            if _shove_hero(state, player_index, blocker, _JOY_RIGHT, h, v, joystick):
-                result &= ~_JOY_RIGHT
+            if _shove_hero(state, player_index, blocker, JOY_RIGHT, h, v, joystick):
+                result &= ~JOY_RIGHT
         elif mob_collision_test(state, blocker, player_index):             # 0x41D8E
-            result &= ~_JOY_RIGHT
+            result &= ~JOY_RIGHT
         else:
             h = (h - speed) & 0xFFFF
 
     # --- left (0x41E82) -------------------------------------------------------------
-    if not joystick & _JOY_LEFT and _on_screen_h(state, h - speed):
+    if not joystick & JOY_LEFT and _on_screen_h(state, h - speed):
         h = (h - speed) & 0xFFFF
         blocker = probe_left(state, slot, h, v)
         if blocker == NO_OVERLAP:
-            result &= ~_JOY_LEFT                                           # 0x42086
+            result &= ~JOY_LEFT                                           # 0x42086
         elif squeeze_through_check(state, blocker, slot, player_index):    # 0x41EB0
             thief_track_victim_move(state, blocker, player_index)
             return result
-        elif mobs.picture[blocker] in (_MOVABLE_WALL_PICTURE, _WALL_PICTURE):
+        elif mobs.picture[blocker] in (MOVABLE_WALL_PICTURE, _WALL_PICTURE):
             h = (h + speed) & 0xFFFF
             wall = blocker
-            if mobs.picture[blocker] == _MOVABLE_WALL_PICTURE:             # 0x41EBC
+            if mobs.picture[blocker] == MOVABLE_WALL_PICTURE:             # 0x41EBC
                 wall = push_wall_left(state, blocker, player_index)
                 if wall != NO_OVERLAP:
                     wall = _push_wall_across_v(state, blocker, slot, player_index)
@@ -218,35 +207,35 @@ def player_try_move_core(state: GameState, player_index: int, speed: int, joysti
                     # cells, so across the column seam the two borrow a row differently.
                     row = ((slot - wall) * 2) & 0x7C0
                     if row == 0x7C0:                                       # the row below: up
-                        if joystick & _JOY_DOWN and _on_screen_v(state, v + _PIXEL):
+                        if joystick & JOY_DOWN and _on_screen_v(state, v + POS_UNIT):
                             v = _nudge_up(state, player_index, slot, h, v)
                             return _finish_move(state, player_index, slot, h, v, result)
                     elif row == 0x40:                                      # the row above: down
-                        if joystick & _JOY_UP and _on_screen_v(state, v - _PIXEL):
+                        if joystick & JOY_UP and _on_screen_v(state, v - POS_UNIT):
                             v = _nudge_down(state, player_index, slot, h, v)
                             return _finish_move(state, player_index, slot, h, v, result)
         elif mobs.hpos[blocker] & 0x0F >= 0x0C:                            # 0x41F88
             h = (h + speed) & 0xFFFF
-            if _shove_hero(state, player_index, blocker, _JOY_LEFT, h, v, joystick):
-                result &= ~_JOY_LEFT
+            if _shove_hero(state, player_index, blocker, JOY_LEFT, h, v, joystick):
+                result &= ~JOY_LEFT
         elif not mob_collision_test(state, blocker, player_index):         # 0x41F96
             h = (h + speed) & 0xFFFF
         # Only this axis goes past its own result bit when the contact lets the hero through
         # (0x41F9A), so walking left through a pickup reports no step.
 
     # --- down (0x4208A) -------------------------------------------------------------
-    if not joystick & _JOY_DOWN and _on_screen_v(state, v - speed):
+    if not joystick & JOY_DOWN and _on_screen_v(state, v - speed):
         v = (v - speed) & 0xFFFF
         blocker = probe_down(state, slot, h, v)
         if blocker == NO_OVERLAP:
-            result &= ~_JOY_DOWN                                           # 0x422BA
+            result &= ~JOY_DOWN                                           # 0x422BA
         elif squeeze_through_check(state, blocker, slot, player_index):    # 0x420B8
             thief_track_victim_move(state, blocker, player_index)
             return result
-        elif mobs.picture[blocker] in (_MOVABLE_WALL_PICTURE, _WALL_PICTURE):
+        elif mobs.picture[blocker] in (MOVABLE_WALL_PICTURE, _WALL_PICTURE):
             v = (v + speed) & 0xFFFF
             wall = blocker
-            if mobs.picture[blocker] == _MOVABLE_WALL_PICTURE:             # 0x420C4
+            if mobs.picture[blocker] == MOVABLE_WALL_PICTURE:             # 0x420C4
                 wall = push_wall_down(state, blocker, player_index)
                 if wall != NO_OVERLAP:
                     wall = _push_wall_across_h(state, blocker, slot, player_index)
@@ -255,54 +244,54 @@ def player_try_move_core(state: GameState, player_index: int, speed: int, joysti
                 if state.collision_dist_H > _NUDGE_OVERLAP:
                     column = (wall - slot) & 0x1F
                     if column == 0x1F:                                     # the column to the left: right
-                        if joystick & _JOY_LEFT and _on_screen_h(state, h + _PIXEL):
+                        if joystick & JOY_LEFT and _on_screen_h(state, h + POS_UNIT):
                             h = _nudge_right(state, player_index, slot, h, v)
                             return _finish_move(state, player_index, slot, h, v, result)
                     elif column == 1:                                      # the column to the right: left
-                        if joystick & _JOY_RIGHT and _on_screen_h(state, h - _PIXEL):
+                        if joystick & JOY_RIGHT and _on_screen_h(state, h - POS_UNIT):
                             h = _nudge_left(state, player_index, slot, h, v)
                             return _finish_move(state, player_index, slot, h, v, result)
         elif mobs.hpos[blocker] & 0x0F >= 0x0C:                            # 0x421BC
             v = (v + speed) & 0xFFFF
-            if _shove_hero(state, player_index, blocker, _JOY_DOWN, h, v, joystick):
-                result &= ~_JOY_DOWN
+            if _shove_hero(state, player_index, blocker, JOY_DOWN, h, v, joystick):
+                result &= ~JOY_DOWN
         elif mob_collision_test(state, blocker, player_index):             # 0x421CA
-            result &= ~_JOY_DOWN
+            result &= ~JOY_DOWN
         else:
             v = (v + speed) & 0xFFFF
 
     # --- up (0x422BE) ---------------------------------------------------------------
-    if not joystick & _JOY_UP and _on_screen_v(state, v + speed):
+    if not joystick & JOY_UP and _on_screen_v(state, v + speed):
         v = (v + speed) & 0xFFFF
         blocker = probe_up(state, slot, h, v)
         if blocker == NO_OVERLAP:
-            result &= ~_JOY_UP                                             # 0x424C6
+            result &= ~JOY_UP                                             # 0x424C6
         elif squeeze_through_check(state, blocker, slot, player_index):    # 0x422EC
             thief_track_victim_move(state, blocker, player_index)
             return result
-        elif mobs.picture[blocker] in (_MOVABLE_WALL_PICTURE, _WALL_PICTURE):
+        elif mobs.picture[blocker] in (MOVABLE_WALL_PICTURE, _WALL_PICTURE):
             v = (v - speed) & 0xFFFF
             wall = blocker
-            if mobs.picture[blocker] == _MOVABLE_WALL_PICTURE:             # 0x422F8
+            if mobs.picture[blocker] == MOVABLE_WALL_PICTURE:             # 0x422F8
                 wall = push_wall_up(state, blocker, player_index)
                 if wall != NO_OVERLAP:
                     wall = _push_wall_across_h(state, blocker, slot, player_index)
             if wall != NO_OVERLAP:                                         # 0x42346
-                v = (v + _PIXEL) & _EVEN_PIXEL
+                v = (v + POS_UNIT) & _EVEN_PIXEL
                 if state.collision_dist_H > _NUDGE_OVERLAP:
                     column = (wall - slot) & 0x1F
                     if column == 0x1F:
-                        if joystick & _JOY_LEFT and _on_screen_h(state, h + _PIXEL):
+                        if joystick & JOY_LEFT and _on_screen_h(state, h + POS_UNIT):
                             h = _nudge_right(state, player_index, slot, h, v)
                     elif column == 1:
-                        if joystick & _JOY_RIGHT and _on_screen_h(state, h - _PIXEL):
+                        if joystick & JOY_RIGHT and _on_screen_h(state, h - POS_UNIT):
                             h = _nudge_left(state, player_index, slot, h, v)
         elif mobs.hpos[blocker] & 0x0F >= 0x0C:                            # 0x423C8
             v = (v - speed) & 0xFFFF
-            if _shove_hero(state, player_index, blocker, _JOY_UP, h, v, joystick):
-                result &= ~_JOY_UP
+            if _shove_hero(state, player_index, blocker, JOY_UP, h, v, joystick):
+                result &= ~JOY_UP
         elif mob_collision_test(state, blocker, player_index):             # 0x423D6
-            result &= ~_JOY_UP
+            result &= ~JOY_UP
         else:
             v = (v - speed) & 0xFFFF
 
@@ -371,7 +360,7 @@ def _on_screen_v(state: GameState, v: int) -> bool:
 
 # ROM: part game:0x41C30 | The nudge at 0x41D1A-0x41D32, shared by the right and left arms.
 def _nudge_up(state: GameState, player_index: int, slot: int, h: int, v: int) -> int:
-    nudged = (v + _PIXEL) & 0xFFFF
+    nudged = (v + POS_UNIT) & 0xFFFF
     blocker = probe_up(state, slot, h, nudged)
     if blocker == NO_OVERLAP or mob_collision_test(state, blocker, player_index):
         return nudged
@@ -380,7 +369,7 @@ def _nudge_up(state: GameState, player_index: int, slot: int, h: int, v: int) ->
 
 # ROM: part game:0x41C30 | The nudge at 0x41D64-0x41D7C, shared by the right and left arms.
 def _nudge_down(state: GameState, player_index: int, slot: int, h: int, v: int) -> int:
-    nudged = (v - _PIXEL) & 0xFFFF
+    nudged = (v - POS_UNIT) & 0xFFFF
     blocker = probe_down(state, slot, h, nudged)
     if blocker == NO_OVERLAP or mob_collision_test(state, blocker, player_index):
         return nudged
@@ -389,7 +378,7 @@ def _nudge_down(state: GameState, player_index: int, slot: int, h: int, v: int) 
 
 # ROM: part game:0x41C30 | The nudge at 0x42156-0x4216E, shared by the down and up arms.
 def _nudge_right(state: GameState, player_index: int, slot: int, h: int, v: int) -> int:
-    nudged = (h + _PIXEL) & 0xFFFF
+    nudged = (h + POS_UNIT) & 0xFFFF
     blocker = probe_right(state, slot, nudged, v)
     if blocker == NO_OVERLAP or mob_collision_test(state, blocker, player_index):
         return nudged
@@ -398,7 +387,7 @@ def _nudge_right(state: GameState, player_index: int, slot: int, h: int, v: int)
 
 # ROM: part game:0x41C30 | The nudge at 0x421A0-0x421B8, shared by the down and up arms.
 def _nudge_left(state: GameState, player_index: int, slot: int, h: int, v: int) -> int:
-    nudged = (h - _PIXEL) & 0xFFFF
+    nudged = (h - POS_UNIT) & 0xFFFF
     blocker = probe_left(state, slot, nudged, v)
     if blocker == NO_OVERLAP or mob_collision_test(state, blocker, player_index):
         return nudged
@@ -425,37 +414,37 @@ def _shove_hero(state: GameState, player_index: int, blocker: int, push: int,
     if state.player_it == player_index:                                    # 0x41DAC
         player_it_label_clear(state, player_index)
         player_it_label_set(state, target_index)
-        _sound_play(state, 0x35)
+        sound_play(state, 0x35)
         state.player_it = target_index
         target.stundelay = 0x40
 
     # A hero pushing back holds its ground, unless it is stunned or the classes say otherwise;
     # then its next move goes without that direction.
-    back = {_JOY_RIGHT: _JOY_LEFT, _JOY_LEFT: _JOY_RIGHT, _JOY_DOWN: _JOY_UP, _JOY_UP: _JOY_DOWN}[push]
+    back = {JOY_RIGHT: JOY_LEFT, JOY_LEFT: JOY_RIGHT, JOY_DOWN: JOY_UP, JOY_UP: JOY_DOWN}[push]
     if not state.player_input_raw[target_index] & back and not target.stundelay:  # 0x41DFE
-        if not _SHOVE_PERMITTED[target.character][mover.character]:        # 0x41E32
+        if not _PLAYER_CHARACTER_COLLISION_BLOCK_MATRIX[target.character][mover.character]:        # 0x41E32
             return False
         state.player_deferred_move_flags[target_index] |= back             # 0x41E3C
 
     # 0x41E46: well off centre, the shove also slides the hero away to its own side, unless
     # the mover is pressing toward that side itself.
     held = push
-    if push in (_JOY_RIGHT, _JOY_LEFT):
+    if push in (JOY_RIGHT, JOY_LEFT):
         if state.collision_dist_V >= _SHOVE_SLIDE_OVERLAP:
             if v < state.mobs.vpos[blocker]:
-                if joystick & _JOY_DOWN:
-                    held |= _JOY_UP
-            elif joystick & _JOY_UP:
-                held |= _JOY_DOWN
+                if joystick & JOY_DOWN:
+                    held |= JOY_UP
+            elif joystick & JOY_UP:
+                held |= JOY_DOWN
     elif state.collision_dist_H >= _SHOVE_SLIDE_OVERLAP:
         if h < state.mobs.hpos[blocker]:
-            if joystick & _JOY_LEFT:
-                held |= _JOY_RIGHT
-        elif joystick & _JOY_RIGHT:
-            held |= _JOY_LEFT
+            if joystick & JOY_LEFT:
+                held |= JOY_RIGHT
+        elif joystick & JOY_RIGHT:
+            held |= JOY_LEFT
 
     state.movement_type = (state.movement_type - 1) & 0xFFFF               # 0x41E70
-    player_try_move_core(state, target_index, _PIXEL, 0xF0 & ~held)        # 0x41E76
+    player_try_move_core(state, target_index, POS_UNIT, 0xF0 & ~held)        # 0x41E76
     return True
 
 
@@ -529,7 +518,7 @@ def push_wall_right(state: GameState, wall: int, player_index: int) -> int:
     """0x4280E."""
     from .monster_movement import _ray_march
 
-    h = (state.mobs.hpos[wall] + _PIXEL) & 0xFFFF
+    h = (state.mobs.hpos[wall] + POS_UNIT) & 0xFFFF
     v = state.mobs.vpos[wall]
     return _end_push(state, wall, _ray_march(state, wall, (0, 1), h, v), h, v, player_index)
 
@@ -539,7 +528,7 @@ def push_wall_left(state: GameState, wall: int, player_index: int) -> int:
     """0x428A4."""
     from .monster_movement import _ray_march
 
-    h = (state.mobs.hpos[wall] - _PIXEL) & 0xFFFF
+    h = (state.mobs.hpos[wall] - POS_UNIT) & 0xFFFF
     v = state.mobs.vpos[wall]
     return _end_push(state, wall, _ray_march(state, wall, (0, -1), h, v), h, v, player_index)
 
@@ -550,7 +539,7 @@ def push_wall_down(state: GameState, wall: int, player_index: int) -> int:
     from .monster_movement import _ray_march
 
     h = state.mobs.hpos[wall]
-    v = (state.mobs.vpos[wall] - _PIXEL) & 0xFFFF
+    v = (state.mobs.vpos[wall] - POS_UNIT) & 0xFFFF
     return _end_push(state, wall, _ray_march(state, wall, (1, 0), h, v), h, v, player_index)
 
 
@@ -560,7 +549,7 @@ def push_wall_up(state: GameState, wall: int, player_index: int) -> int:
     from .monster_movement import _ray_march
 
     h = state.mobs.hpos[wall]
-    v = (state.mobs.vpos[wall] + _PIXEL) & 0xFFFF
+    v = (state.mobs.vpos[wall] + POS_UNIT) & 0xFFFF
     return _end_push(state, wall, _ray_march(state, wall, (-1, 0), h, v), h, v, player_index)
 
 
@@ -614,14 +603,6 @@ def _push_wall_across_h(state: GameState, wall: int, slot: int, player_index: in
 # Contact (0x52192)
 # =============================================================================
 
-# ROM: adapter game:0x47DAE | Delegated contact-burst boundary to shot_effects.shot_impact_spawn.
-def _fight_effect(state: GameState, slot: int, player_index: int) -> None:
-    """The contact burst shared by hand-to-hand monster/generator hits."""
-    from .shot_effects import shot_impact_spawn
-
-    shot_impact_spawn(state, slot, player_index)
-
-
 # ROM: part game:0x52192 | The tail shared by every fight outcome, at 0x52360 and 0x5249A.
 def _fight_counts_as_activity(state: GameState) -> None:
     """0x52360/0x5249A -- hand contact holds off the idle doors and escape exits."""
@@ -645,13 +626,8 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
     Tiles, exits and pickups let it through, to be met when it enters their cell. Creatures and
     generators are fought. A record of a type outside the table blocks, a hero's type 0 included.
     """
-    from .player_items import (
-        _dialog as _dialog,
-        player_tile_interact as player_tile_interact,
-    )
-    from .player_lifecycle import (
-        player_inv_update as player_inv_update,
-    )
+    from .player_items import player_tile_interact
+    from .score import player_inv_update
     from .score import player_add_score_with_mult
     from .shot_damage import dragon_player_proximity
 
@@ -673,7 +649,7 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
             _fight_counts_as_activity(state)
             return -1
         if state.movement_type == 1:
-            state.player_fighting_dir[player_index] = player.direction + 1
+            state.player_fighting_dir[player_index] = player.facing_dir + 1
             player.anim_counter = 0
         return _fight_blocks(state)
 
@@ -719,7 +695,7 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
                     int(MazeObjIds.MONST_SORC), int(MazeObjIds.MONST_AUX_GRUNT)):
         if not state.player_fighting_dir[player_index]:
             if state.movement_type == 1:
-                state.player_fighting_dir[player_index] = player.direction + 1
+                state.player_fighting_dir[player_index] = player.facing_dir + 1
                 player.anim_counter = 0
             return _fight_blocks(state)
 
@@ -742,12 +718,12 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
         if not 0 <= low - base + 2 < 3:
             # 0x5243A joins the ghost arm's tail: a killing blow scores, then draws.
             player_add_score_with_mult(state, player_index, 25)    # 0x52336
-            _fight_effect(state, slot, player_index)               # 0x52348
+            shot_impact_spawn(state, slot, player_index)               # 0x52348
             state.mobs.unlink_and_clear(slot)                      # 0x52354
             state.player_fighting_dir[player_index] = 0            # 0x5235C
             _fight_counts_as_activity(state)
             return -1
-        _fight_effect(state, slot, player_index)                   # 0x5244A
+        shot_impact_spawn(state, slot, player_index)                   # 0x5244A
         player_add_score_with_mult(state, player_index, 25)        # 0x5245A
         return _fight_blocks(state)
 
@@ -756,7 +732,7 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
         if not state.player_fighting_dir[player_index]:
             if fight_power > 0 and state.movement_type == 1:
                 state.player_fighting_dir[player_index] = (
-                    player.direction + 1
+                    player.facing_dir + 1
                 )
                 player.anim_counter = 0
                 return _fight_blocks(state)                    # 0x5257E
@@ -771,13 +747,13 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
             if tier == 1:
                 player_add_score_with_mult(state, player_index, 10)  # 0x524E4
                 dragon_player_proximity(state, slot)           # 0x524F2
-                _fight_effect(state, slot, player_index)       # 0x52348
+                shot_impact_spawn(state, slot, player_index)       # 0x52348
                 state.mobs.unlink_and_clear(slot)              # 0x52354
                 state.player_fighting_dir[player_index] = 0
                 _fight_counts_as_activity(state)
                 return -1
             dragon_player_proximity(state, slot)               # 0x5252E
-            _fight_effect(state, slot, player_index)           # 0x5253C
+            shot_impact_spawn(state, slot, player_index)           # 0x5253C
             new_type = obj_type - 1
             state.mobs.set_obj_type(slot, new_type)
             state.mobs.picture[slot] = placement_picture(state, new_type)
@@ -793,12 +769,12 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
 
     if obj_type == int(MazeObjIds.TREASURE_LOCKED):
         if player.keysnum == 0:
-            _dialog(state, player_index, _DIALOG_LOCKED_TREASURE)
+            dialog_first_encounter(state, player_index, _DIALOG_LOCKED_TREASURE)
             return 0
 
         player.keysnum = (player.keysnum - 1) & 0xFF
         player_inv_update(state, player_index)
-        _sound_play(state, 0x2A)                         # 0x52644
+        sound_play(state, 0x2A)                         # 0x52644
         player.stundelay = 30                            # 0x52654
 
         from .shot_damage import _MAZEOBJ_BASE_PICTURE_TBL
@@ -882,9 +858,7 @@ def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
     hero has landed. ``tport_player_move`` has already refused a cell the hero cannot
     take, and its own cell (0x50824).
     """
-    from .player_transport import (
-        resolve_move_tile_interaction as resolve_move_tile_interaction,
-    )
+    from .player_transport import resolve_move_tile_interaction
 
     player = state.players[player_index]
     source = player.mob_slot
@@ -905,7 +879,7 @@ def _move_player_to_slot(state: GameState, player_index: int, slot: int) -> int:
             resolve_move_tile_interaction(state, slot, player_index)
             and player.status == int(PlayerStatus.EXITING)
         ):                                                    # 0x50934-0x5094E
-            state.mobs.picture[slot] = state.player_tport_saved_picture[
+            state.mobs.picture[slot] = state.tport_saved_picture[
                 player_index
             ]                                                 # 0x50950-0x50962
             return 2

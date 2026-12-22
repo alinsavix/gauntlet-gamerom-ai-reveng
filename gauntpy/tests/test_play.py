@@ -564,9 +564,9 @@ def test_front_end_character_commit_uses_the_selected_hero_picture():
         obj_type=MazeObjIds.PLAYERSTART,
     )
     state.attract_timer = 0xFFFF
-    state.players[1].status = PlayerStatus.SELECTING
+    state.players[1].status = PlayerStatus.SELECT
     state.players[1].health = 1234
-    state.players[1].coin_count = 1
+    state.players[1].coincount = 1
     state.pending_character[1] = Character.WIZARD
     state.debounce_shift_magic[1] = 0x1C
 
@@ -575,7 +575,7 @@ def test_front_end_character_commit_uses_the_selected_hero_picture():
     player = state.players[1]
     assert player.active
     assert state.mobs.picture[player.mob_slot] == _ANIM_TABLE_IDLE[
-        int(Character.WIZARD) * 8 + player.direction
+        int(Character.WIZARD) * 8 + player.facing_dir
     ]
 
 
@@ -651,7 +651,7 @@ class TestBuildState:
 
         player = state.players[0]
         assert state.mobs.picture[player.mob_slot] == _ANIM_TABLE_IDLE[
-            int(Character.ELF) * 8 + player.direction
+            int(Character.ELF) * 8 + player.facing_dir
         ]
 
     def test_level_19_rom_maze_really_contains_four_it_creatures(self):
@@ -826,14 +826,14 @@ class TestBuildState:
 
         assert (player.keysnum, player.potionsnum) == (4, 3)
         assert player.powers & (
-            int(PlayerPower.INVIS)
-            | int(PlayerPower.REPULSE)
+            int(PlayerPower.INVISIBILITY)
+            | int(PlayerPower.REPULSIVE)
             | int(PlayerPower.REFLECT)
             | int(PlayerPower.TRANSPORT)
             | int(PlayerPower.SUPERSHOT)
         )
-        assert state.player_invis_timer[0] == _INVIS_TIMER_LOAD
-        assert state.player_repulse_timer[0] == _CHARACTER_REPULSE_TIMER_INIT[Character.ELF]
+        assert state.invis_timer[0] == _INVIS_TIMER_LOAD
+        assert state.repulse_timer[0] == _CHARACTER_REPULSE_TIMER_INIT[Character.ELF]
         assert player.supershot == _SUPERSHOT_CHARGES
 
     def test_a_built_level_survives_a_run_of_real_frames(self):
@@ -930,7 +930,7 @@ class TestBuildState:
         coincheck(state)
 
         assert player.health == full_health == 750
-        assert player.status == PlayerStatus.SELECTING
+        assert player.status == PlayerStatus.SELECT
 
     def test_moving_exits_actually_move_in_the_runner(self):
         """Level 4 is maze 3, which ships the ExitMoves flag and five exits.

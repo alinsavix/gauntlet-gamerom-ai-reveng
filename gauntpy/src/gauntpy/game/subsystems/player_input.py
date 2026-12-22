@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..constants import GameMode
 from ..state import NUM_PLAYERS, GameState
-from .input import fire_held
+from .input import fire_held, JOY_FIRE_BIT, JOY_IDLE
 from .player_lifecycle import player_join
 
 
@@ -37,9 +37,6 @@ _DEMO_RECORD_JOIN = 0xFE            # 0x4A5A2 falls through to the join branch
 _DEMO_RECORD_MAX_ORDINARY = 0xFD    # 0x4A58E: ``cmpi.b #$fd`` / ``bls``
 _DEMO_JOIN_KICKOFF_TIMER = 1        # 0x4A5CC: the joined slot expires next frame
 
-#: All bits high = nothing pressed, matching ``input.JOY_IDLE``.
-_JOY_IDLE = 0xFFFF
-_JOY_FIRE_BIT = 0x02                # input.JOY_FIRE_BIT
 _JOY_DIRECTIONS = 0xF0              # input.JOY_DIRECTIONS
 
 
@@ -59,10 +56,10 @@ def demo_record_word(state: GameState, player_index: int) -> int:
     """
     stream = state.demo_streams[player_index]
     pos = state.demo_stream_pos[player_index]
-    if state.demo_timers[player_index] == 0:
-        return _JOY_IDLE            # 0x4A56E: an inert slot drives nothing
+    if state.demo_timer[player_index] == 0:
+        return JOY_IDLE            # 0x4A56E: an inert slot drives nothing
     if pos < 0 or pos + 1 >= len(stream):
-        return _JOY_IDLE
+        return JOY_IDLE
     return ((stream[pos] & 0xFF) << 8) | (stream[pos + 1] & 0xFF)
 
 
@@ -83,7 +80,7 @@ def player_joystick_word(state: GameState, player_index: int) -> int:
 def _joystick_fire_held(state: GameState, player_index: int) -> bool:
     """``input.fire_held`` over ``player_joystick_word`` (active low bit 1)."""
     if state.game_mode == int(GameMode.DEMO):
-        return not (demo_record_word(state, player_index) & _JOY_FIRE_BIT)
+        return not (demo_record_word(state, player_index) & JOY_FIRE_BIT)
     return fire_held(state, player_index)
 
 
@@ -98,8 +95,8 @@ def demo_playback_start(state: GameState, player_index: int) -> None:
     """
     stream = state.demo_streams[player_index]
     state.demo_stream_pos[:] = [0] * NUM_PLAYERS
-    state.demo_timers[:] = [0] * NUM_PLAYERS
-    state.demo_timers[player_index] = stream[0] & 0xFF if stream else 0
+    state.demo_timer[:] = [0] * NUM_PLAYERS
+    state.demo_timer[player_index] = stream[0] & 0xFF if stream else 0
 
 
 # ROM: part game:0x4A53A | FE-record character/join/cursor arm at 0x4A5B2-0x4A5DE; player_join remains a callee, not the implementing entry.
@@ -121,7 +118,7 @@ def _demo_join_record(state: GameState, payload: int) -> None:
     character = (payload >> 4) & 0x0F
     state.players[joined].character = character     # 0x4A5BE
     player_join(state, joined)                      # 0x4A5C4
-    state.demo_timers[joined] = _DEMO_JOIN_KICKOFF_TIMER   # 0x4A5CC
+    state.demo_timer[joined] = _DEMO_JOIN_KICKOFF_TIMER   # 0x4A5CC
     state.demo_stream_pos[joined] = 0                      # 0x4A5DE
 
 
@@ -140,10 +137,10 @@ def _demo_playback(state: GameState) -> None:
     leaves the slot inert instead.
     """
     for player_index in range(NUM_PLAYERS):
-        if state.demo_timers[player_index] == 0:        # 0x4A56E
+        if state.demo_timer[player_index] == 0:        # 0x4A56E
             continue
-        state.demo_timers[player_index] -= 1            # 0x4A576
-        if state.demo_timers[player_index] != 0:        # 0x4A57A
+        state.demo_timer[player_index] -= 1            # 0x4A576
+        if state.demo_timer[player_index] != 0:        # 0x4A57A
             continue
 
         stream = state.demo_streams[player_index]
@@ -151,12 +148,12 @@ def _demo_playback(state: GameState) -> None:
             pos = state.demo_stream_pos[player_index] + 2
             state.demo_stream_pos[player_index] = pos
             if pos + 1 >= len(stream):
-                state.demo_timers[player_index] = 0     # stream exhausted
+                state.demo_timer[player_index] = 0     # stream exhausted
                 break
 
             code = stream[pos] & 0xFF
             if code <= _DEMO_RECORD_MAX_ORDINARY:       # 0x4A58E
-                state.demo_timers[player_index] = code  # 0x4A5E6
+                state.demo_timer[player_index] = code  # 0x4A5E6
                 break
 
             payload = stream[pos + 1] & 0xFF            # 0x4A596

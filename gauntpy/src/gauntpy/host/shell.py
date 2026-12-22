@@ -1,19 +1,15 @@
-"""pygame host shell. PLAN.md §6 WP-2 step 5.
+"""pygame host shell.
 
 **pygame is an optional import.** Nothing at module import time touches it --
 only constructing a ``HostShell`` does -- so ``import gauntpy.host.shell``
-never fails in a headless environment without pygame installed (the
-requirement from PLAN.md §6 WP-2: "make pygame an OPTIONAL import ... only
-the host shell needs it"). The compositor modules this file drives
+never fails in a headless environment without pygame installed. The compositor modules this file drives
 (``compositor.py``, ``playfield.py``, ``mobs.py``, ``hud.py``,
 ``framebuffer.py``) import none of this back, so nothing about them depends
 on pygame either.
 
 ``HostShell`` supplies exactly the two methods ``mainloop.g2mainloop``
 expects (``wait_for_vblank(state)``, ``present(state)``), so
-``g2mainloop(state, HostShell())`` drives the whole game loop directly, per
-PLAN.md §6 WP-2 step 5's "Supplying ``wait_for_vblank``/``present`` lets
-``g2mainloop`` drive your host directly."
+``g2mainloop(state, HostShell())`` drives the whole game loop directly.
 
 **Input mapping.** Keyboard and gamepad state are host-only views of the same
 cabinet controls. Only ``subsystems/input.py``'s ``JOY_*`` bit constants are

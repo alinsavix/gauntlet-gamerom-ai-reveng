@@ -56,8 +56,8 @@ def _call(machine, entry: int, *args: int) -> int:
 
 def _hero(state: GameState, index: int = 0, slot: int = _HERO, x: int | None = None) -> None:
     player = state.players[index]
-    player.status, player.mob_slot = PlayerStatus.ALIVE_HERE, slot
-    player.health, player.coin_count = 500, 1
+    player.status, player.mob_slot = PlayerStatus.ALIVEHERE, slot
+    player.health, player.coincount = 500, 1
     x = (slot & 0x1F) * 16 - 4 if x is None else x
     state.mobs.create(slot, tile=0x1E0D, hpos=((x << 7) & 0xFFFF) | (0x0C + index),
                       vpos=native_v((slot >> 5) * 16) << 7, obj_type=int(MazeObjIds.PLAYERSTART), state=index)
@@ -185,7 +185,7 @@ def test_when_the_continue_prompt_shows_matches_the_rom(case, drawn):
     if case == "attract off":
         state.attract_timer = 0xFFFF
     if case in ("dying", "choosing"):
-        state.players[2].status = PlayerStatus.DYING if case == "dying" else PlayerStatus.SELECTING
+        state.players[2].status = PlayerStatus.INITIALS if case == "dying" else PlayerStatus.SELECT
     machine = _rom(state)
     machine.w16(0x904B7C, state.attract_timer)
     calls = machine.count_calls(0x44D06)
@@ -273,7 +273,7 @@ def test_what_stops_a_landing_heros_look_around_matches_the_rom(beside):
 # --- the thief ----------------------------------------------------------------------------
 
 _THIEF_WORDS = {"thief_mode": 0x904BA0, "thief_previous_pos": 0x904BA2, "thief_current_pos": 0x904BA4,
-                "thief_next_pos": 0x904BA6, "thief_tport_timer": 0x904BD6, "thief_tport_dest": 0x904BE0}
+                "thief_next_pos": 0x904BA6, "tport_frame_counter": 0x904BD6, "tport_transition_mob": 0x904BE0}
 
 
 def _thief(state: GameState, slot: int, mode: int = 1) -> None:
@@ -282,7 +282,7 @@ def _thief(state: GameState, slot: int, mode: int = 1) -> None:
     state.thief_mob_slot = state.thief_current_pos = state.thief_next_pos = slot
     state.thief_previous_pos = slot + 1
     state.thief_mode, state.thief_victim = mode, 0
-    state.thief_enter_time = state.thief_tport_timer = -1
+    state.thief_enter_time = state.tport_frame_counter = -1
 
 
 def _same_thief(machine, state: GameState) -> None:
@@ -367,7 +367,7 @@ def test_a_dragon_aiming_across_the_mazes_edge_matches_the_rom(facing):
                 state.dragon_move_state, state.dragon_anim_ctr = facing << 4, 0     # that hero, that way, near
                 machine = _rom(state)
                 _call(machine, 0x53D10)
-                dragon._update_fire_lock(state, head)
+                dragon.dragon_update_fire_lock(state, head)
                 ours = bool(state.dragon_state & 8)
                 assert bool(machine.r16(0x904890) & 8) == ours, (head, hero, nudge)
                 locked += ours
@@ -465,7 +465,7 @@ def test_the_stored_maze_rotation_and_game_count_are_checked_as_on_the_rom():
             game_settings=0, two_player_mode=None, high_scores=None, games_played=games,
             rotation=EepromRotation(maze_number=byte, maze_stride=byte, treas_mazerand_num=byte,
                                        treas_mazerand_adder=byte)))
-        eeprom.eeprom_load_settings(state)
+        eeprom.eeprom_load_config(state)
         assert (state.maze_number, state.maze_stride, state.treas_mazerand_num, state.treas_mazerand_adder,
                 state.games_played_counter) == (
             machine.r16(0x904010), machine.r16(0x90400E), machine.r16(0x904018), machine.r16(0x904016),
@@ -490,7 +490,7 @@ def test_the_settings_and_scores_loaded_at_boot_match_the_rom(settings, pricing)
     machine.call(0x4327A)
     assert machine.fault_pc is None
     state.eeprom_storage.write(EepromImage(game_settings=settings, two_player_mode=pricing, high_scores=kept))
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     assert (state.game_settings, state.two_player_mode) == (machine.r16(0x904A24), machine.r16(0x9049E2))
     assert [[_os_entry(machine, character, rank) for rank in range(10)] for character in range(4)] == state.high_scores
 
@@ -600,12 +600,12 @@ def test_a_thief_that_fights_while_standing_still_matches_the_rom(counter, mode)
     state.thief_path_direction = 8                            # no way on is known, nor was one before
     state.thief_speed = 2
     state.thief_collision_direction_code = 3
-    state.thief_stolen_item = counter
+    state.thief_anim_counter = counter
     machine = _rom(state)
     _call(machine, 0x4E8DC)
     thief.main_thief_anim(state)
     assert machine.r16(0x904B9C) == state.thief_direction == 8
-    assert machine.r16(0x904BBC) == state.thief_stolen_item
+    assert machine.r16(0x904BBC) == state.thief_anim_counter
     _same_thief(machine, state)
     _same_board(machine, state)
 
@@ -720,8 +720,8 @@ def test_walls_a_level_hides_are_not_drawn_as_on_the_rom(all_walls, trap_walls, 
         machine.call(entry)
         assert machine.halted
         if entry == 0x5EAB8:
-            maze.write_tile_descriptor(state, slot, maze._descriptor_for_cell(state, slot, int(kind)))
+            maze.pf_stamp_update(state, slot, maze._descriptor_for_cell(state, slot, int(kind)))
         else:
-            maze.write_cyclic_wall_descriptor(state, slot, int(kind))
+            maze.wall_place_playfield_update(state, slot, int(kind))
         _same_board(machine, state)
         assert (state.playfield_ram == before) == hidden

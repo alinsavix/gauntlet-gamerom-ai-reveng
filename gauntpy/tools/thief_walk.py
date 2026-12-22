@@ -228,8 +228,8 @@ def setup(maze: int, start: int, length: int, mugger: bool, scenario: str = "pla
     if len(path) < 4:
         return None
     hero = state.players[0]
-    hero.status = PlayerStatus.ALIVE_HERE
-    hero.health, hero.coin_count, hero.potionsnum, hero.bonusmult = 900, 1, 2, 1
+    hero.status = PlayerStatus.ALIVEHERE
+    hero.health, hero.coincount, hero.potionsnum, hero.bonusmult = 900, 1, 2, 1
     if scenario == "poor":
         hero.health = 37                 # less than the mugger's 100, which floors it at 0 (0x4E244)
     state.level_players_active = 1
@@ -265,8 +265,8 @@ def setup(maze: int, start: int, length: int, mugger: bool, scenario: str = "pla
 _WORDS = {
     "thief_mode": 0x904BA0, "thief_previous_pos": 0x904BA2, "thief_current_pos": 0x904BA4,
     "thief_next_pos": 0x904BA6, "thief_enter_time": 0x904B9E, "thief_direction": 0x904B9C,
-    "thief_collision_direction_code": 0x904BB8, "thief_stolen_item": 0x904BBC,
-    "thief_tport_active": 0x904BBE, "thief_tport_timer": 0x904BD6,
+    "thief_collision_direction_code": 0x904BB8, "thief_anim_counter": 0x904BBC,
+    "thief_tport_active": 0x904BBE, "tport_frame_counter": 0x904BD6,
     "thief_direction_change_pos": 0x9048B0, "thief_victim_pos": 0x904B98,
 }
 
@@ -404,7 +404,7 @@ def walk(state: GameState, onward=(), scenario: str = "plain", frames: int = 200
         machine.call(0x4DEB8, count=2_000_000)
         thief.main_thief_anim(state)
         thief.main_start_thief(state)
-        if state.thief_tport_timer >= 0 or machine.r16(0x904BD6) < 0x8000:
+        if state.tport_frame_counter >= 0 or machine.r16(0x904BD6) < 0x8000:
             # main_score_update (0x4715E) steps the transporter dissolve; only its
             # thief pass has work while no hero is transporting.
             machine.call(0x4715E, count=2_000_000)

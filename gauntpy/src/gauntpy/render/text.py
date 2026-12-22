@@ -1,8 +1,7 @@
 """ROM-faithful text rendering using the alpha character ROM.
 
 The alpha layer's 8x8 glyphs (``gex.alphafont``, decoded from
-``136043-1104.6p``) replace the PIL placeholder font the HUD and front-end
-screens used to draw with. Glyphs 32-127 are ASCII, so any ASCII string
+``136043-1104.6p``) draw every character on screen. Glyphs 32-127 are ASCII, so any ASCII string
 renders; the font is a fixed 8px monospace, which also makes centering exact.
 
 The same ROM also holds the pre-baked HUD word glyphs the info panel is built

@@ -1,4 +1,4 @@
-"""The camera -- WP-13.
+"""The camera.
 
 Reference: ``doc/04_game_subsystems.md`` §17; ``book/03_four_players.md``.
 """
@@ -15,7 +15,7 @@ from ..state import GameState
 #: the vertical target is ``0x1E8 - midV - 0x6C``.
 CAM_X_SHIFT = 0x68              # 104: midX = scroll_x + CAM_X_SHIFT
 
-# ``scroll_set_position`` (0x46F56) has asymmetric, display-geometry-specific
+# ``set_scroll_pos`` (0x46F56) has asymmetric, display-geometry-specific
 # limits.  They are register limits, not generic 512px world limits.
 _SCROLL_X_MIN = 0x005
 _SCROLL_X_MAX = 0x124
@@ -110,7 +110,7 @@ def main_scroll_playfield(state: GameState) -> None:
     outlier threshold so one adventurous player cannot yank the camera away from
     three cooperating ones, a target at the midpoint offset so the maze
     viewport centres rather than the full screen, 2 px per axis per frame with
-    a snap when close, then ``scroll_set_position`` clamps.
+    a snap when close, then ``set_scroll_pos`` clamps.
     """
     # Guard: only runs during GAMEMODE_NORMAL or GAMEMODE_DEMO (§17).
     if state.game_mode not in (GameMode.NORMAL, GameMode.DEMO):
@@ -119,7 +119,7 @@ def main_scroll_playfield(state: GameState) -> None:
         return
 
     # ``player_tport_phase`` / ``player_tile_or_tport_dest`` (0x904BCE /
-    # 0x904BD8) are maintained by ``main_move_players`` (WP-5/6), which runs
+    # 0x904BD8) are maintained by ``main_move_players``, which runs
     # earlier in the frame; the camera only reads them here (§17).
     target_x, target_y = _camera_target(state)
 

@@ -12,7 +12,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .game.constants import Character, GameMode, MazeObjIds
+from .game.constants import Character, GameMode, MazeObjIds, LFLAG4_WRAP_H, LFLAG4_WRAP_V
 from .game.rng import GameRandom
 from .game.state import GameState
 from .game.subsystems.input import (
@@ -405,8 +405,8 @@ def build_synthetic_state(scenario: SyntheticScenario) -> GameState:
         state.level_flags_3,
         state.level_flags_4,
     ) = scenario.flags.to_bytes(4, "big")
-    state.wrap_h = bool(state.level_flags_4 & 0x20)
-    state.wrap_v = bool(state.level_flags_4 & 0x10)
+    state.wrap_h = bool(state.level_flags_4 & LFLAG4_WRAP_H)
+    state.wrap_v = bool(state.level_flags_4 & LFLAG4_WRAP_V)
     maze_module.maze_new_level_setup(state)
     spawn_player(state, scenario.character)
     state.players[0].health = scenario.health

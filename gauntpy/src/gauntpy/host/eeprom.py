@@ -15,7 +15,10 @@ from ..game.eeprom_device import (
     HighScoreImage,
     MemoryEepromStorage,
 )
-from ..game.subsystems.eeprom import HIGHSCORE_CLASSES, HIGHSCORE_RANKS
+from ..game.constants import (
+    HIGHSCORE_CLASSES, HIGHSCORE_RANKS, GSETTING_COINTOSTART_MASK, GSETTING_COINTOSTART_SHIFT,
+    GSETTING_DIFFICULTY_MASK, GSETTING_DIFFICULTY_SHIFT,
+)
 
 if TYPE_CHECKING:
     from ..game.state import GameState
@@ -177,12 +180,6 @@ class FileEepromStorage:
         if self.policy is PersistencePolicy.READ_ONLY:
             self._overlay = image
             return
-        from ..game.subsystems.eeprom import (
-            GSETTING_COINTOSTART_MASK,
-            GSETTING_COINTOSTART_SHIFT,
-            GSETTING_DIFFICULTY_MASK,
-            GSETTING_DIFFICULTY_SHIFT,
-        )
 
         data = {name: value for name, value in asdict(image).items() if value is not None}
         # Retain the human-readable fields in the existing host file format.

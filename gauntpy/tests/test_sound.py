@@ -1,4 +1,4 @@
-"""Sound -- WP-18. sound.py implements the command engine, not the audio.
+"""Sound. sound.py implements the command engine, not the audio.
 
 These tests pin down the parts other packages will lean on as a test oracle.
 The central fact is §11.1's fast path: with the recovery holdoff clear,
@@ -36,7 +36,7 @@ def _queue_through_the_busy_fallback(state, *sound_ids):
 # sound_play, §11.1: immediate send when the holdoff is clear, ring otherwise.
 # ---------------------------------------------------------------------------
 
-def test_sound_play_sends_immediately_when_the_latch_accepts():
+def testsound_play_sends_immediately_when_the_latch_accepts():
     """§11.1: "an immediately accepted command is not queued"."""
     state = GameState()
     assert state.sound_holdoff == 0, "the fast path needs a clear holdoff"
@@ -58,7 +58,7 @@ def test_an_accepted_command_is_logged_exactly_once():
     assert state.sound_log.count(0x37) == 1, "logged by exactly one path"
 
 
-def test_sound_play_offers_the_masked_byte_to_the_latch(monkeypatch):
+def testsound_play_offers_the_masked_byte_to_the_latch(monkeypatch):
     """The latch is one byte wide, so the offer is the masked value."""
     state = GameState()
     seen = []
@@ -75,7 +75,7 @@ def test_sound_play_offers_the_masked_byte_to_the_latch(monkeypatch):
     assert state.sound_log == [0x37]
 
 
-def test_sound_play_preserves_order_on_the_fast_path():
+def testsound_play_preserves_order_on_the_fast_path():
     state = GameState()
     sound.sound_play(state, 0x0D)
     sound.sound_play(state, 0x13)
@@ -83,13 +83,13 @@ def test_sound_play_preserves_order_on_the_fast_path():
     assert state.sound_queue == []
 
 
-def test_sound_play_masks_to_a_byte():
+def testsound_play_masks_to_a_byte():
     state = GameState()
     sound.sound_play(state, 0x137)
     assert state.sound_log == [0x37]
 
 
-def test_sound_play_masks_to_a_byte_on_the_ring_path_too(monkeypatch):
+def testsound_play_masks_to_a_byte_on_the_ring_path_too(monkeypatch):
     state = GameState()
     _busy_latch(monkeypatch)
 
@@ -154,7 +154,7 @@ def test_the_holdoff_gate_reopens_the_fast_path_when_it_clears():
     assert state.sound_queue == [0x11], "the first is still parked on the ring"
 
 
-def test_sound_play_drops_silently_when_the_ring_is_full():
+def testsound_play_drops_silently_when_the_ring_is_full():
     """Usable capacity is 7 (one slot reserved to distinguish full/empty).
 
     Only the ring path can overflow, so the holdoff is armed to keep every
@@ -184,7 +184,7 @@ def test_the_busy_fallback_drops_on_a_full_ring_as_well(monkeypatch):
     assert (0x50 + sound.SOUND_QUEUE_CAPACITY) not in state.sound_queue
 
 
-def test_enqueue_sound_is_the_ring_primitive_sound_play_falls_back_to():
+def test_enqueue_sound_is_the_ring_primitivesound_play_falls_back_to():
     """0x4ADD6: append if there is room, drop silently otherwise."""
     state = GameState()
     for i in range(sound.SOUND_QUEUE_CAPACITY):
@@ -213,9 +213,9 @@ def test_an_immediate_send_jumps_ahead_of_anything_still_on_the_ring():
     assert state.sound_queue == []
 
 
-def test_sound_speech_play_emits_when_speech_is_enabled():
+def testsound_speech_play_emits_when_speech_is_enabled():
     state = GameState()
-    assert state.game_settings & sound.GAME_SETTINGS_SPEECH_DISABLED == 0
+    assert state.game_settings & sound.GSETTING_SPEECH_DISABLE == 0
 
     sound.sound_speech_play(state, 0xC4)
 
@@ -223,9 +223,9 @@ def test_sound_speech_play_emits_when_speech_is_enabled():
     assert state.sound_queue == []
 
 
-def test_sound_speech_play_is_silenced_by_the_operator_bit():
+def testsound_speech_play_is_silenced_by_the_operator_bit():
     """game_settings bit 11 is the 'Disable Speech' setting (0x904A24)."""
-    state = GameState(game_settings=sound.GAME_SETTINGS_SPEECH_DISABLED)
+    state = GameState(game_settings=sound.GSETTING_SPEECH_DISABLE)
 
     sound.sound_speech_play(state, 0xC4)
 
@@ -233,9 +233,9 @@ def test_sound_speech_play_is_silenced_by_the_operator_bit():
     assert state.sound_queue == [], "nor the ring"
 
 
-def test_sound_speech_play_is_silenced_on_the_ring_path_too():
+def testsound_speech_play_is_silenced_on_the_ring_path_too():
     """The gate is in front of sound_play, so the holdoff cannot leak it."""
-    state = GameState(game_settings=sound.GAME_SETTINGS_SPEECH_DISABLED)
+    state = GameState(game_settings=sound.GSETTING_SPEECH_DISABLE)
     state.sound_holdoff = 5
 
     sound.sound_speech_play(state, 0xC4)
@@ -244,7 +244,7 @@ def test_sound_speech_play_is_silenced_on_the_ring_path_too():
     assert state.sound_log == []
 
 
-def test_sound_speech_play_queues_behind_a_holdoff_when_enabled():
+def testsound_speech_play_queues_behind_a_holdoff_when_enabled():
     state = GameState()
     state.sound_holdoff = 5
 
@@ -254,7 +254,7 @@ def test_sound_speech_play_queues_behind_a_holdoff_when_enabled():
     assert state.sound_log == []
 
 
-def test_sound_speech_play_unaffected_by_unrelated_bits():
+def testsound_speech_play_unaffected_by_unrelated_bits():
     state = GameState(game_settings=0x3)  # some other, unrelated setting bits
     sound.sound_speech_play(state, 0x5A)
     assert state.sound_log == [0x5A]

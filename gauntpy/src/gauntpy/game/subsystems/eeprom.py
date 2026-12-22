@@ -1,9 +1,9 @@
-"""ROM EEPROM timing, record codecs, and operator configuration -- WP-19.
+"""ROM EEPROM timing, record codecs, and operator configuration.
 
 The options word (0x904A24) matters even though the operator menus do not:
 bits 5-7 are the operator-facing "Game Difficulty", whose principal gameplay
-effect is generator spawn probability (WP-8, not landed yet -- this module
-only decodes/encodes the bits), and bits 8-9 are coins to start.
+effect is generator spawn probability (this module only decodes and encodes the
+bits), and bits 8-9 are coins to start.
 
 The real hardware stores this word inside a Hamming(15,10)-redundant,
 30-byte-per-10-byte-record physical EEPROM image (``doc/02_os_rom.md`` §8.9),
@@ -17,19 +17,16 @@ chooses its storage; this module never selects a path or performs file I/O.
 
 High-score tables also live in the real EEPROM image (``doc/02_os_rom.md``
 §8.11, ``read_high_score_entry`` 0x39B0 / ``write_high_score_entry`` 0x3A7E),
-and now that WP-14 has landed ``GameState.high_scores`` this module persists
-them too -- see ``encode_initials`` for the storage format it reproduces.
+and this module persists ``GameState.high_scores`` too -- see ``encode_initials`` for the storage format it reproduces.
 
 The cabinet's maze rotation is the third block: doc/06 §3.2 is explicit that
 "the level -> maze mapping is cabinet state", and ``eeprom_load_config``
 (0x42F86) reads its four values back as single bytes and range-checks each
-one. ``eeprom_validate_rotation`` below is that check, and WP-15's
-``maze_checknum`` already sets ``eeprom_write_timer = 1`` to force a save when
-a lap wraps -- a line that only started meaning anything once these fields
-were actually in the saved image.
+one. ``eeprom_validate_rotation`` below is that check, and
+``maze_checknum`` sets ``eeprom_write_timer = 1`` to force a save when a lap wraps.
 
 ``games_played_counter`` (0x904B86) is persisted too, because it is not just a
-statistic: past 2000 it sets ``GSETTING_SCORE_RESET``, and the next boot returns
+statistic: past 2000 it sets ``GSETTING_SCORE_RESET_FLAG``, and the next boot returns
 every ladder to its factory scores. What stays unmodelled is the OS's operator
 statistics block (FIDELITY.md rule 111).
 
@@ -45,22 +42,11 @@ from __future__ import annotations
 
 from ..eeprom_device import EepromImage, EepromRotation
 from ..state import GameState
-
-# --- game_settings (0x904A24) bit layout ---------------------------------
-#
-# doc/05_data_reference.md §1.10 / §3.10 give the full sixteen bits; only the
-# two this package is responsible for decoding get named masks here. The
-# default word baked into the game ROM is 0xE090 (0x40070 game_default_settings),
-# which decodes to difficulty 4 and coins-to-start 1 -- pinned down in
-# tests/test_eeprom.py.
-
-GSETTING_DIFFICULTY_MASK = 0x00E0   # bits 5-7, doc/05_data_reference.md §3.10
-GSETTING_DIFFICULTY_SHIFT = 5
-
-GSETTING_COINTOSTART_MASK = 0x0300  # bits 8-9, doc/05_data_reference.md §3.10
-GSETTING_COINTOSTART_SHIFT = 8
-
-GSETTING_SCORE_RESET = 0x8000       # bit 15, consumed by highscore_table_init (0x49BEE)
+from ..constants import (
+    HIGHSCORE_CLASSES, HIGHSCORE_RANKS, GSETTING_COINTOSTART_MASK, GSETTING_COINTOSTART_SHIFT,
+    GSETTING_RESET_FLAG, MAZENUM_FIRST, MAZENUM_SECRET_2, MAZENUM_TREASURE_FIRST,
+    MAZENUM_TREASURE_LAST,
+)
 
 #: 0x46A6A/0x43076: the count ``games_played_counter`` may reach.
 GAMES_PLAYED_LIMIT = 2000
@@ -72,9 +58,6 @@ GAMES_PLAYED_LIMIT = 2000
 #: 0x1000, which 0xE090 does not carry anyway) and writes it straight back
 #: through OS 0x1C0.  It decodes to difficulty 4 and coins-to-start 1.
 GAME_DEFAULT_SETTINGS = 0xE090
-
-#: The bit that asks for the factory word (0x432D8 ``andi.l #$1000``).
-GSETTING_RESTORE_DEFAULTS = 0x1000
 
 #: §20: the countdown reloads to this value (36,000 frames, ~10 min @ 60Hz)
 #: every time it reaches zero.
@@ -89,10 +72,6 @@ EEPROM_WRITE_INTERVAL = 0x8CA0
 # stride 50 is ten records, and both APIs reject a rank above 9. That fixes
 # the four numbers below without a single guess.
 
-#: Records per character class in the EEPROM image (rank 0-9).
-HIGHSCORE_RANKS = 10
-#: Character classes with their own ladder.
-HIGHSCORE_CLASSES = 4
 #: Three bytes of score -- ``write_high_score_entry`` stores 0xFFFFFF and
 #: returns -2 for anything larger (0x3ABC-0x3AC6).
 HIGHSCORE_MAX_SCORE = 0xFFFFFF
@@ -174,7 +153,7 @@ def _stored_record(score: int, initials: str) -> list:
 
 # ROM: helper | Lazy import accessor for transcribed factory data; 0x57EBA is not callable.
 def _factory_records() -> tuple:
-    """WP-14's ``factory_highscore_records`` (ROM 0x57EBA).
+    """``factory_highscore_records`` (ROM 0x57EBA), which score.py holds.
 
     Imported lazily: ``score.py`` is a subsystem and this module is imported
     by ``boot.py`` before most of them exist.
@@ -220,23 +199,20 @@ def _high_score_image(ladders) -> list:
 # so a rotation that has moved on is exactly what makes the cabinet save.
 
 #: Rotation resume position: where this cabinet stands in mazes 5-101.
-MAZE_NUMBER_DEFAULT = 5
-MAZE_NUMBER_MIN = 5
+MAZE_NUMBER_DEFAULT = MAZENUM_FIRST
 #: The ROM's upper guard is not a number: it indexes the Slapstic maze-pointer
 #: table with the stored byte and rejects a zero entry (0x4300A-0x4301A), i.e.
 #: "is there a maze record here at all". Every one of the 117 shipped mazes has
 #: one (doc/06 §1; ``gex.constants.MAX_MAZE_NUM``), and entry 117 is zero. The
 #: words past that are maze data, so the ROM keeps a stored 118 or more, which
 #: names no maze; gauntpy resets those to 5 too. Only a damaged part holds one.
-MAZE_NUMBER_MAX = 116
+MAZE_NUMBER_MAX = MAZENUM_SECRET_2
 
 #: Extra mazes advanced per level, masked to three bits (0x43026).
 MAZE_STRIDE_MASK = 0x07
 
 #: Treasure-room rotation: the eleven treasure mazes, 0x68-0x72 (0x4303E-0x43054).
-TREASURE_MAZE_DEFAULT = 0x68
-TREASURE_MAZE_MIN = 0x68
-TREASURE_MAZE_MAX = 0x72
+TREASURE_MAZE_DEFAULT = MAZENUM_TREASURE_FIRST
 #: Treasure stride, masked to two bits (0x43062).
 TREASURE_STRIDE_MASK = 0x03
 
@@ -249,14 +225,14 @@ _ROTATION_FIELDS = (
 # ROM: part game:0x42F86 | Maze-number validation extracted from eeprom_load_config; Python uses numeric bounds instead of the ROM pointer-table lookup.
 def _valid_maze_number(value: int) -> int:
     """0x43002-0x4301C: below 5, or naming no maze record, resets to 5."""
-    return int(value) if MAZE_NUMBER_MIN <= value <= MAZE_NUMBER_MAX else MAZE_NUMBER_DEFAULT
+    return int(value) if MAZENUM_FIRST <= value <= MAZE_NUMBER_MAX else MAZE_NUMBER_DEFAULT
 
 
 # ROM: part game:0x42F86 | Treasure-maze range/default check extracted from eeprom_load_config.
 def _valid_treasure_maze(value: int) -> int:
     """0x4303E-0x43054: outside the eleven treasure mazes resets to the first."""
     return (
-        int(value) if TREASURE_MAZE_MIN <= value <= TREASURE_MAZE_MAX
+        int(value) if MAZENUM_TREASURE_FIRST <= value <= MAZENUM_TREASURE_LAST
         else TREASURE_MAZE_DEFAULT
     )
 
@@ -269,7 +245,7 @@ def eeprom_validate_rotation(state: GameState) -> None:
     does: the config read is unconditional and each value is clamped on the way
     into RAM (0x42FF2-0x43066). A fresh cabinet's defaults already satisfy every
     rule, so this is a no-op there -- it earns its keep on a hand-edited save
-    file, and as the one place that states the ranges WP-15's rotation is
+    file, and as the one place that states the ranges the rotation is
     allowed to walk.
     """
     state.maze_number = _valid_maze_number(state.maze_number)
@@ -320,11 +296,11 @@ def coins_to_start(state: GameState) -> int:
 
 
 # ROM: adapter os:0x44E8,game:0x42F86 | Typed-device snapshot restore replaces OS eeprom_init image acquisition and game eeprom_load_config effects; no redundant-block decoder, OS stack allocation, repair queue or statistics body.
-# ROM: part game:0x4327A | Also owns one_time_init's settings-bit-12 factory-default branch, with the actual default installation extracted below. Legacy eeprom_load_config Python name is absent.
-def eeprom_load_settings(state: GameState) -> None:
+# ROM: part game:0x4327A | Also owns one_time_init's settings-bit-12 factory-default branch, with the actual default installation extracted below.
+def eeprom_load_config(state: GameState) -> None:
     """Restore the current image from the cabinet's bound EEPROM device.
 
-    No documented equivalent -- reimplements the *effect* of ``eeprom_init``
+    The *effect* of ``eeprom_load_config`` (0x42F86) and of the OS's ``eeprom_init``
     (0x44E8) restoring the saved image at boot, plus ``one_time_init``'s
     factory-default arm (0x432D8-0x432FA), not the redundant-block decode.
 
@@ -335,9 +311,7 @@ def eeprom_load_settings(state: GameState) -> None:
     programmed from then on. That is what this does: the settings word takes
     the factory value and ``eeprom_settings_cache`` is synchronised with it, so
     the first periodic write does not immediately re-flush a word nothing
-    changed. Leaving ``game_settings`` on its dataclass default of 0 was wrong
-    in a way the whole cabinet could feel -- difficulty 0, attract sound off,
-    and a coin-health table index that is not the ROM's.
+    changed.
 
     A storage backend may report an unreadable image as an unprogrammed part:
     the real EEPROM's bad-block arm falls back to defaults
@@ -367,7 +341,7 @@ def eeprom_load_settings(state: GameState) -> None:
         eeprom_validate_rotation(state)
         return
     settings = image.game_settings & 0xFFFF
-    if settings & GSETTING_RESTORE_DEFAULTS:            # 0x432DE
+    if settings & GSETTING_RESET_FLAG:            # 0x432DE
         _install_factory_settings(state)
     else:
         state.game_settings = settings
@@ -401,7 +375,7 @@ def _install_factory_settings(state: GameState) -> None:
     against (0x904B94), so synchronising it is the same "the part now holds
     this" statement without a spurious flush.
     """
-    state.game_settings = GAME_DEFAULT_SETTINGS & ~GSETTING_RESTORE_DEFAULTS
+    state.game_settings = GAME_DEFAULT_SETTINGS & ~GSETTING_RESET_FLAG
     state.eeprom_settings_cache = state.game_settings
 
 
@@ -420,12 +394,11 @@ def eeprom_image(state: GameState) -> EepromImage:
     )
 
 
-# ROM: adapter game:0x43192 | Typed synchronous device write substitutes for eeprom_write's buffered service interaction; not an implementation of OS eeprom_process/eeprom_read_block. Legacy Python eeprom_write name is absent.
-def eeprom_save_settings(state: GameState) -> None:
+# ROM: adapter game:0x43192 | Typed synchronous device write substitutes for eeprom_write's buffered service interaction; not an implementation of OS eeprom_process/eeprom_read_block.
+def eeprom_write(state: GameState) -> None:
     """Write the current EEPROM image through the cabinet's bound device.
 
-    No documented equivalent -- reimplements the *effect* of ``eeprom_write``
-    (0x43192) flushing the write buffer via OS 0x24E, not the physical
+    The *effect* of the ROM's routine (0x43192) flushing the write buffer via OS 0x24E, not the physical
     Hamming-encoded layout. ``two_player_mode`` is the pricing/DIP seam re-read
     alongside ``game_settings``. The storage backend owns external write policy
     and transport atomicity; failures propagate without updating the shadow.
@@ -480,13 +453,12 @@ def eeprom_periodic_write(state: GameState) -> None:
     route. The ROM has ``write_high_score_entry`` *queue* the affected EEPROM
     regions (0x3A7E), and it compares the four rotation values against cache
     bytes at 0x904B8E-0x904B91 (0x4320C-0x4324E); reproducing either would need
-    shadow fields on ``GameState`` and a call inside WP-14's writer -- other
-    people's headings. Comparing against the saved image instead reaches the
-    same decision from this side of the fence, and costs one small read per ten
+    shadow fields on ``GameState`` and a call inside score.py's writer.
+    Comparing against the saved image instead reaches the same decision, and costs one small read per ten
     minutes of play. An absent file compares as a factory-fresh part, so a
     cabinet nobody has played still writes nothing, while the first new high
-    score or the first rotation lap on it does. WP-15's ``maze_checknum``
-    already forces the timer to 1 when a lap wraps, so that save lands on the
+    score or the first rotation lap on it does. ``maze_checknum``
+    forces the timer to 1 when a lap wraps, so that save lands on the
     very next frame. ``games_played_counter`` (0x904B92 against 0x904B86) is
     compared the same way.
     """
@@ -510,5 +482,5 @@ def eeprom_periodic_write(state: GameState) -> None:
 
     if (settings_changed or pricing_changed or scores_changed or rotation_changed
             or games_changed):
-        eeprom_save_settings(state)
+        eeprom_write(state)
         state.eeprom_settings_cache = state.game_settings

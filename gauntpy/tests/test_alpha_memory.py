@@ -3,7 +3,7 @@
 from gauntpy.game.alpha_memory import write_alpha_word, write_path_grid_byte
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.display import (
-    fill_alpha_rect, write_alpha_glyphs, write_alpha_name_entry_large_char,
+    alpha_clear_rect, write_alpha_glyphs, name_entry_draw_large_char,
 )
 
 
@@ -37,7 +37,7 @@ def test_visible_and_below_route_rows_do_not_create_live_route_cells():
 def test_clipped_rectangle_updates_only_covered_hidden_words():
     state = GameState()
     state.path_direction_grid[:] = b"\xA5" * len(state.path_direction_grid)
-    fill_alpha_rect(state, 41, 0, 3, 1, 0x12345)
+    alpha_clear_rect(state, 41, 0, 3, 1, 0x12345)
     assert state.alpha_ram[40:45] == [0, 0x2345, 0x2345, 0x2345, 0]
     assert state.path_direction_grid[:6] == b"\x23\x45\x23\x45\xA5\xA5"
     assert state.path_direction_grid[128:130] == b"\xA5\xA5"
@@ -48,6 +48,6 @@ def test_glyph_writers_use_the_same_alias_boundary_as_rectangle_writers():
     write_alpha_glyphs(state, 42, 0, [ord("A")], 0x8000)
     assert state.alpha_ram[42] == 0x8041
     assert state.path_direction_grid[:2] == b"\x80\x41"
-    write_alpha_name_entry_large_char(state, 42, 0, "-", 0x8000)
+    name_entry_draw_large_char(state, 42, 0, "-", 0x8000)
     assert state.path_direction_grid[:4] == b"\x80\x7C\x80\xFC"
     assert state.path_direction_grid[128:132] == b"\x80\xFE\x80\x7E"

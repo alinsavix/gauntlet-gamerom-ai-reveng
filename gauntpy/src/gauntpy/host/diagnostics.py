@@ -11,12 +11,8 @@ from typing import Mapping
 from PIL import Image, ImageDraw, ImageFont
 
 from ..game.constants import (
-    GENERATOR_TYPES,
-    MONSTER_TYPES,
-    Character,
-    GameMode,
-    MazeObjIds,
-    PlayerStatus,
+    GENERATOR_TYPES, MONSTER_TYPES, Character, GameMode, MazeObjIds, PlayerStatus,
+    LFLAG4_TRAPS_LOCAL,
 )
 from ..game.coords import hpos_x, vpos_y
 from ..sound_catalog import SOUND_COMMAND_DESCRIPTIONS
@@ -127,7 +123,7 @@ class DebugSnapshot:
     slowmo_timer: int
     forcefield_color: int
     demo_positions: tuple[int, ...]
-    demo_timers: tuple[int, ...]
+    demo_timer: tuple[int, ...]
     players: tuple[PlayerDebugSnapshot, ...]
     selected_mob: int
     route_grid: bytes
@@ -171,7 +167,7 @@ def _player_page_rows(
                 f"P{player.index + 1} {_name(Character, player.character)[:4]}",
                 f"{_name(PlayerStatus, player.status)} hp{player.health} sc{player.score}",
             ),
-            ("  POS/SLOT", f"{position} / {player.slot:03X} face{live.direction}"),
+            ("  POS/SLOT", f"{position} / {player.slot:03X} face{live.facing_dir}"),
             (
                 "  INPUT",
                 f"{state.player_input_raw[player.index]:04X} "
@@ -208,7 +204,7 @@ def _demo_page_rows(state: GameState) -> tuple[tuple[str, str], ...]:
         rows.extend((
             (
                 f"P{index + 1} PTR/TIMER",
-                f"{pos:03d}/{len(stream):03d}  ram={state.demo_timers[index]:03d}",
+                f"{pos:03d}/{len(stream):03d}  ram={state.demo_timer[index]:03d}",
             ),
             ("  RECORD", f"dur={duration:02X} joy={raw:02X}"),
             ("  INPUT", _pressed_input_names(raw)),
@@ -310,7 +306,7 @@ def _level_gate_rows(state: GameState) -> tuple[tuple[str, str], ...]:
 
     if 5 <= maze <= 101:
         depth = level % 400
-        traps_local = bool(state.level_flags_4 & 0x04)
+        traps_local = bool(state.level_flags_4 & LFLAG4_TRAPS_LOCAL)
         if depth > 297:
             hazard = "RANDOM" if traps_local else "RANDOM+WRAP"
         elif depth > 200:
@@ -598,7 +594,7 @@ def capture_debug_snapshot(
         slowmo_timer=int(state.monster_slowmo_timer),
         forcefield_color=int(state.forcefield_color) & 0xFFFF,
         demo_positions=tuple(int(value) for value in state.demo_stream_pos),
-        demo_timers=tuple(int(value) for value in state.demo_timers),
+        demo_timer=tuple(int(value) for value in state.demo_timer),
         players=player_snapshots,
         selected_mob=selected_mob,
         route_grid=bytes(state.path_direction_grid),
@@ -672,7 +668,7 @@ def debug_snapshot_lines(snapshot: DebugSnapshot) -> tuple[tuple[str, str], ...]
         ),
         (
             "DEMO TIMER",
-            " ".join(f"{value:03d}" for value in snapshot.demo_timers),
+            " ".join(f"{value:03d}" for value in snapshot.demo_timer),
         ),
     ]
     for player in snapshot.players:

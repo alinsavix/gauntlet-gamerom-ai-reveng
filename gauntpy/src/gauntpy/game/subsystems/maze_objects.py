@@ -1,4 +1,4 @@
-"""The living maze: doors, walls, transporters, and forcefields -- WP-11.
+"""The living maze: doors, walls, transporters, and forcefields.
 
 Reference: ``doc/04_game_subsystems.md`` §§7, 18, and 19; the corresponding
 generated contracts; and ROM routines 0x40528, 0x45C00, 0x52F26, 0x53346,
@@ -7,7 +7,7 @@ generated contracts; and ROM routines 0x40528, 0x45C00, 0x52F26, 0x53346,
 
 from __future__ import annotations
 
-from ..constants import FIRST_PLAYABLE_SLOT, GameMode, MazeObjIds, NUM_MOB_SLOTS
+from ..constants import FIRST_PLAYABLE_SLOT, GameMode, MazeObjIds, NUM_MOB_SLOTS, LFLAG3_WALLS_CYCLIC
 from ..coords import encode_hpos, slot_to_pixels
 from ..playfield_vram import (
     SPECIAL_COLOR_INDEX_1,
@@ -17,8 +17,7 @@ from ..playfield_vram import (
     write_playfield_colors,
 )
 from ..state import GameState
-from .player_transport import tport_find_id as tport_find_id
-from .sound import sound_play as _sound_play
+from .sound import sound_play
 
 _SOUND_DOORS_OPEN = 0x12
 _SOUND_CYCLIC_WALLS = 0x2B
@@ -90,7 +89,7 @@ def _remove_door_slot(state: GameState, slot: int) -> None:
         state.mobs.state_link[slot] = 0
 
 
-# ROM: part game:0x44AC2 | Level-indexed delay-pointer selection belongs to maze_setupnew at 0x44C00/0x44C06 per generated consumers. game_start only installs profile zero, so legacy 0x4014C ownership is not exact.
+# ROM: part game:0x44AC2 | Level-indexed delay-pointer selection belongs to maze_setupnew at 0x44C00/0x44C06 per generated consumers. game_start only installs profile zero.
 def select_forcefield_delay_profile(state: GameState) -> None:
     """Install the exact ROM delay row selected by ``levelnum_current & 3``."""
     state.forcefield_step_durations = list(
@@ -113,7 +112,7 @@ def _update_forcefield_color(state: GameState) -> None:
 
 # ROM: part game:0x44AC2 | Palette-offset tables are consumed by maze_setupnew at 0x44BBE/0x44BDA; this port resolves their indices on demand instead of retaining hardware pointers.
 def _palette_color_indices(state: GameState) -> tuple[int, int, int]:
-    floorpattern = state.playfield_floorpattern
+    floorpattern = state.floorpattern
     floorpattern %= len(SPECIAL_COLOR_INDEX_1)
     return (
         0,
@@ -208,7 +207,7 @@ def _door_orientation_index(
 
 
 # ROM: direct game:0x5F876 | Door redraw boundary with orientation selection extracted; Python derives the door class instead of accepting its original register argument.
-# ROM: adapter game:0x5F880 | Normal-stack entry shares this drawing body; legacy attribution to maze_doors_setup confused a caller with the implementation.
+# ROM: adapter game:0x5F880 | Normal-stack entry shares this drawing body.
 def pf_door_draw_xy(state: GameState, slot: int) -> None:
     """pf_door_draw_xy 0x5F876 for one already-classified door."""
     row, col = slot >> 5, slot & 0x1F
@@ -416,7 +415,7 @@ def open_timed_doors(state: GameState) -> None:
         _remove_door_slot(state, slot)
         removed_any = True
     if removed_any:
-        _sound_play(state, _SOUND_DOORS_OPEN)
+        sound_play(state, _SOUND_DOORS_OPEN)
 
 
 # ---------------------------------------------------------------------------
@@ -461,7 +460,7 @@ def maze_forcefield_setup(state: GameState) -> None:
 # ROM: direct game:0x5E62A | Cyclic-wall phase transition and map scan; Python collects redraw work into lists rather than the original chained-cell representation.
 def main_walls_cyclic_move(state: GameState) -> None:
     """0x5E62A -- remove the old cycle phase and place the next one."""
-    if not (state.level_flags_3 & 0x08):
+    if not (state.level_flags_3 & LFLAG3_WALLS_CYCLIC):
         return
     if not any(player.mob_slot for player in state.players):
         return
@@ -479,7 +478,7 @@ def main_walls_cyclic_move(state: GameState) -> None:
     state.cyclic_wall_phase = new_phase
 
     if state.mazenum_current < 0x73:
-        _sound_play(state, _SOUND_CYCLIC_WALLS)
+        sound_play(state, _SOUND_CYCLIC_WALLS)
 
     removed: list[int] = []
     placed: list[tuple[int, int]] = []
@@ -513,15 +512,15 @@ def main_walls_cyclic_move(state: GameState) -> None:
             state.mobs.state_link[tile] = 0
             placed.append((tile, 6 + new_phase))
 
-    from ..maze import write_cyclic_wall_descriptor, write_floor_descriptor
+    from ..maze import wall_place_playfield_update, pf_floor_draw_xy
 
     # 0x5E770: the ROM chains the changed cells as it scans and draws them from the
     # last back, in one pass. A new floor draws its texture from the game's dice.
     for tile in sorted([*removed, *(tile for tile, _ in placed)], reverse=True):
         if tile in removed:
-            write_floor_descriptor(state, tile)
+            pf_floor_draw_xy(state, tile)
         else:
-            write_cyclic_wall_descriptor(state, tile, dict(placed)[tile])
+            wall_place_playfield_update(state, tile, dict(placed)[tile])
 
 
 # ---------------------------------------------------------------------------
@@ -582,9 +581,9 @@ def main_walls_random_move(state: GameState) -> None:
     if state.getrandom(32) > 15:                                  # 0x5E4AE-0x5E4D2
         state.mobs.picture[slot] ^= 0x8000
         if state.mobs.picture[slot]:
-            from ..maze import set_cell_descriptor
+            from ..maze import refresh_tile_visual
 
-            set_cell_descriptor(state, slot, int(MazeObjIds.WALL_RANDOM))
+            refresh_tile_visual(state, slot, int(MazeObjIds.WALL_RANDOM))
         else:
             from ..maze import clear_cell_descriptor
 
@@ -672,7 +671,7 @@ def forcefield_segments_setup(state: GameState) -> None:
 
         mobs.state_link[hub] |= hub_bits                         # 0x53618
     state.forcefield_segment_table = segments
-    from ..playfield_vram import write_tile_descriptor
+    from ..playfield_vram import pf_stamp_update
 
     for segment in segments:
         hub = segment & 0x3FF
@@ -687,16 +686,16 @@ def forcefield_segments_setup(state: GameState) -> None:
             )
             state.playfield_forcefield_cells.add(cell)
             descriptor = state.playfield_floor_descriptors[cell]
-            write_tile_descriptor(
+            pf_stamp_update(
                 state, cell,
                 tuple((word & 0x8FFF) | 0x3000 for word in descriptor),
             )
 
 
-# ROM: direct game:0x5FC5E | Actual body walks packed forcefield segments and tests their spans: this is pf_isff, not the VRAM-word test suggested by the Python function name.
-# ROM: adapter game:0x53346,game:0x5FC56 | Substitutes a segment query for check_forcefield_collision's 0x3000 playfield-palette test; also serves the pf_isff register wrapper. These are not two merged collision bodies.
-def check_forcefield_collision(state: GameState, packed_maze_pos: int) -> bool:
-    """0x53346/0x5FC5E -- test a packed cell against forcefield beam segments."""
+# ROM: direct game:0x5FC5E | Walks the packed forcefield segments and tests their spans.
+# ROM: adapter game:0x5FC56 | Also serves the register wrapper pf_isff_d0.
+def pf_isff(state: GameState, packed_maze_pos: int) -> bool:
+    """0x5FC5E -- test a packed cell against forcefield beam segments."""
     query = packed_maze_pos & 0x3FF
     query_row, query_col = query >> 5, query & 0x1F
     for segment in state.forcefield_segment_table:

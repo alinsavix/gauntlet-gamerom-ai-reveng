@@ -1,4 +1,4 @@
-"""Attract mode, demo playback, and logo colour cycling -- WP-17.
+"""Attract mode, demo playback, and logo colour cycling.
 
 Demo playback is the engine running on recorded inputs: the same
 ``main_move_players`` path, fed from per-player streams of ``[timer, joystick]``
@@ -12,12 +12,12 @@ Reference: ``doc/04_game_subsystems.md`` §6 (all), §14.3;
 
 Scope note. The four attract screens' *content* (high-score render, title logo,
 legend art) and the palette colour cycling in ``main_logo_updcolors`` are
-rendering, owned by WP-2. This module owns the state machine: the real recorded
+rendering, done by display.py and score.py. This module owns the state machine: the real recorded
 byte streams (transcribed from ROM 0x5818C+), screen rotation on the documented
 timers, the one-second input lockout that gates screen switching, the five
 interruption test blocks, and the three expiry outcomes at 0x44860-0x4491A
 (legend paging, the ``start_attract_to_game`` hand-off at 0x448CE, and the
-``game_mode -= 1`` rotation). Consuming a stream's 0xFE join record is WP-6's
+``game_mode -= 1`` rotation). A stream's 0xFE join record is taken by
 ``player_input._demo_playback``.
 """
 
@@ -26,17 +26,13 @@ from __future__ import annotations
 from ..coords import vpos_v
 
 from .. import romtext
-from ..constants import GameMode, PlayerStatus
-from ..state import GameState
-from .display import (
-    alpha_word,
-    fill_alpha_rect,
-    write_alpha_decimal,
-    write_alpha_large_text,
-    write_alpha_text,
+from ..constants import (
+    GameMode, PlayerStatus, GSETTING_ATTRACT_SOUNDS, MAZENUM_DEMO, MAZENUM_LEGEND_SCORES,
 )
+from ..state import GameState
+from .display import alpha_clear_rect, write_alpha_decimal, write_alpha_text
 from .score import maze_hide
-from .sound import sound_play as _sound_play
+from .sound import sound_play
 
 # =============================================================================
 # Screen timing tables (§6.1, §6.4)
@@ -77,7 +73,6 @@ _SOUND_THEME_FADE = 0x3C
 # game_settings bit 14 -- the operator "Music/attract sound enable" option
 # (doc/05_data_reference.md §1.10).  start_attract_screen masks it with
 # ``andi.l #0x4000,d0`` at 0x444DA-0x444E6 and only then plays the title theme.
-_SETTINGS_ATTRACT_SOUND = 0x4000
 # Every 13th TITLE setup re-reads the operator settings from EEPROM
 # (0x4448E-0x444C2); ``attract_count`` (0x904B60) is that cycle counter.
 _TITLE_SETTINGS_REFRESH_CYCLE = 0xD
@@ -86,10 +81,6 @@ _TITLE_SETTINGS_REFRESH_CYCLE = 0xD
 # so every attract screen starts from a known position (0x4445A-0x44462).
 _ATTRACT_LEVEL = 1
 _ATTRACT_MAZE = 0
-
-# Demo level maze numbers (§6.1).
-_DEMO_MAZE = 102
-_LEGEND_MAZE = 103
 
 # logo_motion_program_full/short, ROM 0x5AC2E/0x5AC4E. Each record is
 # (duration, ordinary-logo V delta, "II" V delta, playfield V-scroll delta).
@@ -217,7 +208,7 @@ def _init_title_logo_mobs(state: GameState) -> None:
 
     assert slot - 1 == _TITLE_MOB_LAST
     _link_title_records(state)
-    _scroll_title_mobs(state, -1, 0)
+    scroll_apply(state, -1, 0)
     state.logo_motion_index = -1
     state.logo_scroll_timer = 0
 
@@ -231,7 +222,7 @@ _ROM_BUCKETS = 64
 
 
 # ROM: direct game:0x4D956 | scroll_apply over the title's two record groups, its band heads and its zero-move relink; the Boolean result keeps the caller's own use.
-def _scroll_title_mobs(
+def scroll_apply(
     state: GameState, body_delta: int, ii_delta: int,
 ) -> bool:
     """scroll_apply (0x4D956): move the title's records and point the band heads at its rows.
@@ -286,7 +277,7 @@ def _update_title_logo_motion(state: GameState) -> None:
         ]
         if state.logo_scroll_timer > 0 and scroll_delta:
             state.scroll_y = (state.scroll_y + scroll_delta) & 0x1FF
-        if _scroll_title_mobs(state, body_delta, ii_delta):
+        if scroll_apply(state, body_delta, ii_delta):
             return
 
 
@@ -322,7 +313,7 @@ def draw_legend_rules_page(state: GameState) -> None:
         (0, 5, 2, 5), (0, 5, 10, 9), (0, 5, 22, 7),
         (22, 7, 2, 5), (24, 5, 11, 6), (24, 5, 20, 9),
     ):
-        fill_alpha_rect(state, column, row, width, height, 0)        # alpha_clear_rect
+        alpha_clear_rect(state, column, row, width, height, 0)        # alpha_clear_rect
     for attribute, lines in romtext.LEGEND_RULES_CHAINS:             # 0x4D0FA-0x4D11E
         display_text(state, text_chain(lines), attribute)
 
@@ -335,7 +326,7 @@ def draw_legend_monsters_page(state: GameState) -> None:
     state.scroll_x = 0xE0                                            # 0x4CDC6
     state.scroll_y = 0x100                                           # 0x4CDCE
     display_large_text_at(state, 14 - len("MONSTERS"), 0, "MONSTERS", 0x8000)   # 0x4CDF8
-    fill_alpha_rect(state, 16, 3, 10, 14, 0)                         # 0x4CE0E alpha_clear_rect
+    alpha_clear_rect(state, 16, 3, 10, 14, 0)                         # 0x4CE0E alpha_clear_rect
     write_alpha_text(state, 1, 18, "Type", 0x8000)                   # 0x4CE2E
     write_alpha_text(state, 1, 3, "Type", 0x8000)                    # 0x4CE4C
     for text, column in (("Fight", 12), ("Shoot", 18), ("Magic", 24)):   # 0x4CE64-0x4CE94
@@ -379,11 +370,11 @@ def load_legend_page(state: GameState) -> None:
 
     for row in range(30):                                            # 0x4CD3C-0x4CD5E: the curtain,
         fill_alpha_words(state, row * 64, 29, 0x8000)                # an inline loop, not a call
-    state.mazenum_current = _LEGEND_MAZE
-    if maze.maze_select_bank(state, _LEGEND_MAZE):                   # 0x4CD28-0x4CD36
+    state.mazenum_current = MAZENUM_LEGEND_SCORES
+    if maze.maze_select_bank(state, MAZENUM_LEGEND_SCORES):                   # 0x4CD28-0x4CD36
         maze.maze_new_level_setup(state)                             # 0x4CD60
         if page == 1:                                                # 0x4CD66
-            state.playfield_floorcolor = 7                           # 0x4CD6C
+            state.floorcolor = 7                           # 0x4CD6C
         maze.initialize_maze_color_ram(state)                        # 0x4CD88
     if page == 0:                                                    # 0x4CD8E
         draw_legend_overview_page(state)
@@ -481,11 +472,11 @@ def _select_phase_idle(state: GameState) -> bool:
 
     The attract machine keeps running in ``game_mode`` 0 while the cabinet sits
     on the character-select screen: each player's status must be REMOVED (0) or
-    SELECTING (0x10), otherwise somebody is actually playing and the machine is
+    SELECT (0x10), otherwise somebody is actually playing and the machine is
     idle.
     """
     return all(
-        p.status in (int(PlayerStatus.REMOVED), int(PlayerStatus.SELECTING))
+        p.status in (int(PlayerStatus.REMOVED), int(PlayerStatus.SELECT))
         for p in state.players
     )
 
@@ -619,10 +610,10 @@ def start_attract_screen(state: GameState, mode: int) -> None:
     ``player_resetall`` (0x4446E) so a session that ended deep in the rotation
     cannot leak its heroes' inventory, powers, timers or status into the attract
     screens.  TITLE additionally counts screens: every 13th one would re-read the
-    operator settings from EEPROM (0x4448E-0x444C2, WP-19's job) and, when
+    operator settings from EEPROM (0x4448E-0x444C2) and, when
     settings bit 14 (attract sound) is set, plays the Gauntlet II theme.
 
-    Per-screen *rendering* (high-score page, title logo, legend art) is WP-2's.
+    Per-screen *rendering* (high-score page, title logo, legend art) is display.py's and score.py's.
     """
     state.game_mode = mode
     if state.dialog_timer:                         # 0x44438-0x44448
@@ -630,7 +621,7 @@ def start_attract_screen(state: GameState, mode: int) -> None:
 
         state.dialog_timer = 1
         main_msgbox_countdown(state)
-    _sound_play(state, _SOUND_SCREEN_CHANGE)       # 0x4444E
+    sound_play(state, _SOUND_SCREEN_CHANGE)       # 0x4444E
     state.levelnum_current = _ATTRACT_LEVEL        # 0x4445A
     state.mazenum_current = _ATTRACT_MAZE          # 0x44462
 
@@ -641,21 +632,18 @@ def start_attract_screen(state: GameState, mode: int) -> None:
     player_resetall(state)                           # 0x4446E
     display_state_clear(state)                       # 0x44474
     restore_alpha_color_ram(state)                   # init_display common prefix
-    _sound_play(state, _SOUND_THEME_FADE)          # 0x4447A
+    sound_play(state, _SOUND_THEME_FADE)          # 0x4447A
     state.attract_timer = _LOADED_TIMER.get(mode, 0x258)
 
     if mode == int(GameMode.TITLE):
-        from ..maze import (
-            load_attract_display_tilemap,
-            load_attract_fixed_palette,
-        )
+        from ..maze import load_attract_display_tilemap, load_attract_fixed_palette
         from .display import (
             init_alpha_color_ram,
             init_fixed_playfield_color_ram,
             init_title_logo_colors,
         )
 
-        # attract_display (0x4438E) finishes with init_display(0x10, 0x10),
+        # load_attract_display_tilemap (0x4438E) finishes with init_display(0x10, 0x10),
         # which restores alpha colors but deliberately skips playfield/MOB
         # palettes. The title routine then builds its own MOB display list.
         load_attract_display_tilemap(state)
@@ -671,10 +659,10 @@ def start_attract_screen(state: GameState, mode: int) -> None:
         init_title_logo_colors(state)               # title_logo_init 0x444D2
         _init_title_logo_mobs(state)
         if (
-            state.game_settings & _SETTINGS_ATTRACT_SOUND
+            state.game_settings & GSETTING_ATTRACT_SOUNDS
             and state.title_intro_state == 0
         ):
-            _sound_play(state, _SOUND_TITLE_THEME)
+            sound_play(state, _SOUND_TITLE_THEME)
             state.title_intro_state = 2
         else:
             state.title_intro_state = (state.title_intro_state - 1) & 0xFFFF
@@ -708,7 +696,7 @@ def attract_demo_init(state: GameState) -> None:
     ``FE 03`` = slot 3 as Warrior, both at ROM 0x58234/0x58236) are consumed by
     ``player_input._demo_playback``; acting on them -- writing ``player_character``,
     calling ``player_join``, and reloading that slot's pointer from the table at
-    0x58098 (0x4A5B2-0x4A5DE) -- is WP-6's side of §6.2.
+    0x58098 (0x4A5B2-0x4A5DE) -- is done there too.
     """
     state.frame_counter = 0
     state.demo_active_player = _DEMO_ACTIVE_PLAYER
@@ -736,7 +724,7 @@ def attract_demo_init(state: GameState) -> None:
     # Load the demo maze and place the Elf, so the recorded inputs have a world
     # to move through. Without the ROMs the demo's state is still set up, with no maze.
     # Only the bank selects the demo's maze: 0x904000 stays at attract's (0x44462).
-    if maze.maze_select_bank(state, _DEMO_MAZE):         # 0x449FC
+    if maze.maze_select_bank(state, MAZENUM_DEMO):         # 0x449FC
         maze.load_selected_level(state)                  # 0x44A06
         player_join(state, _DEMO_ACTIVE_PLAYER)          # 0x44A32
     demo_playback_start(state, _DEMO_ACTIVE_PLAYER)      # 0x44A38-0x44A70

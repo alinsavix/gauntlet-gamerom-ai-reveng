@@ -3,17 +3,13 @@
 from __future__ import annotations
 
 from .. import romtext
-from ..constants import GameMode, PlayerStatus
+from ..constants import GameMode, PlayerStatus, GSETTING_SPEECH_DISABLE, MAZENUM_SECRET_1
 from ..state import GameState
 from .display import write_alpha_decimal, write_alpha_text
 from .sound import sound_play, sound_speech_play
-from .level_data import (
-    _SECRET_MAZE_FIRST as _SECRET_MAZE_FIRST,
-)
 
 # game_settings (0x904A24) bit 11, "Disable Speech".  main_treasure_timer forces
 # the timeout announcement to element 0 (ZERO) when it is set (0x4D41A-0x4D426).
-_GSETTING_SPEECH_DISABLE = 0x800
 
 
 # ---------------------------------------------------------------------------
@@ -85,7 +81,7 @@ def _countdown_speech(state: GameState, seconds_remaining: int) -> None:
         state.treasure_announcement_delay = 0
         state.treasure_voice_set = 0
         if (
-            state.mazenum_current < _SECRET_MAZE_FIRST
+            state.mazenum_current < MAZENUM_SECRET_1
             and state.getrandom(_FAKE_COUNTDOWN_ODDS) == 0
             and state.levelnum_current > _FAKE_COUNTDOWN_MIN_LEVEL
         ):
@@ -113,7 +109,7 @@ def _countdown_speech(state: GameState, seconds_remaining: int) -> None:
         return
 
     if seconds_remaining == 0:                           # 0x4D414
-        pick = 0 if state.game_settings & _GSETTING_SPEECH_DISABLE else state.getrandom(4)
+        pick = 0 if state.game_settings & GSETTING_SPEECH_DISABLE else state.getrandom(4)
         sound_play(state, _TREASURE_TIMEOUT_SPEECH[pick])
         return
 
@@ -181,15 +177,15 @@ def _exiting_or_here(state: GameState) -> list[int]:
     """Players who go on to the next level: still on it, or in the exit."""
     return [
         i for i, p in enumerate(state.players)
-        if p.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.ALIVE_HERE))
+        if p.status in (int(PlayerStatus.ALIVENEXT), int(PlayerStatus.ALIVEHERE))
     ]
 
 
 # ROM: part game:0x4D476 | The tally's ordinary arm for one player, 0x4D550-0x4D71C: a hero through the exit is paid and shown its sums; one still on the level is shown none; either leaves.
 def _ordinary_tally(state: GameState, index: int, player_factor: int, attribute: int, row: int) -> None:
     player = state.players[index]
-    if player.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.EXITING)):  # 0x4D552/0x4D55E
-        coin_factor = (player.coin_count & 0xFFFF) * player_factor          # 0x4D574-0x4D57A
+    if player.status in (int(PlayerStatus.ALIVENEXT), int(PlayerStatus.EXITING)):  # 0x4D552/0x4D55E
+        coin_factor = (player.coincount & 0xFFFF) * player_factor          # 0x4D574-0x4D57A
         treasures = state.player_treascount[index] & 0xFF                     # 0x4D586
         bonus = (coin_factor & 0xFFFF) * treasures                            # 0x4D58E mulu.w
         player.score += bonus                                                 # 0x4D59E
@@ -203,7 +199,7 @@ def _ordinary_tally(state: GameState, index: int, player_factor: int, attribute:
         write_alpha_decimal(state, 21, row + 2, bonus, 6, attribute)                # 0x4D68C
         if player.status == int(PlayerStatus.EXITING):                        # 0x4D694
             _hero_leaves_for_the_tally(state, index)
-    elif player.status == int(PlayerStatus.ALIVE_HERE):                       # 0x4D6CA
+    elif player.status == int(PlayerStatus.ALIVEHERE):                       # 0x4D6CA
         write_alpha_text(state, 4, row + 1, romtext.BONUS_NONE, attribute)          # 0x4D6EA
         _hero_leaves_for_the_tally(state, index)
 
@@ -224,11 +220,11 @@ def remove_dying_player_sprites(state: GameState, player_index: int) -> None:
 def _hero_leaves_for_the_tally(state: GameState, player_index: int) -> None:
     player = state.players[player_index]
     remove_dying_player_sprites(state, player_index)
-    if player.status == int(PlayerStatus.ALIVE_HERE):
+    if player.status == int(PlayerStatus.ALIVEHERE):
         state.mobs.unlink_and_clear(player.mob_slot)
     else:
         state.mobs.depth_remove(player_index + 0x14)
-    player.status = int(PlayerStatus.ALIVE_NEXT)
+    player.status = int(PlayerStatus.ALIVENEXT)
 
 
 # ROM: direct game:0x4D476 | Bonus/tally and committed next-position boundary: one loop over the players, each arm drawing and sending its hero off as it goes.
@@ -271,11 +267,7 @@ def show_level_end_bonus_screen(state: GameState) -> None:
     from ..alpha_memory import fill_alpha_words
     from .level_state import in_secret_room, player_activecount
     from .player_lifecycle import setup_infopanel
-    from .secret_rooms import (
-        _secret_room_payout as _secret_room_payout,
-        secret_check as secret_check,
-        secret_check_winner as secret_check_winner,
-    )
+    from .secret_rooms import _secret_room_payout, secret_check, secret_check_winner
 
     secret_room = in_secret_room(state)               # 0x4D496, before the commit
     sound_play(state, 0x39)                           # 0x4D48A slow-motion silencer

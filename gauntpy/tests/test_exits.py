@@ -1,6 +1,6 @@
-"""WP-15 tests: exits, treasure rooms, and the treasure rotation.
+"""Exits, treasure rooms, and the treasure rotation.
 
-Acceptance criteria (PLAN §6, WP-15 brief):
+What these tests hold it to:
   1. main_treasure_timer: timer decrements by 1 each frame.
   2. main_treasure_timer: timer reaching 0 -> level-end bonus transition fires
      (game_mode changes to TREAS_EXIT when at least one player is present).
@@ -33,13 +33,15 @@ doc/05_data_reference.md §5.5.
 from __future__ import annotations
 
 from gauntpy.game import romtext
-from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus
+from gauntpy.game.constants import (
+    GameMode, MazeObjIds, PlayerStatus, LFLAG3_EXIT_CHOOSEONE, LFLAG3_EXIT_MOVES, LFLAG4_EXIT_FAKE,
+)
 from gauntpy.game.coords import encode_hpos, encode_vpos_at_y
 from gauntpy.game.playfield_vram import (
     EXIT_SETTLED_DESC,
     exit_descriptor,
     read_tile_descriptor,
-    write_tile_descriptor,
+    pf_stamp_update,
 )
 from gauntpy.game.rng import GameRandom
 from gauntpy.game.maze import (
@@ -47,44 +49,16 @@ from gauntpy.game.maze import (
 )
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.exits import (
-    _EXIT_ANIM_SETTLE,
-    EXIT_FAKE_MARK,
-    EXIT_MOVE_TIMER_RELOAD,
-    LFLAG3_EXIT_CHOOSEONE,
-    LFLAG4_EXIT_FAKE,
-    TRICK_NO_FOOD,
-    TRICK_TRANSPORT1,
-    exit_get_id,
+    _EXIT_ANIM_SETTLE, EXIT_FAKE_MARK, EXIT_MOVE_TIMER_RELOAD, TRICK_NO_FOOD, exit_get_id,
     main_exit_move,
 )
-from gauntpy.game.subsystems.level_data import LFLAG3_EXIT_MOVES
 from gauntpy.game.subsystems.secret_rooms import (
-    _SECRET_ROOM_BONUS,
-    _SECRET_START_MAX,
-    _SECRET_START_MIN,
-    CHALLENGE_COUNT,
-    CHALLENGE_FIRST,
-    TRICK_BEPUSHY,
-    TRICK_DIET,
-    TRICK_IT,
-    TRICK_NOGETHIT,
-    TRICK_NOGREEDY1,
-    TRICK_NOGREEDY2,
-    TRICK_NOHURTFRIENDS,
-    TRICK_NONE,
-    TRICK_NOUSEINVUL,
-    TRICK_NO_TREASURE,
-    TRICK_SAVESUPERSHOTS,
-    TRICK_WATCHSHOOT1,
-    TRICK_WATCHSHOOT2,
-    secret_check,
-    secret_check_winner,
-    secret_new_level_setup,
-    secret_room_spawn,
-    secret_trick_check,
-    secret_trick_progress,
-    secret_trick_set,
-    treasure_collected,
+    _SECRET_ROOM_BONUS, _SECRET_START_MAX, _SECRET_START_MIN, CHALLENGE_COUNT, CHALLENGE_FIRST,
+    TRICK_BEPUSHY, TRICK_DIET, TRICK_IT, TRICK_NOGETHIT, TRICK_NOGREEDY1, TRICK_NOGREEDY2,
+    TRICK_NOHURTFRIENDS, TRICK_NONE, TRICK_NOUSEINVUL, TRICK_NOGREEDY2, TRICK_SAVESUPERSHOTS,
+    TRICK_WATCHSHOOT1, TRICK_WATCHSHOOT2, secret_check, secret_check_winner,
+    secret_new_level_setup, secret_room_spawn, secret_trick_check, secret_trick_progress,
+    secret_trick_set, treasure_collected, TRICK_TRANSPORT1,
 )
 from gauntpy.game.subsystems.treasure_rooms import (
     _TREASURE_FAKE_COUNTDOWN_SEQUENCES,
@@ -157,7 +131,7 @@ def _treasure_state(timer: int, *, player_alive: bool = True) -> GameState:
     state.mazenum_current = _TREASURE_MAZE
     state.treasure_timer = timer
     if player_alive:
-        state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[0].status = int(PlayerStatus.ALIVEHERE)
         state.level_players_active = 1
     return state
 
@@ -300,9 +274,9 @@ class TestTreasureTimer:
     def test_the_end_tests_the_heroes_still_on_the_level(self):
         """0x4D45E tests level_players_active, not the statuses player_activecount counts."""
         state = _treasure_state(1, player_alive=False)
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         state.players[1].status = int(PlayerStatus.EXITING)
-        state.players[2].status = int(PlayerStatus.SELECTING)
+        state.players[2].status = int(PlayerStatus.SELECT)
         main_treasure_timer(state)
         assert state.game_mode == GameMode.NORMAL, "every hero has left: the exits ended the level"
 
@@ -491,7 +465,7 @@ class TestTreasureScheduling:
         state.levelnum_current, state.mazenum_current = 12, 40
         state.maze_next, state.level_next = 40, 12
         state.level_next_treasure = 0
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
 
         show_level_start_screen(state)
 
@@ -505,7 +479,7 @@ class TestTreasureScheduling:
         state = GameState()
         state.levelnum_current, state.level_next_treasure = 12, 0
         for i in range(3):
-            state.players[i].status = int(PlayerStatus.ALIVE_HERE)
+            state.players[i].status = int(PlayerStatus.ALIVEHERE)
         show_level_start_screen(state)
         assert state.treasure_timer == _TREASURE_ROOM_DURATION[2] + 1
 
@@ -550,7 +524,7 @@ class TestTreasureScheduling:
         state.level_next, state.maze_next = 12, 40
         state.maze_stride = 0
         state.treasure_timer = 500
-        state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[0].status = int(PlayerStatus.ALIVEHERE)
         state.players[0].mob_slot = 0
 
         player_exit_sequence(state, 0, 0, int(MazeObjIds.EXIT))
@@ -569,7 +543,7 @@ class TestTreasureScheduling:
         state.mazenum_current = _TREASURE_MAZE
         state.treasure_timer = 500
         for i in (0, 1):
-            state.players[i].status = int(PlayerStatus.ALIVE_HERE)
+            state.players[i].status = int(PlayerStatus.ALIVEHERE)
         player_exit_sequence(state, 0, 0, int(MazeObjIds.EXIT))
         assert state.treasure_timer == 500
 
@@ -774,7 +748,7 @@ class TestExitMove:
     def test_the_exit_tile_actually_moves(self):
         """The exit MOB is destroyed at the old slot and created at the new one.
 
-        With two exits, exit_move_stride[2] = 1, so the open exit steps from the
+        With two exits, exit_rotation_offset_by_count[2] = 1, so the open exit steps from the
         first recorded slot to the second.
         """
         state = _exit_moves_state(timer=1, exits=(100, 200))
@@ -794,7 +768,7 @@ class TestExitMove:
         """0x5293C-0x52958: the exit lands on a hero and takes them with it."""
         state = _exit_moves_state(timer=1, exits=(100, 200))
         p = state.players[0]
-        p.status = int(PlayerStatus.ALIVE_HERE)
+        p.status = int(PlayerStatus.ALIVEHERE)
         p.mob_slot = 200
         # The hero's own record stands there, and 0x52936 knows it by its palette, 0x0C + 0.
         state.mobs.unlink_and_clear(200)
@@ -804,24 +778,24 @@ class TestExitMove:
         main_exit_move(state)
 
         # 0x52C66 parks the hero in status 8 for the exit dissolve; only when
-        # that finishes does it become ALIVE_NEXT (0x4A6B2).
+        # that finishes does it become ALIVENEXT (0x4A6B2).
         assert p.status == int(PlayerStatus.EXITING)
         assert state.movement_type == 1
         _run_exit_animation(state)
-        assert p.status == int(PlayerStatus.ALIVE_NEXT)
+        assert p.status == int(PlayerStatus.ALIVENEXT)
 
     def test_a_record_without_a_hero_palette_is_removed_not_walked_out(self):
         """0x52936-0x5296E: a lost hero's record (palette 0) is removed like an object's."""
         state = _exit_moves_state(timer=1, exits=(100, 200))
         p = state.players[0]
-        p.status = int(PlayerStatus.ALIVE_HERE)
+        p.status = int(PlayerStatus.ALIVEHERE)
         p.mob_slot = 200
         state.mobs.unlink_and_clear(200)
         state.mobs.create(200, tile=0x0C3F, hpos=0, vpos=0, obj_type=int(MazeObjIds.PLAYERSTART), state=0)
 
         main_exit_move(state)
 
-        assert p.status == int(PlayerStatus.ALIVE_HERE)
+        assert p.status == int(PlayerStatus.ALIVEHERE)
         assert state.mobs.picture[200] == 0x8001          # the exit, not the hero
 
     def test_entering_an_opening_exit_animates_at_its_new_location(self):
@@ -830,7 +804,7 @@ class TestExitMove:
         state = _exit_moves_state(timer=1, exits=(100, 200))
         main_exit_move(state)
         player = state.players[0]
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
         player.mob_slot = 201
         state.level_players_active = 1
         hpos, vpos = placement_geometry(int(MazeObjIds.PLAYERSTART), 201)
@@ -926,7 +900,7 @@ class TestExitMoveAnimation:
             )
         }
         for slot, descriptor in neighbours.items():
-            write_tile_descriptor(state, slot, descriptor)
+            pf_stamp_update(state, slot, descriptor)
 
         main_exit_move(state)
 
@@ -968,7 +942,7 @@ class TestLevelEndHold:
     def test_hold_is_300_frames(self):
         """global_delay_timer = 0x12C at 0x4D50E."""
         state = GameState()
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         show_level_end_bonus_screen(state)
         assert state.global_delay_timer == 0x12C
         assert state.game_mode == GameMode.TREAS_EXIT
@@ -976,7 +950,7 @@ class TestLevelEndHold:
     def test_leaving_a_treasure_room_fades_the_treasure_music(self):
         state = GameState()
         state.mazenum_current = _TREASURE_MAZE
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         show_level_end_bonus_screen(state)
         assert 0x39 in state.sound_log        # slow-motion silencer
         assert 0x41 in state.sound_log        # treasure-music fade
@@ -985,8 +959,8 @@ class TestLevelEndHold:
         """0x4D4DE rebuilds the panel, then 0x4D5AA marks the new scores dirty
         for main_score_display's own rotation."""
         state = GameState()
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
-        state.players[0].coin_count = 1
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
+        state.players[0].coincount = 1
         for panel in state.info_panel.players:
             panel.score_drawn = False
         treasure_collected(state, 0)
@@ -999,7 +973,7 @@ class TestLevelEndHold:
     def test_countdown_speech_is_parked_while_the_tally_shows(self):
         """0x4D4D6 loads -1 into the announcement delay."""
         state = GameState()
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         show_level_end_bonus_screen(state)
         assert state.treasure_announcement_delay == 0xFFFF
         assert state.treasure_voice_set == 0
@@ -1180,7 +1154,7 @@ class TestBonusTally:
 
         Without this, "after collecting 6 treasures" would finish in two.
         """
-        for code in (TRICK_NO_TREASURE, 0x50, 0x5A):
+        for code in (TRICK_NOGREEDY2, 0x50, 0x5A):
             state = GameState()
             state.secret_trick_id = code
             treasure_collected(state, 1)
@@ -1212,8 +1186,8 @@ class TestBonusTally:
     def test_each_exiter_is_paid_for_their_own_treasures(self):
         state = GameState()
         for i in (0, 1):
-            state.players[i].status = int(PlayerStatus.ALIVE_NEXT)
-            state.players[i].coin_count = 1
+            state.players[i].status = int(PlayerStatus.ALIVENEXT)
+            state.players[i].coincount = 1
         for _ in range(5):
             treasure_collected(state, 0)
         treasure_collected(state, 1)
@@ -1227,8 +1201,8 @@ class TestBonusTally:
 
     def test_coin_count_scales_a_players_own_bonus(self):
         state = GameState()
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
-        state.players[0].coin_count = 3
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
+        state.players[0].coincount = 3
         for _ in range(2):
             treasure_collected(state, 0)
         show_level_end_bonus_screen(state)
@@ -1237,23 +1211,23 @@ class TestBonusTally:
     def test_a_player_who_collected_nothing_is_paid_nothing(self):
         state = GameState()
         for i in (0, 1):
-            state.players[i].status = int(PlayerStatus.ALIVE_NEXT)
-            state.players[i].coin_count = 1
+            state.players[i].status = int(PlayerStatus.ALIVENEXT)
+            state.players[i].coincount = 1
         treasure_collected(state, 0)
         show_level_end_bonus_screen(state)
         assert state.players[1].score == 0
 
     def test_no_treasures_is_no_bonus(self):
         state = GameState()
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
-        state.players[0].coin_count = 1
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
+        state.players[0].coincount = 1
         show_level_end_bonus_screen(state)
         assert state.players[0].score == 0
 
     def test_a_hero_with_no_coins_is_paid_nothing(self):
         """0x4D578 has no floor: the coin factor is the word at 0x904B2A."""
         state = GameState()
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         treasure_collected(state, 0)
         show_level_end_bonus_screen(state)
         assert state.players[0].score == 0
@@ -1274,7 +1248,7 @@ def _trick_state(trick: int, *, level: int = 12) -> GameState:
     state.secret_trick_id = trick
     state.secret_player = -1
     for i in range(2):
-        state.players[i].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[i].status = int(PlayerStatus.ALIVEHERE)
     return state
 
 
@@ -1361,12 +1335,12 @@ class TestSecretTrickCheck:
         assert state.secret_player == 0
 
     def test_dont_be_greedy_is_won_by_touching_nothing(self):
-        state = _trick_state(TRICK_NO_TREASURE)
+        state = _trick_state(TRICK_NOGREEDY2)
         secret_trick_check(state, 0)
         assert state.secret_player == 0
 
     def test_dont_be_greedy_is_lost_by_one_pickup(self):
-        state = _trick_state(TRICK_NO_TREASURE)
+        state = _trick_state(TRICK_NOGREEDY2)
         treasure_collected(state, 0)
         secret_trick_check(state, 0)
         assert state.secret_player == -1
@@ -1375,7 +1349,7 @@ class TestSecretTrickCheck:
         """0x519C2 sits above the player_treascount bump; 0x51C0C/0x51CEE sit
         above a player_health add, so §3.17's two names are the wrong way
         round."""
-        assert TRICK_NO_TREASURE == 0x0E == TRICK_NOGREEDY2
+        assert TRICK_NOGREEDY2 == 0x0E == TRICK_NOGREEDY2
         assert TRICK_NO_FOOD == 0x0D == TRICK_DIET
 
     def test_treasure_does_not_advance_a_food_objective(self):
@@ -1387,7 +1361,7 @@ class TestSecretTrickCheck:
 
     def test_a_food_objective_is_lost_by_eating(self):
         state = _trick_state(TRICK_NO_FOOD)
-        secret_trick_progress(state, 0, TRICK_NO_FOOD)    # WP-6's 0x51CEE hook
+        secret_trick_progress(state, 0, TRICK_NO_FOOD)    # the 0x51CEE hook
         secret_trick_check(state, 0)
         assert state.secret_player == -1
 
@@ -1551,7 +1525,7 @@ class TestSecretRoomEntry:
         state.level_next_treasure = 4          # no treasure room is due
         state.secret_player = 0
         state.secret_trick_id = TRICK_NOGREEDY2
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         state.rng = GameRandom(seed=seed)
         return state
 
@@ -1623,7 +1597,7 @@ class TestSecretRoomEntry:
     def test_a_winner_who_did_not_reach_the_exit_is_ignored(self):
         """0x44DFA: the winner's status must be 2."""
         state = self._won()
-        state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[0].status = int(PlayerStatus.ALIVEHERE)
         show_level_start_screen(state)
         assert state.mazenum_current == 41
 
@@ -1648,13 +1622,13 @@ class TestSecretRoomPayout:
         state.players[0].keysnum = 2
         state.secret_saved_supershot = 5
         p = state.players[0]
-        p.status = int(PlayerStatus.ALIVE_NEXT)
-        p.coin_count = 1
+        p.status = int(PlayerStatus.ALIVENEXT)
+        p.coincount = 1
         return state
 
     def test_a_completed_task_pays_5000_per_coin(self):
         state = self._in_room()
-        state.players[0].coin_count = 2
+        state.players[0].coincount = 2
         state.score_dirty[0] = 0
         show_level_end_bonus_screen(state)
         assert state.players[0].score == _SECRET_ROOM_BONUS * 2
@@ -1674,10 +1648,10 @@ class TestSecretRoomPayout:
     def test_timing_out_inside_the_room_pays_nothing(self):
         """0x4D730/0x4D73E: the winner must have reached the exit."""
         state = self._in_room()
-        state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[0].status = int(PlayerStatus.ALIVEHERE)
         show_level_end_bonus_screen(state)
         assert state.players[0].score == 0
-        assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT), (
+        assert state.players[0].status == int(PlayerStatus.ALIVENEXT), (
             "0x4D85C still puts them back on the road out"
         )
 
@@ -1694,7 +1668,7 @@ class TestSecretRoomPayout:
         state.secret_player = 2
         state.players[0].keysnum = 2
         player = state.players[2]
-        player.status = int(PlayerStatus.ALIVE_NEXT)
+        player.status = int(PlayerStatus.ALIVENEXT)
         player.keysnum, player.potionsnum = 1, 1
 
         show_level_end_bonus_screen(state)
@@ -1738,8 +1712,8 @@ class TestSecretRoomInventoryAliases:
         state = GameState(mazenum_current=115)
         state.secret_player = 2
         player = state.players[2]
-        player.status = int(PlayerStatus.ALIVE_HERE)
-        player.coin_count = 2
+        player.status = int(PlayerStatus.ALIVEHERE)
+        player.coincount = 2
         player.score = 0x10000
         state.monster_spawn_probability_bonus = 3
 

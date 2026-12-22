@@ -1,5 +1,5 @@
 """MOB layer -- every dynamic thing: players, monsters, shots, items lying
-on the floor, animations. PLAN.md §6 WP-2 step 2.
+on the floor, animations.
 
 The depth chain (``mob.py``, ``doc/04_game_subsystems.md`` §24) is walked in
 chain order, entering near the first on-screen SLIP band as the hardware does
@@ -17,8 +17,7 @@ test is the only thing that decides what is on screen.
 
 ``iter_visible_mobs`` is deliberately pure -- ``GameState`` in, an ordered
 list of what-to-draw-where out, no ``AssetStore`` involved. That is what lets
-``tests/test_render.py`` assert draw order (a PLAN.md §6 WP-2 acceptance
-criterion) without any ROMs: build a MobTable, call this function, check the
+``tests/test_render.py`` assert draw order without any ROMs: build a MobTable, call this function, check the
 slot order. ``draw_mob_layer`` is the thin, ROM-needing layer on top that
 turns each entry into actual pixels.
 """
@@ -40,6 +39,7 @@ from ..game.constants import (
 from ..game.coords import CELL_PIXELS, decode_hpos, decode_vpos, sprite_top_y
 from ..game.state import GameState
 from ..game.subsystems.display import mob_palette_rgba
+from ..game.subsystems.monster_data import MAZEOBJ_HSIZE_TIER_TBL
 
 __all__ = [
     "MobDrawInfo", "SpriteSource", "iter_visible_mobs", "draw_mob_layer",
@@ -47,26 +47,21 @@ __all__ = [
     "BAND_SLACK_PIXELS",
 ]
 
-#: Per-creature ``(full-strength hpos nibble, the sprite tier that nibble
-#: means)``. The nibbles are ``mazeobj_hsize_tier_tbl`` (ROM 0x5864C, the same
-#: rows ``subsystems/shots.py`` and ``subsystems/monsters.py`` transcribe);
-#: the tier is which of gex's ``<family><N>`` palette variants that
-#: full-strength form is. Acid and Death have a single strength, so their
-#: table entry *is* tier 1; the eight-family three-step creatures top out at
-#: tier 3 and step down one tier per point of damage
-#: (``doc/04_game_subsystems.md`` §26: a monster lives while its nibble stays
-#: in ``[base-2, base]``).
-_MAZEOBJ_HSIZE_TIER_TBL: dict[int, tuple[int, int]] = {
-    int(MazeObjIds.MONST_GHOST):     (0x4, 3),
-    int(MazeObjIds.MONST_GRUNT):     (0x4, 3),
-    int(MazeObjIds.MONST_AUX_GRUNT): (0x4, 3),
-    int(MazeObjIds.MONST_DEMON):     (0x8, 3),
-    int(MazeObjIds.MONST_IT):        (0x8, 3),
-    int(MazeObjIds.MONST_LOBBER):    (0xB, 3),
-    int(MazeObjIds.MONST_SORC):      (0xB, 3),
-    int(MazeObjIds.MONST_SUPERSORC): (0xB, 3),
-    int(MazeObjIds.MONST_ACID):      (0x1, 1),
-    int(MazeObjIds.MONST_DEATH):     (0x0, 1),
+#: Which of gex's ``<family><N>`` palette variants each creature's full-strength hpos nibble
+#: (``mazeobj_hsize_tier_tbl``, ROM 0x5864C) is. Acid and Death have a single strength, tier 1; the
+#: eight-family three-step creatures top out at tier 3 and step down one tier per point of damage
+#: (``doc/04_game_subsystems.md`` §26: a monster lives while its nibble stays in ``[base-2, base]``).
+_FULL_STRENGTH_TIER: dict[int, int] = {
+    int(MazeObjIds.MONST_GHOST): 3,
+    int(MazeObjIds.MONST_GRUNT): 3,
+    int(MazeObjIds.MONST_AUX_GRUNT): 3,
+    int(MazeObjIds.MONST_DEMON): 3,
+    int(MazeObjIds.MONST_IT): 3,
+    int(MazeObjIds.MONST_LOBBER): 3,
+    int(MazeObjIds.MONST_SORC): 3,
+    int(MazeObjIds.MONST_SUPERSORC): 3,
+    int(MazeObjIds.MONST_ACID): 1,
+    int(MazeObjIds.MONST_DEATH): 1,
 }
 
 _MIN_TIER, _MAX_TIER = 1, 3
@@ -103,7 +98,7 @@ MAX_MOB_PIXELS = MAX_MOB_TILES * 8
 #: ``MobTable.band_of`` derives the band from the record's *cell row* (the ROM's
 #: own rule, 0x5DCD6-0x5DCE6), while the sprite is drawn from ``mob_vpos``; a
 #: creature's pixels lead its cell by up to half a cell in either direction
-#: (``monster_movement._destination_cell``'s +8px bias), and maze placement can nudge a
+#: (``coords.mob_cell_of``'s +8px bias), and maze placement can nudge a
 #: sprite wider than its cell. One whole cell is the bound on that gap.
 BAND_SLACK_PIXELS = MAX_MOB_PIXELS - CELL_PIXELS
 
@@ -119,17 +114,18 @@ def strength_tier(state: GameState, slot: int) -> int:
     nibble ... otherwise it survives as a weaker tier"). A hit that drops the
     nibble therefore changes the hardware palette: that *is* how a weakened
     monster visibly changes colour. Mapping the nibble back through
-    ``_MAZEOBJ_HSIZE_TIER_TBL`` reproduces it, and lands on exactly the palette index the
+    ``mazeobj_hsize_tier_tbl`` reproduces it, and lands on exactly the palette index the
     hardware would have used (asserted in ``tests/test_render.py``).
 
     Non-creature slots -- items, shots, dragon segments, the player -- keep
     tier 1: their sprites are not tiered and their stamps carry their own
     palette.
     """
-    entry = _MAZEOBJ_HSIZE_TIER_TBL.get(state.mobs.obj_type(slot))
-    if entry is None:
+    obj_type = state.mobs.obj_type(slot)
+    full_tier = _FULL_STRENGTH_TIER.get(obj_type)
+    if full_tier is None:
         return _MIN_TIER
-    base, full_tier = entry
+    base = MAZEOBJ_HSIZE_TIER_TBL[obj_type]
     nibble = state.mobs.hpos[slot] & 0x0F
     return max(_MIN_TIER, min(_MAX_TIER, full_tier - (base - nibble)))
 
@@ -268,8 +264,7 @@ def iter_visible_mobs(
     state: GameState, scroll_x: int, scroll_y: int, viewport_w: int, viewport_h: int
 ) -> Iterator[MobDrawInfo]:
     """Depth-chain order, entering at the first band that can hold a visible
-    MOB and stopping once the chain passes the last one -- "Use the SLIP band
-    heads to skip MOBs outside the visible bands" (PLAN.md §6 WP-2 step 2).
+    MOB and stopping once the chain passes the last one.
     Bands are monotonic non-decreasing along the chain (``MobTable.insert``'s
     sort key), so both the entry point and the early stop are safe.
 

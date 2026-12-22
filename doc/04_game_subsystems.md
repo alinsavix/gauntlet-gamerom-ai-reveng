@@ -157,7 +157,7 @@ Two clocks drive what moves on screen.
 **Counters of their own.** A hero's picture steps with that player's animation
 counter, which advances on each frame the hero walks, fights or throws (§2.2).
 Sparkle effects keep a byte counter each (§7.1), and the thief keeps its own
-in `thief_stolen_item` (§9.1). Such an animation starts when its action starts,
+in `thief_anim_counter` (§9.1). Such an animation starts when its action starts,
 so two heroes who set off on different frames walk out of step. A monster mixes
 the two: its picture comes from the counter in its state word (§2.3), but the
 frame counter decides on which frames that counter moves.
@@ -650,7 +650,7 @@ function handles:
 
 - Orthogonal and diagonal movement with wall collision
 - Squeeze-through corner geometry check (`squeeze_through_check`, 0x42744)
-- Movable walls (calls `door_traverse_right/left/up/down`, which push them, and
+- Movable walls (calls `push_wall_right/left/up/down`, which push them, and
   through those the `ray_march_*` functions for each direction)
 - Shoving other heroes, and passing IT to them
 
@@ -967,7 +967,7 @@ so a shove that carries a hero into an occupied cell offers that cell to
 `player_tile_interact` (a key is picked up and the record follows; a wall-like
 object refuses the step).
 
-The same migration exists for a pushed movable wall at `failed_door_post`
+The same migration exists for a pushed movable wall at `settle_pushed_wall`
 (0x427B4-0x42808), with one difference: the wall's new H/V words are kept even
 when the cell they now name is occupied, and only the record's migration is
 skipped. A migrating wall that is the monster walk's stop slot carries
@@ -1005,10 +1005,7 @@ the ROM's arguments, results and order: `player_try_move`,
 (0x4280E-0x429D0), `settle_pushed_wall` (0x427B4) and `mob_collision_test`.
 The core's tail at 0x424CA, which its nudges jump to, is `_finish_move`.
 
-The wall pushes are named `door_traverse_*` in this project's index, but have
-nothing to do with doors, and `door_traverse_up` (0x4293A) pushes down the
-screen, `door_traverse_down` (0x429D0) up. They are a register/shared-stack
-convention: `D2.w` is the wall's doubled slot, `A2-A4` are MOB arrays, and the
+The four wall pushes are a register/shared-stack convention: `D2.w` is the wall's doubled slot, `A2-A4` are MOB arrays, and the
 helper reads the pushing hero's doubled index out of the caller's saved `D5` on
 the stack, for the poof and for the secret trick of pushing a wall into an exit.
 The `D0.w` result is consumed through Z: zero means the wall moved or
@@ -2040,7 +2037,8 @@ every eight counts shows 0x5D568 at `((counter >> 3) + facing) & 7`.
 **Active:** Tests the current path byte's fire trigger, allocates a shot with
 `dragon_find_free_shot_slot`, calls `dragon_fire_setup` when possible, chooses
 movement state with `dragon_choose_move_direction`, and updates the rendered
-segments with `dragon_update_segments` when the movement phase requires it.
+segments and, when the movement phase requires it, checks its sustained flame with
+`dragon_update_fire_lock`.
 
 **Stunned:** `main_handle_dragon` freezes path/pose/fire work while bit 1 is set;
 0x90487C remains the independent fire cooldown. A proximity-entry event clears
@@ -2077,7 +2075,7 @@ that follows the picture table; its words are almost never 0x8000, so such a
 cell counts as open. Directly above/right/below/left maps to compass 0/2/4/6.
 No-target state is `4 | facing<<4 | 0x1000`.
 
-The routine at 0x53D10, catalogued as `dragon_update_segments`, moves no segment:
+The routine at 0x53D10, `dragon_update_fire_lock`, tests the muzzle's alignment:
 it is the muzzle-alignment test described below, setting or clearing state bit 3.
 
 `dragon_fire_setup` (0x54748, formerly `_x100`/`dragon_fire_attack`): fires one projectile into the monster-shot channel `dragon_find_free_shot_slot` handed it. Sets `dragon_fire_cooldown` (0x90487C) = 8; the *owner* recorded in `active_mob_ids` (0x9048C8) is `dragon_seg_mob_ids[tbl_0x5D4B8[pose + facing*2]]` (a signed-byte index into the 4-word segment MOB-id array at 0x904894), while the spawn position is masked (`& 0xFF80`) out of `dragon_seg_mob_ids[0]` at 0x547DC/0x547EE. Every per-channel word is indexed by `shot_slot - 1`, not by the MOB slot: `active_mob_ids[shot_slot-1]` (0x547CA), `shot_direction[shot_slot-1] = dragon_facing` (0x9049C4, 0x547D8) and `shot_anim_lifetime_counter[shot_slot-1]` (0x904B02, 0x54816/0x548AE).
@@ -2213,7 +2211,7 @@ it shifts the visitor four pixels right and makes a two-cell corridor look like
 one centered path instead of two cell-owned lanes.
 
 **Post-theft jump. Confidence: Verified** at 0x4E90C–0x4E99C. After a theft
-the visitor keeps running for 0x1C frames, only counting `thief_stolen_item`.
+the visitor keeps running for 0x1C frames, only counting `thief_anim_counter`.
 From then on it stands while the jump frames from 0x58C8A play, one every
 four frames, until the counter passes 0x3B.
 
@@ -2352,7 +2350,7 @@ Thus no pursuit or escape nibble survives a normal level handoff.
 `thief_handle_tile_collision` does not merely wait behind another creature.
 For object types 18–45 (ordinary monsters through generators), first contact
 stores `thief_direction + 1` in `thief_collision_direction_code` and clears
-the shared `thief_stolen_item` counter. The collision animation increments
+the shared `thief_anim_counter` counter. The collision animation increments
 that counter once per thief frame. Once it is greater than 15, the next
 contact calls `shot_impact_spawn` with the selected victim as effect owner,
 removes the blocking MOB, clears the collision code, and returns -1, so the
@@ -3698,7 +3696,7 @@ enter that same chain at a vertical/priority band; 0x905F82 is its 63-word tail
 view, not a second independent 64-word array. A record is filed under entry
 `(row + 1) * 2` of its ordering key (the slot, or a managed slot's depth key at
 0x904940), entry 63 for rows 31 and on, so entries 0 and 1 name the chain's first
-record: there is no other head. `mob_depth_list_head` at 0x9049DE is, despite its
+record: there is no other head. `mob_depth_list_tail` at 0x9049DE is, despite its
 name, the chain's *tail*.
 
 The chain routines keep both in step:
@@ -3766,7 +3764,7 @@ flowchart TB
     nprev -- "next" --> ncur["MOB n"]
     ncur -- "next" --> nnext["Next MOB"]
     nnext -- "next" --> terminal["ID 0 / end"]
-    tail["mob_depth_list_head (the tail)<br/>0x9049DE"] -.-> nnext
+    tail["mob_depth_list_tail (the tail)<br/>0x9049DE"] -.-> nnext
     ncur -- "previous" --> nprev
     nnext -- "previous" --> ncur
 

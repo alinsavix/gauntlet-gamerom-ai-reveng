@@ -1,4 +1,4 @@
-"""Projectile channel ticks and public routine exports -- WP-7.
+"""Projectile channel ticks and public routine exports.
 
 Shared channel geometry and state live in ``shot_state``; hit effect writers
 live in ``shot_effects``. Collision and damage belong to ``shot_collision`` and
@@ -37,6 +37,7 @@ from __future__ import annotations
 from ..coords import POS_SHIFT, replace_position
 from ..state import GameState
 from ..playfield import pf_replace as pf_replace
+from ..words import signed_word
 from .score import player_add_score_with_mult as player_add_score_with_mult
 
 
@@ -61,18 +62,9 @@ from .shot_effects import (
     wall_crumble as wall_crumble,
 )
 from .shot_state import (
-    _SHOT_COUNTER_RELOAD,
-    _channel_clear,
-    _is_maxtier,
-    _maze_position,
-    _s16,
-    _shot_cell,
-    _shot_slot,
-    _u16,
-    lobber_accumulator_seed as lobber_accumulator_seed,
-    shot_cell as shot_cell,
-    shot_picture as shot_picture,
-    shot_velocity as shot_velocity,
+    _SHOT_COUNTER_RELOAD, _channel_clear, _is_maxtier, _maze_position, _shot_slot, _u16,
+    lobber_accumulator_seed as lobber_accumulator_seed, shot_cell as shot_cell,
+    shot_picture as shot_picture, shot_velocity as shot_velocity,
 )
 
 # Off-screen disposal window (0x47716-0x477B8), in native position units.
@@ -143,7 +135,7 @@ def _remove_shot(state: GameState, shooter_id: int) -> None:
 # ROM: part game:0x474F6 | Extracts projectile animation/lifetime decrement and reload at 0x475D0-0x47620.
 def _advance_counter(state: GameState, shooter_id: int) -> int:
     """0x475D0-0x47620 -- predecrement, reload from ``shot_counter_reload``."""
-    counter = _s16(state.shot_anim_lifetime_counter[shooter_id] - 1)
+    counter = signed_word(state.shot_anim_lifetime_counter[shooter_id] - 1)
     if counter < 0:
         if shooter_id < 4:
             counter = _SHOT_COUNTER_RELOAD[
@@ -235,7 +227,7 @@ def _reposition_in_chain(state: GameState, shooter_id: int, cell: int) -> None:
     if shooter_id < 4:
         # 0x47A98: forget the last wall once the shot is two cells clear of
         # it, so a bounce cannot immediately re-trigger on the same wall.
-        gap = abs(_s16(state.player_shot_last_wall_pos[shooter_id] - cell))
+        gap = abs(signed_word(state.player_shot_last_wall_pos[shooter_id] - cell))
         if gap > 0x21 or (
             (state.player_shot_last_wall_pos[shooter_id] ^ cell) & 0x21
         ) == 0x21:
@@ -311,4 +303,4 @@ def main_handle_shots(state: GameState) -> None:
 
         # ---- motion (0x47830) ----
         _advance_position(state, shooter_id, direction)
-        _reposition_in_chain(state, shooter_id, _shot_cell(state, slot))
+        _reposition_in_chain(state, shooter_id, shot_cell(state, slot))

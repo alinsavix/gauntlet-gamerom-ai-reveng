@@ -1,9 +1,7 @@
-"""Assembles the four layers into one framebuffer. PLAN.md §6 WP-2, "keep
-the compositor a pure function of GameState + AssetStore -> framebuffer."
+"""Assembles the four layers into one framebuffer: a
+pure function of ``GameState`` and ``AssetStore``.
 
-**The 336x240 screen split, resolved from the ROM.** This used to be a flagged
-guess (240x240 playfield + a 96px strip) because no document gave a pixel
-boundary. It does not have to be guessed: the info panel is a block of *opaque
+**The 336x240 screen split comes from the ROM.** The info panel is a block of *opaque
 alpha cells* (``doc/01_hardware.md`` §4.2 -- opaque alpha is the top display
 layer; §9 -- 8px cells, 42 displayed columns), and ``setup_infopanel``
 (0x452D0) says exactly which cells. Its clear loop walks one alpha row as

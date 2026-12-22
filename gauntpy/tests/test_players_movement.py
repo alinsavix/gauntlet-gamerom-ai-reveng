@@ -1,6 +1,6 @@
-"""WP-5: player movement and collision helpers.
+"""Player movement and collision helpers.
 
-Acceptance criteria from PLAN.md §6 WP-5:
+What these tests hold it to:
 1. A player cannot enter a wall from any of the eight directions.
 2. Diagonal movement into a corner: squeeze behaviour (one axis blocked, other clear).
 3. A door with player.keysnum > 0 opens; without a key it does not.
@@ -60,7 +60,7 @@ def _state_with_wall(wall_slot: int) -> GameState:
 def _active_player_at(state: GameState, player_index: int, slot: int) -> Player:
     """Place an active player at the given maze slot."""
     player = state.players[player_index]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.mob_slot = slot
     # Exact player_start_inner geometry: the 24px sprite begins 4px left of its
     # 16px cell; the V word names the cell row.
@@ -436,7 +436,7 @@ class TestPlayerTryMoveWallCollision:
 
         step_hero(state, 0, gin.JOY_RIGHT)
 
-        assert state.player_fighting_dir[0] == mover.direction + 1
+        assert state.player_fighting_dir[0] == mover.facing_dir + 1
         assert other.stundelay == 0
 
     def test_it_player_tags_another_live_player_on_contact(self):
@@ -737,7 +737,7 @@ class TestHandToHandGenerators:
 
         assert step_hero(state, 0, gin.JOY_RIGHT) == _NO_MOVE
         assert state.mobs.hpos[player.mob_slot] == before
-        assert state.player_fighting_dir[0] == player.direction + 1
+        assert state.player_fighting_dir[0] == player.facing_dir + 1
 
     def test_warrior_can_destroy_tier_one_generator(self):
         state, player, slot = self._state()
@@ -880,7 +880,7 @@ class TestTurningFromAFight:
         state.mobs.hpos[player.mob_slot] = 156 << 7
         state.mobs.vpos[player.mob_slot] = native_v(160) << 7
         state.player_tile_or_tport_dest[0] = (10 << 5) | 10
-        player.direction = facing
+        player.facing_dir = facing
         player.anim_counter = 3             # not a move frame (counter & 15 == 7)
         player.stundelay = stundelay
         state.player_fighting_dir[0] = facing + 1
@@ -892,7 +892,7 @@ class TestTurningFromAFight:
     def test_one_step_either_way_keeps_the_fight(self, facing):
         for turn in (-1, 0, 1):
             state, player = self._turn(facing, turn)
-            assert player.direction == (facing + turn) & 7
+            assert player.facing_dir == (facing + turn) & 7
             assert state.player_fighting_dir[0] == facing + 1
             assert player.anim_counter == 4
 
@@ -900,13 +900,13 @@ class TestTurningFromAFight:
     def test_a_wider_turn_ends_it(self, facing):
         for turn in (2, 3, 4, 5, 6):
             state, player = self._turn(facing, turn)
-            assert player.direction == (facing + turn) & 7
+            assert player.facing_dir == (facing + turn) & 7
             assert state.player_fighting_dir[0] == 0
 
     def test_a_stunned_hero_stays_in_the_fight(self):
         """0x4A91C branches round both the turn and this test."""
         state, player = self._turn(0, 4, stundelay=5)
-        assert player.direction == 0
+        assert player.facing_dir == 0
         assert state.player_fighting_dir[0] == 1
 
 
@@ -1761,7 +1761,7 @@ class TestPlayerSpeedTables:
         """With POWER_SPEED only the Elf keeps a non-zero anim rate."""
         state = GameState()
         p = state.players[0]
-        p.powers = player_movement._POWER_SPEED
+        p.powers = int(PlayerPower.SPEED)
         state.frame_counter = 1
         p.character = int(Character.WARRIOR)
         assert player_movement._player_speed_units(state, p) == 0x100
@@ -1770,7 +1770,7 @@ class TestPlayerSpeedTables:
 
     def test_special_mazes_run_everyone_at_converted_0x100(self):
         state = GameState()
-        state.mazenum_current = player_movement._SPECIAL_MAZE_FIRST
+        state.mazenum_current = player_movement.MAZENUM_SECRET_1
         p = state.players[0]
         p.character = int(Character.WARRIOR)
         state.frame_counter = 1

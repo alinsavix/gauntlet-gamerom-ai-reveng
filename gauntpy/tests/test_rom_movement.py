@@ -62,13 +62,13 @@ def _hero(state, rng, index, slot):
             break
     state.mobs.create(slot, tile=0x1E0D, hpos=h, vpos=v, obj_type=0, state=index)
     player = state.players[index]
-    player.status = PlayerStatus.ALIVE_HERE
-    player.mob_slot, player.health, player.coin_count = slot, 900, 1
-    player.character, player.direction = rng.randrange(4), rng.randrange(8)
+    player.status = PlayerStatus.ALIVEHERE
+    player.mob_slot, player.health, player.coincount = slot, 900, 1
+    player.character, player.facing_dir = rng.randrange(4), rng.randrange(8)
     player.keysnum = rng.randrange(3)
     player.powers = rng.choice((0, 0, int(PlayerPower.FIGHT), int(PlayerPower.TRANSPORT)))
     player.stundelay = rng.choice((0, 0, 0, 5))
-    state.player_fighting_dir[index] = rng.choice((0, player.direction + 1))
+    state.player_fighting_dir[index] = rng.choice((0, player.facing_dir + 1))
     state.player_input_raw[index] = 0xFF0F | rng.randrange(16) << 4
 
 
@@ -396,11 +396,11 @@ def test_every_stick_position_turns_the_hero_as_the_rom_does(held):
     state = GameState(game_mode=GameMode.NORMAL)
     _hero(state, random.Random(1), 0, _cell(10, 10))
     player = state.players[0]
-    player.direction, player.stundelay = 5, 0
+    player.facing_dir, player.stundelay = 5, 0
     state.player_fighting_dir[0] = 0
     joystick = 0xFFFF & ~(held << 4)
     state.player_input_raw[0] = joystick
     gp.main_move_players(state)
     table = [machine.r16(0x5811C + 2 * i) for i in range(16)]
     assert pm._FIGHT_DIRECTION_MAP == table
-    assert player.direction == (table[joystick >> 4 & 0x0F] if held else 5)
+    assert player.facing_dir == (table[joystick >> 4 & 0x0F] if held else 5)

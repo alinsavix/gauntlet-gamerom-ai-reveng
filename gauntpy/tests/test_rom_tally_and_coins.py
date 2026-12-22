@@ -25,8 +25,8 @@ else:
     _SPEC.loader.exec_module(rom_exec)
 
 
-_NEXT = int(PlayerStatus.ALIVE_NEXT)
-_NAME_ENTRY = int(PlayerStatus.DYING)
+_NEXT = int(PlayerStatus.ALIVENEXT)
+_NAME_ENTRY = int(PlayerStatus.INITIALS)
 
 
 def _sounds(machine) -> list[int]:
@@ -71,7 +71,7 @@ def test_the_ordinary_tally_pays_and_shows_what_the_rom_does(statuses, coins, tr
     state.maze_next, state.level_next = 21, 9
     for i, status in enumerate(statuses):
         state.players[i].status = status
-        state.players[i].coin_count = coins[i]
+        state.players[i].coincount = coins[i]
         state.player_treascount[i] = treasures[i]
 
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
@@ -109,7 +109,7 @@ def test_a_tally_with_a_hero_still_in_the_exit_matches_the_rom(maze, task, winne
     state.secret_trick_id, state.secret_player = task, winner
     for i, status in enumerate(statuses):
         state.players[i].status = status
-        state.players[i].coin_count = 2
+        state.players[i].coincount = 2
         state.player_treascount[i] = 1
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     for i, count in enumerate(state.player_treascount):
@@ -189,7 +189,7 @@ def test_choosing_a_character_matches_the_rom(stick, before):
     state = GameState()
     state.game_mode = 0
     player = state.players[1]
-    player.status = int(PlayerStatus.SELECTING)
+    player.status = int(PlayerStatus.SELECT)
     player.character = state.pending_character[1] = before
     state.player_input_raw[1] = stick
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from ..constants import MazeObjIds
 from ..state import GameState
+from ..words import signed_byte
 
 # Full 64-word animation banks consumed by monster_update_anim_tile (0x414A4).
 # The state field supplies ``frame * 8 + ROM direction``.  These are literal
 # transcriptions from row76.bin; aliases below mirror the pointer tables at
 # 0x40DB2/0x40DDA rather than duplicating shared banks.
-_ANIM_GHOST_IDLE = (                                               # 0x58F26
+_ANIM_TILES_GHOST = (                                               # 0x58F26
     0x0890, 0x086C, 0x0848, 0x0824, 0x0800, 0x0900, 0x08D8, 0x08B4,
     0x0890, 0x086C, 0x0848, 0x0824, 0x0800, 0x0900, 0x08D8, 0x08B4,
     0x0890, 0x086C, 0x0848, 0x0824, 0x0800, 0x0900, 0x08D8, 0x08B4,
@@ -20,7 +21,7 @@ _ANIM_GHOST_IDLE = (                                               # 0x58F26
     0x08AB, 0x0887, 0x0863, 0x083F, 0x081B, 0x091B, 0x08F3, 0x08CF,
 )
 
-_ANIM_GRUNT_IDLE = (                                               # 0x58FA6
+_ANIM_TILES_GRUNT = (                                               # 0x58FA6
     0x0A5A, 0x0A3F, 0x0A1B, 0x0A00, 0x09E1, 0x0AB4, 0x0A90, 0x0A75,
     0x0A5A, 0x0A3F, 0x0A1B, 0x0A00, 0x09E1, 0x0AB4, 0x0A90, 0x0A75,
     0x0A5A, 0x0A3F, 0x0A1B, 0x0A00, 0x09E1, 0x0AB4, 0x0A90, 0x0A75,
@@ -31,7 +32,7 @@ _ANIM_GRUNT_IDLE = (                                               # 0x58FA6
     0x0A5A, 0x0A3F, 0x0A1B, 0x0A00, 0x09E1, 0x0AB4, 0x0A90, 0x0A75,
 )
 
-_ANIM_DEMON_IDLE = (                                               # 0x590A6
+_ANIM_TILES_DEMON = (                                               # 0x590A6
     0x1990, 0x1963, 0x1909, 0x18AB, 0x1851, 0x187E, 0x18D8, 0x1936,
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
     0x1975, 0x1948, 0x18EA, 0x1890, 0x1836, 0x1863, 0x18BD, 0x191B,
@@ -42,7 +43,7 @@ _ANIM_DEMON_IDLE = (                                               # 0x590A6
     0x1990, 0x1963, 0x1909, 0x18AB, 0x1851, 0x187E, 0x18D8, 0x1936,
 )
 
-_ANIM_LOBBER_IDLE = (                                              # 0x591A6
+_ANIM_TILES_LOBBER = (                                              # 0x591A6
     0x1BCD, 0x1BAB, 0x1B8D, 0x1B6F, 0x1B51, 0x1C2A, 0x1C0C, 0x1BEB,
     0x1BCD, 0x1BAB, 0x1B8D, 0x1B6F, 0x1B51, 0x1C2A, 0x1C0C, 0x1BEB,
     0x1BCD, 0x1BAB, 0x1B8D, 0x1B6F, 0x1B51, 0x1C2A, 0x1C0C, 0x1BEB,
@@ -53,7 +54,7 @@ _ANIM_LOBBER_IDLE = (                                              # 0x591A6
     0x1BD3, 0x1BB1, 0x1B93, 0x1B75, 0x1B57, 0x1C30, 0x1C12, 0x1BF1,
 )
 
-_ANIM_SORC_IDLE = (                                                # 0x58C0A
+_ANIM_TILES_SORCERER = (                                                # 0x58C0A
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
@@ -64,7 +65,7 @@ _ANIM_SORC_IDLE = (                                                # 0x58C0A
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
 )
 
-_ANIM_DEATH_IDLE = (                                               # 0x592A6
+_ANIM_TILES_DEATH = (                                               # 0x592A6
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
@@ -75,7 +76,7 @@ _ANIM_DEATH_IDLE = (                                               # 0x592A6
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
 )
 
-_ANIM_ACID_IDLE = (                                                # 0x59336
+_ANIM_TILES_ACID = (                                                # 0x59336
     0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300,
     0x2309, 0x2387, 0x2348, 0x23C6, 0x233F, 0x23BD, 0x237E, 0x25DB,
     0x2312, 0x2390, 0x2351, 0x23CF, 0x2336, 0x23B4, 0x2375, 0x23F3,
@@ -86,7 +87,7 @@ _ANIM_ACID_IDLE = (                                                # 0x59336
     0x233F, 0x23BD, 0x237E, 0x25DB, 0x2309, 0x2387, 0x2348, 0x23C6,
 )
 
-_ANIM_IT_IDLE = (                                                  # 0x59436
+_ANIM_TILES_IT = (                                                  # 0x59436
     0x2600, 0x2600, 0x2600, 0x2600, 0x2600, 0x2600, 0x2600, 0x2600,
     0x2609, 0x2609, 0x2609, 0x2609, 0x2609, 0x2609, 0x2609, 0x2609,
     0x2612, 0x2612, 0x2612, 0x2612, 0x2612, 0x2612, 0x2612, 0x2612,
@@ -97,7 +98,7 @@ _ANIM_IT_IDLE = (                                                  # 0x59436
     0x263F, 0x263F, 0x263F, 0x263F, 0x263F, 0x263F, 0x263F, 0x263F,
 )
 
-_ANIM_GRUNT_MOVING = (                                             # 0x59026
+_ANIM_TILES_GRUNT_MOVING = (                                             # 0x59026
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
@@ -108,7 +109,7 @@ _ANIM_GRUNT_MOVING = (                                             # 0x59026
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
 )
 
-_ANIM_DEMON_MOVING = (                                             # 0x59126
+_ANIM_TILES_DEMON_MOVING = (                                             # 0x59126
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
@@ -119,7 +120,7 @@ _ANIM_DEMON_MOVING = (                                             # 0x59126
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
 )
 
-_ANIM_SORC_MOVING = (                                              # 0x59226
+_ANIM_TILES_SORCERER_MOVING = (                                              # 0x59226
     0x14CF, 0x14E1, 0x14F3, 0x1509, 0x1487, 0x1499, 0x14AB, 0x14BD,
     0x14CF, 0x14E1, 0x14F3, 0x1509, 0x1487, 0x1499, 0x14AB, 0x14BD,
     0x14C6, 0x14D8, 0x14EA, 0x1500, 0x147E, 0x1490, 0x14A2, 0x14B4,
@@ -130,7 +131,7 @@ _ANIM_SORC_MOVING = (                                              # 0x59226
     0x14C6, 0x14D8, 0x14EA, 0x1500, 0x147E, 0x1490, 0x14A2, 0x14B4,
 )
 
-_ANIM_DEATH_MOVING = (                                             # 0x592B6
+_ANIM_TILES_DEATH_MOVING_VIEW = (                                             # 0x592B6
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
     0x1ACF, 0x1B24, 0x1B09, 0x1AEA, 0x1A7E, 0x1A99, 0x1AB4, 0x1B3F,
@@ -142,7 +143,7 @@ _ANIM_DEATH_MOVING = (                                             # 0x592B6
 )
 
 # 0x593B6 is byte-identical to 0x59336.
-_ANIM_ACID_MOVING = (                                              # 0x593B6
+_ANIM_TILES_ACID_MOVING = (                                              # 0x593B6
     0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300,
     0x2309, 0x2387, 0x2348, 0x23C6, 0x233F, 0x23BD, 0x237E, 0x25DB,
     0x2312, 0x2390, 0x2351, 0x23CF, 0x2336, 0x23B4, 0x2375, 0x23F3,
@@ -153,7 +154,7 @@ _ANIM_ACID_MOVING = (                                              # 0x593B6
     0x2309, 0x2387, 0x2348, 0x23C6, 0x233F, 0x23BD, 0x237E, 0x25DB,
 )
 
-_ANIM_IT_SPECIAL = (                                               # 0x594B6
+_ANIM_TILES_IT_SPECIAL = (                                               # 0x594B6
     0x2648, 0x2651, 0x265A, 0x2663, 0x266C, 0x2675, 0x267E, 0x2687,
     0x2600, 0x2609, 0x2612, 0x261B, 0x2624, 0x262D, 0x2636, 0x263F,
     0x2648, 0x2651, 0x265A, 0x2663, 0x266C, 0x2675, 0x267E, 0x2687,
@@ -164,7 +165,7 @@ _ANIM_IT_SPECIAL = (                                               # 0x594B6
     0x2600, 0x2609, 0x2612, 0x261B, 0x2624, 0x262D, 0x2636, 0x263F,
 )
 
-_ANIM_DEMON_SPECIAL = (                                            # 0x59536
+_ANIM_TILES_MONSTER_SPECIAL_ATTACK = (                                            # 0x59536
     0x19D8, 0x19CF, 0x19BD, 0x19AB, 0x1999, 0x19A2, 0x19B4, 0x19C6,
     0x1A6C, 0x1A5A, 0x1A24, 0x1A12, 0x19EA, 0x1A00, 0x1A36, 0x1A48,
     0x1A63, 0x1A51, 0x1A1B, 0x1A09, 0x19E1, 0x19F3, 0x1A2D, 0x1A3F,
@@ -175,7 +176,7 @@ _ANIM_DEMON_SPECIAL = (                                            # 0x59536
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
 )
 
-_ANIM_LOBBER_THROW = (                                             # 0x595B6
+_ANIM_TILES_LOBBER_THROW = (                                             # 0x595B6
     0x1BDF, 0x1BBD, 0x1B9F, 0x1B81, 0x1B63, 0x1C3C, 0x1C1E, 0x1C00,
     0x1BE5, 0x1BC7, 0x1BA5, 0x1B87, 0x1B69, 0x1C42, 0x1C24, 0x1C06,
     0x1BE5, 0x1BC7, 0x1BA5, 0x1B87, 0x1B69, 0x1C42, 0x1C24, 0x1C06,
@@ -186,7 +187,7 @@ _ANIM_LOBBER_THROW = (                                             # 0x595B6
     0x1BD3, 0x1BB1, 0x1B93, 0x1B75, 0x1B57, 0x1C30, 0x1C12, 0x1BF1,
 )
 
-_ANIM_SUPERSORC_FADE = (                                           # 0x59636
+_ANIM_TILES_MONSTER_SPECIAL_STATE = (                                           # 0x59636
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
@@ -198,25 +199,25 @@ _ANIM_SUPERSORC_FADE = (                                           # 0x59636
 )
 
 _MONSTER_IDLE_ANIMS = {
-    int(MazeObjIds.MONST_GHOST): _ANIM_GHOST_IDLE,
-    int(MazeObjIds.MONST_GRUNT): _ANIM_GRUNT_IDLE,
-    int(MazeObjIds.MONST_DEMON): _ANIM_DEMON_IDLE,
-    int(MazeObjIds.MONST_LOBBER): _ANIM_LOBBER_IDLE,
-    int(MazeObjIds.MONST_SORC): _ANIM_SORC_IDLE,
-    int(MazeObjIds.MONST_AUX_GRUNT): _ANIM_GRUNT_IDLE,
-    int(MazeObjIds.MONST_DEATH): _ANIM_DEATH_IDLE,
-    int(MazeObjIds.MONST_ACID): _ANIM_ACID_IDLE,
-    int(MazeObjIds.MONST_SUPERSORC): _ANIM_SORC_IDLE,
-    int(MazeObjIds.MONST_IT): _ANIM_IT_IDLE,
+    int(MazeObjIds.MONST_GHOST): _ANIM_TILES_GHOST,
+    int(MazeObjIds.MONST_GRUNT): _ANIM_TILES_GRUNT,
+    int(MazeObjIds.MONST_DEMON): _ANIM_TILES_DEMON,
+    int(MazeObjIds.MONST_LOBBER): _ANIM_TILES_LOBBER,
+    int(MazeObjIds.MONST_SORC): _ANIM_TILES_SORCERER,
+    int(MazeObjIds.MONST_AUX_GRUNT): _ANIM_TILES_GRUNT,
+    int(MazeObjIds.MONST_DEATH): _ANIM_TILES_DEATH,
+    int(MazeObjIds.MONST_ACID): _ANIM_TILES_ACID,
+    int(MazeObjIds.MONST_SUPERSORC): _ANIM_TILES_SORCERER,
+    int(MazeObjIds.MONST_IT): _ANIM_TILES_IT,
 }
 
 _MONSTER_MOVING_ANIMS = {
-    int(MazeObjIds.MONST_GRUNT): _ANIM_GRUNT_MOVING,
-    int(MazeObjIds.MONST_DEMON): _ANIM_DEMON_MOVING,
-    int(MazeObjIds.MONST_SORC): _ANIM_SORC_MOVING,
-    int(MazeObjIds.MONST_AUX_GRUNT): _ANIM_GRUNT_MOVING,
-    int(MazeObjIds.MONST_DEATH): _ANIM_DEATH_MOVING,
-    int(MazeObjIds.MONST_ACID): _ANIM_ACID_MOVING,
+    int(MazeObjIds.MONST_GRUNT): _ANIM_TILES_GRUNT_MOVING,
+    int(MazeObjIds.MONST_DEMON): _ANIM_TILES_DEMON_MOVING,
+    int(MazeObjIds.MONST_SORC): _ANIM_TILES_SORCERER_MOVING,
+    int(MazeObjIds.MONST_AUX_GRUNT): _ANIM_TILES_GRUNT_MOVING,
+    int(MazeObjIds.MONST_DEATH): _ANIM_TILES_DEATH_MOVING_VIEW,
+    int(MazeObjIds.MONST_ACID): _ANIM_TILES_ACID_MOVING,
 }
 # =============================================================================
 # Small helpers on the MOB record
@@ -276,21 +277,9 @@ def monster_show_attack(state: GameState, slot: int, obj_type: int) -> None:
     """0x41208 -- the throw bank for a lobber, 0x59536 for every other family."""
     monster_set_anim_picture(
         state, slot,
-        _ANIM_LOBBER_THROW if obj_type == int(MazeObjIds.MONST_LOBBER)
-        else _ANIM_DEMON_SPECIAL,
+        _ANIM_TILES_LOBBER_THROW if obj_type == int(MazeObjIds.MONST_LOBBER)
+        else _ANIM_TILES_MONSTER_SPECIAL_ATTACK,
     )
-
-
-# ROM: helper | Python signed-byte arithmetic primitive.
-def _signed_byte(value: int) -> int:
-    value &= 0xFF
-    return value - 0x100 if value & 0x80 else value
-
-
-# ROM: helper | Python signed-word arithmetic primitive.
-def _s16(value: int) -> int:
-    value &= 0xFFFF
-    return value - 0x10000 if value & 0x8000 else value
 
 
 # ROM: helper | Converts object type to the Python zero-based monster-family index.
@@ -306,7 +295,7 @@ def _delta_units(target_word: int, source_word: int) -> int:
     as bytes and then sign-extended, so the delta wraps to the shorter way
     round a 512-pixel maze.
     """
-    return _signed_byte((target_word >> 8) - (source_word >> 8))
+    return signed_byte((target_word >> 8) - (source_word >> 8))
 
 
 # ROM: part game:0x41750,game:0x41B7E | Shared extraction of direction selection; shooter override branches are at 0x41810-0x4192C.

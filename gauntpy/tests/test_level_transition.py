@@ -1,6 +1,6 @@
-"""Level-transition orchestration, positioned spawn, and player firing (WP-20).
+"""Level-transition orchestration, positioned spawn, and player firing.
 
-Covers the pieces that were blocked on "WP-20 orchestration / maze spawn":
+Covers:
 
   * maze_checknum (0x52ECA) and compute_next_level (the player_exit_sequence
     tail, 0x52DB2) -- the next level/maze arithmetic (doc/06 §3.2/§3.4);
@@ -16,8 +16,8 @@ Covers the pieces that were blocked on "WP-20 orchestration / maze spawn":
 from __future__ import annotations
 
 from gauntpy.game.constants import (
-    SLOT_EXIT_ANIMS,
-    Character, GameMode, MazeObjIds, PlayerStatus, SLOT_PLAYER_SHOTS, SLOT_SHOT_EXPLOSIONS,
+    SLOT_EXIT_ANIMS, Character, GameMode, MazeObjIds, PlayerStatus, SLOT_PLAYER_SHOTS,
+    SLOT_SHOT_EXPLOSIONS, PlayerPower,
 )
 from gauntpy.game.coords import encode_hpos, encode_vpos_at_y, pack_slot
 from gauntpy.game.mainloop import tick
@@ -26,7 +26,7 @@ from gauntpy.game.subsystems import exits as ex
 from gauntpy.game.subsystems import players as gp
 from gauntpy.game.subsystems import session as sess
 from gauntpy.game.subsystems import (
-    level_transitions, player_animation, player_lifecycle, secret_rooms,
+    level_transitions, player_animation, player_lifecycle, score, secret_rooms,
 )
 from gauntpy.game.subsystems.input import JOY_MAGIC_BIT, JOY_RIGHT
 
@@ -128,7 +128,7 @@ class TestComputeNextLevel:
 
 def _active_player_with_mob(state: GameState, index: int, slot: int,
                             health: int = 500) -> None:
-    """Make player *index* ALIVE_HERE with a real hero MOB at *slot*.
+    """Make player *index* ALIVEHERE with a real hero MOB at *slot*.
 
     ``level_players_active`` is bumped the way ``player_start_inner`` (0x48BEC)
     does, because the exit tail at 0x4A6E6 is what ends the level and it counts
@@ -139,7 +139,7 @@ def _active_player_with_mob(state: GameState, index: int, slot: int,
     state.mobs.create(slot, tile=0x1e0d, hpos=encode_hpos(px), vpos=encode_vpos_at_y(py),
                       obj_type=int(MazeObjIds.PLAYERSTART))
     p = state.players[index]
-    p.status = int(PlayerStatus.ALIVE_HERE)
+    p.status = int(PlayerStatus.ALIVEHERE)
     p.mob_slot = slot
     p.health = health
     state.level_players_active += 1
@@ -176,10 +176,10 @@ class TestPlayerExitSequence:
         exit_slot = pack_slot(10, 10)
         state.mobs.create(exit_slot, tile=0x8001, hpos=0, vpos=0, obj_type=int(MazeObjIds.EXIT))
         player = state.players[0]
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
         player.mob_slot = exit_slot
         state.player_tport_phase[0] = 22
-        state.player_tport_saved_picture[0] = 0x0BD8
+        state.tport_saved_picture[0] = 0x0BD8
 
         ex.player_exit_sequence(state, 0, exit_slot, int(MazeObjIds.EXIT))
 
@@ -208,8 +208,8 @@ class TestPlayerExitSequence:
         _active_player_with_mob(state, 0, pack_slot(10, 10))
         player = state.players[0]
         player.powers = 0x2338
-        state.player_invis_timer[0] = 1
-        state.player_repulse_timer[0] = 1
+        state.invis_timer[0] = 1
+        state.repulse_timer[0] = 1
         player.invuln_timer = 1
         panel = list(state.alpha_ram)
 
@@ -231,11 +231,11 @@ class TestPlayerExitSequence:
         assert state.players[0].status == int(PlayerStatus.EXITING)
         assert state.mobs.picture[slot0] == 0          # sprite lifted out
         assert (0x0E + 0) in state.sound_log         # per-player exit sound
-        # Player 1 is still ALIVE_HERE, so no level advance happened.
+        # Player 1 is still ALIVEHERE, so no level advance happened.
         assert state.levelnum_current == 0
 
         _run_exit_animation(state)
-        assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT)
+        assert state.players[0].status == int(PlayerStatus.ALIVENEXT)
         assert state.levelnum_current == 0, "player 1 is still on the level"
 
     @staticmethod
@@ -245,7 +245,7 @@ class TestPlayerExitSequence:
         state.levelnum_current = 1
         _active_player_with_mob(state, 0, pack_slot(10, 10))
         p = state.players[0]
-        p.direction = 6                      # facing left -> two spin steps
+        p.facing_dir = 6                      # facing left -> two spin steps
 
         ex.player_exit_sequence(state, 0, p.mob_slot, int(MazeObjIds.EXIT))
         state.game_mode = int(GameMode.NORMAL)
@@ -254,7 +254,7 @@ class TestPlayerExitSequence:
         assert p.mob_slot == anim_slot
         for _ in range(8):                   # two spin steps at four frames each
             gp.main_move_players(state)
-        assert p.direction == 4
+        assert p.facing_dir == 4
         assert p.status == int(PlayerStatus.EXITING)
 
         # 0x4A796: the dissolve table drives the picture while the counter runs.
@@ -269,7 +269,7 @@ class TestPlayerExitSequence:
         assert state.level_players_active == 1
 
         _run_exit_animation(state)
-        assert p.status == int(PlayerStatus.ALIVE_NEXT)
+        assert p.status == int(PlayerStatus.ALIVENEXT)
         assert state.level_players_active == 0
         return state
 
@@ -287,7 +287,7 @@ class TestPlayerExitSequence:
     def test_last_player_to_exit_advances_the_level(self):
         """Solo player: stepping on the exit ends the level -- once the exit
         animation has played out -- and the next level/maze are computed and
-        committed. (Whether the survivor is then re-placed as ALIVE_HERE depends
+        committed. (Whether the survivor is then re-placed as ALIVEHERE depends
         on the maze actually loading, which needs ROMs; the level-advance itself
         does not, so that is what this asserts.)"""
         state = GameState()
@@ -312,7 +312,7 @@ class TestPlayerExitSequence:
 
 def test_survivor_spawn_does_not_replay_join_sound_or_welcome(monkeypatch):
     state = GameState(game_mode=GameMode.NORMAL)
-    state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+    state.players[0].status = int(PlayerStatus.ALIVENEXT)
     state.secret_tricks_flags[0] = 0xFF
     panel_calls = []
 
@@ -328,7 +328,7 @@ def test_survivor_spawn_does_not_replay_join_sound_or_welcome(monkeypatch):
 
     level_transitions._spawn_level_players(state, [0])
 
-    assert state.players[0].status == int(PlayerStatus.ALIVE_HERE)
+    assert state.players[0].status == int(PlayerStatus.ALIVEHERE)
     assert state.secret_tricks_flags[0] == 0
     assert state.sound_log == []
     assert panel_calls == [state.secret_player]
@@ -336,12 +336,12 @@ def test_survivor_spawn_does_not_replay_join_sound_or_welcome(monkeypatch):
 
 def test_failed_survivor_spawn_keeps_next_level_status(monkeypatch):
     state = GameState(game_mode=GameMode.NORMAL)
-    state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+    state.players[0].status = int(PlayerStatus.ALIVENEXT)
     monkeypatch.setattr(player_lifecycle, "player_start_inner", lambda _state, _player: 0)
 
     level_transitions._spawn_level_players(state, [0])
 
-    assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT)
+    assert state.players[0].status == int(PlayerStatus.ALIVENEXT)
     assert state.players[0].mob_slot == 0
 
 
@@ -351,7 +351,7 @@ def test_secret_level_splash_starts_theme_at_timer_0x14a():
         mazenum_current=115,
         global_delay_timer=0x14B,
     )
-    state.players[0].status = int(PlayerStatus.ALIVE_NEXT)     # 0x48056: someone is waiting
+    state.players[0].status = int(PlayerStatus.ALIVENEXT)     # 0x48056: someone is waiting
 
     sess.main_start_game(state)
 
@@ -371,7 +371,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
             global_delay_timer=2,
             dialog_timer=30,
         )
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
 
         sess.main_start_game(state)
         sess.main_start_game(state)
@@ -383,7 +383,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
         """tools/mame_replay.py shows the entry pass outlast a field, every time."""
         monkeypatch.setattr(level_transitions, "_spawn_level_players", lambda state, survivors: None)
         state = GameState(game_mode=GameMode.NORMAL, global_delay_timer=1)
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         sess.main_start_game(state)
         assert state.vblank_semaphore == 1     # tick's closing check makes frame_overflow 8
 
@@ -413,7 +413,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
         assert state.global_delay_timer > 0
         assert state.level_players_active == 0          # the hero waits for the splash
         assert state.levelnum_current == 2 and state.mazenum_current == 1  # committed
-        assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT)
+        assert state.players[0].status == int(PlayerStatus.ALIVENEXT)
         assert state.sound_log[-3:] == [0x39, 0xD7, 0x42]
 
         # Hold the level splash out; when the timer expires the hero is placed.
@@ -434,7 +434,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
             for column in range(29, 42)
         )
         p = state.players[0]
-        assert p.status == int(PlayerStatus.ALIVE_HERE)                    # respawned
+        assert p.status == int(PlayerStatus.ALIVEHERE)                    # respawned
         assert state.mobs.obj_type(p.mob_slot) == 0           # a hero's record: type 0, as the ROM makes it
         assert state.level_players_active == 1
 
@@ -446,7 +446,7 @@ class TestLevelEndBonus:
     def test_treasure_pickup_bumps_the_level_count(self):
         state = GameState()
         p = state.players[0]
-        p.status = int(PlayerStatus.ALIVE_HERE)
+        p.status = int(PlayerStatus.ALIVEHERE)
         p.mob_slot = 40
         state.mobs.create(40, tile=0, hpos=0, vpos=0, obj_type=int(MazeObjIds.TREASURE))
         gp.player_tile_interact(state, 40, 0)
@@ -457,8 +457,8 @@ class TestLevelEndBonus:
         state.game_mode = GameMode.NORMAL
         state.levelnum_current, state.mazenum_current = 1, 0
         state.player_treascount[0] = 5
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
-        state.players[0].coin_count = 1
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
+        state.players[0].coincount = 1
         ex.compute_next_level(state, int(MazeObjIds.EXIT))
         ex.show_level_end_bonus_screen(state)
         assert state.players[0].score == 100 * 1 * 1 * 5  # players*coins*treasures, to the exiter
@@ -468,7 +468,7 @@ class TestLevelEndBonus:
     def test_no_treasures_is_no_bonus(self):
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[0].status = int(PlayerStatus.ALIVENEXT)
         ex.show_level_end_bonus_screen(state)
         assert state.players[0].score == 0
 
@@ -542,7 +542,7 @@ class TestTreasureRoomRoundTrip:
         assert state.treas_mazerand_num == 105      # rotation advanced by adder+1
         assert 3 <= state.level_next_treasure <= 5
         assert state.idle_timer == 0
-        assert state.players[0].status == int(PlayerStatus.ALIVE_HERE)
+        assert state.players[0].status == int(PlayerStatus.ALIVEHERE)
         assert state.game_mode == int(GameMode.NORMAL)
         assert 0x40 in state.sound_log
         assert any(command in (0x55, 0x56, 0x57) for command in state.sound_log)
@@ -555,7 +555,7 @@ class TestTreasureRoomRoundTrip:
         self._run_out_the_hold(state)
         assert (state.levelnum_current, state.mazenum_current) == (13, 41)
         assert state.game_mode == int(GameMode.NORMAL)
-        assert state.players[0].status == int(PlayerStatus.ALIVE_HERE)
+        assert state.players[0].status == int(PlayerStatus.ALIVEHERE)
         assert state.level_players_active == 1
 
     def test_walking_the_treasure_room_exit_returns_the_same_way(self):
@@ -611,7 +611,7 @@ class TestPlayerStartInner:
         assert gp.player_start_inner(state, 0) == -1
         p = state.players[0]
         assert p.mob_slot == slot
-        assert p.direction == 4                         # facing down
+        assert p.facing_dir == 4                         # facing down
         assert state.player_tile_or_tport_dest[0] == 0          # only a transport writes it
         assert state.level_players_active == 1
 
@@ -621,7 +621,7 @@ class TestPlayerStartInner:
         slot_a = pack_slot(5, 5)
         expected = pack_slot(5, 4)
         # Player 0 already spawned and active at slot_a.
-        state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[0].status = int(PlayerStatus.ALIVEHERE)
         state.players[0].mob_slot = slot_a
         state.level_players_active = 1
 
@@ -649,7 +649,7 @@ class TestPlayerStartInner:
         sess.main_start_game(state)
 
         player = state.players[0]
-        assert player.status == int(PlayerStatus.ALIVE_HERE)
+        assert player.status == int(PlayerStatus.ALIVEHERE)
         assert player.mob_slot == start
         assert state.mobs.picture[start] != 0
         # The hardware takes the snapped shadows at the next VBLANK (0x4018E-0x401A2).
@@ -670,9 +670,9 @@ def _firing_player(state: GameState, index: int, direction: int) -> int:
     state.mobs.create(slot, tile=0x1e0d, hpos=encode_hpos(9 * 16),
                       vpos=encode_vpos_at_y(9 * 16), obj_type=int(MazeObjIds.PLAYERSTART))
     p = state.players[index]
-    p.status = int(PlayerStatus.ALIVE_HERE)
+    p.status = int(PlayerStatus.ALIVEHERE)
     p.mob_slot = slot
-    p.direction = direction
+    p.facing_dir = direction
     return slot
 
 
@@ -711,13 +711,13 @@ class TestFrontEndFlow:
         state = GameState()                       # boots into TITLE attract
         assert state.game_mode == GameMode.TITLE
 
-        # 1. Insert a coin: leaves attract, loads level 1, player 0 -> SELECTING.
+        # 1. Insert a coin: leaves attract, loads level 1, player 0 -> SELECT.
         state.coin_counters = 1
         tick(state)
         assert state.game_mode == GameMode.NORMAL
         assert (state.levelnum_current, state.mazenum_current) == (1, 0)
         assert state.ptr_maze_data is not None
-        assert state.players[0].status == int(PlayerStatus.SELECTING)
+        assert state.players[0].status == int(PlayerStatus.SELECT)
 
         # 2. Character select: hold RIGHT (active low) to choose the Elf.
         state.player_input_raw[0] = 0xFFFF & ~JOY_RIGHT
@@ -734,7 +734,7 @@ class TestFrontEndFlow:
 
         # Committed and spawned into the loaded maze (I-08).
         p = state.players[0]
-        assert p.status == int(PlayerStatus.ALIVE_HERE)
+        assert p.status == int(PlayerStatus.ALIVEHERE)
         assert p.character == int(Character.ELF)
         assert p.health == 100
         assert state.mobs.obj_type(p.mob_slot) == 0           # a hero's record: type 0, as the ROM makes it
@@ -780,7 +780,7 @@ class TestPlayerCreateShot:
     def test_shot_speed_power_makes_shots_faster(self):
         state = GameState()
         _firing_player(state, 0, direction=2)
-        state.players[0].powers |= gp._POWER_SHOTSPEED
+        state.players[0].powers |= int(PlayerPower.SHOTSPEED)
         gp.player_create_shot(state, 0)
         assert _pixels(state, 0)[0] == 4                  # ROM 0x200 is 4 px
 
@@ -847,7 +847,7 @@ class TestSecretRoomRoundTrip:
         assert gp.player_start_inner(state, 0) == -1
         state.secret_tricks_flags[0] = 0       # true next-level survivor path
         p = state.players[0]
-        p.coin_count = 1
+        p.coincount = 1
         p.health = 500
         p.keysnum, p.potionsnum, p.supershot = 3, 2, 5
         return state
@@ -867,7 +867,7 @@ class TestSecretRoomRoundTrip:
 
     def test_no_treasure_trick_wins_and_opens_a_secret_room(self):
         state = self._level_12(self._GREEDY_MAZE)
-        assert state.secret_trick_id == ex.TRICK_NO_TREASURE == 0x0E
+        assert state.secret_trick_id == ex.TRICK_NOGREEDY2 == 0x0E
         p = state.players[0]
 
         ex.player_exit_sequence(state, 0, p.mob_slot, int(MazeObjIds.EXIT))
@@ -880,10 +880,10 @@ class TestSecretRoomRoundTrip:
         assert state.mazenum_current in (115, 116)
         assert state.levelnum_current == 13
         assert ex.CHALLENGE_FIRST <= state.secret_trick_id <= 0x5D
-        assert state.secret_trick_last == ex.TRICK_NO_TREASURE
+        assert state.secret_trick_last == ex.TRICK_NOGREEDY2
         assert state.treasure_timer > 0
         # Only the winner is inside, and their inventory is at the door.
-        assert p.status == int(PlayerStatus.ALIVE_HERE)
+        assert p.status == int(PlayerStatus.ALIVEHERE)
         assert (p.keysnum, p.potionsnum, p.supershot) == (0, 0, 0)
         assert (state.secret_saved_keys, state.secret_saved_potions,
                 state.secret_saved_supershot) == (3, 0, 5)
@@ -892,12 +892,12 @@ class TestSecretRoomRoundTrip:
     def test_the_payout_hands_the_stash_back_without_redrawing_the_panel(self, monkeypatch):
         """0x4D86E-0x4D8A0 adds the stash back and draws nothing."""
         redraws = []
-        monkeypatch.setattr(player_lifecycle, "player_inv_update",
+        monkeypatch.setattr(score, "player_inv_update",
                             lambda state, index: redraws.append(index))
         state = GameState()
         state.secret_player = 1
         p = state.players[1]
-        p.status = int(PlayerStatus.ALIVE_NEXT)
+        p.status = int(PlayerStatus.ALIVENEXT)
         state.monster_spawn_probability_bonus = 3     # the stashed keys
         state.secret_saved_supershot = 5
 
@@ -925,7 +925,7 @@ class TestSecretRoomRoundTrip:
         self._hold(state)
         assert (state.levelnum_current, state.mazenum_current) == (13, rotation_maze)
         assert state.game_mode == int(GameMode.NORMAL)
-        assert p.status == int(PlayerStatus.ALIVE_HERE)
+        assert p.status == int(PlayerStatus.ALIVEHERE)
         assert state.secret_trick_id == ex.TRICK_NONE, "the challenge is over"
 
     def test_running_the_challenge_clock_out_returns_with_no_bonus(self):
@@ -991,7 +991,7 @@ class TestSecretRoomRoundTrip:
 
         state = self._level_12(self._GREEDY_MAZE)
         p = state.players[0]
-        ex.secret_trick_progress(state, 0, ex.TRICK_NO_FOOD)   # WP-6's food hook
+        ex.secret_trick_progress(state, 0, ex.TRICK_NO_FOOD)   # the food hook
         assert state.secret_tricks_flags[0] == 0
         ex.player_exit_sequence(state, 0, p.mob_slot, int(MazeObjIds.EXIT))
         assert state.secret_player == 0, "eating is not taking treasure"

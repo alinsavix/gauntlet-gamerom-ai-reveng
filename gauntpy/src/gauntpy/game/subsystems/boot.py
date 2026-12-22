@@ -1,4 +1,4 @@
-"""Boot and one-time initialization -- WP-20.
+"""Boot and one-time initialization.
 
 Reference: ``doc/03_game_rom_structure.md`` §5, §2.2; ``book/16_waking_the_cabinet.md``.
 
@@ -20,13 +20,11 @@ from __future__ import annotations
 from ..constants import Character, GameMode
 from ..state import NUM_PLAYERS, GameState
 from .attract import start_attract_screen
-from .eeprom import eeprom_load_settings
+from .eeprom import eeprom_load_config
 from .display import init_alpha_color_ram
 from .score import highscore_table_init
+from .sound import SOUND_RESET_HOLDOFF
 
-# Sound-board reset holdoff, loaded by sound_system_reset (0xB4 = 180 frames,
-# §11.3).
-_SOUND_RESET_HOLDOFF = 0xB4
 
 
 # ROM: direct game:0x4327A | Named one-time boot boundary with extracted state setup and typed-device services; hardware/DIP and full OS initialization are not claimed.
@@ -42,8 +40,8 @@ def one_time_init(state: GameState) -> None:
     _sound_system_reset(state)
     _clear_game_state(state)
     init_alpha_color_ram(state)             # init_display 0x434C2-0x434EC
-    eeprom_load_settings(state)          # 0x43300 -- config load (WP-19)
-    highscore_table_init(state)          # 0x43306 -- factory ladders (WP-14)
+    eeprom_load_config(state)            # 0x43300 -- config load
+    highscore_table_init(state)          # 0x43306 -- factory ladders
     _init_ram_variables(state)
     _start_attract_title(state)
 
@@ -52,7 +50,7 @@ def one_time_init(state: GameState) -> None:
 def _sound_system_reset(state: GameState) -> None:
     """Flush the sound ring and arm the recovery holdoff (§5 step 1, §11.3)."""
     state.sound_queue.clear()
-    state.sound_holdoff = _SOUND_RESET_HOLDOFF
+    state.sound_holdoff = SOUND_RESET_HOLDOFF
     state.sound_idle_timer = 0       # the RAM clear's value: the first pass polls and reloads
     state.sound_retry_count = 0
 
@@ -93,7 +91,6 @@ def _init_ram_variables(state: GameState) -> None:
 def _start_attract_title(state: GameState) -> None:
     """Hand off to TITLE attract (§5 step 8: start_attract_screen(-2)).
 
-    Calls WP-17's real ``start_attract_screen``; ``main_attract`` takes over
-    from the first frame.
+    ``main_attract`` takes over from the first frame.
     """
     start_attract_screen(state, int(GameMode.TITLE))

@@ -3,23 +3,12 @@
 from __future__ import annotations
 
 from ..constants import MazeObjIds
-from ..coords import POS_SHIFT, mob_cell_of
+from ..coords import POS_SHIFT, mob_cell_of, HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
 from ..state import GameState
-from .monster_data import (
-    _BLANK_PICTURE,
-    _HPOS_FLAG_ATTACK,
-    _HPOS_FLAG_MOVING,
-    _MONSTER_ODDANGLE_TABLE,
-    _OVERLAP,
-    _SOFTWARE_MOB_BIAS,
-)
+from ..words import signed_word
+from .monster_data import _BLANK_PICTURE, _MONSTER_ODDANGLE_TABLE, _OVERLAP, _SOFTWARE_MOB_BIAS
 from .monster_state import (
-    _anim_add_high,
-    _anim_advance,
-    _get_direction,
-    _s16,
-    _set_direction,
-    monster_show_moving,
+    _anim_add_high, _anim_advance, _get_direction, _set_direction, monster_show_moving,
     monster_update_anim_tile,
 )
 
@@ -65,9 +54,9 @@ def _march_cell_blocks(state: GameState, cell: int, h: int, v: int) -> bool:
     cell_h = state.mobs.hpos[cell]
     if picture & 0x8000:
         cell_h = (cell_h - _SOFTWARE_MOB_BIAS) & 0xFFFF
-    if abs(_s16(cell_h - h)) >= _OVERLAP:
+    if abs(signed_word(cell_h - h)) >= _OVERLAP:
         return False
-    return abs(_s16(v - state.mobs.vpos[cell])) < _OVERLAP
+    return abs(signed_word(v - state.mobs.vpos[cell])) < _OVERLAP
 
 
 # ROM: merged game:0x5E10C,game:0x5E1D8,game:0x5E2A2,game:0x5E35E | Parameterizes the four directional ray-march bodies, preserving their distinct edge and neighboring-cell branches.
@@ -90,7 +79,7 @@ def _ray_march(state: GameState, slot: int, probe: tuple[int, int],
             if row < 2:                         # cmpi.w #0x80,d2
                 return None if (v & 0xFFFF) <= _EDGE_TOP_LIMIT else 0
         elif row >= 31:                         # 0x5E1D8: cmpi.w #0x7C0,d2
-            return None if _s16(v) >= 0 else 0
+            return None if signed_word(v) >= 0 else 0
         ahead_row = row + d_row
         cells = (_cell_at(ahead_row, col),
                  _cell_at(ahead_row, col - 1),
@@ -235,7 +224,7 @@ def _march_hit_player(state: GameState, slot: int, blocker: int, h: int, v: int)
         return
     apply_direction_from_delta(state, slot, blocker, h, v)  # 0x413CC
     obj_type = state.mobs.obj_type(slot)
-    if state.mobs.hpos[slot] & _HPOS_FLAG_MOVING:     # 0x413D2
+    if state.mobs.hpos[slot] & HPOS_FLAG_MOVING:     # 0x413D2
         monster_show_moving(state, slot, obj_type)
     else:
         monster_update_anim_tile(state, slot, obj_type)
@@ -273,32 +262,20 @@ def _write_direction(state: GameState, slot: int, d6: int) -> None:
     _set_direction(state, slot, (d6 >> 10) & 0x07)
 
 
-# ROM: part game:0x4119A | Extracted relocation-cell calculation at 0x41358-0x41374, delegated to the shared coordinate implementation.
-def _destination_cell(h: int, v: int) -> int:
-    """0x41358-0x41374 -- which cell a position belongs to, sprite bias and all.
-
-    The ROM adds 0x400 to V and 0x600 to H before slicing out the row and
-    column, and its rows run the other way -- which is exactly what the stored
-    words do too, so this is the ROM's own arithmetic. ``coords.mob_cell_of``
-    owns it, because ``player_try_move_core`` (0x424CA) applies the identical
-    sequence to relocate a hero's record.
-    """
-    return mob_cell_of(h, v)
-
-
 # ROM: part game:0x4119A | Extracts direction commit, movement-flag clearing, relocation and occupied-destination contact.
 def _commit_move(state: GameState, slot: int, index: int, d6: int, h: int,
                  v: int, clear: bool, frame_word: int, acted: bool) -> None:
     """0x4133E-0x413AE -- store the heading, then relocate if a probe was clear."""
     _write_direction(state, slot, d6)
-    h &= ~_HPOS_FLAG_MOVING                    # 0x41348: bclr #5
+    h &= ~HPOS_FLAG_MOVING                    # 0x41348: bclr #5
     state.mobs.hpos[slot] = h
 
     if not clear:
         _move_tail(state, slot, index, frame_word, moved=False, acted=acted)
         return
 
-    dest = _destination_cell(h, v)
+    # 0x41358-0x41374: the hero's move core (0x424CA) works its cell out the same way.
+    dest = mob_cell_of(h, v)
     if dest == slot:                            # 0x4144C: same cell
         state.mobs.vpos[slot] = v
         _move_tail(state, slot, index, frame_word, moved=True, acted=acted)
@@ -349,8 +326,8 @@ def _move_tail(state: GameState, slot: int, index: int, frame_word: int,
         if mask == 0:
             return
         if mask & 0x80:                         # 0x41442: bmi
-            if state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK:
-                state.mobs.hpos[slot] &= ~_HPOS_FLAG_ATTACK
+            if state.mobs.hpos[slot] & HPOS_FLAG_ATTACK:
+                state.mobs.hpos[slot] &= ~HPOS_FLAG_ATTACK
                 monster_update_anim_tile(state, slot, obj_type)
             return
 
@@ -359,16 +336,16 @@ def _move_tail(state: GameState, slot: int, index: int, frame_word: int,
     if _anim_advance(state, slot):              # 0x41466
         delta = row[2]
         if delta & 0x01:                        # 0x41472: the blink families
-            if state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK:
-                state.mobs.hpos[slot] &= ~_HPOS_FLAG_ATTACK
+            if state.mobs.hpos[slot] & HPOS_FLAG_ATTACK:
+                state.mobs.hpos[slot] &= ~HPOS_FLAG_ATTACK
                 monster_update_anim_tile(state, slot, obj_type)
                 return
-            state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK
+            state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
             _anim_add_high(state, slot, _BLINK_ANIM_BUMP)
             state.mobs.picture[slot] = _BLANK_PICTURE
             return
         _anim_add_high(state, slot, delta)
-    if not state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK:  # 0x4149E
+    if not state.mobs.hpos[slot] & HPOS_FLAG_ATTACK:  # 0x4149E
         monster_update_anim_tile(state, slot, obj_type)
 
 

@@ -1,13 +1,13 @@
-"""WP-6 tests: player lifecycle, health, powers, and tile interaction.
+"""Player lifecycle, health, powers, and tile interaction.
 
-Acceptance criteria (PLAN §6, WP-6 brief):
+What these tests hold it to:
   1. main_health_countdown drains exactly one point per 64 frames, regardless
      of character class or difficulty (no per-class variance).
   2. player_tile_interact: food tile adds exactly 100 health; key tile
      increments player.keysnum.
   3. Forcefield damage table: all 8 character × armor combinations yield the
      documented values.
-  4. Dying status sequence: DYING(0x04) → REMOVED;
+  4. Dying status sequence: INITIALS(0x04) → REMOVED;
      when the last player is removed, show_continue_prompt is called.
   5. player_add_score_with_mult: adds base_score × bonusmult; does NOT call
      highscore_check.
@@ -30,27 +30,20 @@ from __future__ import annotations
 import pytest
 
 from gauntpy.game import maze as gm
-from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerStatus
+from gauntpy.game.constants import Character, GameMode, MazeObjIds, PlayerStatus, PlayerPower
 from gauntpy.game.coords import hpos_x, native_v, vpos_y
 from gauntpy.game.coords import decode_hpos, slot_to_pixels
 from screen_coords import decode_vpos_at_y
 from gauntpy.game.state import GameState, Player
 from gauntpy.game.subsystems import (
-    level_transitions,
-    player_animation,
-    player_data,
-    player_input,
-    player_items,
-    player_lifecycle,
-    player_movement,
-    player_names,
-    player_transport,
-    score,
+    level_transitions, player_animation, player_data, player_input, player_items, player_lifecycle,
+    player_movement, player_names, player_transport, score, maze_objects, secret_rooms, display,
 )
 from gauntpy.game.subsystems import input as gin
 from gauntpy.game.subsystems import players as gp
 from gauntpy.game.subsystems.sound import main_update_sound
 from hero_step import step_hero
+from gauntpy.game.subsystems.input import JOY_LEFT, JOY_RIGHT, JOY_UP, JOY_DOWN
 
 
 # =============================================================================
@@ -69,14 +62,14 @@ def _make_player_active(state: GameState, player_index: int,
                         character: int = Character.WARRIOR,
                         health: int = 500,
                         mob_slot: int = 30) -> Player:
-    """Put a player into ALIVE_HERE status.
+    """Put a player into ALIVEHERE status.
 
     ``mob_slot`` is non-zero by default because main_health_countdown's drain
     gate at 0x46744 requires ``active_mob_ids[p] != 0``: a player with no MOB
     does not drain and does not run the heartbeat pass.
     """
     p = state.players[player_index]
-    p.status = int(PlayerStatus.ALIVE_HERE)
+    p.status = int(PlayerStatus.ALIVEHERE)
     p.character = character
     p.health = health
     p.mob_slot = mob_slot
@@ -199,7 +192,7 @@ class TestMainHealthCountdown:
         """0x46730 compares player_status against 1, not a bit test."""
         state = _active_state()
         p = _make_player_active(state, 0, health=500)
-        p.status = int(PlayerStatus.ALIVE_NEXT)
+        p.status = int(PlayerStatus.ALIVENEXT)
         state.frame_counter = 0
         player_lifecycle.main_health_countdown(state)
         assert p.health == 500
@@ -404,8 +397,8 @@ class TestPlayerTileInteract:
         from gauntpy.game.constants import PlayerPower
 
         expected = {
-            MazeObjIds.POWER_INVIS: PlayerPower.INVIS,          # 0x0100
-            MazeObjIds.POWER_REPULSE: PlayerPower.REPULSE,      # 0x0200
+            MazeObjIds.POWER_INVIS: PlayerPower.INVISIBILITY,          # 0x0100
+            MazeObjIds.POWER_REPULSE: PlayerPower.REPULSIVE,      # 0x0200
             MazeObjIds.POWER_REFLECT: PlayerPower.REFLECT,      # 0x0400
             MazeObjIds.POWER_TRANSPORT: PlayerPower.TRANSPORT,  # 0x0800
             MazeObjIds.POWER_SUPERSHOT: PlayerPower.SUPERSHOT,  # 0x1000
@@ -455,14 +448,14 @@ class TestPlayerTileInteract:
 
         state = _active_state()
         player = _make_player_active(state, 0)
-        player.powers = int(PlayerPower.INVIS)
+        player.powers = int(PlayerPower.INVISIBILITY)
         slot = 36
         state.mobs.create(slot, tile=1, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.POWER_INVIS))
 
         player_items.player_tile_interact(state, slot, 0)
 
-        assert player.powers == int(PlayerPower.INVIS)
+        assert player.powers == int(PlayerPower.INVISIBILITY)
         assert 0x8E not in state.sound_log, "no repeat announcement"
 
     def test_power_pickup_announces_and_chimes(self):
@@ -485,7 +478,7 @@ class TestPlayerTileInteract:
         state.game_settings = 0x0400
         _make_player_active(state, 0)
 
-        assert player_items._player_give_item_id(state, 0, 6)
+        assert player_items.player_give_item_with_message(state, 0, 6)
 
         assert state.sound_log == [0x8E, 0x1C]      # 0x4C940, then the box's sound 0x4C96E
 
@@ -494,7 +487,7 @@ class TestPlayerTileInteract:
         state.game_settings = 1 << 11
         _make_player_active(state, 0)
 
-        assert player_items._player_give_item_id(state, 0, 6)
+        assert player_items.player_give_item_with_message(state, 0, 6)
 
         assert state.sound_log == [0x1C]            # the box's sound is not speech (0x4C96E)
 
@@ -514,9 +507,9 @@ class TestPlayerTileInteract:
         player = _make_player_active(state, 0, character=Character.VALKYRIE)
         for i, (obj_type, check) in enumerate((
             (MazeObjIds.POWER_INVIS,
-             lambda: state.player_invis_timer[0] == 0x4B0),        # 0x517D4
+             lambda: state.invis_timer[0] == 0x4B0),        # 0x517D4
             (MazeObjIds.POWER_REPULSE,
-             lambda: state.player_repulse_timer[0] == 0x04B8),     # 0x5181A
+             lambda: state.repulse_timer[0] == 0x04B8),     # 0x5181A
             (MazeObjIds.POWER_INVULN,
              lambda: player.invuln_timer == 0x384),                  # 0x5189E
         )):
@@ -725,7 +718,7 @@ class TestDyingStatusSequence:
     def _setup_dying(self, player_index: int = 0) -> GameState:
         state = _active_state()
         player = state.players[player_index]
-        player.status = int(PlayerStatus.DYING)
+        player.status = int(PlayerStatus.INITIALS)
         player.highscore_rank = 9
         player.state_timer = 0
         return state
@@ -738,7 +731,7 @@ class TestDyingStatusSequence:
         for expected in (2, 1):
             gp.main_move_players(state)
             assert p.state_timer == expected
-            assert p.status == int(PlayerStatus.DYING)
+            assert p.status == int(PlayerStatus.INITIALS)
         # 0x4A068 tests the countdown on the very frame it reaches zero, so the
         # dwell ends there rather than a frame later.
         gp.main_move_players(state)
@@ -808,16 +801,16 @@ class TestDyingStatusSequence:
         p.character = int(Character.WARRIOR)
         p.mob_slot = 30
         p.anim_counter = 0
-        p.direction = 7
+        p.facing_dir = 7
 
         for _ in range(4):
             gp.main_move_players(state)
-        assert p.direction == 6
+        assert p.facing_dir == 6
         assert state.mobs.picture[30] == player_animation._ANIM_TABLE_IDLE[6]
 
         for _ in range(8):
             gp.main_move_players(state)
-        assert p.direction == 4
+        assert p.facing_dir == 4
         assert p.status == int(PlayerStatus.EXITING)
 
     def test_the_end_of_the_exit_clears_the_it_player(self):
@@ -826,7 +819,7 @@ class TestDyingStatusSequence:
         p = state.players[0]
         p.status = int(PlayerStatus.EXITING)
         p.anim_counter = 0
-        p.direction = 4
+        p.facing_dir = 4
         state.player_it = 0
         state.level_players_active = 2
         for _ in range(gp._EXIT_ANIM_LIMIT + 1):
@@ -834,7 +827,7 @@ class TestDyingStatusSequence:
         assert state.player_it == 0xFFFF
 
     def test_full_lifecycle_dying_to_removed(self):
-        """A full dwell, DYING to REMOVED, without error."""
+        """A full dwell, INITIALS to REMOVED, without error."""
         state = self._setup_dying(0)
         state.players[0].state_timer = 150
         for _ in range(200):
@@ -955,9 +948,9 @@ class TestGoodPotionCuresDizziness:
         player = _make_player_active(state, 0, mob_slot=(10 << 5) | 10)
         pot = (10 << 5) | 11
         state.mobs.create(pot, tile=0x88FC, hpos=0, vpos=0, obj_type=int(MazeObjIds.POT_DESTRUCTABLE))
-        state.player_dizzy_timer[0] = 554
+        state.dizzy_timer[0] = 554
         player_items.player_tile_interact(state, pot, 0)
-        assert state.player_dizzy_timer[0] == 0
+        assert state.dizzy_timer[0] == 0
         assert player.potionsnum == 1
 
 
@@ -987,8 +980,8 @@ class TestFightEndsWhenAMoveTouchesNothing:
         state.mobs.create(slot, tile=0x0BD8, hpos=(10 * 16 - 4) << 7, vpos=native_v(10 * 16) << 7,
                           obj_type=int(MazeObjIds.PLAYERSTART))
         player.mob_slot = slot
-        player.status = PlayerStatus.ALIVE_HERE
-        player.direction = 2
+        player.status = PlayerStatus.ALIVEHERE
+        player.facing_dir = 2
         player.anim_counter = 7
         state.level_players_active = 1
         state.player_fighting_dir[0] = 3
@@ -1112,14 +1105,14 @@ class TestPlayerDamageSampleUpdate:
         assert p.damage_sample_timer == 60
 
     def test_pending_damage_above_20_accumulates(self):
-        """pending_damage > 20 is added to cumulative_damage at expiry (§4.3)."""
+        """pending_damage > 20 is added to damage_total at expiry (§4.3)."""
         state = _active_state()
         p = _make_player_active(state, 0, health=500)
         p.damage_sample_timer = 1
         p.pending_damage = 50
-        p.cumulative_damage = 0
+        p.damage_total = 0
         player_lifecycle.player_damage_sample_update(state, 0)
-        assert p.cumulative_damage == 50
+        assert p.damage_total == 50
 
     def test_pending_damage_at_or_below_20_not_accumulated(self):
         """A quiet sample evaluates the running average instead of adding damage."""
@@ -1127,20 +1120,20 @@ class TestPlayerDamageSampleUpdate:
         p = _make_player_active(state, 0, health=500)
         p.damage_sample_timer = 1
         p.pending_damage = 20
-        p.cumulative_damage = 0
+        p.damage_total = 0
         player_lifecycle.player_damage_sample_update(state, 0)
-        assert p.cumulative_damage == 0
+        assert p.damage_total == 0
         assert p.damage_sample_count == 0
 
     def test_cumulative_damage_saturates_at_0x7D00(self):
-        """cumulative_damage saturates at 0x7D00 (§4.3)."""
+        """damage_total saturates at 0x7D00 (§4.3)."""
         state = _active_state()
         p = _make_player_active(state, 0, health=500)
         p.damage_sample_timer = 1
         p.pending_damage = 0x200
-        p.cumulative_damage = 0x7C00
+        p.damage_total = 0x7C00
         player_lifecycle.player_damage_sample_update(state, 0)
-        assert p.cumulative_damage == 0x7D00
+        assert p.damage_total == 0x7D00
 
     def test_cumulative_damage_past_0x7FFF_wraps_negative(self):
         """0x50EF0-0x50EFE: a word add and a signed compare, so 0x7C00 + 9999 is 0xA30F, below 0x7D00."""
@@ -1148,10 +1141,10 @@ class TestPlayerDamageSampleUpdate:
         p = _make_player_active(state, 0, health=500)
         p.damage_sample_timer = 1
         p.pending_damage = 9999
-        p.cumulative_damage = 0x7C00
+        p.damage_total = 0x7C00
         player_lifecycle.player_damage_sample_update(state, 0)
-        assert p.cumulative_damage & 0xFFFF == 0xA30F
-        assert p.cumulative_damage < 0
+        assert p.damage_total & 0xFFFF == 0xA30F
+        assert p.damage_total < 0
 
     def test_pending_damage_cleared_on_expiry(self):
         """pending_damage is reset to 0 after the window expires (§4.3)."""
@@ -1178,7 +1171,7 @@ class TestPlayerDamageSampleUpdate:
         assert state.sound_log[-1] == 0x5F
         assert p.damage_sample_timer == -600
         assert p.damage_sample_count == 4
-        assert p.cumulative_damage == 0
+        assert p.damage_total == 0
         assert p.pending_damage == 20
 
     def test_bravery_average_and_count_thresholds_are_strict(self):
@@ -1186,7 +1179,7 @@ class TestPlayerDamageSampleUpdate:
         p = _make_player_active(state, 0, health=1000)
         p.damage_sample_timer = 1
         p.damage_sample_count = 3
-        p.cumulative_damage = 320
+        p.damage_total = 320
         p.pending_damage = 20
 
         player_lifecycle.player_damage_sample_update(state, 0)
@@ -1194,7 +1187,7 @@ class TestPlayerDamageSampleUpdate:
         assert 0x5F not in state.sound_log
         assert 0x60 not in state.sound_log
         assert p.damage_sample_count == 4
-        assert p.cumulative_damage == 320
+        assert p.damage_total == 320
 
     def test_damage_comment_cooldown_counts_up_and_resets_window(self):
         state = _active_state()
@@ -1218,15 +1211,15 @@ class TestJoinFinalizeStatus:
     """0x48AC2-0x48AEE: join the level in play, or wait for the next one."""
 
     @pytest.mark.parametrize("level, delay, maze, status", [
-        (5, 0, 20, PlayerStatus.ALIVE_HERE),
-        (5, 90, 20, PlayerStatus.ALIVE_NEXT),     # past level 1, its splash still up
-        (1, 90, 20, PlayerStatus.ALIVE_HERE),     # level 1 ignores the splash
-        (5, 0, 0x73, PlayerStatus.ALIVE_NEXT),    # a secret room
+        (5, 0, 20, PlayerStatus.ALIVEHERE),
+        (5, 90, 20, PlayerStatus.ALIVENEXT),     # past level 1, its splash still up
+        (1, 90, 20, PlayerStatus.ALIVEHERE),     # level 1 ignores the splash
+        (5, 0, 0x73, PlayerStatus.ALIVENEXT),    # a secret room
     ])
     def test_the_status_it_gives(self, level, delay, maze, status):
         state = _active_state()
         state.levelnum_current, state.global_delay_timer, state.mazenum_current = level, delay, maze
-        state.players[1].status = PlayerStatus.SELECTING
+        state.players[1].status = PlayerStatus.SELECT
         player_lifecycle.player_join_finalize(state, 1)
         assert state.players[1].status == int(status)
 
@@ -1241,7 +1234,7 @@ class TestPlayerJoin:
         assert state.players[0].status == int(PlayerStatus.REMOVED)
 
     def test_join_with_spawn_tile_sets_alive(self):
-        """player_join sets status ALIVE_HERE when a spawn tile exists (§4.4)."""
+        """player_join sets status ALIVEHERE when a spawn tile exists (§4.4)."""
         state = _active_state()
         # Provide a dummy maze object so player_start_inner doesn't bail early.
         state.ptr_maze_data = bytes(11)
@@ -1249,7 +1242,7 @@ class TestPlayerJoin:
         state.mobs.create(50, tile=0, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.PLAYERSTART))
         player_lifecycle.player_join(state, 0)
-        assert state.players[0].status == int(PlayerStatus.ALIVE_HERE)
+        assert state.players[0].status == int(PlayerStatus.ALIVEHERE)
 
 
 # =============================================================================
@@ -1288,7 +1281,7 @@ class TestOpenTimedDoors:
         slot = 36
         state.mobs.create(slot, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_HORIZ))
-        player_items.open_timed_doors(state)
+        maze_objects.open_timed_doors(state)
         assert not state.mobs.is_occupied(slot)
 
     def test_removes_vertical_doors(self):
@@ -1296,13 +1289,13 @@ class TestOpenTimedDoors:
         slot = 37
         state.mobs.create(slot, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_VERT))
-        player_items.open_timed_doors(state)
+        maze_objects.open_timed_doors(state)
         assert not state.mobs.is_occupied(slot)
 
     def test_plays_sound_0x12_only_when_a_door_was_removed(self):
         """0x47FF0 gates the "Doors Open" command on the removed flag."""
         state = _active_state()
-        player_items.open_timed_doors(state)
+        maze_objects.open_timed_doors(state)
         _emitted(state)
         assert 0x12 not in state.sound_log, \
             "no doors on the level means no sound (0x47FF0)"
@@ -1310,16 +1303,27 @@ class TestOpenTimedDoors:
         state = _active_state()
         state.mobs.create(39, tile=_DOOR_PICTURE, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.DOOR_VERT))
-        player_items.open_timed_doors(state)
+        maze_objects.open_timed_doors(state)
         _emitted(state)
         assert 0x12 in state.sound_log
+
+    def test_two_doors_make_one_sound(self):
+        state = _active_state()
+        state.mobs.create(300, tile=_DOOR_PICTURE, hpos=0, vpos=0,
+                          obj_type=int(MazeObjIds.DOOR_HORIZ))
+        state.mobs.create(301, tile=_DOOR_PICTURE, hpos=0, vpos=0,
+                          obj_type=int(MazeObjIds.DOOR_VERT))
+        maze_objects.open_timed_doors(state)
+        assert not state.mobs.is_occupied(300)
+        assert not state.mobs.is_occupied(301)
+        assert state.sound_log.count(0x12) == 1
 
     def test_non_door_mobs_are_not_removed(self):
         state = _active_state()
         slot = 38
         state.mobs.create(slot, tile=1, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.FOOD_DESTRUCTABLE))
-        player_items.open_timed_doors(state)
+        maze_objects.open_timed_doors(state)
         assert state.mobs.is_occupied(slot), \
             "open_timed_doors must only remove DOOR_HORIZ/VERT"
 
@@ -1494,7 +1498,7 @@ class TestSpeechWelcome:
         state.player_respawn_speech_timer[0] = 900
         state.players[0].health = 700
         player_lifecycle.player_join_finalize(state, 0)
-        assert state.players[0].status == int(PlayerStatus.ALIVE_HERE)
+        assert state.players[0].status == int(PlayerStatus.ALIVEHERE)
         assert state.player_lowhealth_spoken[0] == 1
         assert state.player_respawn_speech_timer[0] == 900
         assert player_lifecycle._SPEECH_WELCOME_LEADIN in state.sound_log
@@ -1530,7 +1534,7 @@ class TestSpeechWelcome:
 # =============================================================================
 
 class TestHudHooks:
-    """setup_infopanel/player_inv_update drive WP-14's real InfoPanel latch
+    """setup_infopanel/player_inv_update drive score.py's real InfoPanel latch
     (``state.info_panel``), not a local flag of their own."""
 
     @staticmethod
@@ -1640,7 +1644,7 @@ class TestHudHooks:
         p.keysnum = 2
         p.bonusmult = 4
 
-        player_lifecycle.player_inv_update(state, 1)
+        score.player_inv_update(state, 1)
 
         assert self._inventory_glyphs(state, 1)[:2] == [romtext.GLYPH_KEY] * 2
         assert not self._field(state, 1).health_drawn
@@ -1726,7 +1730,7 @@ class TestHudHooks:
 
 class TestRedrawBitsOnEveryValueChange:
     """``player_redraw`` (0x904908): bit 0 score, bit 1 health.  Every value
-    write in this module raises the matching bit so WP-14 repaints."""
+    write in this module raises the matching bit so the panel repaints."""
 
     def test_food_raises_the_health_bit(self):
         state = _active_state()
@@ -1827,13 +1831,13 @@ class TestShowContinuePrompt:
 
     def test_blocked_by_any_non_idle_player_status(self):
         state = self._ready()
-        state.players[3].status = int(PlayerStatus.ALIVE_NEXT)
+        state.players[3].status = int(PlayerStatus.ALIVENEXT)
         player_lifecycle.show_continue_prompt(state)
         assert state.sound_log == []
 
     def test_selecting_status_is_allowed(self):
         state = self._ready()
-        state.players[3].status = int(PlayerStatus.SELECTING)
+        state.players[3].status = int(PlayerStatus.SELECT)
         player_lifecycle.show_continue_prompt(state)
         assert 0x3B in state.sound_log
 
@@ -1887,11 +1891,11 @@ class TestSecretNameEntry:
         p = state.players[1]
         state.game_settings |= 0x2000
         player_names.secret_getname(state)
-        assert p.status == int(PlayerStatus.SECRET_NAME_ENTRY)
+        assert p.status == int(PlayerStatus.SCODE)
         assert state.alpha_ram[1 * 64 + 4] & 0x0100
         state.global_delay_timer = 4
         gp.main_move_players(state)
-        assert p.status == int(PlayerStatus.ALIVE_NEXT)   # 0x54FD4
+        assert p.status == int(PlayerStatus.ALIVENEXT)   # 0x54FD4
         assert state.secret_player == -1                  # 0x54FDA
         assert len(state.secret_code) == 7
         assert state.secret_code[3] == "-"
@@ -1899,7 +1903,7 @@ class TestSecretNameEntry:
     def test_ignores_a_winner_index_that_is_not_a_player(self):
         state = _active_state()
         state.secret_player = -1
-        state.players[0].status = int(PlayerStatus.SECRET_NAME_ENTRY)
+        state.players[0].status = int(PlayerStatus.SCODE)
         state.players[0].state_timer = 5
         gp.main_move_players(state)
         assert state.players[0].state_timer == 5
@@ -2057,7 +2061,7 @@ class TestPlayerTport:
     def test_arms_the_transition_instead_of_moving(self):
         """0x504F2-0x5052A: the producer picks the cell and hands over.
 
-        The hero does not move on the pickup frame -- WP-14's part 2 runs the
+        The hero does not move on the pickup frame -- score.py's part 2 runs the
         dissolve, this file relocates at the move milestone, and part 2 re-forms
         the hero at the far end.
         """
@@ -2178,7 +2182,7 @@ class TestPlayerTport:
         the bit ``POWER_TRANSPORT`` grants -- and short-circuits the
         destination search (0x5025A)."""
         state, source = self._world()
-        state.players[0].powers = player_data._POWER_TRANSPORT
+        state.players[0].powers = int(PlayerPower.TRANSPORT)
         assert player_transport.player_tport(state, 0, source) == -2
         assert state.player_tile_or_tport_dest[0] == _pack(4, 6)    # diagonal of (5,5)
 
@@ -2245,29 +2249,29 @@ class TestShotSpawnGeometry:
         p = _make_player_active(state, 0, character=character, mob_slot=30)
         state.mobs.hpos[30] = (100) << 7
         state.mobs.vpos[30] = native_v(200) << 7
-        p.direction = direction
+        p.facing_dir = direction
         return state, p
 
     def test_tables_match_the_rom_image(self):
-        assert gp._SHOT_REFLECT_HDELTA == [
+        assert gp._PLAYER_SHOT_SPAWN_H_OFFSET == [
             0x0200, 0x0500, 0x0600, 0x0300, 0x0200, -0x0080, -0x0200, -0x0100,
         ]
-        assert gp._SHOT_REFLECT_VDELTA == [
+        assert gp._PLAYER_SHOT_SPAWN_V_OFFSET == [
             0x0700, 0x0300, 0x0180, -0x0080, -0x0100, -0x0280, 0x0180, 0x0380,
         ]
-        assert gp._PLAYER_SHOT_PICTURE[:8] == [
+        assert gp._PROJECTILE_PICTURE_TBL[:16:2] == [
             0x1C9F, 0x1CA7, 0x1CAF, 0x1CB7, 0x1CBF, 0x1CC7, 0x1CCF, 0x1C97,
         ]
 
     def test_picture_comes_from_the_rom_table(self):
         state, _ = self._shooter(direction=2)          # right
         gp.player_create_shot(state, 0)
-        assert state.mobs.picture[1] == gp._PLAYER_SHOT_PICTURE[2]
+        assert state.mobs.picture[1] == gp._PROJECTILE_PICTURE_TBL[2 * 2]
 
     def test_picture_is_per_character(self):
         state, _ = self._shooter(direction=2, character=Character.WIZARD)
         gp.player_create_shot(state, 0)
-        assert state.mobs.picture[1] == gp._PLAYER_SHOT_PICTURE[2 * 8 + 2]
+        assert state.mobs.picture[1] == gp._PROJECTILE_PICTURE_TBL[(2 * 8 + 2) * 2]
 
     def test_spawn_offset_is_applied(self):
         state, _ = self._shooter(direction=2)          # right
@@ -2398,7 +2402,7 @@ class TestDeathAnimationSeed:
         p = state.players[0]
         p.death_damage_counter = 17
         p.pending_damage = 50
-        p.cumulative_damage = 70
+        p.damage_total = 70
         p.damage_sample_timer = 1
         p.hurt_cooldown = 9
         state.forcefield_hurt_timer[0] = 7
@@ -2406,7 +2410,7 @@ class TestDeathAnimationSeed:
         assert player_lifecycle.player_start_inner(state, 0) == -1
         assert p.death_damage_counter == 0
         assert p.pending_damage == 0
-        assert p.cumulative_damage == 0
+        assert p.damage_total == 0
         assert p.damage_sample_timer == 60
         assert p.hurt_cooldown == 9            # not in 0x48E62-0x48EDC: VBLANK runs it down
         assert state.forcefield_hurt_timer[0] == 0
@@ -2439,12 +2443,12 @@ class TestDeathAnimationSeed:
 
 
 # =============================================================================
-# 18. Integration with WP-11's living-maze routines (maze_objects.py)
+# 18. Integration with maze_objects.py's living-maze routines (maze_objects.py)
 # =============================================================================
 
 class TestForcefieldUsesTheSegmentTable:
     """players.py no longer keeps its own hub scan; it queries the packed
-    segment table WP-11 builds (0x53398) through check_forcefield_collision
+    segment table forcefield_segments_setup builds (0x53398) through check_forcefield_collision
     (0x53346/0x5FC5E)."""
 
     def test_duplicate_scan_is_gone(self):
@@ -2486,38 +2490,9 @@ class TestForcefieldUsesTheSegmentTable:
         assert p.health < 1000
 
 
-class TestOpenTimedDoorsDelegates:
-
-    def test_shares_wp11s_implementation(self):
-        from gauntpy.game.subsystems import maze_objects
-
-        state = _active_state()
-        state.mobs.create(300, tile=_DOOR_PICTURE, hpos=0, vpos=0,
-                          obj_type=int(MazeObjIds.DOOR_HORIZ))
-        state.mobs.create(301, tile=_DOOR_PICTURE, hpos=0, vpos=0,
-                          obj_type=int(MazeObjIds.DOOR_VERT))
-        calls = []
-        original = maze_objects.open_timed_doors
-
-        def _spy(st):
-            calls.append(st)
-            return original(st)
-
-        maze_objects.open_timed_doors = _spy
-        try:
-            player_items.open_timed_doors(state)
-        finally:
-            maze_objects.open_timed_doors = original
-
-        assert calls, "players.open_timed_doors must hand off to WP-11"
-        assert not state.mobs.is_occupied(300)
-        assert not state.mobs.is_occupied(301)
-        assert state.sound_log.count(0x12) == 1
-
-
 class TestDoorOpeningFronts:
     """A key does not just delete a door: it starts the two opening fronts at
-    0x904A76/0x904A86 that WP-11's main_open_doors walks along the door line."""
+    0x904A76/0x904A86 that maze_objects.py's main_open_doors walks along the door line."""
 
     _DOOR_HORIZ_PICTURE = 0x9D3C
     _DOOR_VERT_PICTURE = 0x9D7C
@@ -2694,30 +2669,30 @@ class TestDemoPlaybackDoesNotWriteHardwareInput:
     def test_only_the_record_cursor_and_timer_move(self):
         state = _demo_state([[], [3, 0xF3, 5, 0xB3], [], []])
         gp.main_move_players(state)                 # spends one frame
-        assert state.demo_timers[1] == 2
+        assert state.demo_timer[1] == 2
         assert state.demo_stream_pos[1] == 0
         gp.main_move_players(state)
         gp.main_move_players(state)                 # timer reaches 0 -> advance
         assert state.demo_stream_pos[1] == 2
-        assert state.demo_timers[1] == 5            # 0x4A5E6 loads byte 0 only
+        assert state.demo_timer[1] == 5            # 0x4A5E6 loads byte 0 only
 
     def test_a_zero_timer_slot_is_inert(self):
         """0x4A56E skips a slot whose timer is zero -- the ROM's null pointer."""
         state = _demo_state([[9, 0x03], [1, 0xF3], [], []], active=1)
         gp.main_move_players(state)
         assert state.demo_stream_pos[0] == 0
-        assert state.demo_timers[0] == 0
+        assert state.demo_timer[0] == 0
 
     def test_only_the_selected_slot_is_armed(self):
         state = _demo_state([[7, 0xF3], [4, 0xF3], [7, 0xF3], [7, 0xF3]], active=1)
         gp.main_move_players(state)
-        assert state.demo_timers == [0, 3, 0, 0]
+        assert state.demo_timer == [0, 3, 0, 0]
 
     def test_an_exhausted_stream_leaves_the_slot_inert(self):
         state = _demo_state([[], [1, 0xF3], [], []])
         for _ in range(8):
             gp.main_move_players(state)
-        assert state.demo_timers[1] == 0
+        assert state.demo_timer[1] == 0
 
 
 class TestDemoRecordWord:
@@ -2759,7 +2734,7 @@ class TestDemoDrivesMovementAndFire:
 
     def _elf(self, state: GameState) -> Player:
         p = state.players[1]
-        p.status = int(PlayerStatus.ALIVE_HERE)
+        p.status = int(PlayerStatus.ALIVEHERE)
         p.health = 500
         # The record *is* the cell it stands in, so place it consistently:
         # slot 40 is row 1 / column 8, and a 24px hero's origin is 4px left of
@@ -2814,9 +2789,9 @@ class TestDemoJoinRecords:
         state = _demo_state([[], [1, 0xF3, 0xFE, 0x20, 9, 0xF3], [], []])
         gp.main_move_players(state)                 # timer 1 -> 0, advance
         assert int(state.players[0].character) == 2      # high nibble = Wizard
-        assert state.demo_timers[0] == 1                 # 0x4A5CC
+        assert state.demo_timer[0] == 1                 # 0x4A5CC
         assert state.demo_stream_pos[0] == 0             # 0x4A5DE
-        assert state.demo_timers[1] == 9                 # walk continued
+        assert state.demo_timer[1] == 9                 # walk continued
 
     def test_join_calls_player_join(self):
         joined = []
@@ -2844,9 +2819,9 @@ class TestDemoJoinRecords:
         assert int(state.players[0].character) == 2
         assert int(state.players[3].character) == 0
         # Slot 0 is scanned before slot 1, so it still holds the kick-off timer.
-        assert state.demo_timers[0] == 1
+        assert state.demo_timer[0] == 1
         assert state.demo_stream_pos[0] == 0
-        assert state.demo_timers[1] == 7
+        assert state.demo_timer[1] == 7
 
     def test_a_joined_slot_starts_running_its_own_stream(self):
         """A slot joined *after* the scanned one is reached in the same 0..3
@@ -2862,7 +2837,7 @@ class TestDemoJoinRecords:
             [[], [1, 0xF3, 0xFE, 0x03, 9, 0xF3], [], [5, 0xF3, 8, 0xB3]]
         )
         gp.main_move_players(state)
-        assert state.demo_timers[3] == 8
+        assert state.demo_timer[3] == 8
         assert state.demo_stream_pos[3] == 2
         assert player_input.demo_record_word(state, 3) == 0x08B3
 
@@ -2871,10 +2846,10 @@ class TestDemoJoinRecords:
             [[5, 0xF3, 8, 0xF3], [1, 0xF3, 0xFE, 0x00, 9, 0xF3], [], []]
         )
         gp.main_move_players(state)
-        assert state.demo_timers[0] == 1        # kick-off, not yet spent
+        assert state.demo_timer[0] == 1        # kick-off, not yet spent
         assert state.demo_stream_pos[0] == 0
         gp.main_move_players(state)
-        assert state.demo_timers[0] == 8        # record 1 loaded
+        assert state.demo_timer[0] == 8        # record 1 loaded
         assert state.demo_stream_pos[0] == 2
 
     def test_a_self_join_record_cannot_hang_the_frame(self):
@@ -2890,7 +2865,7 @@ class TestDemoJoinRecords:
         state = _demo_state([[], [1, 0xF3, 0xFF, 0x05, 12, 0xF3], [], []])
         gp.main_move_players(state)
         assert state.demo_stream_pos[1] == 4
-        assert state.demo_timers[1] == 12
+        assert state.demo_timer[1] == 12
 
 
 class TestDemoDoesNotDisturbAttractOrTheSession:
@@ -2950,7 +2925,7 @@ class TestDemoDoesNotDisturbAttractOrTheSession:
         elf = state.players[1]
         assert elf.mob_slot != 0
         assert state.demo_stream_pos[1] > 0
-        assert state.demo_timers[1] != 0
+        assert state.demo_timer[1] != 0
 
 
 # =============================================================================
@@ -2959,7 +2934,7 @@ class TestDemoDoesNotDisturbAttractOrTheSession:
 
 class TestTreasureAttribution:
     """``player_treascount`` (0x904A50) is the treasure factor of the per-player
-    level-end bonus, so every pickup names its collector through WP-15's
+    level-end bonus, so every pickup names its collector through secret_rooms.py's
     ``exits.treasure_collected`` -- which also owns the level total."""
 
     @staticmethod
@@ -3101,9 +3076,9 @@ class TestTreasureAttribution:
     def test_spawning_starts_the_arrival_sparkle(self):
         """0x48DFC-0x48E26: a join poofs; survivors (status 2) and LEGEND do not."""
         for status, mode, expected in (
-            (int(PlayerStatus.SELECTING), int(GameMode.NORMAL), 0x924),
-            (int(PlayerStatus.ALIVE_NEXT), int(GameMode.NORMAL), 0),
-            (int(PlayerStatus.SELECTING), int(GameMode.LEGEND), 0),
+            (int(PlayerStatus.SELECT), int(GameMode.NORMAL), 0x924),
+            (int(PlayerStatus.ALIVENEXT), int(GameMode.NORMAL), 0),
+            (int(PlayerStatus.SELECT), int(GameMode.LEGEND), 0),
         ):
             state = _active_state()
             state.ptr_maze_data = bytes(11)
@@ -3218,7 +3193,7 @@ class TestPoisonedPickups:
         slot = _make_food_slot(state, poisoned=True)
         player_items.player_tile_interact(state, slot, 0)
         assert p.health == 250                                   # 0x51C4A
-        assert state.player_dizzy_timer[0] == 0x4B0              # 0x51C68
+        assert state.dizzy_timer[0] == 0x4B0              # 0x51C68
         # Record 13 shares the numeric line, so the 50 the caller passed is
         # drawn into it (0x4C63C-0x4C67A).
         assert state.dialog_message == [
@@ -3247,7 +3222,7 @@ class TestPoisonedPickups:
         player_items.player_tile_interact(state, slot, 0)
         assert p.health == 250
         assert p.potionsnum == 0, "a poisoned potion is not collected"
-        assert state.player_dizzy_timer[0] == 0x4B0
+        assert state.dizzy_timer[0] == 0x4B0
 
     def test_poison_damage_floors_at_zero(self):
         state = _active_state()
@@ -3272,31 +3247,31 @@ class TestPoisonedPickups:
     def test_wholesome_food_clears_the_dizzy_timer(self):
         state = _active_state()
         _make_player_active(state, 0, health=300)
-        state.player_dizzy_timer[0] = 500
+        state.dizzy_timer[0] = 500
         player_items.player_tile_interact(state, _make_food_slot(state), 0)   # 0x51CDA
-        assert state.player_dizzy_timer[0] == 0
+        assert state.dizzy_timer[0] == 0
 
     def test_the_dizzy_timer_runs_down(self):
         state = _active_state()
         _make_player_active(state, 0, health=500)
-        state.player_dizzy_timer[0] = 3
+        state.dizzy_timer[0] = 3
         for expected in (2, 1, 0):
             gp.main_move_players(state)                             # 0x4A89E
-            assert state.player_dizzy_timer[0] == expected
+            assert state.dizzy_timer[0] == expected
 
     def test_dizzy_timer_remaps_live_movement_by_frame_phase(self):
         cases = (
-            (0x00, player_movement._JOY_UP, player_movement._JOY_UP | player_movement._JOY_RIGHT),
-            (0x00, player_movement._JOY_DOWN, player_movement._JOY_DOWN | player_movement._JOY_LEFT),
-            (0x10, player_movement._JOY_UP, player_movement._JOY_UP),
-            (0x20, player_movement._JOY_UP, player_movement._JOY_UP | player_movement._JOY_LEFT),
+            (0x00, JOY_UP, JOY_UP | JOY_RIGHT),
+            (0x00, JOY_DOWN, JOY_DOWN | JOY_LEFT),
+            (0x10, JOY_UP, JOY_UP),
+            (0x20, JOY_UP, JOY_UP | JOY_LEFT),
         )
         for frame, raw_direction, expected_direction in cases:
             state = _active_state()
             _make_player_active(state, 0, health=500)
             state.frame_counter = frame
             state.level_flags_4 |= 0x80
-            state.player_dizzy_timer[0] = 2
+            state.dizzy_timer[0] = 2
             state.player_input_raw[0] = 0xFFFF & ~raw_direction
 
             from unittest.mock import patch
@@ -3309,15 +3284,15 @@ class TestPoisonedPickups:
         state = _active_state()
         _make_player_active(state, 0, health=500)
         state.level_flags_4 |= 0x80
-        state.player_dizzy_timer[0] = 1
-        state.player_input_raw[0] = 0xFFFF & ~player_movement._JOY_UP
+        state.dizzy_timer[0] = 1
+        state.player_input_raw[0] = 0xFFFF & ~JOY_UP
 
         from unittest.mock import patch
         with patch.object(gp, "player_try_move", return_value=0xF0) as move:
             gp.main_move_players(state)
 
-        assert state.player_dizzy_timer[0] == 0
-        assert move.call_args.args[3] == 0xFFFF & ~player_movement._JOY_UP
+        assert state.dizzy_timer[0] == 0
+        assert move.call_args.args[3] == 0xFFFF & ~JOY_UP
 
 
 # =============================================================================
@@ -3465,10 +3440,9 @@ class TestTimedPowerSemantics:
         from gauntpy.game.constants import PlayerPower
         from gauntpy.game.subsystems import shot_damage
 
-        assert int(PlayerPower.REPULSE) == 0x0200
-        assert int(PlayerPower.INVIS) == 0x0100
+        assert int(PlayerPower.REPULSIVE) == 0x0200
+        assert int(PlayerPower.INVISIBILITY) == 0x0100
         assert int(PlayerPower.REFLECT) == 0x0400
-        assert shot_damage._POWER_REFLECT == int(PlayerPower.REFLECT)
 
     def test_the_repulse_pickup_arms_the_repulse_timer(self):
         state = _active_state()
@@ -3477,9 +3451,9 @@ class TestTimedPowerSemantics:
         state.mobs.create(slot, tile=1, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.POWER_REPULSE))
         player_items.player_tile_interact(state, slot, 0)
-        assert state.player_repulse_timer[0] == player_items._CHARACTER_REPULSE_TIMER_INIT[2]
+        assert state.repulse_timer[0] == player_items._CHARACTER_REPULSE_TIMER_INIT[2]
         assert state.players[0].powers & int(
-            __import__("gauntpy.game.constants", fromlist=["PlayerPower"]).PlayerPower.REPULSE
+            __import__("gauntpy.game.constants", fromlist=["PlayerPower"]).PlayerPower.REPULSIVE
         )
 
     def test_the_repulse_timer_expiry_clears_bit_9(self):
@@ -3487,10 +3461,10 @@ class TestTimedPowerSemantics:
 
         state = _active_state()
         p = _make_player_active(state, 0, health=500)
-        p.powers = int(PlayerPower.REPULSE)
-        state.player_repulse_timer[0] = 1
+        p.powers = int(PlayerPower.REPULSIVE)
+        state.repulse_timer[0] = 1
         gp.main_move_players(state)                       # 0x4A826
-        assert not (p.powers & int(PlayerPower.REPULSE))
+        assert not (p.powers & int(PlayerPower.REPULSIVE))
 
     def test_bit_13_is_a_damage_over_time_flag_not_invulnerability(self):
         """The 0x3B pickup arms 900 frames of 1-2 health lost every eighth
@@ -3530,7 +3504,7 @@ class TestTimedPowerSemantics:
 # =============================================================================
 
 class TestTransportTransition:
-    """players.py produces (pad, landing cell, phase, animation MOB) and WP-14's
+    """players.py produces (pad, landing cell, phase, animation MOB) and score.py's
     ``main_score_update`` part 2 consumes: dissolve at step 5, move at 0x0B,
     re-form at 0x10, retire past 0x16.  Nothing commits immediately."""
 
@@ -3666,13 +3640,13 @@ class TestTransportTransition:
         player_transport.player_tport(state, 0, source)
         p.health = 500
         p.anim_counter = 0
-        state.player_invis_timer[0] = 5
+        state.invis_timer[0] = 5
 
         for _ in range(6):
             self._frame(state)
 
         assert p.anim_counter == 0, "no animation tick while transporting"
-        assert state.player_invis_timer[0] == 5, "no power timers either"
+        assert state.invis_timer[0] == 5, "no power timers either"
         assert state.mobs.picture[1] == 0, "and no shooting"
 
     def test_the_camera_destination_is_not_dragged_back(self):
@@ -3806,7 +3780,7 @@ class TestCornerSqueezeUsesTheSameTransition:
 
 
 # =============================================================================
-# 25. Secret-room objective reporting (WP-15's secret_trick_progress/_set)
+# 25. Secret-room objective reporting (secret_rooms.py's secret_trick_progress/_set)
 #
 # The ROM guards every site with ``cmpi.b #<code>,secret_trick_id`` and then
 # either bumps or assigns that player's ``secret_tricks_flags`` byte.  Full map
@@ -3834,7 +3808,7 @@ class TestGreedyObjectiveSites:
     """0x514D4 and 0x5179C -- keys and potions both feed trick 0x0C."""
 
     def test_key_pickup_reports_progress(self):
-        state = _trick_state(player_items._TRICK_NOGREEDY1)
+        state = _trick_state(secret_rooms.TRICK_NOGREEDY1)
         p = _make_player_active(state, 0)
         slot = _make_key_slot(state)
         player_items.player_tile_interact(state, slot, 0)
@@ -3842,7 +3816,7 @@ class TestGreedyObjectiveSites:
         assert p.keysnum == 1
 
     def test_potion_pickup_reports_progress(self):
-        state = _trick_state(player_items._TRICK_NOGREEDY1)
+        state = _trick_state(secret_rooms.TRICK_NOGREEDY1)
         _make_player_active(state, 0)
         slot = 34
         state.mobs.create(slot, tile=0, hpos=0, vpos=0,
@@ -3852,7 +3826,7 @@ class TestGreedyObjectiveSites:
 
     def test_progress_accumulates_across_both(self):
         """One shared counter -- 0x514DE and 0x517AA bump the same byte."""
-        state = _trick_state(player_items._TRICK_NOGREEDY1)
+        state = _trick_state(secret_rooms.TRICK_NOGREEDY1)
         _make_player_active(state, 0)
         player_items.player_tile_interact(state, _make_key_slot(state), 0)
         slot = 34
@@ -3863,7 +3837,7 @@ class TestGreedyObjectiveSites:
 
     def test_a_poisoned_potion_is_not_greed(self):
         """0x5179C sits on the good-potion path, past the 0x5163A branch."""
-        state = _trick_state(player_items._TRICK_NOGREEDY1)
+        state = _trick_state(secret_rooms.TRICK_NOGREEDY1)
         _make_player_active(state, 0)
         slot = 34
         state.mobs.create(slot, tile=player_items._POISONED_POTION_PICTURE,
@@ -3874,13 +3848,13 @@ class TestGreedyObjectiveSites:
 
     def test_a_different_objective_is_not_touched(self):
         """The ``cmpi.b`` guard: any other level objective ignores the site."""
-        state = _trick_state(player_items._TRICK_NOUSEINVUL)
+        state = _trick_state(secret_rooms.TRICK_NOUSEINVUL)
         _make_player_active(state, 0)
         player_items.player_tile_interact(state, _make_key_slot(state), 0)
         assert state.secret_tricks_flags[0] == 0
 
     def test_only_the_collecting_player_is_credited(self):
-        state = _trick_state(player_items._TRICK_NOGREEDY1)
+        state = _trick_state(secret_rooms.TRICK_NOGREEDY1)
         _make_player_active(state, 0)
         _make_player_active(state, 1)
         player_items.player_tile_interact(state, _make_key_slot(state), 1)
@@ -3930,20 +3904,20 @@ class TestInvulnerabilityObjectiveIsAnAssignment:
         player_items.player_tile_interact(state, slot, 0)
 
     def test_pickup_sets_the_flag(self):
-        state = _trick_state(player_items._TRICK_NOUSEINVUL)
+        state = _trick_state(secret_rooms.TRICK_NOUSEINVUL)
         _make_player_active(state, 0)
         self._pickup(state)
         assert state.secret_tricks_flags[0] == 1
 
     def test_a_second_pickup_does_not_push_the_byte_past_one(self):
-        state = _trick_state(player_items._TRICK_NOUSEINVUL)
+        state = _trick_state(secret_rooms.TRICK_NOUSEINVUL)
         _make_player_active(state, 0)
         self._pickup(state)
         self._pickup(state)
         assert state.secret_tricks_flags[0] == 1, "0x518C8 assigns"
 
     def test_other_powerups_do_not_report(self):
-        state = _trick_state(player_items._TRICK_NOUSEINVUL)
+        state = _trick_state(secret_rooms.TRICK_NOUSEINVUL)
         _make_player_active(state, 0)
         slot = 36
         state.mobs.create(slot, tile=0, hpos=0, vpos=0,
@@ -3952,7 +3926,7 @@ class TestInvulnerabilityObjectiveIsAnAssignment:
         assert state.secret_tricks_flags[0] == 0
 
     def test_the_power_itself_still_arms(self):
-        state = _trick_state(player_items._TRICK_NOUSEINVUL)
+        state = _trick_state(secret_rooms.TRICK_NOUSEINVUL)
         p = _make_player_active(state, 0)
         self._pickup(state)
         assert p.invuln_timer == player_items._INVULN_TIMER_LOAD
@@ -4029,7 +4003,7 @@ class TestFoodAndTreasureObjectiveSites:
     """0x51C0C/0x51CEE (food) and 0x519C2 (treasure).
 
     The ROM's compares are 0x0D for food and 0x0E for treasure, which is the
-    opposite way round from WP-15's ``TRICK_NOGREEDY2``/``TRICK_DIET``
+    opposite way round from secret_rooms.py's ``TRICK_NOGREEDY2``/``TRICK_DIET``
     comments.  These follow the ROM.  The treasure codes themselves are part of
     ``exits.treasure_collected``'s block, so this arm only proves it does not
     report them a second time.
@@ -4042,7 +4016,7 @@ class TestFoodAndTreasureObjectiveSites:
         player_items.player_tile_interact(state, slot, player_index)
 
     def test_wholesome_food_reports(self):
-        state = _trick_state(player_items._TRICK_FOOD)
+        state = _trick_state(secret_rooms.TRICK_DIET)
         _make_player_active(state, 0, health=100)
         player_items.player_tile_interact(state, _make_food_slot(state), 0)
         assert state.secret_tricks_flags[0] == 1
@@ -4050,7 +4024,7 @@ class TestFoodAndTreasureObjectiveSites:
     def test_poisoned_food_does_not_report(self):
         """0x51C0C is on the random-food path (picture 0x277B, 0x51B86); the poisoned path
         (0x25ED, 0x51C34-0x51CBE) reaches the shared tail without bumping the byte."""
-        state = _trick_state(player_items._TRICK_FOOD)
+        state = _trick_state(secret_rooms.TRICK_DIET)
         _make_player_active(state, 0, health=500)
         slot = _make_food_slot(state, poisoned=True)
         player_items.player_tile_interact(state, slot, 0)
@@ -4079,7 +4053,7 @@ class TestFoodAndTreasureObjectiveSites:
     def test_food_and_treasure_do_not_cross_report(self, monkeypatch):
         """This arm contributes no objective progress of its own.
 
-        With WP-15's write site stubbed out, a treasure pickup must leave the
+        With secret_rooms.py's write site stubbed out, a treasure pickup must leave the
         byte alone -- whatever code the real ``treasure_collected`` reports is
         that routine's business.  (For the record, the ROM compares 0x0E at
         0x519C2 for treasure and 0x0D at 0x51C0C/0x51CEE for food; exits.py
@@ -4088,14 +4062,14 @@ class TestFoodAndTreasureObjectiveSites:
         """
         from gauntpy.game.subsystems import secret_rooms
 
-        state = _trick_state(player_items._TRICK_FOOD)
+        state = _trick_state(secret_rooms.TRICK_DIET)
         _make_player_active(state, 0)
         monkeypatch.setattr(secret_rooms, "treasure_collected", lambda *a, **k: None)
         self._treasure(state)
         assert state.secret_tricks_flags[0] == 0
 
     def test_treasure_credit_is_unaffected(self):
-        state = _trick_state(player_items._TRICK_FOOD)
+        state = _trick_state(secret_rooms.TRICK_DIET)
         _make_player_active(state, 0)
         self._treasure(state)
         assert state.player_treascount[0] == 1
@@ -4113,7 +4087,7 @@ class TestFakeExitObjective:
         return slot
 
     def test_a_fake_exit_does_not_exit(self, monkeypatch):
-        state = _trick_state(player_items._TRICK_NOFOOLED)
+        state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         called = []
         monkeypatch.setattr(level_transitions, "player_exit_sequence",
@@ -4122,28 +4096,28 @@ class TestFakeExitObjective:
         assert called == [], "0x513EA takes the illusion branch"
 
     def test_a_fake_exit_satisfies_the_objective(self):
-        state = _trick_state(player_items._TRICK_NOFOOLED)
+        state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         player_items.player_tile_interact(state, self._exit_slot(state, True), 0)
         assert state.secret_tricks_flags[0] == 1
 
     def test_the_objective_is_an_assignment(self):
         """0x5141E ``move.b #$1`` -- being fooled twice is still 1."""
-        state = _trick_state(player_items._TRICK_NOFOOLED)
+        state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         for _ in range(2):
             player_items.player_tile_interact(state, self._exit_slot(state, True), 0)
         assert state.secret_tricks_flags[0] == 1
 
     def test_collision_record_is_removed_but_exit_descriptor_remains(self):
-        state = _trick_state(player_items._TRICK_NOFOOLED)
+        state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         slot = self._exit_slot(state, True)
         from gauntpy.game.playfield_vram import (
-            read_tile_descriptor, write_tile_descriptor,
+            read_tile_descriptor, pf_stamp_update,
         )
         exit_descriptor = (0x39E, 0x39F, 6, 6)
-        write_tile_descriptor(state, slot, exit_descriptor)
+        pf_stamp_update(state, slot, exit_descriptor)
         player_items.player_tile_interact(state, slot, 0)
         assert state.mobs.obj_type(slot) == 0     # 0x51404
         assert read_tile_descriptor(state, slot) == exit_descriptor, \
@@ -4152,16 +4126,16 @@ class TestFakeExitObjective:
     def test_a_fake_exit_speaks_record_thirty(self):
         """0x513EC pushes mask 0x40000000 -- bit 30 selects the record.
 
-        WP-14's ``dialog_first_encounter`` returns without a box when the
+        score.py's ``dialog_first_encounter`` returns without a box when the
         record is NULL, so the observable is the one-shot flag it latches.
         """
-        state = _trick_state(player_items._TRICK_NOFOOLED)
+        state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         player_items.player_tile_interact(state, self._exit_slot(state, True), 0)
         assert state.dialog_first_encounter_flags & player_items._DIALOG_FAKE_EXIT
 
     def test_a_real_exit_still_exits(self, monkeypatch):
-        state = _trick_state(player_items._TRICK_NOFOOLED)
+        state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         called = []
         monkeypatch.setattr(level_transitions, "player_exit_sequence",
@@ -4172,7 +4146,7 @@ class TestFakeExitObjective:
 
     def test_exitto6_takes_the_same_branch(self, monkeypatch):
         """0x511EC dispatches types 0x10 and 0x11 to the one arm."""
-        state = _trick_state(player_items._TRICK_NOFOOLED)
+        state = _trick_state(secret_rooms.TRICK_NOFOOLED)
         _make_player_active(state, 0)
         monkeypatch.setattr(level_transitions, "player_exit_sequence", lambda *a, **k: None)
         slot = self._exit_slot(state, True, int(MazeObjIds.EXITTO6))
@@ -4215,7 +4189,7 @@ class TestTransporterObjectiveSites:
         assert state.secret_tricks_flags[0] == first, "OR, not add"
 
     def test_a_different_objective_leaves_the_mask_alone(self):
-        state, source, _ = self._world(player_items._TRICK_NOGREEDY1)
+        state, source, _ = self._world(secret_rooms.TRICK_NOGREEDY1)
         player_transport.player_tport(state, 0, source)
         assert state.secret_tricks_flags[0] == 0
 
@@ -4232,26 +4206,26 @@ class TestTransporterObjectiveSites:
         return state
 
     def test_transported_beside_acid_wins_trick_one(self):
-        state = self._land_beside(player_transport._TRICK_TRANSPORT1,
+        state = self._land_beside(secret_rooms.TRICK_TRANSPORT1,
                                   int(MazeObjIds.MONST_ACID))
         assert state.secret_player == 0        # 0x50C52
 
     def test_transported_beside_death_wins_trick_two(self):
-        state = self._land_beside(player_transport._TRICK_TRANSPORT2,
+        state = self._land_beside(secret_rooms.TRICK_TRANSPORT2,
                                   int(MazeObjIds.MONST_DEATH))
         assert state.secret_player == 0
 
     def test_the_two_landing_tricks_want_different_monsters(self):
         """0x50C3A wants 0x19 and 0x50C4C wants 0x18 -- not interchangeable."""
-        state = self._land_beside(player_transport._TRICK_TRANSPORT1,
+        state = self._land_beside(secret_rooms.TRICK_TRANSPORT1,
                                   int(MazeObjIds.MONST_DEATH))
         assert state.secret_player == -1
-        state = self._land_beside(player_transport._TRICK_TRANSPORT2,
+        state = self._land_beside(secret_rooms.TRICK_TRANSPORT2,
                                   int(MazeObjIds.MONST_ACID))
         assert state.secret_player == -1
 
     def test_landing_beside_nothing_wins_nothing(self):
-        state, source, _ = self._world(player_transport._TRICK_TRANSPORT1)
+        state, source, _ = self._world(secret_rooms.TRICK_TRANSPORT1)
         player_transport.player_tport(state, 0, source)
         assert state.secret_player == -1
 
@@ -4277,7 +4251,7 @@ class TestTransporterObjectiveSites:
             obj_type=int(MazeObjIds.PLAYERSTART),
         )
         player = state.players[0]
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
         player.mob_slot = source
         state.mobs.create(
             landing, tile=0x8000, hpos=6 * 16 << 7,
@@ -4440,7 +4414,7 @@ class TestStunDelayGate:
         assert p.stundelay == 4
         assert p.hurt_cooldown == 0x12
         before = tuple(state.mob_color_ram[192:208])
-        player_lifecycle.player_hurt_palette_vblank(state)
+        display.player_palette_vblank(state)
         assert p.hurt_cooldown == 0x0C
         assert tuple(state.mob_color_ram[192:208]) != before
 
@@ -4485,14 +4459,14 @@ class TestScorePerCoin:
         """0x40628, called at 0x46A18 -- an unsigned 32-by-16 divide."""
         state = _active_state()
         p = _make_player_active(state, 0)
-        p.score, p.coin_count = 9_001, 4
+        p.score, p.coincount = 9_001, 4
         assert player_lifecycle.calc_score_per_coin(state, 0) == 2250
-        assert p.score_per_coin == 2250
+        assert p.scorepercoin == 2250
 
     def test_a_coinless_player_does_not_divide_by_zero(self):
         state = _active_state()
         p = _make_player_active(state, 0)
-        p.score, p.coin_count = 500, 0
+        p.score, p.coincount = 500, 0
         assert player_lifecycle.calc_score_per_coin(state, 0) == 500
 
 
@@ -4502,12 +4476,12 @@ class TestHighscoreCheck:
 
         state = _active_state()
         p = _make_player_active(state, 0, character=Character.WIZARD)
-        p.score_per_coin = 1_000_000
+        p.scorepercoin = 1_000_000
         player_names.highscore_check(state, 0)
         assert p.highscore_rank == 0                    # 0x904A4A
-        assert p.status == int(PlayerStatus.DYING)      # 0x49DA6
+        assert p.status == int(PlayerStatus.INITIALS)      # 0x49DA6
         assert p.state_timer == player_names._NAME_ENTRY_TIMEOUT  # 0x49D88 = 0x0A8C
-        assert p.name_entry_velocity == 0               # 0x49D98
+        assert p.name_entry_scroll_velocity == 0               # 0x49D98
         assert p.initials_cursor == 0                   # 0x49D9C
         assert p.name_entry_repeat_delay == 0xA0        # 0x49D78
         # The ladder itself is untouched until the initials are committed.
@@ -4516,18 +4490,18 @@ class TestHighscoreCheck:
     def test_a_non_ranking_score_gets_the_game_over_dwell(self):
         state = _active_state()
         p = _make_player_active(state, 0)
-        p.score_per_coin = 10
-        p.status = int(PlayerStatus.ALIVE_HERE)
+        p.scorepercoin = 10
+        p.status = int(PlayerStatus.ALIVEHERE)
         player_names.highscore_check(state, 0)
         assert p.highscore_rank == player_names._HIGHSCORE_NO_RANK == 10
         assert p.state_timer == player_names._GAME_OVER_TIMEOUT   # 0x49DCA = 0x0258
-        assert p.status == int(PlayerStatus.ALIVE_HERE), "0x49DC0 skips the status"
+        assert p.status == int(PlayerStatus.ALIVEHERE), "0x49DC0 skips the status"
 
     def test_the_rank_is_the_score_per_coin_not_the_raw_score(self):
         """§10.3: four coins' worth of score does not rank on one coin's."""
         state = _active_state()
         p = _make_player_active(state, 0)
-        p.score, p.coin_count = 8_400, 4          # 2100 per coin: nowhere near
+        p.score, p.coincount = 8_400, 4          # 2100 per coin: nowhere near
         player_lifecycle.calc_score_per_coin(state, 0)
         player_names.highscore_check(state, 0)
         assert p.highscore_rank == player_names._HIGHSCORE_NO_RANK
@@ -4542,7 +4516,7 @@ class TestDeathFlow:
         state = _active_state()
         state.levelnum_current = level
         p = _make_player_active(state, 0, character=character, health=1)
-        p.score, p.coin_count = score, coins
+        p.score, p.coincount = score, coins
         p.keysnum, p.potionsnum, p.powers = 4, 2, 0x0333
         p.supershot, p.stundelay, p.bonusmult = 7, 9, 6
         state.level_players_active = 1
@@ -4569,9 +4543,9 @@ class TestDeathFlow:
     def test_death_computes_score_per_coin_and_ranks_it(self):
         state = self._kill(score=40_000, coins=2)
         p = state.players[0]
-        assert p.score_per_coin == 20_000        # 0x46A18
+        assert p.scorepercoin == 20_000        # 0x46A18
         assert p.highscore_rank == 0             # 0x46AC4 -> 0x49D0E
-        assert p.status == int(PlayerStatus.DYING)
+        assert p.status == int(PlayerStatus.INITIALS)
         assert p.state_timer == player_names._NAME_ENTRY_TIMEOUT
 
     def test_an_ordinary_death_gets_the_game_over_dwell(self):
@@ -4612,7 +4586,7 @@ class TestDeathFlow:
         p = _make_player_active(state, 0, health=0)
         state.level_players_active = 1
         gp.main_move_players(state)
-        assert p.status == int(PlayerStatus.ALIVE_HERE)
+        assert p.status == int(PlayerStatus.ALIVEHERE)
         assert p.mob_slot != 0
         assert state.level_players_active == 1
 
@@ -4632,7 +4606,7 @@ class TestDeathFlow:
         assert state.level_players_active == 1
         assert state.attract_timer == 0x05DD
         assert state.title_intro_state != 1
-        assert live.status == int(PlayerStatus.ALIVE_HERE)
+        assert live.status == int(PlayerStatus.ALIVEHERE)
 
     @pytest.mark.parametrize("before", [1, 2, 4, 6])
     def test_a_death_lowers_the_last_survivors_bonus(self, before):
@@ -4735,7 +4709,7 @@ class TestNameEntry:
 
         state = state or _active_state()
         p = _make_player_active(state, 0, character=Character.VALKYRIE)
-        p.score_per_coin = 1_000_000
+        p.scorepercoin = 1_000_000
         player_names.highscore_check(state, 0)
         state.player_input_raw[0] = JOY_IDLE
         state.debounce_shift_magic[0] = 0xFFFF
@@ -4790,7 +4764,7 @@ class TestNameEntry:
         for _ in range(0xA0):
             gp.main_move_players(state)
         assert p.initials[0] == ord("B"), "one step once the delay expires"
-        assert p.name_entry_velocity == 0xA0, "the accumulator clamps at 0xA0"
+        assert p.name_entry_scroll_velocity == 0xA0, "the accumulator clamps at 0xA0"
         # At full velocity the reload is the minimum, 8 frames.
         assert p.name_entry_repeat_delay == player_names._NAME_ENTRY_REPEAT_BASE
         for _ in range(player_names._NAME_ENTRY_REPEAT_BASE):
@@ -4806,7 +4780,7 @@ class TestNameEntry:
         self._hold(state, JOY_DOWN)
         gp.main_move_players(state)
         assert p.initials[0] == 0x20      # 'A' - 1 = space
-        assert p.name_entry_velocity == -1
+        assert p.name_entry_scroll_velocity == -1
 
     def test_releasing_the_stick_zeroes_the_accumulator(self):
         from gauntpy.game.subsystems.input import JOY_IDLE, JOY_UP
@@ -4816,10 +4790,10 @@ class TestNameEntry:
         self._hold(state, JOY_UP)
         for _ in range(10):
             gp.main_move_players(state)
-        assert p.name_entry_velocity == 10
+        assert p.name_entry_scroll_velocity == 10
         state.player_input_raw[0] = JOY_IDLE
         gp.main_move_players(state)
-        assert p.name_entry_velocity == 0
+        assert p.name_entry_scroll_velocity == 0
 
     def test_a_press_commits_a_letter_and_buys_more_time(self):
         state = self._entering()
@@ -4858,7 +4832,7 @@ class TestNameEntry:
         for _ in range(3):
             state.debounce_shift_magic[0] = 0x0C
             gp.main_move_players(state)
-            if p.status != int(PlayerStatus.DYING):
+            if p.status != int(PlayerStatus.INITIALS):
                 break                       # the third commit ended the dwell
             state.debounce_shift_magic[0] = 0xFFFF
             gp.main_move_players(state)
@@ -4906,12 +4880,12 @@ class TestNameEntry:
 
         state = _active_state()
         p = _make_player_active(state, 0, character=Character.ELF, health=1)
-        p.score, p.coin_count = 500_000, 1
+        p.score, p.coincount = 500_000, 1
         state.level_players_active = 1
         p.health = 0
 
         player_lifecycle.main_health_countdown(state)    # the death frame
-        assert p.status == int(PlayerStatus.DYING)
+        assert p.status == int(PlayerStatus.INITIALS)
         assert p.highscore_rank == 0
 
         p.initials = [ord("G"), ord("D"), ord("C")]
@@ -4919,7 +4893,7 @@ class TestNameEntry:
         for _ in range(3):
             state.debounce_shift_magic[0] = 0x0C
             gp.main_move_players(state)
-            if p.status != int(PlayerStatus.DYING):
+            if p.status != int(PlayerStatus.INITIALS):
                 break
             state.debounce_shift_magic[0] = 0xFFFF
             gp.main_move_players(state)
@@ -4943,14 +4917,14 @@ class TestExitingIsTheExitAnimation:
         p.status = int(PlayerStatus.EXITING)
         p.mob_slot = 21                       # SLOT_EXIT_ANIMS[0]
         state.mobs.create(21, tile=0x1234, hpos=0, vpos=0, obj_type=0)
-        p.direction = 4
+        p.facing_dir = 4
         state.level_players_active = 2        # somebody else is still playing
         state.player_it = 0
 
         for _ in range(gp._EXIT_ANIM_LIMIT + 8):
             gp.main_move_players(state)
 
-        assert p.status == int(PlayerStatus.ALIVE_NEXT)   # 0x4A6B2
+        assert p.status == int(PlayerStatus.ALIVENEXT)   # 0x4A6B2
         assert p.mob_slot == 0                            # 0x4A6D2
         # 0x4A6C0 is mob_depth_remove: out of the chain, picture and position stay.
         assert 21 not in list(state.mobs.iter_chain())
@@ -4967,7 +4941,7 @@ class TestExitingIsTheExitAnimation:
         p.character = int(Character.ELF)
         p.mob_slot = 24                       # SLOT_EXIT_ANIMS[3]
         p.anim_counter = 0
-        p.direction = 4
+        p.facing_dir = 4
         state.level_players_active = 2
 
         seen = []
@@ -5008,7 +4982,7 @@ class TestHeroPictures:
         player = _make_player_active(
             state, player_index, character=character, health=500, mob_slot=slot,
         )
-        player.direction = direction
+        player.facing_dir = direction
         state.mobs.create(
             slot,
             TestHeroPictures._PLAYERSTART_PICTURE,
@@ -5039,7 +5013,7 @@ class TestHeroPictures:
 
         gp.main_move_players(state)
 
-        rom_direction = player.direction
+        rom_direction = player.facing_dir
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_IDLE[
             int(Character.WIZARD) * 8 + rom_direction
         ]
@@ -5053,7 +5027,7 @@ class TestHeroPictures:
 
         tick(state)
 
-        rom_direction = player.direction
+        rom_direction = player.facing_dir
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_IDLE[
             int(Character.VALKYRIE) * 8 + rom_direction
         ]
@@ -5089,7 +5063,7 @@ class TestHeroPictures:
         gp._player_shooting_input_update_one(state, 0)
         gp.main_move_players(state)
 
-        right = player.direction
+        right = player.facing_dir
         assert state.player_shooting[0] == -1
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_SHOOTING[
             int(Character.WIZARD) * 32 + right * 4
@@ -5099,8 +5073,8 @@ class TestHeroPictures:
         for _ in range(3):
             gp._player_shooting_input_update_one(state, 0)
             gp.main_move_players(state)
-        assert state.mobs.picture[1] == gp._PLAYER_SHOT_PICTURE[
-            int(Character.WIZARD) * 8 + right
+        assert state.mobs.picture[1] == gp._PROJECTILE_PICTURE_TBL[
+            (int(Character.WIZARD) * 8 + right) * 2
         ]
 
     def test_wall_contact_does_not_hide_the_held_fire_animation(self):
@@ -5124,7 +5098,7 @@ class TestHeroPictures:
             tick(state)
             pictures.append(state.mobs.picture[player.mob_slot])
 
-        right = player.direction
+        right = player.facing_dir
         row = int(Character.ELF) * 32 + right * 4
         assert set(pictures) >= {
             player_animation._ANIM_TABLE_SHOOTING[row],
@@ -5139,7 +5113,7 @@ class TestHeroPictures:
 
         player_animation.update_player_sprite(state, 0)
 
-        rom_direction = player.direction
+        rom_direction = player.facing_dir
         assert state.mobs.picture[player.mob_slot] == player_animation._ANIM_TABLE_FIGHTING[
             int(Character.ELF) * 64 + rom_direction * 8 + 7
         ]
@@ -5185,7 +5159,7 @@ class TestPostLoopIsNormalPlayOnly:
 
     def _demo_hero(self, state: GameState) -> Player:
         p = state.players[1]
-        p.status = int(PlayerStatus.ALIVE_HERE)
+        p.status = int(PlayerStatus.ALIVEHERE)
         p.health = 500
         p.mob_slot = 40
         state.mobs.hpos[40] = (8 * 16 - 4) << 7
@@ -5227,9 +5201,9 @@ class TestPostLoopIsNormalPlayOnly:
     def test_the_demo_hero_still_runs_its_power_timers(self):
         state = _demo_state([[], [40, 0xF3], [], []])
         self._demo_hero(state)
-        state.player_invis_timer[1] = 3
+        state.invis_timer[1] = 3
         gp.main_move_players(state)
-        assert state.player_invis_timer[1] == 2
+        assert state.invis_timer[1] == 2
 
     # -- but none of the post-loop work happens ------------------------------
 

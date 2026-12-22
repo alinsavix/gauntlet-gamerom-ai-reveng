@@ -50,7 +50,7 @@ _TPORT_PLACEHOLDER = 0x1709
 def _spawn(state: GameState, index: int, slot: int) -> object:
     """A live hero record in ``slot``, built exactly as player_start_inner does."""
     player = state.players[index]
-    player.status = int(PlayerStatus.ALIVE_HERE)
+    player.status = int(PlayerStatus.ALIVEHERE)
     player.health = 1000
     player.mob_slot = slot
     row, col = slot >> 5, slot & 0x1F
@@ -624,12 +624,12 @@ class TestForcefieldContactUsesTheRecordCell:
         # horizontal, length 4, hub at (5,3) -- doc/04 §7.3.
         state.forcefield_segment_table = [0x8000 | (3 << 10) | pack_slot(5, 3)]
 
-        assert gp._check_forcefield_collision(state, 0)
+        assert gp.check_forcefield_collision(state, 0)
 
         state.mobs.hpos[start] = encode_hpos(20 * 16 - 4, 0x0C)
         step_hero(state, 0)
         assert player.mob_slot == pack_slot(5, 20)
-        assert not gp._check_forcefield_collision(state, 0)
+        assert not gp.check_forcefield_collision(state, 0)
 
 
 class TestSpawnPlacesTheRecordInItsOwnCell:
@@ -668,18 +668,6 @@ def test_a_record_that_never_leaves_its_cell_is_not_touched():
         state.mobs.vpos[start], state.mobs.link[start],
         state.mobs.state_link[start],
     ) == before
-
-
-def test_the_record_cell_matches_the_creature_rule():
-    """One rule serves both movers -- 0x41358 for a monster, 0x424CA for a hero."""
-    from gauntpy.game.subsystems.monster_movement import _destination_cell
-
-    for row in (0, 7, 31):
-        for col in (0, 13, 31):
-            for dy in (0, 8, 9, 15):
-                hpos = encode_hpos(col * 16 - 4)
-                vpos = encode_vpos_at_y(row * 16 + dy, 3, 3)
-                assert mob_cell_of(hpos, vpos) == _destination_cell(hpos, vpos)
 
 
 def test_native_v_round_trip_is_what_the_bias_is_measured_against():

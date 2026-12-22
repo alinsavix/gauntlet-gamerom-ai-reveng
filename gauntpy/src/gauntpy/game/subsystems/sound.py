@@ -1,4 +1,4 @@
-"""Sound -- WP-18. The command engine is real; the audio output is a log.
+"""Sound. The command engine is real; the audio output is a log.
 
 The command engine, the eight-attempt drain with its busy-latch retry, the
 board recovery/holdoff machine, the status-query retry ladder and the operator
@@ -35,11 +35,12 @@ Reference: ``doc/04_game_subsystems.md`` §11; ``refs/soundcmds.csv``;
 from __future__ import annotations
 
 from ..state import GameState
+from ..constants import GSETTING_SPEECH_DISABLE
 
 __all__ = [
     "SOUND_REINITIALIZE", "SOUND_COMMAND_COUNT_QUERY", "SOUND_DIAGNOSTIC_QUERY",
     "SOUND_QUEUE_CAPACITY", "SOUND_DRAIN_MAX_ATTEMPTS", "SOUND_RESET_HOLDOFF",
-    "SOUND_IDLE_RELOAD", "SOUND_RETRY_LIMIT", "GAME_SETTINGS_SPEECH_DISABLED",
+    "SOUND_IDLE_RELOAD", "SOUND_RETRY_LIMIT",
     "SOUND_NO_RESPONSE",
     "try_send_sound_command", "send_status_query",
     "enqueue_sound", "sound_play", "sound_speech_play", "sound_system_reset",
@@ -77,7 +78,6 @@ SOUND_RETRY_LIMIT = 0xB4
 
 #: game_settings (0x904A24) bit 11 -- the operator "Disable Speech" setting.
 #: sound_speech_play calls sound_play only when this bit is clear. §11.4.
-GAME_SETTINGS_SPEECH_DISABLED = 1 << 11
 
 #: The "no response this poll" sentinel OS 0x178 (read_sound_data) returns.
 #: §11.3.
@@ -149,11 +149,11 @@ def sound_speech_play(state: GameState, speech_id: int) -> None:
     only when the "Disable Speech" operator setting (game_settings bit 11) is
     clear. A disabled setting emits nothing at all.
     """
-    if not (state.game_settings & GAME_SETTINGS_SPEECH_DISABLED):
+    if not (state.game_settings & GSETTING_SPEECH_DISABLE):
         sound_play(state, speech_id)
 
 
-# ROM: merged game:0x42DC8,game:0x4ADAE | Game recovery reset inlines sound_queue_reset as queue.clear; OS sound-CPU hardware reset is omitted. Legacy sound_queue_reset Python function is absent.
+# ROM: merged game:0x42DC8,game:0x4ADAE | Game recovery reset inlines sound_queue_reset as queue.clear; OS sound-CPU hardware reset is omitted.
 def sound_system_reset(state: GameState) -> None:
     """0x42DC8 -- reset the sound engine after a dead or unexpected board.
 
@@ -177,8 +177,7 @@ def sound_response(state: GameState) -> None:
     Polls OS 0x178 for one byte; no response is reported as 0xFFFF. There is
     no real sound board in this simulation, so a byte only "arrives" when a
     test pushes one onto ``state.sound_incoming`` -- in ordinary play this
-    routine only ever walks the idle-countdown branch, which is why the
-    WP-18 brief calls this side "largely trivial".
+    routine only ever walks the idle-countdown branch.
     """
     if state.sound_incoming:
         byte = state.sound_incoming.pop(0) & 0xFF

@@ -1,16 +1,9 @@
-"""WP-21 sub-deliverable 2 -- golden frame trace regression test.
+"""Golden frame trace regression test.
 
 Runs the fixed scripted-input sequence from ``tests/golden.py`` through
 ``tick()`` for a fixed, explicitly-seeded ``GameState`` and diffs the result
 against ``tests/goldens/scripted_run_v1.json``, frame by frame. A change
-anywhere in the simulation that touches a digested field -- today that is
-realistically only ``input_debounce`` (WP-4, the only non-stub subsystem) and
-the frame/RNG bookkeeping in ``mainloop.py`` -- fails here immediately, with
-the exact frame and field named.
-
-As WP-5 and later land, they start writing fields ``digest_frame`` already
-reads (player health, mob chain, ...), and this test starts protecting them
-for free -- no changes needed in this file.
+anywhere in the simulation that touches a digested field fails here, with the exact frame and field named.
 """
 
 from __future__ import annotations

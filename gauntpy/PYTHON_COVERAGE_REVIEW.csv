@@ -10,8 +10,8 @@ maze.py,load_selected_level,if state.ptr_maze_data is None,"Runs only without th
 maze.py,maze_for_level,the whole function,For the host and the diagnostics only; the ROM has no such routine.
 maze.py,maze_select_bank,except MazeError,"Runs only without the ROM files, or if one cannot be read: the package loads and its loop starts without them. A comparison always has them."
 maze.py,placement_picture,except GexError,"Runs only without the ROM files, or if one cannot be read: the package loads and its loop starts without them. A comparison always has them."
-maze.py,write_cyclic_wall_descriptor,except GexError,"Runs only without the ROM files, or if one cannot be read: the package loads and its loop starts without them. A comparison always has them."
-maze.py,write_cyclic_wall_descriptor,if state.ptr_maze_data is None,"Runs only without the ROM files, or if one cannot be read: the package loads and its loop starts without them. A comparison always has them."
+maze.py,wall_place_playfield_update,except GexError,"Runs only without the ROM files, or if one cannot be read: the package loads and its loop starts without them. A comparison always has them."
+maze.py,wall_place_playfield_update,if state.ptr_maze_data is None,"Runs only without the ROM files, or if one cannot be read: the package loads and its loop starts without them. A comparison always has them."
 mob.py,EndlessWalk.__init__,if len(loop) > 1,"Reports what the ROM does not: a chain that never ends. The ROM would loop until its watchdog restarts it; gauntpy stops with this message (S-300, S-301). test_mob.py runs most of it."
 mob.py,EndlessWalk.__init__,if len(loop) > 4,"Reports what the ROM does not: a chain that never ends. The ROM would loop until its watchdog restarts it; gauntpy stops with this message (S-300, S-301). test_mob.py runs most of it."
 mob.py,EndlessWalk.__init__,if slot == NULL_SLOT,"Reports what the ROM does not: a chain that never ends. The ROM would loop until its watchdog restarts it; gauntpy stops with this message (S-300, S-301). test_mob.py runs most of it."

@@ -36,7 +36,7 @@ Two ROM details that are easy to miss and that the tests pin down:
   ``moblist_insert`` returns immediately unless the picture already there is 0
   or 0x8000 (0x5DCC0-0x5DCC6). Creating over a live object therefore rewrites
   its five words but does **not** link it a second time.
-* ``mob_depth_list_head`` (0x9049DE), despite its name, is the chain's *tail*:
+* ``mob_depth_list_tail`` (0x9049DE) is the chain's *tail*:
   an insert that runs off the end takes it as the new record's predecessor and
   becomes it, and removing the record it names hands it to that record's
   predecessor. Traversal enters through the band entries.
@@ -55,6 +55,7 @@ from .constants import (
     SLIP_BAND_PIXELS,
     MazeObjIds,
 )
+from .words import signed_word
 
 LINK_MASK = 0x03FF   # bits 9-0: slot pointer
 UPPER_SHIFT = 10     # bits 15-10: type (link) or state (state_link)
@@ -72,11 +73,6 @@ def band_entry(key: int) -> int:
     """``(row + 1) * 2`` of a 16-bit ordering key, capped at entry 63."""
     return min((((key & 0xFFFF) >> 5) + 1) * BANDS_PER_ROW, LAST_BAND)
 
-
-# ROM: helper | Signed-word view for the managed-slot key comparison (ble at 0x5DD1E / 0x5E006).
-def _s16(value: int) -> int:
-    value &= 0xFFFF
-    return value - 0x10000 if value & 0x8000 else value
 
 #: Pictures a slot may already hold and still be linkable: empty, or the solid
 #: wall marker (``moblist_insert``'s guard at 0x5DCC0-0x5DCC6).
@@ -140,7 +136,7 @@ class MobTable:
         self.link = [0] * n
         self.state_link = [0] * n
 
-        # 0x9049DE ``mob_depth_list_head``: the chain's last record.
+        # 0x9049DE ``mob_depth_list_tail``: the chain's last record.
         self.depth_list_tail = NULL_SLOT
         # 0x905F80 ``priority_bucket_heads``: the band entries into the one chain.
         self.slip_heads = [NULL_SLOT] * NUM_SLIP_BANDS
@@ -285,7 +281,7 @@ class MobTable:
                 prev, self.depth_list_tail = self.depth_list_tail, slot
                 break
             managed = nxt < NUM_DEPTH_KEYS if sorted_by_key else nxt <= NUM_DEPTH_KEYS
-            if managed and key <= _s16(depth_keys[nxt] if nxt < NUM_DEPTH_KEYS else 0):
+            if managed and key <= signed_word(depth_keys[nxt] if nxt < NUM_DEPTH_KEYS else 0):
                 break
             prev, nxt = nxt, link[nxt] & LINK_MASK
         else:
@@ -402,7 +398,7 @@ class MobTable:
         picture still says whether anything already lives there (the ``moblist_insert``
         guard), then copy the five words, the destination keeping its own low ten bits,
         then remove and clear the source. This is how anything in the maze "moves" -- a
-        monster (``monster_loop_core`` 0x410B0), a pushed movable wall (``failed_door_post``
+        monster (``monster_loop_core`` 0x410B0), a pushed movable wall (``settle_pushed_wall``
         0x42802) and a live hero (``player_try_move_core`` 0x42520) all end here:
         identity is location, so moving means changing which slot holds the record.
         """

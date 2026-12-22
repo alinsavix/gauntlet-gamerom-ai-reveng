@@ -3,33 +3,27 @@
 from __future__ import annotations
 
 from .. import romtext
-from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds, PlayerStatus
+from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds, PlayerStatus, MAZENUM_SECRET_1
 from ..state import NUM_PLAYERS, GameState
-from .display import write_alpha_decimal, write_alpha_large_text, write_alpha_text
-from .level_data import (
-    _SECRET_MAZE_FIRST as _SECRET_MAZE_FIRST,
-)
+from .display import write_alpha_decimal, write_alpha_text
 
 # ---------------------------------------------------------------------------
 # Secret rooms -- §10.6, doc/05_data_reference.md §3.17
 # ---------------------------------------------------------------------------
 
 # Maze-header trick IDs (the byte at maze header offset 0, gex ``Maze.secret``).
-#
-# **Corrected against the ROM.** doc/05_data_reference.md §3.17 lists
-# ``TRICK_NOGREEDY2 = 13 (no treasure)`` and ``TRICK_DIET = 14 (no food)``, but
-# ``player_tile_interact`` compares the other way round: the *treasure* arm tests
-# 0x0E at 0x519C2 -- immediately above the ``player_treascount`` bump at
-# 0x519F8 -- while both *food* arms test 0x0D at 0x51C0C and 0x51CEE,
-# immediately above a ``player_health`` add (``add.l #100,0x904980[p]`` at
-# 0x51CCC). The names below follow the ROM, so 13 is the food trick and 14 the
-# treasure trick. Prefer the behaviour-named aliases in progress hooks.
+# 13 is the food trick and 14 the treasure trick, as player_tile_interact tests them.
 TRICK_NONE = 0
+TRICK_TRANSPORT1 = 1        # try transportability (land beside acid)
+TRICK_TRANSPORT2 = 2        # ... onto death
+TRICK_TRANSPORT3 = 3        # ... into the exit
+TRICK_TRANSPORT4 = 4        # ... corner-transport through a secret wall
 TRICK_WATCHSHOOT1 = 5       # watch what you shoot (foods)
 TRICK_WATCHSHOOT2 = 6       # watch what you shoot (secret walls)
 TRICK_SAVESUPERSHOTS = 7
 TRICK_NOUSEINVUL = 8
 TRICK_NOGETHIT = 9          # dragon progress byte must have low two bits clear
+TRICK_PUSHWALL = 10
 TRICK_NOFOOLED = 11
 TRICK_NOGREEDY1 = 12        # 0x0C, no keys or potions (0x514D4, 0x5179C)
 TRICK_DIET = 13             # 0x0D, no food (0x51C0C, 0x51CEE)
@@ -37,7 +31,6 @@ TRICK_NOGREEDY2 = 14        # 0x0E, no treasure (0x519C2)
 TRICK_BEPUSHY = 15
 TRICK_IT = 16
 TRICK_NOHURTFRIENDS = 17
-TRICK_NO_TREASURE = TRICK_NOGREEDY2     # 0x0E, bumped by collecting treasure
 
 # "Save Super Shots" wants eleven banked (0x52BAA).
 _SAVESUPERSHOTS_TARGET = 0x0B
@@ -122,8 +115,7 @@ def secret_trick_progress(state: GameState, player_index: int, trick_id: int,
 
     Every progress site in the ROM is the same two instructions guarded by the
     level's active objective -- ``cmpi.b #<trick>,secret_trick_id`` then bump the
-    player's byte -- so the whole family reduces to this call. WP-15 owns the
-    counter; the hooks that call it live with whatever subsystem notices the
+    player's byte -- so the whole family reduces to this call. The hooks that call it live with whatever subsystem notices the
     event (see ``secret_trick_set`` for the two assignment-shaped sites).
     """
     if state.secret_trick_id != trick_id:
@@ -271,14 +263,14 @@ def _enter_secret_room(state: GameState) -> bool:
     winner = state.secret_player
     if not 0 <= winner < NUM_PLAYERS:                            # 0x44DD6/0x44DE0
         return False
-    if state.players[winner].status != int(PlayerStatus.ALIVE_NEXT):   # 0x44DFA
+    if state.players[winner].status != int(PlayerStatus.ALIVENEXT):   # 0x44DFA
         return False
 
     state.secret_trick_last = state.secret_trick_id              # 0x44E06
     task = CHALLENGE_FIRST + state.getrandom(CHALLENGE_COUNT)    # 0x44E0C
     state.secret_trick_id = task
 
-    state.mazenum_current = _SECRET_MAZE_FIRST                   # 0x44E1E
+    state.mazenum_current = MAZENUM_SECRET_1                   # 0x44E1E
     if task >= _CHALLENGE_MAZE_SPLIT:                            # 0x44E26
         state.mazenum_current += 1
     from ..maze import maze_select_bank
@@ -364,7 +356,7 @@ def secret_room_spawn(state: GameState) -> None:
     winner = state.secret_player
     player = state.players[winner]
     player_start_inner(state, winner)                            # 0x482CA
-    player.status = int(PlayerStatus.ALIVE_HERE)                 # 0x482D8
+    player.status = int(PlayerStatus.ALIVEHERE)                 # 0x482D8
     state.monster_spawn_probability_bonus = player.keysnum       # 0x482E6
     state.players[0].keysnum = player.potionsnum                  # 0x482F6
     state.secret_saved_supershot = player.supershot              # 0x48306
@@ -397,9 +389,9 @@ def _secret_room_payout(state: GameState, completed: bool) -> None:
     attribute = 0x8400 + (winner << 10)                          # 0x4D52A-0x4D534
     row = 8 + winner * 5 + 1                                     # 0x4D538-0x4D542, 0x4D72E
     if (completed                                                # 0x4D732-0x4D74C
-            and player.status in (int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.EXITING))):
+            and player.status in (int(PlayerStatus.ALIVENEXT), int(PlayerStatus.EXITING))):
         write_alpha_text(state, 4, row, romtext.BONUS_SECRET_5000, attribute)   # 0x4D766
-        bonus = _SECRET_ROOM_BONUS * (player.coin_count & 0xFFFF)  # 0x4D778
+        bonus = _SECRET_ROOM_BONUS * (player.coincount & 0xFFFF)  # 0x4D778
         player.score += bonus                                    # 0x4D788
         write_alpha_decimal(state, 19, row, bonus, 7, attribute)  # 0x4D7A6
         if player.status == int(PlayerStatus.EXITING):           # 0x4D7AE-0x4D7D8
@@ -409,7 +401,7 @@ def _secret_room_payout(state: GameState, completed: bool) -> None:
         secret_getname(state)                                    # 0x4D7E0
     else:
         write_alpha_text(state, 4, row, romtext.BONUS_NONE, attribute)          # 0x4D800
-        if player.status in (int(PlayerStatus.ALIVE_HERE), int(PlayerStatus.EXITING)):
+        if player.status in (int(PlayerStatus.ALIVEHERE), int(PlayerStatus.EXITING)):
             _hero_leaves_for_the_tally(state, winner)            # 0x4D804-0x4D85C
         state.secret_player = -1                                 # 0x4D866
     player.keysnum = (player.keysnum + state.monster_spawn_probability_bonus) & 0xFF  # 0x4D86E
@@ -438,11 +430,11 @@ def treasure_collected(state: GameState, player_index: int) -> None:
         factor of the level-end bonus (0x4D57E).
 
     The *food* arms are a different block reporting 0x0D (0x51C0C, 0x51CEE);
-    WP-6 owns those, so eating never advances a treasure objective and vice
+    player_items.py owns those, so eating never advances a treasure objective and vice
     versa.
     """
     counts = state.player_treascount
     counts[player_index] = (counts[player_index] + 1) & 0xFF
-    secret_trick_progress(state, player_index, TRICK_NO_TREASURE)          # 0x519C2
+    secret_trick_progress(state, player_index, TRICK_NOGREEDY2)          # 0x519C2
     secret_trick_progress(state, player_index, _CHALLENGE_TREASURES)       # 0x519CE
     secret_trick_progress(state, player_index, _CHALLENGE_REMOVE_TREASURE)  # 0x519DA

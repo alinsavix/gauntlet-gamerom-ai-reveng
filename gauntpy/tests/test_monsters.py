@@ -1,6 +1,6 @@
-"""WP-8: monsters and generators.
+"""Monsters and generators.
 
-Acceptance criteria from PLAN.md §6 WP-8:
+What these tests hold it to:
 1. 60+ monsters simulate without crashing.
 2. Generators respect the probability table for every difficulty x player-count
    combination (frame_overflow forces probability to zero).
@@ -37,13 +37,8 @@ from gauntpy.game.constants import (
     PlayerStatus,
 )
 from gauntpy.game.coords import (
-    decode_hpos,
-    encode_hpos,
-    encode_vpos_at_y,
-    hpos_x,
-    native_v,
-    pack_slot,
-    vpos_y,
+    decode_hpos, encode_hpos, encode_vpos_at_y, hpos_x, native_v, pack_slot, vpos_y,
+    HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING, mob_cell_of,
 )
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.secret_rooms import (
@@ -54,10 +49,10 @@ from gauntpy.game.subsystems.secret_rooms import (
 from gauntpy.game.subsystems.monster_shooting import (
     _DEMON_SHOT_HPOS_LOW,
     _LOBBER_SHOT_HPOS_LOW,
-    _LOBBER_SHOT_SPAWN_H,
-    _LOBBER_SHOT_SPAWN_V,
-    _MONSTER_SHOT_SPAWN_H,
-    _MONSTER_SHOT_SPAWN_V,
+    _LOBBER_SHOT_SPAWN_H_OFFSET,
+    _LOBBER_SHOT_SPAWN_V_OFFSET,
+    _MONSTER_SHOT_SPAWN_H_OFFSET,
+    _MONSTER_SHOT_SPAWN_V_OFFSET,
     _MONSTER_SHOOT_AXIS_THRESHOLDS,
     _SHOT_COOLDOWN,
     _SHOT_VPOS_LOW,
@@ -75,8 +70,8 @@ from gauntpy.game.subsystems.monster_spawning import (
     _GENERATOR_SPAWN_DIRECTION,
     _GENERATOR_CELL_DY,
     _GENERATOR_SPAWN,
-    _GENERATOR_TIER_PENALTY,
-    _MAZEOBJ_VSIZE,
+    _GENERATOR_SPAWN_TIER_PENALTY,
+    _MAZEOBJ_VPOS_OFFSET_TBL,
     _MONSTER_WALK_PICTURES,
     _SPAWN_CANDIDATE_COLUMN_DELTA,
     _SPAWN_CANDIDATE_ROW_DELTA,
@@ -92,18 +87,9 @@ from gauntpy.game.subsystems.monster_spawning import (
     monster_walk_picture,
     tile_occupancy_test,
 )
-from gauntpy.game.subsystems.monster_data import (
-    _HPOS_FLAG_ATTACK,
-    _HPOS_FLAG_MOVING,
-    _MONSTER_ODDANGLE_TABLE,
-)
+from gauntpy.game.subsystems.monster_data import _MONSTER_ODDANGLE_TABLE
 from gauntpy.game.subsystems.monster_movement import (
-    _MONSTER_SPEED_BASE,
-    _MONSTER_SPEED_FAST,
-    _destination_cell,
-    _monster_move_engine,
-    _monster_speed,
-    _probe_phase,
+    _MONSTER_SPEED_BASE, _MONSTER_SPEED_FAST, _monster_move_engine, _monster_speed, _probe_phase,
 )
 from gauntpy.game.subsystems.monster_state import (
     _MONSTER_IDLE_ANIMS,
@@ -113,7 +99,7 @@ from gauntpy.game.subsystems.monster_state import (
     monster_update_anim_tile,
 )
 from gauntpy.game.subsystems.monsters import (
-    _dispatch_monster,
+    monster_special_handler,
     _in_cull_rect,
     _update_cull_rect,
     _walk_band_head,
@@ -161,7 +147,7 @@ def _place_monster(state: GameState, slot: int, obj_type: int,
     """Create a monster MOB at a maze slot, centred in its cell."""
     row, col = slot >> 5, slot & 0x1F
     x, y = col * 16, row * 16
-    flags = _HPOS_FLAG_MOVING if moving else 0
+    flags = HPOS_FLAG_MOVING if moving else 0
     state.mobs.create(
         slot,
         tile=1,
@@ -182,7 +168,7 @@ def _place_wall(state: GameState, slot: int) -> None:
 def _place_player(state: GameState, index: int, slot: int) -> None:
     """A hero MOB: a real record with a picture and a hero palette nibble."""
     p = state.players[index]
-    p.status = PlayerStatus.ALIVE_HERE
+    p.status = PlayerStatus.ALIVEHERE
     p.mob_slot = slot
     row, col = slot >> 5, slot & 0x1F
     state.mobs.create(slot, tile=0x100,
@@ -639,10 +625,10 @@ class TestMovementEngine:
     def test_destination_cell_uses_the_sprite_bias(self):
         """0x41358: the cell a position belongs to is read with a +12 px
         horizontal and +8 px vertical sprite-origin bias."""
-        assert _destination_cell(encode_hpos(160), encode_vpos_at_y(160)) == pack_slot(10, 10)
-        assert _destination_cell(encode_hpos(164), encode_vpos_at_y(160)) == pack_slot(10, 11)
-        assert _destination_cell(encode_hpos(160), encode_vpos_at_y(168)) == pack_slot(10, 10)
-        assert _destination_cell(encode_hpos(160), encode_vpos_at_y(172)) == pack_slot(11, 10)
+        assert mob_cell_of(encode_hpos(160), encode_vpos_at_y(160)) == pack_slot(10, 10)
+        assert mob_cell_of(encode_hpos(164), encode_vpos_at_y(160)) == pack_slot(10, 11)
+        assert mob_cell_of(encode_hpos(160), encode_vpos_at_y(168)) == pack_slot(10, 10)
+        assert mob_cell_of(encode_hpos(160), encode_vpos_at_y(172)) == pack_slot(11, 10)
 
     def test_relocation_follows_the_position(self):
         state = GameState()
@@ -679,7 +665,7 @@ class TestMovementEngine:
                        moving=True)
         _monster_move_engine(state, slot, int(MazeObjIds.MONST_GRUNT), 1, 0)
         moved = _monster_slot(state, MazeObjIds.MONST_GRUNT)
-        assert not state.mobs.hpos[moved] & _HPOS_FLAG_MOVING
+        assert not state.mobs.hpos[moved] & HPOS_FLAG_MOVING
 
 
 # ---------------------------------------------------------------------------
@@ -694,14 +680,14 @@ class TestAnimationState:
         _arena(state, slot)
         _place_monster(state, slot, MazeObjIds.MONST_GRUNT, direction=2,
                        moving=True)
-        _dispatch_monster(state, slot, int(MazeObjIds.MONST_GRUNT), 0)
-        assert state.mobs.hpos[slot] & _HPOS_FLAG_MOVING, "still animating"
+        monster_special_handler(state, slot, int(MazeObjIds.MONST_GRUNT), 0)
+        assert state.mobs.hpos[slot] & HPOS_FLAG_MOVING, "still animating"
         assert state.mobs.state_link[slot] & 0xE000 == 0x2000
         # Seven more gated frames wrap the counter and release the step.
         for _ in range(7):
-            _dispatch_monster(state, slot, int(MazeObjIds.MONST_GRUNT), 0)
+            monster_special_handler(state, slot, int(MazeObjIds.MONST_GRUNT), 0)
         moved = _monster_slot(state, MazeObjIds.MONST_GRUNT)
-        assert not state.mobs.hpos[moved] & _HPOS_FLAG_MOVING
+        assert not state.mobs.hpos[moved] & HPOS_FLAG_MOVING
         assert decode_hpos(state.mobs.hpos[moved])[0] == 160 + _MONSTER_SPEED_BASE
 
     def test_moving_state_is_gated_by_the_frame(self):
@@ -710,7 +696,7 @@ class TestAnimationState:
         _arena(state, slot)
         _place_monster(state, slot, MazeObjIds.MONST_GRUNT, direction=2,
                        moving=True)
-        _dispatch_monster(state, slot, int(MazeObjIds.MONST_GRUNT), 2)
+        monster_special_handler(state, slot, int(MazeObjIds.MONST_GRUNT), 2)
         assert state.mobs.state_link[slot] & 0xE000 == 0, "off-gate frame"
 
     def test_attack_state_fires_when_the_windup_completes(self):
@@ -720,10 +706,10 @@ class TestAnimationState:
         _arena(state, slot)
         _place_monster(state, slot, MazeObjIds.MONST_DEMON, direction=2)
         _place_player(state, 0, pack_slot(10, 16))
-        state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK
+        state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
         state.mobs.state_link[slot] |= 0xE000          # one step from the wrap
-        _dispatch_monster(state, slot, int(MazeObjIds.MONST_DEMON), 0)
-        assert not state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK or \
+        monster_special_handler(state, slot, int(MazeObjIds.MONST_DEMON), 0)
+        assert not state.mobs.hpos[slot] & HPOS_FLAG_ATTACK or \
             any(state.mobs.picture[s] for s in range(5, 9))
 
     def test_sorcerer_blinks_out_when_its_counter_wraps(self):
@@ -735,7 +721,7 @@ class TestAnimationState:
         state.mobs.state_link[slot] |= 0xE000
         _monster_move_engine(state, slot, int(MazeObjIds.MONST_SORC), 4, 0)
         moved = _monster_slot(state, MazeObjIds.MONST_SORC)
-        assert state.mobs.hpos[moved] & _HPOS_FLAG_ATTACK
+        assert state.mobs.hpos[moved] & HPOS_FLAG_ATTACK
         assert state.mobs.picture[moved] == 0x1709
 
     def test_refused_step_uses_byte_0_as_its_gate(self):
@@ -968,7 +954,7 @@ class TestOddAngleOverride:
         _arena(state, slot)
         _place_monster(state, slot, MazeObjIds.MONST_GRUNT, direction=4)
         _place_player(state, 0, pack_slot(10, 15))
-        state.players[0].powers |= PlayerPower.INVIS
+        state.players[0].powers |= PlayerPower.INVISIBILITY
         monster_find_and_shoot(state, slot, int(MazeObjIds.MONST_GRUNT))
         assert state.mobs.state(slot) & 7 == 1, "ROM direction 1"
 
@@ -994,7 +980,7 @@ class TestTargeting:
         _place_monster(state, slot, MazeObjIds.MONST_GRUNT, direction=4)
         _place_player(state, 0, pack_slot(10, 15))     # right, invisible
         _place_player(state, 1, pack_slot(10, 4))      # left, visible
-        state.players[0].powers = PlayerPower.INVIS
+        state.players[0].powers = PlayerPower.INVISIBILITY
         monster_find_and_shoot(state, slot, int(MazeObjIds.MONST_GRUNT))
         assert state.mobs.state(slot) & 7 == 6, "should face the visible player"
 
@@ -1004,21 +990,16 @@ class TestTargeting:
         _arena(state, slot)
         _place_monster(state, slot, MazeObjIds.MONST_GRUNT, direction=4)
         _place_player(state, 0, pack_slot(10, 15))     # dead right
-        state.players[0].powers = PlayerPower.REPULSE
+        state.players[0].powers = PlayerPower.REPULSIVE
         monster_find_and_shoot(state, slot, int(MazeObjIds.MONST_GRUNT))
         assert state.mobs.state(slot) & 7 == 6, "faces away from the target"
 
     def test_power_masks_are_the_rom_bits(self):
         """0x4176C/0x4185C test the high byte's bits 0 and 1 -- word bits 8/9,
         which ``powerup_bit_masks`` (0x59B64) assigns to these two powers."""
-        from gauntpy.game.subsystems.monster_contact import _POWER_ARMOR
-        from gauntpy.game.subsystems.monster_shooting import (
-            _POWER_INVIS,
-            _POWER_REPULSE,
-        )
-        assert int(_POWER_INVIS) == 0x0100
-        assert int(_POWER_REPULSE) == 0x0200
-        assert int(_POWER_ARMOR) == 0x0002
+        assert int(PlayerPower.INVISIBILITY) == 0x0100
+        assert int(PlayerPower.REPULSIVE) == 0x0200
+        assert int(PlayerPower.ARMOR) == 0x0002
 
     def test_a_bit_6_power_no_longer_hides_a_player(self):
         """Regression for the corrected numbering: the old 0x40 mask is a stat
@@ -1063,7 +1044,7 @@ class TestTargeting:
         _place_monster(state, slot, MazeObjIds.MONST_GRUNT, direction=4)
         _place_player(state, 0, pack_slot(10, 14))
         _place_player(state, 1, pack_slot(10, 6))
-        state.players[1].powers = PlayerPower.INVIS
+        state.players[1].powers = PlayerPower.INVISIBILITY
         monster_find_and_shoot(state, slot, int(MazeObjIds.MONST_GRUNT))
         assert state.mobs.state(slot) & 7 == 2, "falls back to player 0"
 
@@ -1103,10 +1084,10 @@ class TestSpecialCases:
         slot = pack_slot(5, 5)
         _arena(state, slot)
         _place_monster(state, slot, MazeObjIds.MONST_ACID, direction=2)
-        state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK
-        _dispatch_monster(state, slot, int(MazeObjIds.MONST_ACID), 2)
+        state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
+        monster_special_handler(state, slot, int(MazeObjIds.MONST_ACID), 2)
         assert state.mobs.state_link[slot] & 0xE000 == 0, "off-gate"
-        _dispatch_monster(state, slot, int(MazeObjIds.MONST_ACID), 0)
+        monster_special_handler(state, slot, int(MazeObjIds.MONST_ACID), 0)
         assert state.mobs.state_link[slot] & 0xE000 == 0x2000
 
     def test_sorcerer_does_not_shoot(self):
@@ -1313,7 +1294,7 @@ class TestShotChannels:
         assert state.mobs.picture[11] != 0, "the first ungated channel throws"
 
     def test_creation_seeds_owner_direction_and_lifetime(self):
-        """0x4915C stores the *ROM* compass, which is what WP-7 indexes its
+        """0x4915C stores the *ROM* compass, which is what main_handle_shots indexes its
         velocity and projectile-picture tables with; a demon firing right is 2,
         not gauntpy's 0."""
         state, slot = self._fire_demon()
@@ -1325,7 +1306,7 @@ class TestShotChannels:
     def test_firing_puts_the_shooter_into_its_attack_state(self):
         """0x4910E -- ``ori.w #0x10`` on the shooter's hpos."""
         state, slot = self._fire_demon()
-        assert state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK
+        assert state.mobs.hpos[slot] & HPOS_FLAG_ATTACK
 
     def test_firing_turns_the_shooter_and_restarts_its_frame(self):
         """0x49114-0x4913E -- ``(state & 0x3FF) + (direction << 10)``."""
@@ -1467,7 +1448,7 @@ class TestShotSpawnPicture:
         _arena(state, slot)
         _place_monster(state, slot, MazeObjIds.MONST_LOBBER, direction=2)
         _place_player(state, 0, pack_slot(10, 8))
-        state.players[0].direction = 4                 # the hero runs downward
+        state.players[0].facing_dir = 4                 # the hero runs downward
         state.player_joystick[0] = 0xB0              # achieved DOWN movement
         monster_find_and_shoot(state, slot, int(MazeObjIds.MONST_LOBBER))
         channel = next(s for s in range(9, 13) if state.mobs.picture[s])
@@ -1477,7 +1458,7 @@ class TestShotSpawnPicture:
     def test_lobber_lead_is_converted_from_rom_words(self):
         state = GameState()
         state.players[0].character = 0
-        state.players[0].direction = 2
+        state.players[0].facing_dir = 2
         state.player_joystick[0] = 0xE0              # achieved RIGHT movement
 
         # Raw 0x41978 arithmetic yields (0x138, -0x28) and both components are
@@ -1487,7 +1468,7 @@ class TestShotSpawnPicture:
     def test_stationary_target_has_no_velocity_lead(self):
         state = GameState()
         state.players[0].character = 0
-        state.players[0].direction = 2
+        state.players[0].facing_dir = 2
         state.player_joystick[0] = 0xF0
 
         assert _lobber_lead(state, 0, 2, 0, 30, -10) == (0x78, -0x28)
@@ -1574,8 +1555,8 @@ class TestShotSpawnGeometry:
     def test_a_demon_shot_rebuilds_the_exact_rom_words(self):
         for direction in range(8):
             state = self._fire(direction)
-            off_h = _MONSTER_SHOT_SPAWN_H[direction]
-            off_v = _MONSTER_SHOT_SPAWN_V[direction]
+            off_h = _MONSTER_SHOT_SPAWN_H_OFFSET[direction]
+            off_v = _MONSTER_SHOT_SPAWN_V_OFFSET[direction]
             base_v = native_v(160) << 7
             assert state.mobs.hpos[5] == ((160 << 7) + off_h + 0x0E) & 0xFFFF, direction
             assert state.mobs.vpos[5] == (base_v + off_v + 0x09) & 0xFFFF, direction
@@ -1583,8 +1564,8 @@ class TestShotSpawnGeometry:
     def test_a_lobbed_rock_rebuilds_the_exact_rom_words(self):
         for direction in range(8):
             state = self._fire(direction, shot_slot=9, lead=(0x100, 0x100))
-            off_h = _LOBBER_SHOT_SPAWN_H[direction]
-            off_v = _LOBBER_SHOT_SPAWN_V[direction]
+            off_h = _LOBBER_SHOT_SPAWN_H_OFFSET[direction]
+            off_v = _LOBBER_SHOT_SPAWN_V_OFFSET[direction]
             base_v = native_v(160) << 7
             assert state.mobs.hpos[9] == ((160 << 7) + off_h + 0x01) & 0xFFFF, direction
             assert state.mobs.vpos[9] == (base_v + off_v + 0x09) & 0xFFFF, direction
@@ -1637,15 +1618,15 @@ class TestShotSpawnGeometry:
             return raw - 0x10000 if raw >= 0x8000 else raw
 
         for index in range(8):
-            assert _MONSTER_SHOT_SPAWN_H[index] == word(0x57B98 + index * 2)
-            assert _MONSTER_SHOT_SPAWN_V[index] == word(0x57BA8 + index * 2)
-            assert _LOBBER_SHOT_SPAWN_H[index] == word(0x57BB8 + index * 2)
-            assert _LOBBER_SHOT_SPAWN_V[index] == word(0x57BC8 + index * 2)
+            assert _MONSTER_SHOT_SPAWN_H_OFFSET[index] == word(0x57B98 + index * 2)
+            assert _MONSTER_SHOT_SPAWN_V_OFFSET[index] == word(0x57BA8 + index * 2)
+            assert _LOBBER_SHOT_SPAWN_H_OFFSET[index] == word(0x57BB8 + index * 2)
+            assert _LOBBER_SHOT_SPAWN_V_OFFSET[index] == word(0x57BC8 + index * 2)
             # every entry is a whole ROM pixel, so it cannot reach the low field
-            assert _MONSTER_SHOT_SPAWN_H[index] % 0x80 == 0
-            assert _MONSTER_SHOT_SPAWN_V[index] % 0x80 == 0
-            assert _LOBBER_SHOT_SPAWN_H[index] % 0x80 == 0
-            assert _LOBBER_SHOT_SPAWN_V[index] % 0x80 == 0
+            assert _MONSTER_SHOT_SPAWN_H_OFFSET[index] % 0x80 == 0
+            assert _MONSTER_SHOT_SPAWN_V_OFFSET[index] % 0x80 == 0
+            assert _LOBBER_SHOT_SPAWN_H_OFFSET[index] % 0x80 == 0
+            assert _LOBBER_SHOT_SPAWN_V_OFFSET[index] % 0x80 == 0
 
         # The three immediates, read straight out of the instruction stream.
         assert word(0x491BA) & 0xFFFF == 0x0640    # addi.w #imm, d0
@@ -1745,7 +1726,7 @@ class TestIterationAndContact:
         spawn_slot = pack_slot(2, 2)          # where the hero came in
         current_slot = pack_slot(5, 6)        # where the record now is
         p = state.players[0]
-        p.status = PlayerStatus.ALIVE_HERE
+        p.status = PlayerStatus.ALIVEHERE
         p.mob_slot = current_slot
         p.health = 1000
         state.level_players_active = 1
@@ -1761,7 +1742,7 @@ class TestIterationAndContact:
                        moving=True)
         x = (monster_slot & 0x1F) * 16 + 12
         state.mobs.hpos[monster_slot] = encode_hpos(x, palette=4,
-                                                    flags=_HPOS_FLAG_MOVING)
+                                                    flags=HPOS_FLAG_MOVING)
         _monster_move_engine(state, monster_slot, int(MazeObjIds.MONST_GRUNT), 1, 0)
         assert state.players[0].health < 1000, \
             "contact must key off the cell the player's record occupies"
@@ -1790,7 +1771,7 @@ class TestIterationAndContact:
             x = (slot & 0x1F) * 16 - 4
             y = (slot >> 5) * 16
             state.mobs.hpos[slot] = encode_hpos(
-                x, palette=4, flags=_HPOS_FLAG_MOVING,
+                x, palette=4, flags=HPOS_FLAG_MOVING,
             )
             state.mobs.vpos[slot] = encode_vpos_at_y(y, 3, 3)
             _monster_move_engine(
@@ -1811,7 +1792,7 @@ class TestSuperSorcerer:
     """0x4106A -- fade out, teleport, fade in, fire."""
 
     def _blinked_out(self, state: GameState, slot: int) -> None:
-        state.mobs.hpos[slot] |= _HPOS_FLAG_MOVING | _HPOS_FLAG_ATTACK
+        state.mobs.hpos[slot] |= HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK
         state.mobs.picture[slot] = 0x1709
 
     def test_relocates_behind_player(self):
@@ -1820,7 +1801,7 @@ class TestSuperSorcerer:
         state.rng = _FixedRNG(0)              # start at player 0
         # Player at (10,10) facing right (direction 2) -> behind is left.
         _place_player(state, 0, pack_slot(10, 10))
-        state.players[0].direction = 2
+        state.players[0].facing_dir = 2
         origin = pack_slot(9, 9)
         _arena(state, pack_slot(10, 8))
         _place_monster(state, origin, MazeObjIds.MONST_SUPERSORC)
@@ -1834,7 +1815,7 @@ class TestSuperSorcerer:
         assert (r, c) != (9, 9), "should have teleported"
         assert r == 10 and c < 10, "should be relocated to the player's left"
         assert state.mobs.state(found[0]) & 7 == 2, "faces back at the player"
-        assert not state.mobs.hpos[found[0]] & (_HPOS_FLAG_MOVING | _HPOS_FLAG_ATTACK), \
+        assert not state.mobs.hpos[found[0]] & (HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK), \
             "0x410BE: it arrives solid again"
         assert state.mobs.picture[found[0]] != 0x1709
 
@@ -1843,7 +1824,7 @@ class TestSuperSorcerer:
         state.rng = _FixedRNG(0)
         player_slot = pack_slot(10, 10)
         _place_player(state, 0, player_slot)
-        state.players[0].direction = 2
+        state.players[0].facing_dir = 2
         state.mobs.hpos[player_slot] = encode_hpos(10 * 16 - 4, palette=0x0C)
         origin = pack_slot(9, 9)
         _arena(state, pack_slot(10, 8))
@@ -1862,7 +1843,7 @@ class TestSuperSorcerer:
         state.rng = _FixedRNG(0)
         player_slot = pack_slot(10, 10)
         _place_player(state, 0, player_slot)
-        state.players[0].direction = 3
+        state.players[0].facing_dir = 3
         state.mobs.hpos[player_slot] = encode_hpos(10 * 16 - 4, palette=0x0C)
         origin = pack_slot(9, 9)
         _arena(state, pack_slot(8, 8))
@@ -1881,7 +1862,7 @@ class TestSuperSorcerer:
         state.rng = rng
         for index, slot in ((0, pack_slot(10, 10)), (1, pack_slot(20, 20))):
             _place_player(state, index, slot)
-            state.players[index].direction = 2
+            state.players[index].facing_dir = 2
             state.mobs.hpos[slot] = encode_hpos((slot & 31) * 16 - 4, palette=0x0C + index)
         origin = pack_slot(9, 9)
         _arena(state, pack_slot(10, 8))
@@ -1916,7 +1897,7 @@ class TestSuperSorcerer:
         state = GameState()
         state.rng = _FixedRNG(0)
         _place_player(state, 0, pack_slot(10, 10))
-        state.players[0].direction = 2
+        state.players[0].facing_dir = 2
         origin = pack_slot(9, 9)
         _arena(state, pack_slot(10, 8))
         _place_monster(state, origin, MazeObjIds.MONST_SUPERSORC)
@@ -1934,8 +1915,8 @@ class TestSuperSorcerer:
         _place_monster(state, slot, MazeObjIds.MONST_SUPERSORC, moving=True)
         state.mobs.state_link[slot] |= 0xE000          # one step from the wrap
         _supersorc_dispatch(state, slot, 0)
-        assert state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK
-        assert not state.mobs.hpos[slot] & _HPOS_FLAG_MOVING
+        assert state.mobs.hpos[slot] & HPOS_FLAG_ATTACK
+        assert not state.mobs.hpos[slot] & HPOS_FLAG_MOVING
         assert state.mobs.picture[slot] == 0x1709
 
     def test_fade_in_restores_the_walking_state(self):
@@ -1945,10 +1926,10 @@ class TestSuperSorcerer:
         _arena(state, slot)
         _place_player(state, 0, pack_slot(10, 10))
         _place_monster(state, slot, MazeObjIds.MONST_SUPERSORC)
-        state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK
+        state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
         state.mobs.state_link[slot] |= 0xE000
         _supersorc_dispatch(state, slot, 0)
-        assert state.mobs.hpos[slot] & _HPOS_FLAG_MOVING
+        assert state.mobs.hpos[slot] & HPOS_FLAG_MOVING
 
     def test_idle_phase_fires_down_a_demon_channel(self):
         """0x41142: the Super Sorcerer's bolt borrows slots 5-8."""
@@ -1960,7 +1941,7 @@ class TestSuperSorcerer:
         state.mobs.state_link[slot] |= 0xE000
         _supersorc_dispatch(state, slot, 0)
         assert any(state.mobs.picture[s] for s in range(5, 9))
-        assert state.mobs.hpos[slot] & _HPOS_FLAG_MOVING
+        assert state.mobs.hpos[slot] & HPOS_FLAG_MOVING
 
 
 # ---------------------------------------------------------------------------
@@ -2004,7 +1985,7 @@ class TestContactDamageExact:
         """0x498EE: a creature not yet in its moving state only enters it."""
         state, mslot = self._hit(MazeObjIds.MONST_GRUNT, nibble=4, moving=False)
         assert state.players[0].health == 1000, "windup frame deals nothing"
-        assert state.mobs.hpos[mslot] & _HPOS_FLAG_MOVING, "attack state entered"
+        assert state.mobs.hpos[mslot] & HPOS_FLAG_MOVING, "attack state entered"
         monster_playerhit(state, 0, mslot)           # now it is committed
         assert state.players[0].health == 1000 - 8
 
@@ -2590,9 +2571,9 @@ class TestGeneratorSpawnRecord:
         assert spawned == pack_slot(10, 11)
         x, _flags, tier = decode_hpos(state.mobs.hpos[spawned])
         assert x == 11 * 16 - 4, "the 0x200 sprite correction of 0x493CE"
-        assert tier == 4 - _GENERATOR_TIER_PENALTY[0]
+        assert tier == 4 - _GENERATOR_SPAWN_TIER_PENALTY[0]
         _y, width, height = decode_vpos_at_y(state.mobs.vpos[spawned])
-        size = _MAZEOBJ_VSIZE[int(MazeObjIds.MONST_GHOST)]
+        size = _MAZEOBJ_VPOS_OFFSET_TBL[int(MazeObjIds.MONST_GHOST)]
         assert (width, height) == (((size >> 3) & 7) + 1, (size & 7) + 1)
 
     def test_the_generator_tier_sets_the_creatures_starting_health(self):
@@ -2787,7 +2768,7 @@ def _place_monster_corrected(state: GameState, slot: int,
 
 
 # ---------------------------------------------------------------------------
-# Spawn artwork: monster_anim_walk_tbl (0x40DB2) frame 0
+# Spawn artwork: monster_anim_idle_ptrs (0x40DB2) frame 0
 # ---------------------------------------------------------------------------
 
 #: ROM 0x40DB2's ten pointers, and the eight animation-frame-0 words each names.
@@ -2884,7 +2865,7 @@ class TestSpawnPictures:
 
     def test_the_super_sorcerer_fades_through_its_own_bank(self):
         """0x410E4 selects 0x59636, not the idle bank at 0x58C0A."""
-        from gauntpy.game.subsystems.monster_state import _ANIM_SUPERSORC_FADE
+        from gauntpy.game.subsystems.monster_state import _ANIM_TILES_MONSTER_SPECIAL_STATE
 
         state = GameState()
         slot = pack_slot(8, 8)
@@ -2897,14 +2878,14 @@ class TestSpawnPictures:
 
         main_move_monsters(state)
 
-        assert state.mobs.picture[slot] == _ANIM_SUPERSORC_FADE[(4 << 3) + 2]
+        assert state.mobs.picture[slot] == _ANIM_TILES_MONSTER_SPECIAL_STATE[(4 << 3) + 2]
 
     def test_the_super_sorcerer_fade_bank_is_the_rom_bytes(self):
         from gex.roms import coderom_get_bytes
-        from gauntpy.game.subsystems.monster_state import _ANIM_SUPERSORC_FADE
+        from gauntpy.game.subsystems.monster_state import _ANIM_TILES_MONSTER_SPECIAL_STATE
 
         raw = coderom_get_bytes(0x59636, 128)
-        assert _ANIM_SUPERSORC_FADE == tuple(
+        assert _ANIM_TILES_MONSTER_SPECIAL_STATE == tuple(
             int.from_bytes(raw[i:i + 2], "big") for i in range(0, 128, 2)
         )
 
@@ -2948,39 +2929,39 @@ class TestSpawnPictures:
     def test_full_animation_banks_are_literal_rom_words(self):
         from gex.roms import coderom_get_bytes
         from gauntpy.game.subsystems.monster_state import (
-            _ANIM_ACID_IDLE,
-            _ANIM_DEATH_IDLE,
-            _ANIM_DEATH_MOVING,
-            _ANIM_DEMON_IDLE,
-            _ANIM_DEMON_MOVING,
-            _ANIM_DEMON_SPECIAL,
-            _ANIM_GHOST_IDLE,
-            _ANIM_GRUNT_IDLE,
-            _ANIM_GRUNT_MOVING,
-            _ANIM_IT_IDLE,
-            _ANIM_IT_SPECIAL,
-            _ANIM_LOBBER_IDLE,
-            _ANIM_LOBBER_THROW,
-            _ANIM_SORC_IDLE,
-            _ANIM_SORC_MOVING,
+            _ANIM_TILES_ACID,
+            _ANIM_TILES_DEATH,
+            _ANIM_TILES_DEATH_MOVING_VIEW,
+            _ANIM_TILES_DEMON,
+            _ANIM_TILES_DEMON_MOVING,
+            _ANIM_TILES_MONSTER_SPECIAL_ATTACK,
+            _ANIM_TILES_GHOST,
+            _ANIM_TILES_GRUNT,
+            _ANIM_TILES_GRUNT_MOVING,
+            _ANIM_TILES_IT,
+            _ANIM_TILES_IT_SPECIAL,
+            _ANIM_TILES_LOBBER,
+            _ANIM_TILES_LOBBER_THROW,
+            _ANIM_TILES_SORCERER,
+            _ANIM_TILES_SORCERER_MOVING,
         )
 
         tables = (
-            (0x58C0A, _ANIM_SORC_IDLE),
-            (0x58F26, _ANIM_GHOST_IDLE),
-            (0x58FA6, _ANIM_GRUNT_IDLE),
-            (0x59026, _ANIM_GRUNT_MOVING),
-            (0x590A6, _ANIM_DEMON_IDLE),
-            (0x59126, _ANIM_DEMON_MOVING),
-            (0x591A6, _ANIM_LOBBER_IDLE),
-            (0x59226, _ANIM_SORC_MOVING),
-            (0x592A6, _ANIM_DEATH_IDLE),
-            (0x592B6, _ANIM_DEATH_MOVING),
-            (0x59336, _ANIM_ACID_IDLE),
-            (0x59436, _ANIM_IT_IDLE),
-            (0x594B6, _ANIM_IT_SPECIAL),
-            (0x59536, _ANIM_DEMON_SPECIAL),
-            (0x595B6, _ANIM_LOBBER_THROW),
+            (0x58C0A, _ANIM_TILES_SORCERER),
+            (0x58F26, _ANIM_TILES_GHOST),
+            (0x58FA6, _ANIM_TILES_GRUNT),
+            (0x59026, _ANIM_TILES_GRUNT_MOVING),
+            (0x590A6, _ANIM_TILES_DEMON),
+            (0x59126, _ANIM_TILES_DEMON_MOVING),
+            (0x591A6, _ANIM_TILES_LOBBER),
+            (0x59226, _ANIM_TILES_SORCERER_MOVING),
+            (0x592A6, _ANIM_TILES_DEATH),
+            (0x592B6, _ANIM_TILES_DEATH_MOVING_VIEW),
+            (0x59336, _ANIM_TILES_ACID),
+            (0x59436, _ANIM_TILES_IT),
+            (0x594B6, _ANIM_TILES_IT_SPECIAL),
+            (0x59536, _ANIM_TILES_MONSTER_SPECIAL_ATTACK),
+            (0x595B6, _ANIM_TILES_LOBBER_THROW),
         )
         for address, table in tables:
             raw = coderom_get_bytes(address, 128)
@@ -3033,9 +3014,9 @@ class TestSpawnPictures:
         from gauntpy.assets import AssetStore
         from gauntpy.render.mobs import _MONSTER_ENTITY
         from gauntpy.game.subsystems.monster_state import (
-            _ANIM_DEMON_SPECIAL,
-            _ANIM_IT_SPECIAL,
-            _ANIM_LOBBER_THROW,
+            _ANIM_TILES_MONSTER_SPECIAL_ATTACK,
+            _ANIM_TILES_IT_SPECIAL,
+            _ANIM_TILES_LOBBER_THROW,
         )
 
         store = AssetStore()
@@ -3048,9 +3029,9 @@ class TestSpawnPictures:
             for picture in table:
                 store.sprite_frame(picture, kind=kind)
         for monster_type, table in (
-            (int(MazeObjIds.MONST_DEMON), _ANIM_DEMON_SPECIAL),
-            (int(MazeObjIds.MONST_LOBBER), _ANIM_LOBBER_THROW),
-            (int(MazeObjIds.MONST_IT), _ANIM_IT_SPECIAL),
+            (int(MazeObjIds.MONST_DEMON), _ANIM_TILES_MONSTER_SPECIAL_ATTACK),
+            (int(MazeObjIds.MONST_LOBBER), _ANIM_TILES_LOBBER_THROW),
+            (int(MazeObjIds.MONST_IT), _ANIM_TILES_IT_SPECIAL),
         ):
             kind = _MONSTER_ENTITY[monster_type]
             for picture in table:
@@ -3159,7 +3140,7 @@ class TestAttractModeGeneration:
 
     def test_indices_twelve_to_fourteen_are_the_next_tables_first_words(self):
         """Each table reads three words past its end into the head of the next:
-        column into ``generator_spawn_row_delta`` (0x57B68), row into
+        column into ``generator_cell_dy`` (0x57B68), row into
         ``generator_spawn_direction`` (0x57B80), direction into
         ``monster_shot_spawn_h_offset`` (0x57B98)."""
         from gex.roms import coderom_get_bytes
@@ -3309,7 +3290,7 @@ def test_a_creature_walking_into_a_hero_cell_asks_its_palette_nibble(nibble, hur
     state = GameState(game_mode=GameMode.NORMAL)
     grunt, hero = (10 << 5) | 10, (11 << 5) | 10
     player = state.players[0]
-    player.status, player.mob_slot, player.health = PlayerStatus.ALIVE_HERE, hero, 500
+    player.status, player.mob_slot, player.health = PlayerStatus.ALIVEHERE, hero, 500
     hero_h = ((10 * 16 - 4) << 7) | nibble if nibble else 0
     hero_v = native_v(11 * 16) << 7 if nibble else 0
     state.mobs.create(hero, tile=0x0C3F, hpos=hero_h, vpos=hero_v, obj_type=int(MazeObjIds.PLAYERSTART))
@@ -3318,7 +3299,7 @@ def test_a_creature_walking_into_a_hero_cell_asks_its_palette_nibble(nibble, hur
                       obj_type=int(MazeObjIds.MONST_GRUNT))
     # A clear probe has carried the grunt's V down into the hero's cell.
     step_v = (native_v(10 * 16 + 9) << 7) & 0xFFFF
-    assert mm._destination_cell(grunt_h, step_v) == hero
+    assert mob_cell_of(grunt_h, step_v) == hero
 
     mm._commit_move(state, grunt, _monster_index(int(MazeObjIds.MONST_GRUNT)), 0x1000,
                     grunt_h, step_v, True, 0, False)

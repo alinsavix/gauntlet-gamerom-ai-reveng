@@ -1,6 +1,6 @@
 """RAM address map and trace helpers for comparing gauntpy with MAME.
 
-This began as WP-21's plan for a MAME cross-check: replay ``golden.py``'s scripted
+This began as a plan for a MAME cross-check: replay ``golden.py``'s scripted
 input in MAME with the RNG seed forced, dump watched RAM each frame, and diff it
 here. That trace was never recorded, and the comparison is now done by other means:
 

@@ -1,4 +1,4 @@
-"""Coins, credits, character select, and session start -- WP-16.
+"""Coins, credits, character select, and session start.
 
 Reference: ``doc/04_game_subsystems.md`` §10.1, §22, §6.4;
 ``book/01_how_to_play.md`` and ``book/08_what_a_quarter_buys.md``.
@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from .. import romtext
 from ..alpha_memory import write_alpha_word
-from ..constants import SLOT_SHOT_EXPLOSIONS, Character, GameMode, PlayerStatus
-from ..state import NUM_PLAYERS, GameState
-from .display import (
-    write_alpha_glyphs, write_alpha_large_text,
+from ..constants import (
+    SLOT_SHOT_EXPLOSIONS, Character, GameMode, PlayerStatus, GSETTING_COINHEALTH,
+    GSETTING_COINTOSTART_MASK, GSETTING_COINTOSTART_SHIFT,
 )
+from ..state import NUM_PLAYERS, GameState
+from ..words import signed_byte, signed_long
+from .display import write_alpha_glyphs, write_alpha_large_text
 from .input import magic_press_edge
 from .player_lifecycle import (
     player_join_finalize, player_start_inner, setup_infopanel, show_continue_prompt,
@@ -60,20 +62,6 @@ def _write_character_select_alpha(state: GameState) -> None:
 # ---------------------------------------------------------------------------
 # Module-private helpers
 # ---------------------------------------------------------------------------
-
-# ROM: helper | Python signed-byte representation helper for the spawn bonus.
-def _signed_byte(value: int) -> int:
-    """``monster_spawn_probability_bonus`` (0x90405F) is a signed byte."""
-    value &= 0xFF
-    return value - 0x100 if value & 0x80 else value
-
-
-# ROM: helper | Python signed-longword wrap helper for health storage.
-def _signed_long(value: int) -> int:
-    """Store a wrapped 68000 longword in the port's signed-health convention."""
-    value &= 0xFFFF_FFFF
-    return value - 0x1_0000_0000 if value & 0x8000_0000 else value
-
 
 # ROM: direct game:0x44204 | Attract-to-session boundary with extracted character-select display and typed maze loading; does not reproduce every original blocking display phase.
 # ROM: part game:0x44DB4,game:0x4800C | Inlines show_level_start_screen's mixer command and main_start_game's fresh-session welcome-counter reset instead of merely invoking those bodies.
@@ -151,7 +139,7 @@ def configured_start_health(state: GameState) -> int:
     """The full health assigned when a player starts or continues."""
     if not state.two_player_mode:
         return _FREE_PLAY_START_HEALTH
-    return _HEALTH_PER_COIN_TABLE[state.game_settings & 0x1F]
+    return _HEALTH_PER_COIN_TABLE[state.game_settings & GSETTING_COINHEALTH]
 
 
 # ROM: direct game:0x488CA | Coin-credit/select initialization boundary; source's additional 0x4895C label is an interior location, not a second callable. Includes a Python stale-multiplier guard.
@@ -163,7 +151,7 @@ def player_coindrop(state: GameState, player_index: int) -> None:
     paid pricing (0x4890E-0x48946) -- zeroes the score (0x48954), sets
     ``player_coincount`` to **1** (0x48962), which is why the level-end bonus has
     a nonzero coin factor even on free play, resets the low-health cadence word
-    (0x4896C), puts the player into SELECTING (0x4899C) and rebuilds its info
+    (0x4896C), puts the player into SELECT (0x4899C) and rebuilds its info
     panel (0x489A8).
 
     The DEMO branch at 0x488E4 takes the free-play health and skips the sound,
@@ -182,17 +170,17 @@ def player_coindrop(state: GameState, player_index: int) -> None:
     # can be credited again. Reassert its 1x baseline here so a host-driven
     # fresh session cannot expose stale multiplier state.
     player.bonusmult = 1
-    player.coin_count = 1                                       # 0x48962
+    player.coincount = 1                                       # 0x48962
     player.state_timer = 0xFFFF                                 # 0x4896C
     state.player_lowhealth_spoken[player_index] = 0             # 0x48980
     state.player_respawn_speech_timer[player_index] = -1        # 0x4898E
-    player.status = PlayerStatus.SELECTING                      # 0x4899C
+    player.status = PlayerStatus.SELECT                      # 0x4899C
     state.pending_character[player_index] = int(player.character)
     setup_infopanel(state, player_index)                        # 0x489A8
 
 
 # ---------------------------------------------------------------------------
-# Main-loop calls (WP-16)
+# Main-loop calls
 # ---------------------------------------------------------------------------
 
 # ROM: direct game:0x42B6A | Game-side packed coin-counter detection and player-health/credit handling; not the separate OS process_coins pricing body.
@@ -243,15 +231,15 @@ def coincheck(state: GameState) -> None:
         player = state.players[i]
         if player.health > 0:
             # Active player re-coining: top up health from 0x57862 table.
-            table_index = state.game_settings & 0x1F
+            table_index = state.game_settings & GSETTING_COINHEALTH
             health_add = _HEALTH_PER_COIN_TABLE[table_index]
-            player.health = _signed_long(player.health + health_add)  # 0x42C2C
-            player.coin_count += 1                       # 0x42C04
+            player.health = signed_long(player.health + health_add)  # 0x42C2C
+            player.coincount += 1                       # 0x42C04
             # 0x42C30: a positive monster_spawn_probability_bonus is walked back
             # one step per extra coin, so paying to stay alive also buys a
             # slightly calmer level -- the counterweight to the bonus
             # update_monster_spawn_bonus_from_score_per_coin adds each level.
-            if _signed_byte(state.monster_spawn_probability_bonus) > 0:
+            if signed_byte(state.monster_spawn_probability_bonus) > 0:
                 state.monster_spawn_probability_bonus = (
                     state.monster_spawn_probability_bonus - 1
                 ) & 0xFF                                 # 0x42C38
@@ -261,14 +249,14 @@ def coincheck(state: GameState) -> None:
             state.health_dirty[i] = 1                    # 0x42C72 player_redraw bit 1
             # The whole panel is rebuilt only while the player is still inside
             # their "coins to start" allowance (0x42C88-0x42CA4).
-            coins_to_start = ((state.game_settings & 0x300) >> 8) + 1
-            if player.coin_count <= coins_to_start:
+            coins_to_start = ((state.game_settings & GSETTING_COINTOSTART_MASK) >> GSETTING_COINTOSTART_SHIFT) + 1
+            if player.coincount <= coins_to_start:
                 setup_infopanel(state, i)                # 0x42CA4
             sound_play(state, _COIN_SLOT_SOUND[i & 3])   # 0x42CB6
         else:
             # A coin for a hero entering initials ends the entry first, and the
             # continue prompt's own gates now see that hero as gone (0x42CCA-0x42CDE).
-            if player.status == int(PlayerStatus.DYING):
+            if player.status == int(PlayerStatus.INITIALS):
                 player.status = int(PlayerStatus.REMOVED)
                 show_continue_prompt(state)
             # New player joining: player_coindrop (0x488CA) sets the
@@ -280,7 +268,7 @@ def coincheck(state: GameState) -> None:
 def character_select_input_update(state: GameState) -> None:
     """0x42DF4 -- character selection input. See §22.
 
-    Per-frame handler.  For each player slot with status == SELECTING, reads
+    Per-frame handler.  For each player slot with status == SELECT, reads
     the joystick and updates the tentative character.  Directional bits are
     tested active-low (bit clear = pressed) in priority order:
 
@@ -295,7 +283,7 @@ def character_select_input_update(state: GameState) -> None:
     """
     for i in range(NUM_PLAYERS):
         player = state.players[i]
-        if player.status != PlayerStatus.SELECTING:
+        if player.status != PlayerStatus.SELECT:
             continue
 
         # Read joystick from 0x904920[player*2]+1 (low byte of the input word).
@@ -341,11 +329,11 @@ def _cancel_solo_only_trick(state: GameState) -> None:
 # ROM: part game:0x4800C | Which Magic presses count, 0x4841A-0x484A4.
 def _press_is_accepted(state: GameState, player_index: int) -> bool:
     player = state.players[player_index]
-    selecting = player.status == int(PlayerStatus.SELECTING)
-    coins_needed = ((state.game_settings & 0x300) >> 8) + 1
+    selecting = player.status == int(PlayerStatus.SELECT)
+    coins_needed = ((state.game_settings & GSETTING_COINTOSTART_MASK) >> GSETTING_COINTOSTART_SHIFT) + 1
     if (
         player.health
-        and (player.coin_count & 0xFFFF) >= coins_needed
+        and (player.coincount & 0xFFFF) >= coins_needed
         and selecting
         and state.game_mode >= 0
     ):
@@ -409,7 +397,7 @@ def _handle_start_press(state: GameState, player_index: int) -> None:
         start_attract_to_game(state)
         player_coindrop(state, player_index)
         return
-    if player.status != int(PlayerStatus.SELECTING):   # 0x484FE, 0x485EA, 0x486D4
+    if player.status != int(PlayerStatus.SELECT):   # 0x484FE, 0x485EA, 0x486D4
         player_coindrop(state, player_index)
         return
     if state.global_delay_timer:                       # 0x486DC: the splash is still up
@@ -442,7 +430,7 @@ def main_start_game(state: GameState) -> None:
     ``(debounce_shift_magic & 0x1F) == 0x1C`` at 0x48402-0x48416. It is not
     Fire; that was a documented correction.
 
-    For each player with SELECTING status and a settled Magic press:
+    For each player with SELECT status and a settled Magic press:
       - Commits the pending character.
       - Awards a starting health of 800.
       - Spawns the hero through ``player_start_inner`` (0x48BEC) and finalizes
@@ -454,7 +442,7 @@ def main_start_game(state: GameState) -> None:
     In free play (``two_player_mode == 0``) a Magic press while in attract mode
     starts the session (``start_attract_to_game``, 0x484B8) and credits the
     pressing player into character select (``player_coindrop``, 0x484BE).
-    Reference: doc/04_game_subsystems.md §6.4; PLAN.md §6 WP-16.
+    Reference: doc/04_game_subsystems.md §6.4.
     """
     state.welcome_elapsed_frames = (
         state.welcome_elapsed_frames + 1

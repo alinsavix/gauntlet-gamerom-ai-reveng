@@ -39,7 +39,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-312) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-313) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -57,7 +57,7 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4820 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4831 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 26 checks
 ```
@@ -65,7 +65,7 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~18 s, 4820 tests
+.venv/bin/python -m pytest -q                # the suite, ~18 s, 4831 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 26 checks
 ```
@@ -169,12 +169,15 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
 
 ## Core invariants (FIDELITY.md has them all)
 
+- One name for one thing (S-313): a RAM field, one-to-one routine or constant is called what `doc/05` or `doc/07` calls it
+  (`Player` leaves off `player_`). If the document's name misleads, change it there too, with `doc/gauntlet_loader.r2`,
+  `gauntlet.r2` and `doc/generated/`. `tests/test_document_names.py` checks.
 - A MOB position word is `pixel << 7`; native V grows upward. Screen conversion lives in `coords.py`.
 - A dynamic record's slot is its maze cell; moving a creature moves its record (`move_slot`).
 - The record chain is the ROM's: `MobTable` ports `moblist_insert`, `insert_mob_depth_sorted`, `moblist_remove`,
   `moblist_remove_and_clear`, `mob_depth_remove` and `move_mob_slot` exactly.
   - A record's band entry is `(row + 1) * 2` of its key, capped at 63; entry 0 is the chain's head.
-  - `depth_list_tail` is 0x9049DE, the tail.
+  - `depth_list_tail` is 0x9049DE, the last record.
   - `moblist_remove` walks the band entries from the *raw slot* (the ROM's quirk), `mob_depth_remove` from the depth
     key. Remove a managed slot (below 0x20) the way the ROM does at that call site.
 - A level is built in the ROM's steps (S-310): `maze_select_bank` points `ptr_maze_data` at the record,
@@ -200,7 +203,7 @@ What each comparison covers now:
   S-271, S-282, S-283). Both machines have screen captures, and `check_all.py` runs the check where they exist. The
   Mac and Windows both have all sixteen, with no differences on either (S-307).
 - **Every reachable ROM block** runs against the ROM, in a check, a flight or a test (S-280, S-281).
-- **gauntpy's own code.** All but 61 of the 7,492 statements of `gauntpy.game` run in a comparison, and each of those
+- **gauntpy's own code.** All but 61 of the 7,464 statements of `gauntpy.game` run in a comparison, and each of those
   has its reason (S-312).
 - **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 66 differences are reviewed, and 72 calls go into
   routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285, S-310, S-312).

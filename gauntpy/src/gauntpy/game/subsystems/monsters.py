@@ -45,7 +45,7 @@ wall -- and the record is relocated when the resulting position lands in a new
 cell. The animation counter in the state word's top three bits drives the
 whole thing: creatures hold a pose for eight gated frames, and the *wrap* is
 what releases the next step, shot or blink.  A generated creature is created
-with the exact walk frame its heading names (``monster_anim_walk_tbl``, 0x40DB2),
+with the exact walk frame its heading names (``monster_anim_idle_ptrs``, 0x40DB2),
 so it has real artwork from the frame it appears. The game selects later
 animation frames through ``monster_update_anim_tile`` and owns the live MOB
 picture and palette/tier words; the renderer consumes those words.
@@ -53,31 +53,18 @@ picture and palette/tier words; the renderer consumes those words.
 
 from __future__ import annotations
 
-from ..constants import (
-    GENERATOR_TYPES,
-    MONSTER_TYPES,
-    MazeObjIds,
-)
-from ..coords import POS_SHIFT
+from ..constants import GENERATOR_TYPES, MONSTER_TYPES, MazeObjIds
+from ..coords import POS_SHIFT, HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
 from ..mob import LINK_MASK, UPPER_MASK, UPPER_SHIFT, EndlessWalk
 from ..state import GameState
-from .sound import sound_play as _sound_play
+from .sound import sound_play
 
 
 # Internal dependencies come directly from their implementation owners.
-from .monster_data import (
-    _HPOS_FLAG_ATTACK,
-    _HPOS_FLAG_MOVING,
-    _MONSTER_ODDANGLE_TABLE,
-)
+from .monster_data import _MONSTER_ODDANGLE_TABLE
 from .monster_movement import _monster_move_engine
 from .monster_spawning import _handle_generator, _supersorc_dispatch
-from .monster_state import (
-    _anim_add_high,
-    _anim_advance,
-    _monster_index,
-    _set_direction,
-)
+from .monster_state import _anim_add_high, _anim_advance, _monster_index, _set_direction
 
 # Limited compatibility exports: public routines and the generator retry value.
 from .score import player_add_score_with_mult as player_add_score_with_mult
@@ -85,9 +72,7 @@ from .monster_contact import (
     monster_playerhit as monster_playerhit,
     player_hurt_speech_timer as player_hurt_speech_timer,
 )
-from .monster_movement import (
-    apply_direction_from_delta as apply_direction_from_delta,
-)
+from .monster_movement import apply_direction_from_delta as apply_direction_from_delta
 from .monster_shooting import (
     find_unused_shot as find_unused_shot,
     monster_create_shot as monster_create_shot,
@@ -104,7 +89,7 @@ from .monster_spawning import (
     tile_on_screen_d4 as tile_on_screen_d4,
 )
 from .monster_state import (
-    _ANIM_IT_SPECIAL,
+    _ANIM_TILES_IT_SPECIAL,
     monster_set_anim_picture,
     monster_show_attack,
     monster_show_moving,
@@ -201,9 +186,9 @@ def main_move_monsters(state: GameState) -> None:
     if slowmo:
         state.monster_slowmo_timer -= 1
         if state.monster_slowmo_timer == _ACID_RATE_MASK:   # 0x1E
-            _sound_play(state, _SOUND_SLOWMO_SILENCER)       # 0x38
+            sound_play(state, _SOUND_SLOWMO_SILENCER)       # 0x38
         elif state.monster_slowmo_timer == 0:
-            _sound_play(state, _SOUND_SLOWMO_END)            # 0x39
+            sound_play(state, _SOUND_SLOWMO_END)            # 0x39
         # While slow-motion is active the whole walk is dropped on even frames.
         if (state.frame_counter & 1) == 0:
             return
@@ -304,7 +289,7 @@ def _dispatch_chain_entry(state: GameState, slot: int, frame_word: int) -> None:
     elif obj_type == _SUPERSORC:
         _supersorc_dispatch(state, slot, frame_word)
     else:
-        _dispatch_monster(state, slot, obj_type, frame_word)
+        monster_special_handler(state, slot, obj_type, frame_word)
 
 
 # 0x490AC and 0x49076 -- the walk covers the arc of the chain between the band
@@ -327,14 +312,14 @@ def _walk_band_head(state: GameState, offset: int) -> int:
     return state.mobs.slip_heads[entry] or state.mobs.depth_list_head
 
 
-# ROM: direct game:0x4119A | Represents monster_special_handler, the shared moving, attack and idle branch entry.
-def _dispatch_monster(state: GameState, slot: int, obj_type: int,
+# ROM: direct game:0x4119A | The shared moving, attack and idle branch entry.
+def monster_special_handler(state: GameState, slot: int, obj_type: int,
                       frame_word: int) -> None:
     """One shared handler with per-state and per-family branches (§3.3)."""
     index = _monster_index(obj_type)
     hpos = state.mobs.hpos[slot]
 
-    if hpos & _HPOS_FLAG_MOVING:
+    if hpos & HPOS_FLAG_MOVING:
         # 0x4119A -- walking.  One animation step every fourth frame; the step
         # itself only happens on the frame the counter wraps.
         if frame_word & 6:
@@ -346,7 +331,7 @@ def _dispatch_monster(state: GameState, slot: int, obj_type: int,
         _monster_move_engine(state, slot, obj_type, index, frame_word)
         return
 
-    if hpos & _HPOS_FLAG_ATTACK:
+    if hpos & HPOS_FLAG_ATTACK:
         # 0x411CC -- winding up.  IT and acid have their own gates, the
         # sorcerer skips straight to the mover, everyone else fires when the
         # wind-up animation completes.
@@ -366,7 +351,7 @@ def _dispatch_monster(state: GameState, slot: int, obj_type: int,
         if not _anim_advance(state, slot):
             monster_show_attack(state, slot, obj_type)         # 0x41208
             return
-        state.mobs.hpos[slot] &= ~_HPOS_FLAG_ATTACK                # 0x411FE
+        state.mobs.hpos[slot] &= ~HPOS_FLAG_ATTACK                # 0x411FE
         shoot = True                       # then the shared call at 0x41252
     else:
         # 0x41222 -- idle: on its turn the creature re-aims (or, for acid, rolls a
@@ -393,9 +378,9 @@ def _anim_finish_attack(state: GameState, slot: int, obj_type: int, index: int,
         return
     if not _anim_advance(state, slot):
         if obj_type == int(MazeObjIds.MONST_IT):               # 0x4140A
-            monster_set_anim_picture(state, slot, _ANIM_IT_SPECIAL)
+            monster_set_anim_picture(state, slot, _ANIM_TILES_IT_SPECIAL)
         return
-    state.mobs.hpos[slot] &= ~_HPOS_FLAG_ATTACK
+    state.mobs.hpos[slot] &= ~HPOS_FLAG_ATTACK
     _anim_add_high(state, slot, _MONSTER_ODDANGLE_TABLE[index][2])
     monster_update_anim_tile(state, slot, obj_type)            # 0x4142C
 
@@ -404,7 +389,7 @@ def _anim_finish_attack(state: GameState, slot: int, obj_type: int, index: int,
 def _post_action(state: GameState, slot: int, obj_type: int, index: int,
                  frame_word: int) -> None:
     """0x41256 -- a creature that just acted animates its attack or walks."""
-    if state.mobs.hpos[slot] & _HPOS_FLAG_ATTACK:
+    if state.mobs.hpos[slot] & HPOS_FLAG_ATTACK:
         monster_show_attack(state, slot, obj_type)             # 0x41268 -> 0x41208
         return
     _monster_move_engine(state, slot, obj_type, index, frame_word, acted=True)

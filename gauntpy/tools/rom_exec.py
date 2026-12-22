@@ -333,9 +333,9 @@ class RomMachine:
             self.w8(0x9049A0 + i, int(player.status))
             self.w8(0x90405A + i, player.keysnum)
             self.w8(0x904055 + i, player.potionsnum)
-            self.w16(0x904B2A + 2 * i, player.coin_count)
+            self.w16(0x904B2A + 2 * i, player.coincount)
             self.w16(0x904BCE + 2 * i, state.player_tport_phase[i])
-            self.w16(0x9049A4 + 2 * i, player.direction & 7)
+            self.w16(0x9049A4 + 2 * i, player.facing_dir & 7)
             self.w16(0x9049BC + 2 * i, player.anim_counter)
             self.w16(0x9049AC + 2 * i, state.player_fighting_dir[i])   # facing + 1, or 0
         pads = _tport_pos_table(state)
@@ -353,7 +353,7 @@ class RomMachine:
         self.w16(0x904BA4, state.thief_current_pos)
         self.w16(0x904BA6, state.thief_next_pos)
         self.w16(0x904BBA, state.thief_start_location)
-        self.w16(0x904BD6, state.thief_tport_timer)
+        self.w16(0x904BD6, state.tport_frame_counter)
         self.cpu.mem_write(0x904BA8, struct.pack(">I", state.mugger_item_nextlevel & 0xFFFFFFFF))
         self.cpu.mem_write(0x904BAC, struct.pack(">I", state.thief_item_nextlevel & 0xFFFFFFFF))
         self.cpu.mem_write(0x904BB0, struct.pack(">I", state.mugger_item_carried & 0xFFFFFFFF))
@@ -369,10 +369,10 @@ class RomMachine:
         self.w16(0x9048B0, state.thief_direction_change_pos)
         self.w16(0x9048BC, state.thief_speed)
         self.w16(0x904BB8, state.thief_collision_direction_code)
-        self.w16(0x904BBC, state.thief_stolen_item)
+        self.w16(0x904BBC, state.thief_anim_counter)
         self.w16(0x904BBE, state.thief_tport_active)
         self.w16(0x904BCC, state.thief_tport_saved_picture)
-        self.w16(0x904BE0, state.thief_tport_dest)
+        self.w16(0x904BE0, state.tport_transition_mob)
         for address, value in (
             (0x90487C, state.dragon_fire_cooldown), (0x904880, state.dragon_hits),
             (0x904882, state.dragon_head_hpos), (0x904884, state.dragon_head_vpos),
@@ -418,8 +418,8 @@ class RomMachine:
         self.w16(0x904A24, state.game_settings)
         self.w16(0x904B86, state.games_played_counter)
         if state.ptr_maze_data is not None:
-            for address, value in ((0x904B58, state.playfield_floorcolor), (0x904B5A, state.playfield_wallcolor),
-                                   (0x904B5C, state.playfield_floorpattern), (0x904B5E, state.playfield_wallpattern)):
+            for address, value in ((0x904B58, state.floorcolor), (0x904B5A, state.wallcolor),
+                                   (0x904B5C, state.floorpattern), (0x904B5E, state.wallpattern)):
                 self.w16(address, value)
             # The colour-set pointers level setup leaves (0x44BB0-0x44BEC), which a cell past
             # 0x3FF reads as link words.

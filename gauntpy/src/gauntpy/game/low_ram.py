@@ -20,7 +20,7 @@ _COLOUR_OFFSET_2 = (24, 24, 24, 24, 24, 4, 22, 2, 4, 16, 16, 16, 16, 16, 16, 16)
 # ROM: helper | The colour-set pointers level setup writes at 0x44BB0-0x44BEC, from the floor-pattern tables at 0x405C8/0x405D8.
 def colour_pointers(state: GameState) -> tuple[int, int, int]:
     """The three colour-set pointers level setup leaves at 0x904036, 0x90403A and 0x90403E."""
-    pattern = state.playfield_floorpattern & 0x0F
+    pattern = state.floorpattern & 0x0F
     return _COLOUR_BASE, _COLOUR_BASE + _COLOUR_OFFSET_1[pattern], _COLOUR_BASE + _COLOUR_OFFSET_2[pattern]
 
 

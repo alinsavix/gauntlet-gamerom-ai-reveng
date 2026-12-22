@@ -44,8 +44,8 @@ def test_default_devices_are_per_state_and_not_modeled_fields(tmp_path):
     assert left.eeprom_storage is not right.eeprom_storage
     assert "eeprom_storage" not in {field.name for field in fields(left)}
     left.game_settings = 0x2345
-    eeprom.eeprom_save_settings(left)
-    eeprom.eeprom_load_settings(right)
+    eeprom.eeprom_write(left)
+    eeprom.eeprom_load_config(right)
     assert right.game_settings == eeprom.GAME_DEFAULT_SETTINGS
     assert not list(tmp_path.iterdir())
 
@@ -58,13 +58,13 @@ def test_memory_device_runs_load_save_and_periodic_without_files(monkeypatch):
     monkeypatch.setattr(Path, "write_text", forbidden_io)
     monkeypatch.setattr(Path, "mkdir", forbidden_io)
     state = GameState(eeprom_write_timer=1)
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     state.game_settings = 0x2345
     eeprom.eeprom_periodic_write(state)
     assert state.eeprom_write_timer == eeprom.EEPROM_WRITE_INTERVAL
     assert state.eeprom_settings_cache == 0x2345
     state.game_settings = 0
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     assert state.game_settings == 0x2345
 
 
@@ -75,7 +75,7 @@ def test_rom_normalization_is_identical_for_memory_input():
         (((0x1234567, "a1 "),), (), (), ()),
         EepromRotation(999, 0xFF, 7, 0xFF),
     ))
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     assert state.game_settings == 66666 & 0xFFFF
     assert state.eeprom_settings_cache == state.game_settings
     assert state.two_player_mode == 2
@@ -124,10 +124,10 @@ def test_file_binding_reloads_external_operator_changes(tmp_path, policy):
     path = tmp_path / "eeprom.json"
     path.write_text('{"game_settings": 9029, "two_player_mode": 0}')
     state = bind_eeprom_storage(GameState(eeprom_save_path=str(path)), policy=policy)
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     assert state.game_settings == 9029
     path.write_text('{"game_settings": 57488, "two_player_mode": 1, "games_played": 0}')
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     assert state.game_settings == 57488
     assert state.two_player_mode == 1
     assert state.eeprom_settings_cache == 57488
@@ -139,7 +139,7 @@ def test_periodic_comparison_rereads_current_external_rotation(tmp_path, monkeyp
         game_settings=0xE090, eeprom_settings_cache=0xE090,
         eeprom_save_path=str(path), eeprom_write_timer=1,
     ))
-    eeprom.eeprom_save_settings(state)
+    eeprom.eeprom_write(state)
     data = json.loads(path.read_text())
     data["rotation"]["maze_number"] = 25
     path.write_text(json.dumps(data))
@@ -161,12 +161,12 @@ def test_read_only_policy_never_writes_and_does_not_freeze_timer(tmp_path, exist
         GameState(eeprom_save_path=str(path), eeprom_write_timer=2),
         policy=PersistencePolicy.READ_ONLY,
     )
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     state.game_settings = 0x2345
     eeprom.eeprom_periodic_write(state)
     assert state.eeprom_write_timer == 1
     eeprom.eeprom_periodic_write(state)
-    eeprom.eeprom_save_settings(state)
+    eeprom.eeprom_write(state)
     assert state.eeprom_write_timer == eeprom.EEPROM_WRITE_INTERVAL
     assert state.eeprom_settings_cache == 0x2345
     assert (path.read_bytes() if path.exists() else None) == original
@@ -183,8 +183,8 @@ def test_isolated_binding_neither_reads_nor_writes_external_image(tmp_path):
     assert {field.name: getattr(state, field.name) for field in fields(state)} == before
     assert state.eeprom_storage.read().game_settings == 0x2345
     state.game_settings = 0x2468
-    eeprom.eeprom_save_settings(state)
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_write(state)
+    eeprom.eeprom_load_config(state)
     assert state.game_settings == 0x2468
     assert path.read_text() == '{"game_settings": 57488}'
 
@@ -197,7 +197,7 @@ def test_read_only_accepted_writes_are_visible_without_external_changes(tmp_path
         GameState(eeprom_save_path=str(path), eeprom_write_timer=1),
         policy=PersistencePolicy.READ_ONLY,
     )
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     state.game_settings = 0x2345
     state.maze_number = 25
     eeprom.eeprom_periodic_write(state)
@@ -211,7 +211,7 @@ def test_read_only_accepted_writes_are_visible_without_external_changes(tmp_path
     assert written == [], "the accepted image must satisfy subsequent comparisons"
     state.game_settings = 0
     state.maze_number = 99
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     assert state.game_settings == 0x2345
     assert state.maze_number == 25
     assert path.read_text() == original
@@ -226,7 +226,7 @@ def test_disabled_legacy_configuration_selects_host_policy_not_timer_policy(tmp_
         eeprom_write_timer=2,
     ))
     assert state.eeprom_storage.policy is PersistencePolicy.READ_ONLY
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_load_config(state)
     state.game_settings = 0x2345
     eeprom.eeprom_periodic_write(state)
     assert state.eeprom_write_timer == 1
@@ -234,8 +234,8 @@ def test_disabled_legacy_configuration_selects_host_policy_not_timer_policy(tmp_
     assert state.eeprom_write_timer == eeprom.EEPROM_WRITE_INTERVAL
     assert state.eeprom_settings_cache == 0x2345
     state.game_settings = 0x2468
-    eeprom.eeprom_save_settings(state)
-    eeprom.eeprom_load_settings(state)
+    eeprom.eeprom_write(state)
+    eeprom.eeprom_load_config(state)
     assert state.game_settings == 0x2468
     assert path.read_text() == original
 

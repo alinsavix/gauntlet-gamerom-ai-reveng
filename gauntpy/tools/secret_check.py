@@ -168,7 +168,7 @@ def _editor_words(machine, state: GameState, winner: int) -> list[str]:
     player = state.players[winner]
     pairs = (
         ("cursor", machine.r8(_CURSOR + 4 * winner), player.initials_cursor & 0xFF),
-        ("velocity", machine.r16(_VELOCITY + 2 * winner), player.name_entry_velocity & 0xFFFF),
+        ("velocity", machine.r16(_VELOCITY + 2 * winner), player.name_entry_scroll_velocity & 0xFFFF),
         ("repeat delay", machine.r8(_DELAY + winner), player.name_entry_repeat_delay & 0xFF),
         ("status", machine.r8(_STATUS + winner), int(player.status) & 0xFF),
         ("global_delay_timer", machine.r16(_TIMER), state.global_delay_timer & 0xFFFF),
@@ -203,7 +203,7 @@ def name_entry_cases(winners=(0, 2), settings=(0x2000, 0), script=None) -> list[
             state.secret_player = winner
             state.secret_prev_maze, state.secret_trick_last, state.secret_trick_id = 37, 5, 0x54
             player = state.players[winner]
-            player.status = PlayerStatus.ALIVE_NEXT
+            player.status = PlayerStatus.ALIVENEXT
             machine = rom_exec.RomMachine.from_state(state, reuse=True)
             _load_secret_words(machine, state)
             machine.w8(0x904064, state.secret_trick_last)

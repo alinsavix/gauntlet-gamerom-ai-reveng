@@ -61,9 +61,9 @@ def spawn_player(state: GameState, character: int) -> int:
             obj_type=0, state=0,                       # a hero's record, type 0 as on the ROM
         )
         init_player_mob_palette(state, 0, character)
-        p.status = PlayerStatus.ALIVE_HERE
+        p.status = PlayerStatus.ALIVEHERE
         p.mob_slot = start
-        p.direction = 4                     # facing down
+        p.facing_dir = 4                     # facing down
         state.level_players_active = 1
         state.player_tile_or_tport_dest[0] = start
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..constants import MazeObjIds
+from ..constants import MazeObjIds, LFLAG2_INVIS_ALLWALLS, LFLAG4_WRAP_H, SLOT_SHOT_EXPLOSIONS
 from ..coords import hpos_x, position_field, vpos_v
 from ..playfield import pf_replace
 from ..state import GameState
@@ -21,23 +21,10 @@ _WALL_CRUMBLE_DESCS = (
 )
 
 # Effect pool (0x0D-0x10) and its two pictures.
-_EFFECT_SLOTS = range(0x0D, 0x11)
 _TPORT_EFFECT_FIRST = 0x0924
 _TPORT_EFFECT_LAST = 0x095A
 _PLAYER_IMPACT_PICTURE = 0x0EFC
 _MONSTER_IMPACT_PICTURE = 0x1C5C
-
-
-# ROM: adapter game:0x4AD76 | Lazy-import delegation to sound_play; no independent sound body in this file.
-def _sound(state: GameState, sound_id: int) -> None:
-    from .sound import sound_play
-    sound_play(state, sound_id)
-
-
-# ROM: adapter game:0x4AD4E | Lazy-import delegation to sound_speech_play; no independent speech body in this file.
-def _speech(state: GameState, speech_id: int) -> None:
-    from .sound import sound_speech_play
-    sound_speech_play(state, speech_id)
 
 
 # =============================================================================
@@ -48,7 +35,7 @@ def _speech(state: GameState, speech_id: int) -> None:
 def _claim_effect_slot(state: GameState, fallback_channel: int,
                        preserve_tport: bool) -> int | None:
     """Claim one of the four shared effect MOBs used by ROM 0x47C0E/0x47DAE."""
-    for slot in _EFFECT_SLOTS:
+    for slot in SLOT_SHOT_EXPLOSIONS:
         if state.mobs.picture[slot] == 0:
             return slot
 
@@ -91,7 +78,7 @@ def _impact_geometry(
             depth_key -= 0x20
         return _shot_slot(shooter), 0, depth_key
 
-    if not (target & 0x1F or state.level_flags_4 & 0x20):
+    if not (target & 0x1F or state.level_flags_4 & LFLAG4_WRAP_H):
         return _shot_slot(shooter), 0, target       # 0x47EE0 joins the tile path
 
     hpos_add = 0 if state.mobs.hpos[target] & 0x38 <= 8 else 0x200
@@ -243,7 +230,7 @@ def wall_crumble(state: GameState, slot: int, damage: int) -> int:
     The playfield is the only record of the damage, which is why a neighbour's
     repaint heals a wall and why nothing carries over to the next level.
     """
-    if state.level_flags_2 & 0x80:
+    if state.level_flags_2 & LFLAG2_INVIS_ALLWALLS:
         # 0x5305C-0x53098: this branch clears the four MOB words itself and leaves the
         # playfield alone: no floor is stamped, so the wall stays drawn until something
         # repaints the cell, and no random floor tile is drawn. It is not the shared
@@ -254,24 +241,24 @@ def wall_crumble(state: GameState, slot: int, damage: int) -> int:
         state.mobs.picture[slot] = 0
         return CONSUMED
 
-    from ..playfield_vram import read_tile_descriptor, write_tile_descriptor
+    from ..playfield_vram import read_tile_descriptor, pf_stamp_update
 
     words = read_tile_descriptor(state, slot)
-    if state.playfield_wallpattern >= 6:                       # 0x530C2
+    if state.wallpattern >= 6:                       # 0x530C2
         stamp = words[0] & 0x0FFF
         firsts = [record[0] for record in _WALL_CRUMBLE_DESCS]
         stage = (firsts.index(stamp) if stamp in firsts else stamp) + damage
         if stage >= len(_WALL_CRUMBLE_DESCS):                     # 0x530FA
             _wall_destroy(state, slot)
             return CONSUMED
-        write_tile_descriptor(state, slot, _WALL_CRUMBLE_DESCS[stage], 0x7000)  # 0x53124
+        pf_stamp_update(state, slot, _WALL_CRUMBLE_DESCS[stage], 0x7000)  # 0x53124
         return 0
 
     drop = damage << 12
     if drop > ((words[0] - 0x7000 + 0x2000) & 0x7000):            # 0x5313A-0x53150
         _wall_destroy(state, slot)
         return CONSUMED
-    write_tile_descriptor(state, slot, tuple((word - drop) & 0xFFFF for word in words))
+    pf_stamp_update(state, slot, tuple((word - drop) & 0xFFFF for word in words))
     return 0
 
 

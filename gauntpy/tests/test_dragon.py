@@ -1,4 +1,4 @@
-"""ROM-regression tests for WP-9 dragon state, poses, and fire."""
+"""ROM-regression tests for dragon state, poses, and fire."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from gauntpy.game.subsystems.dragon import (
     _DRAGON_FIRE_SEGMENT_TBL,
     _DRAGON_HEAD_PICS,
     _DRAGON_PATH_PROGRAMS,
-    _FIRE_H_BY_FACING,
-    _FIRE_H_BY_POSE,
-    _FIRE_V_BY_FACING,
-    _FIRE_V_BY_POSE,
+    _DRAGON_FACING_HOFFSET,
+    _DRAGON_POSE_HDELTA,
+    _DRAGON_FACING_VOFFSET,
+    _DRAGON_POSE_VDELTA,
     _DRAGON_HEAD_HDELTA,
     _DRAGON_HEAD_VDELTA,
     _ST_LOCKED,
@@ -57,7 +57,7 @@ def _place_dragon(state: GameState, primary: int = pack_slot(10, 10)) -> int:
 
 def _place_player(state: GameState, x: int, y: int) -> None:
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.health = 100
     player.mob_slot = 20
     state.mobs.hpos[20] = encode_hpos(x)
@@ -301,7 +301,7 @@ class TestPoseAndAttack:
         assert decode_vpos_at_y(state.dragon_head_vpos)[0] == \
             seg_y - _DRAGON_HEAD_VDELTA[head_index]
         assert decode_vpos_at_y(state.mobs.vpos[8])[0] == \
-            seg_y - (_FIRE_V_BY_FACING[0] + _FIRE_V_BY_POSE[pose])
+            seg_y - (_DRAGON_FACING_VOFFSET[0] + _DRAGON_POSE_VDELTA[pose])
 
     def test_fire_skips_occupied_top_channel(self):
         state = GameState()
@@ -348,7 +348,7 @@ class TestPoseAndAttack:
         assert state.dragon_state & _ST_LOCKED
 
     def test_leading_wall_blocks_target_publication_and_flame_lock(self):
-        from gauntpy.game.subsystems.dragon import _choose_move_direction
+        from gauntpy.game.subsystems.dragon import dragon_choose_move_direction
 
         state = GameState()
         primary = _place_dragon(state)
@@ -359,7 +359,7 @@ class TestPoseAndAttack:
         state.dragon_state = 0
         state.dragon_facing = 0
 
-        _choose_move_direction(state, primary)
+        dragon_choose_move_direction(state, primary)
 
         assert state.dragon_move_state & 0x0F == 4
         assert not state.dragon_state & _ST_LOCKED
@@ -584,11 +584,11 @@ class TestPoseTablesAgainstRom:
         for index in range(16):
             assert _DRAGON_FIRE_SEGMENT_TBL[index] == \
                 coderom_get_bytes(0x5D4B8 + index, 1)[0], index
-            assert _FIRE_H_BY_POSE[index] == word(0x5D4C8 + index * 2) >> 7, index
-            assert _FIRE_V_BY_POSE[index] == word(0x5D4E8 + index * 2) >> 7, index
+            assert _DRAGON_POSE_HDELTA[index] == word(0x5D4C8 + index * 2) >> 7, index
+            assert _DRAGON_POSE_VDELTA[index] == word(0x5D4E8 + index * 2) >> 7, index
         for index in range(4):
-            assert _FIRE_H_BY_FACING[index] == word(0x5D428 + index * 2) >> 7
-            assert _FIRE_V_BY_FACING[index] == word(0x5D430 + index * 2) >> 7
+            assert _DRAGON_FACING_HOFFSET[index] == word(0x5D428 + index * 2) >> 7
+            assert _DRAGON_FACING_VOFFSET[index] == word(0x5D430 + index * 2) >> 7
 
     def test_the_path_programs_are_the_rom_bytes(self):
         from gex.roms import coderom_get_bytes

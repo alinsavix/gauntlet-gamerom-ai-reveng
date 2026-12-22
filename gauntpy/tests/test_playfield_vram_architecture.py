@@ -8,7 +8,7 @@ import time
 
 from gauntpy.game.constants import MazeObjIds
 from gauntpy.game.maze import (
-    maze_floor_decor, maze_init_walls, maze_place_object, prepare_playfield_stamps, set_cell_descriptor,
+    maze_floor_decor, maze_init_walls, maze_place_object, prepare_playfield_stamps, refresh_tile_visual,
 )
 from gauntpy.game.playfield_vram import (
     EXIT_SETTLED_DESC,
@@ -17,7 +17,7 @@ from gauntpy.game.playfield_vram import (
     descriptor_indices,
     read_tile_descriptor,
     write_playfield_color,
-    write_tile_descriptor,
+    pf_stamp_update,
 )
 from gauntpy.render.playfield import playfield_cache_for_state
 from gauntpy.game.state import GameState
@@ -39,7 +39,7 @@ def test_playfield_ram_is_the_exact_column_first_hardware_table():
         6 * 64 + 15,
         7 * 64 + 15,
     )
-    write_tile_descriptor(state, (7 << 5) | 3, (1, 2, 3, 4), 0x1000)
+    pf_stamp_update(state, (7 << 5) | 3, (1, 2, 3, 4), 0x1000)
     assert read_tile_descriptor(state, (7 << 5) | 3) == (
         0x1001, 0x1002, 0x1003, 0x1004,
     )
@@ -51,10 +51,10 @@ def test_lflag1_invisible_trap_walls_preserve_floor_descriptors():
     state = GameState(level_flags=0x80)
     slot = (5 << 5) | 5
     floor = (1, 2, 3, 4)
-    write_tile_descriptor(state, slot, floor)
+    pf_stamp_update(state, slot, floor)
     state.playfield_wall_catalog[0] = (9, 9, 9, 9)
 
-    set_cell_descriptor(state, slot, int(MazeObjIds.WALL_TRAPCYC1))
+    refresh_tile_visual(state, slot, int(MazeObjIds.WALL_TRAPCYC1))
 
     assert not maze_module._wall_is_visible(
         state, int(MazeObjIds.WALL_TRAPCYC1),
@@ -71,10 +71,10 @@ def test_lflag2_invisible_all_walls_preserves_floor_descriptors():
     state = GameState(level_flags_2=0x80)
     slot = (5 << 5) | 5
     floor = (1, 2, 3, 4)
-    write_tile_descriptor(state, slot, floor)
+    pf_stamp_update(state, slot, floor)
     state.playfield_wall_catalog[0] = (9, 9, 9, 9)
 
-    set_cell_descriptor(state, slot, int(MazeObjIds.WALL_REGULAR))
+    refresh_tile_visual(state, slot, int(MazeObjIds.WALL_REGULAR))
 
     assert not maze_module._wall_is_visible(
         state, int(MazeObjIds.WALL_REGULAR),
@@ -151,7 +151,7 @@ def test_renderer_changes_from_vram_with_unchanged_records(monkeypatch):
 
     slot = (8 << 5) | 8
     old = read_tile_descriptor(state, slot)
-    write_tile_descriptor(
+    pf_stamp_update(
         state, slot, tuple((word & 0xF000) | ((word + 1) & 0x0FFF) for word in old),
     )
     second = playfield_cache_for_state(state, first)
@@ -235,7 +235,7 @@ def test_descriptor_change_restamps_only_changed_tiles(monkeypatch):
     initial_decode_calls = len(decode_calls)
     slot = (8 << 5) | 8
     old = read_tile_descriptor(state, slot)
-    write_tile_descriptor(
+    pf_stamp_update(
         state, slot, tuple((word + 1) & 0x0FFF for word in old),
     )
     fresh = playfield_cache_for_state(state, None)
@@ -261,11 +261,11 @@ def test_descriptor_palette_fields_match_the_hardware_banks():
     state.playfield_floor_descriptors[64] = (1, 2, 3, 4)
     state.playfield_forcefield_catalog[0] = (0x4005,) * 4
 
-    set_cell_descriptor(state, 64, int(MazeObjIds.TILE_TRAP1))
+    refresh_tile_visual(state, 64, int(MazeObjIds.TILE_TRAP1))
     assert read_tile_descriptor(state, 64) == (0x1001, 0x1002, 0x1003, 0x1004)
-    set_cell_descriptor(state, 64, int(MazeObjIds.TILE_STUN))
+    refresh_tile_visual(state, 64, int(MazeObjIds.TILE_STUN))
     assert read_tile_descriptor(state, 64) == (0x2001, 0x2002, 0x2003, 0x2004)
-    set_cell_descriptor(state, 64, int(MazeObjIds.FORCEFIELDHUB))
+    refresh_tile_visual(state, 64, int(MazeObjIds.FORCEFIELDHUB))
     assert read_tile_descriptor(state, 64) == (0x4005,) * 4
 
 
@@ -279,13 +279,13 @@ def test_descriptor_stays_committed_until_a_real_restamp_then_rerolls():
         ) * 4
     trap_slot = (3 << 5) | 3
     destruct_slot = (3 << 5) | 4
-    write_tile_descriptor(state, trap_slot, committed)
-    write_tile_descriptor(state, destruct_slot, damaged)
+    pf_stamp_update(state, trap_slot, committed)
+    pf_stamp_update(state, destruct_slot, damaged)
 
     assert read_tile_descriptor(state, trap_slot) == committed
     assert read_tile_descriptor(state, destruct_slot) == damaged
 
-    set_cell_descriptor(
+    refresh_tile_visual(
         state, (4 << 5) | 3, int(MazeObjIds.TILE_FLOOR),
     )
 
@@ -311,7 +311,7 @@ def test_live_random_wall_draw_uses_state_rng_at_the_write(monkeypatch):
     state = GameState()
     state.rng = RecordingRng()
     state.ptr_maze_data = bytes(11)
-    state.playfield_wallpattern = 7
+    state.wallpattern = 7
     monkeypatch.setattr(
         maze_module, "wall_get_stamp",
         lambda _pattern, _adjacency, _color, rand: (
@@ -321,7 +321,7 @@ def test_live_random_wall_draw_uses_state_rng_at_the_write(monkeypatch):
     )
     slot = (5 << 5) | 5
 
-    set_cell_descriptor(state, slot, int(MazeObjIds.WALL_RANDOM))
+    refresh_tile_visual(state, slot, int(MazeObjIds.WALL_RANDOM))
 
     assert state.rng.bounds.count(6) == 1
     assert read_tile_descriptor(state, slot) == (
@@ -344,7 +344,7 @@ def test_initial_floor_and_random_wall_writes_use_state_rng(monkeypatch):
         numbers = (0x101, 0x102, 0x103, 0x104)
 
     wall_slot = (5 << 5) | 5
-    state = GameState(ptr_maze_data=bytes(11), playfield_wallpattern=7)
+    state = GameState(ptr_maze_data=bytes(11), wallpattern=7)
     maze_place_object(state, wall_slot, MazeObjIds.WALL_RANDOM, 1)
     state.rng = RecordingRng()
     monkeypatch.setattr(
@@ -399,7 +399,7 @@ def test_initial_descriptor_decision_is_object_aware_and_draws_once(monkeypatch)
         (7, 5): int(MazeObjIds.PLAYERSTART),
         (8, 5): int(MazeObjIds.WALL_RANDOM),
     }
-    state = GameState(ptr_maze_data=bytes(11), playfield_wallpattern=7)
+    state = GameState(ptr_maze_data=bytes(11), wallpattern=7)
     for (col, row), object_type in objects.items():
         maze_place_object(state, (row << 5) | col, object_type, 1)
     state.rng = RecordingRng()
@@ -436,9 +436,9 @@ def test_live_wall_refresh_updates_the_wrapped_adjacency_ring():
     for variation in range(4):
         state.playfield_floor_catalog[(4, variation)] = (1, 1, 1, 1)
         state.playfield_floor_catalog[(0, variation)] = (2, 2, 2, 2)
-    write_tile_descriptor(state, wrapped_floor, (1, 1, 1, 1))
+    pf_stamp_update(state, wrapped_floor, (1, 1, 1, 1))
 
-    set_cell_descriptor(state, wall, int(MazeObjIds.TILE_FLOOR))
+    refresh_tile_visual(state, wall, int(MazeObjIds.TILE_FLOOR))
 
     assert read_tile_descriptor(state, wrapped_floor) == (2, 2, 2, 2)
 
@@ -474,9 +474,9 @@ def test_all_floor_live_refresh_draws_center_then_exact_three_neighbors():
 
     center = (5 << 5) | 5
     untouched_north_west = (4 << 5) | 4
-    write_tile_descriptor(state, untouched_north_west, (99,) * 4)
+    pf_stamp_update(state, untouched_north_west, (99,) * 4)
 
-    set_cell_descriptor(state, center, int(MazeObjIds.TILE_FLOOR))
+    refresh_tile_visual(state, center, int(MazeObjIds.TILE_FLOOR))
 
     assert state.rng.bounds == [4, 4, 4, 4]
     assert [
@@ -514,7 +514,7 @@ def test_live_refresh_visits_walls_and_door_routines_in_rom_order(monkeypatch):
     writes = []
     door_refreshes = []
     monkeypatch.setattr(
-        maze_module, "write_tile_descriptor",
+        maze_module, "pf_stamp_update",
         lambda _state, slot, _descriptor, *args: writes.append(slot),
     )
     monkeypatch.setattr(
@@ -522,7 +522,7 @@ def test_live_refresh_visits_walls_and_door_routines_in_rom_order(monkeypatch):
         lambda _state, slot: door_refreshes.append(slot),
     )
 
-    set_cell_descriptor(state, center, int(MazeObjIds.TILE_FLOOR))
+    refresh_tile_visual(state, center, int(MazeObjIds.TILE_FLOOR))
 
     assert writes == [center, *neighbors]
     assert door_refreshes == [

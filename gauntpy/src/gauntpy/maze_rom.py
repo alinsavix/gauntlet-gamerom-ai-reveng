@@ -12,9 +12,7 @@ from __future__ import annotations
 import struct
 from typing import NamedTuple
 
-from gex.constants import (
-    LFLAG4_TRAPS_LOCAL, LFLAG4_WRAP_H, LFLAG4_WRAP_V, MAX_MAZE_NUM,
-)
+from gex.constants import MAX_MAZE_NUM
 from gex.floor import floor_get_stamp
 from gex.objparams import (
     PICTURE_MARKER, base_picture, hpos_correction, hsize_tier, vpos_offset,
@@ -23,9 +21,7 @@ from gex.palettes import (
     FLOOR_PALETTES, SHRUB_FLOOR_COLOR_NUMS, SHRUB_PALETTE_DEFAULT, WALL_PALETTES,
 )
 from gex.rand import SeededRandom
-from gex.roms import (
-    GexError, coderom_get_bytes, slapstic_read_bytes,
-)
+from gex.roms import GexError, coderom_get_bytes, slapstic_read_bytes
 from gex.wall import ff_get_stamp, wall_get_destructable_stamp, wall_get_stamp
 
 

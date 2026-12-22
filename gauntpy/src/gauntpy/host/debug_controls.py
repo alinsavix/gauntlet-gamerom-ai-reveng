@@ -15,7 +15,7 @@ def debug_add_key(state: GameState, player_index: int) -> bool:
     if not player.active:
         return False
     player.keysnum = (player.keysnum + 1) & 0xFF
-    from ..game.subsystems.player_lifecycle import player_inv_update
+    from ..game.subsystems.score import player_inv_update
 
     player_inv_update(state, player_index)
     return True
@@ -30,7 +30,7 @@ def debug_add_potion(state: GameState, player_index: int) -> bool:
     if not player.active:
         return False
     player.potionsnum = (player.potionsnum + 1) & 0xFF
-    from ..game.subsystems.player_lifecycle import player_inv_update
+    from ..game.subsystems.score import player_inv_update
 
     player_inv_update(state, player_index)
     return True
@@ -48,7 +48,7 @@ def debug_enable_secret_room(state: GameState) -> bool:
     if in_bonus_room(state):
         return False
     if not any(
-        player.status == int(PlayerStatus.ALIVE_HERE)
+        player.status == int(PlayerStatus.ALIVEHERE)
         for player in state.players
     ):
         return False
@@ -84,7 +84,7 @@ def debug_force_secret_room(state: GameState, player_index: int) -> bool:
     # six (show_level_start_screen 0x44DCA).
     if state.levelnum_current < 6:
         return False
-    if state.players[player_index].status != int(PlayerStatus.ALIVE_HERE):
+    if state.players[player_index].status != int(PlayerStatus.ALIVEHERE):
         return False
     # Disable ordinary objective producers so another player cannot replace the
     # explicitly selected winner before the last exit dissolve completes.
@@ -118,8 +118,8 @@ def debug_skip_level(state: GameState) -> bool:
         index for index, player in enumerate(state.players)
         if (
             player.status in (
-                int(PlayerStatus.ALIVE_HERE),
-                int(PlayerStatus.ALIVE_NEXT),
+                int(PlayerStatus.ALIVEHERE),
+                int(PlayerStatus.ALIVENEXT),
             )
             or player.status == int(PlayerStatus.EXITING)
         )
@@ -145,7 +145,7 @@ def debug_skip_level(state: GameState) -> bool:
 
     for index in survivors:
         player = state.players[index]
-        player.status = int(PlayerStatus.ALIVE_NEXT)
+        player.status = int(PlayerStatus.ALIVENEXT)
 
     advance_level_countdowns(state)
     if was_bonus_room:

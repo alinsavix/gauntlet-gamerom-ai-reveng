@@ -35,6 +35,29 @@ _SCHEMA_1_RETIRED_FIELDS = {
     # the same. An old dump's maze becomes the header it was read from.
     "maze", "pickup_config_maze",
 }
+#: Names changed in S-313 to the ones doc/05 gives the same RAM: what a dump made before then calls each.
+_SCHEMA_1_RENAMED_FIELDS = {
+    "playfield_floorpattern": "floorpattern",
+    "playfield_wallpattern": "wallpattern",
+    "playfield_floorcolor": "floorcolor",
+    "playfield_wallcolor": "wallcolor",
+    "dialog_pos_ptr": "ptr_dialog_pos",
+    "demo_timers": "demo_timer",
+    "thief_tport_timer": "tport_frame_counter",
+    "thief_tport_dest": "tport_transition_mob",
+    "thief_stolen_item": "thief_anim_counter",
+    "player_tport_saved_picture": "tport_saved_picture",
+    "player_repulse_timer": "repulse_timer",
+    "player_dizzy_timer": "dizzy_timer",
+    "player_invis_timer": "invis_timer",
+}
+_SCHEMA_1_RENAMED_PLAYER_FIELDS = {
+    "direction": "facing_dir",
+    "name_entry_velocity": "name_entry_scroll_velocity",
+    "cumulative_damage": "damage_total",
+    "score_per_coin": "scorepercoin",
+    "coin_count": "coincount",
+}
 DEFAULT_STATE_DUMP_DIR = Path(__file__).resolve().parents[3] / "traces" / "state-dumps"
 _SCHEMA_1_ADDED_FIELDS = {
     "hurt_speech_timer",
@@ -44,9 +67,9 @@ _SCHEMA_1_ADDED_FIELDS = {
     "dialog_once_flags",
     "vblank_hscroll_word",
     "ptr_maze_data",
-    "playfield_floorcolor",
-    "playfield_wallcolor",
-    "playfield_floorpattern",
+    "floorcolor",
+    "wallcolor",
+    "floorpattern",
 }
 
 
@@ -249,6 +272,14 @@ def _restore_bytes(value: object) -> bytes | None:
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
+def _rename_fields(serialized: dict, names: dict[str, str]) -> None:
+    """Give the fields of an older dump the names they have now."""
+    for old, new in names.items():
+        if old in serialized:
+            serialized[new] = serialized.pop(old)
+
+
+# ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
 def _convert_decoded_maze(serialized: dict, maze: object) -> None:
     """Fill the maze's header fields from the decoded maze that older dumps held instead."""
     header = None
@@ -261,9 +292,9 @@ def _convert_decoded_maze(serialized: dict, maze: object) -> None:
                      maze["floorcolor"] << 4 | maze["wallcolor"], 0, 0, 0, 0])
         )
     serialized["ptr_maze_data"] = None if header is None else {"encoding": "hex", "data": header.hex()}
-    serialized["playfield_floorpattern"] = maze["floorpattern"] if maze else 0
-    serialized["playfield_floorcolor"] = maze["floorcolor"] if maze else 0
-    serialized["playfield_wallcolor"] = maze["wallcolor"] if maze else 0
+    serialized["floorpattern"] = maze["floorpattern"] if maze else 0
+    serialized["floorcolor"] = maze["floorcolor"] if maze else 0
+    serialized["wallcolor"] = maze["wallcolor"] if maze else 0
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
@@ -281,6 +312,7 @@ def game_state_from_payload(payload: object) -> GameState:
         raise StateDumpError("saved state has no GameState object")
     state = GameState()
     expected = {field.name for field in fields(state)}
+    _rename_fields(serialized, _SCHEMA_1_RENAMED_FIELDS)
     if "ptr_maze_data" not in serialized:
         _convert_decoded_maze(serialized, serialized.get("maze"))
     for name in _SCHEMA_1_RETIRED_FIELDS:
@@ -315,9 +347,10 @@ def game_state_from_payload(payload: object) -> GameState:
     if isinstance(players, list):
         for player in players:
             if isinstance(player, dict):
+                _rename_fields(player, _SCHEMA_1_RENAMED_PLAYER_FIELDS)
                 if "damage_sample_count" not in player:
                     player["damage_sample_count"] = 0
-                    player["cumulative_damage"] = 0
+                    player["damage_total"] = 0
 
     for field in fields(state):
         name = field.name
@@ -365,10 +398,7 @@ def game_state_from_payload(payload: object) -> GameState:
     # persistence backward when its captured timer next expires.
     state.eeprom_persistence_enabled = False
     if "synthetic_scenario" in payload:
-        from ..custom_scenario import (
-            SyntheticScenarioError,
-            restore_synthetic_runtime,
-        )
+        from ..custom_scenario import SyntheticScenarioError, restore_synthetic_runtime
 
         try:
             restore_synthetic_runtime(state, payload["synthetic_scenario"])

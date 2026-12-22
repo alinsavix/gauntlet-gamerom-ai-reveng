@@ -2,27 +2,24 @@
 
 from __future__ import annotations
 
-from ..constants import FIRST_PLAYABLE_SLOT, SLOT_TPORT_ANIMS, MazeObjIds
+from ..constants import FIRST_PLAYABLE_SLOT, SLOT_TPORT_ANIMS, MazeObjIds, PlayerPower
 from ..coords import POS_SHIFT, native_v, position_field
 from ..low_ram import rom_object_type
 from ..state import NUM_PLAYERS, GameState
-from .sound import sound_play as _sound_play
+from ..words import signed_word
+from .sound import sound_play
 from .player_data import (
-    _PLAYER_OFFSCREEN as _PLAYER_OFFSCREEN,
-    _POWER_TRANSPORT as _POWER_TRANSPORT,
-    _PROBE_OVERLAP as _PROBE_OVERLAP,
-    _SHOT_PALETTE_BASE as _SHOT_PALETTE_BASE,
-    _WALL_PICTURE as _WALL_PICTURE,
+    _PLAYER_OFFSCREEN, _PROBE_OVERLAP,
+    _SHOT_PALETTE_BASE, _WALL_PICTURE,
+    JOYSTICK_NIBBLE_TO_DIRECTION,
 )
+from .secret_rooms import TRICK_TRANSPORT1, TRICK_TRANSPORT2
+from .score import dialog_first_encounter
 
 # The transporter arrival sparkle's picture, ROM 0x578F2, installed by
 # handle_tport (0x47D3E) on the per-player animation channel.
 _TPORT_ARRIVAL_PICTURE = 0x1DCF
 _DIALOG_TRANSPORTER = 0x01000000    # record 24, 0x50840
-#: 0x50C30/0x50C42 -- the two "try transportability" objectives, decided on the
-#: spot when the transporter drops the player beside acid (1) or death (2).
-_TRICK_TRANSPORT1 = 1
-_TRICK_TRANSPORT2 = 2
 #: 0x5027E/0x509E4 -- visit every transporter; progress is a pad bitmask.
 _TRICK_VISIT_TPORTS = 0x56
 
@@ -132,10 +129,7 @@ def nearby_mob_clearance_test(state: GameState, slot: int,
     a plain difference of the two unsigned words (0x50DD2-0x50DEE), so a hero
     across the vertical seam is never close, however near it stands.
     """
-    from .player_movement import (
-        _DIRECTION_COLUMN_DELTA as _DIRECTION_COLUMN_DELTA,
-        _DIRECTION_ROW_DELTA as _DIRECTION_ROW_DELTA,
-    )
+    from .player_movement import _DIRECTION_COLUMN_DELTA, _DIRECTION_ROW_DELTA
 
     ref_h = ((((slot & 0x1F) * 16 - 4) << POS_SHIFT)) & 0xFFFF   # 0x50D2E
     ref_v = (native_v(((slot >> 5) & 0x1F) * 16) << POS_SHIFT) & 0xFFFF  # 0x50D42
@@ -202,7 +196,6 @@ def _landing_cell(state: GameState, destination: int) -> int:
     above; ``tport_player_move`` deals with what is really there.
     """
     from .player_movement import _DIRECTION_COLUMN_DELTA, _DIRECTION_ROW_DELTA
-    from .shot_state import _s16
 
     centre_h = ((state.scroll_x + 0x68) << 11) - 0x200            # 0x5053A-0x5054A
     centre_v = (((state.scroll_y + 0x6C) & 0x1F0) ^ 0x1F0) << 7   # 0x50550-0x50568
@@ -210,8 +203,8 @@ def _landing_cell(state: GameState, destination: int) -> int:
     furthest = 0
     landing = 0
     for direction in _DIAGONALS:
-        a1 = abs(_s16(a1 - centre_h))                             # 0x505AC-0x505C0
-        a4 = abs(_s16(a4 - centre_v))                             # 0x505C2-0x505D6
+        a1 = abs(signed_word(a1 - centre_h))                             # 0x505AC-0x505C0
+        a4 = abs(signed_word(a4 - centre_v))                             # 0x505C2-0x505D6
         if a1 + a4 > furthest:                                    # 0x505E0
             furthest = a1 + a4
             landing = (
@@ -255,25 +248,22 @@ def player_tport(state: GameState, player_index: int,
          fewer clear cells than that aborts with 0 (0x504EC);
       8. otherwise ``handle_tport`` spawns the arrival sparkle, the phase/type
          words are armed, sound 0x28 plays, and the landing cell is stored in
-         ``player_tile_or_tport_dest[p]`` (0x904BD8 -- WP-13's
-         ``player_tile_or_tport_dest``).
+         ``player_tile_or_tport_dest[p]`` (0x904BD8).
 
     Port note: the ROM hands the motion to the per-frame transition machine and
     so does this port.  ``player_tport`` is purely the producer -- it picks the
-    pad and the landing cell, arms the phase, and returns.  WP-14's
-    ``main_score_update`` part 2 then runs the milestones and this file's
+    pad and the landing cell, arms the phase, and returns.  ``main_score_update`` part 2
+    (score.py) then runs the milestones and this file's
     ``tport_player_move`` performs the relocation at step 0x0B.
     """
-    from .player_movement import (
-        _direction_neighbor as _direction_neighbor,
-    )
+    from .player_movement import _direction_neighbor
 
     player = state.players[player_index]
     source = tile_mob_slot
 
     state.player_tport_route_state[player_index] = source        # 0x5023E
 
-    powers_gate = bool(player.powers & _POWER_TRANSPORT)         # 0x50252
+    powers_gate = bool(player.powers & PlayerPower.TRANSPORT)         # 0x50252
     if not powers_gate and state.secret_trick_id == 0x56:        # 0x5025E
         pads = _tport_pos_table(state)
         if source in pads:
@@ -333,7 +323,7 @@ def player_tport(state: GameState, player_index: int,
     if len(clear_cells) < required:                              # 0x504E8
         return 0
 
-    _sound_play(state, 0x28)                                      # 0x50534
+    sound_play(state, 0x28)                                      # 0x50534
 
     landing = _landing_cell(state, destination)
 
@@ -351,8 +341,8 @@ def _tport_visit_pad(state: GameState, player_index: int, pad_slot: int) -> None
 
     Trick 0x56 wants a player to have stood on every pad on the level, so its
     progress byte is a *bitmask* of pad indices rather than a count.  That is
-    neither of WP-15's two hook shapes, so the OR stays here; the guard is the
-    same ``secret_trick_id`` compare the API applies.
+    neither ``secret_trick_progress`` nor ``secret_trick_set``, so the OR is here,
+    behind the same ``secret_trick_id`` compare.
     """
     if state.secret_trick_id != _TRICK_VISIT_TPORTS:
         return
@@ -446,9 +436,9 @@ def _tport_landing_trick(state: GameState, player_index: int,
     """
     trick = state.secret_trick_id
     obj_type = state.mobs.obj_type(slot)
-    if trick == _TRICK_TRANSPORT1 and obj_type == int(MazeObjIds.MONST_ACID):
+    if trick == TRICK_TRANSPORT1 and obj_type == int(MazeObjIds.MONST_ACID):
         state.secret_player = player_index
-    elif trick == _TRICK_TRANSPORT2 and obj_type == int(MazeObjIds.MONST_DEATH):
+    elif trick == TRICK_TRANSPORT2 and obj_type == int(MazeObjIds.MONST_DEATH):
         state.secret_player = player_index
 
 
@@ -463,13 +453,10 @@ def corner_squeeze_geometry(state: GameState, packed_slot: int, player_index: in
     dissolves, slides through the corner and re-forms over the transition's own
     frames rather than jumping.  Returns -2 on success, 0 when the shape blocks.
     """
-    from .player_movement import (
-        _JOYSTICK_NIBBLE_TO_DIRECTION,
-        _direction_neighbor as _direction_neighbor,
-    )
+    from .player_movement import _direction_neighbor
 
     # 0x4FEE8 reads the raw stick, not the move's word, which may hold a shove too.
-    direction = _JOYSTICK_NIBBLE_TO_DIRECTION[state.player_input_raw[player_index] >> 4 & 0x0F]
+    direction = JOYSTICK_NIBBLE_TO_DIRECTION[state.player_input_raw[player_index] >> 4 & 0x0F]
     if direction == 8:
         return 0
     state.player_tport_route_state[player_index] = packed_slot  # 0x4FEDA
@@ -512,7 +499,7 @@ def corner_squeeze_geometry(state: GameState, packed_slot: int, player_index: in
                 and state.player_tport_phase[other] >= 0):
             return 0
 
-    _sound_play(state, 0x28)
+    sound_play(state, 0x28)
     # 0x5015C clears the destination-pad word for a corner squeeze.  The zero is
     # significant at 0x50788: it enables the pf_replace path that can erase a
     # normal wall at the selected landing cell.
@@ -545,7 +532,7 @@ def tport_transition_arm(state: GameState, player_index: int,
 
     **Nothing moves here.**  The save, the move, the restore and the teardown
     are milestones 5, 0x0B, 0x10 and >0x16 of that counter, one every other
-    frame, and WP-14's part 2 drives all four.
+    frame, and ``main_score_update`` part 2 drives all four.
     """
     state.player_tport_type[player_index] = destination_pad      # 0x5051A
     state.player_tile_or_tport_dest[player_index] = landing_cell           # 0x50606
@@ -559,7 +546,7 @@ def tport_player_move(state: GameState, player_index: int) -> None:
 
     Part 2 reaches this step at 0x47324, between the picture save at 0x50616
     and the restore at 0x50B88, so the hero is invisible for exactly the frames
-    it is being relocated.  WP-14 owns the counter and the two picture helpers;
+    it is being relocated.  score.py owns the counter and the two picture helpers;
     the *position* is this file's, so the milestone is watched here rather than
     called back into.
 
@@ -568,14 +555,9 @@ def tport_player_move(state: GameState, player_index: int) -> None:
     direction, or a random one with the stick centred (0x506BC-0x506F6). If nothing is
     usable the hero stays put and the arrival sparkle plays where they stand (0x50A82).
     """
-    from .player_items import (
-        _dialog as _dialog,
-    )
     from .player_movement import (
-        _DIRECTION_COLUMN_DELTA,
-        _DIRECTION_ROW_DELTA,
-        _JOYSTICK_NIBBLE_TO_DIRECTION,
-        _move_player_to_slot as _move_player_to_slot,
+        _DIRECTION_COLUMN_DELTA, _DIRECTION_ROW_DELTA,
+        _move_player_to_slot,
     )
     from .player_input import player_joystick_word
     from ..playfield import pf_replace
@@ -589,7 +571,7 @@ def tport_player_move(state: GameState, player_index: int) -> None:
         attempts = 8                                              # 0x506BC
         stick = player_joystick_word(state, player_index) & 0xF0
         if stick != 0xF0:
-            direction = _JOYSTICK_NIBBLE_TO_DIRECTION[stick >> 4]  # 0x506F0
+            direction = JOYSTICK_NIBBLE_TO_DIRECTION[stick >> 4]  # 0x506F0
         elif destination_pad == state.player_tport_route_state[player_index]:
             stay = True                                           # 0x506D4
         else:
@@ -634,7 +616,7 @@ def tport_player_move(state: GameState, player_index: int) -> None:
     if landing is not None:                                       # 0x50A82 is the arm after it
         if destination_pad:
             state.player_tile_or_tport_dest[player_index] = landing   # 0x5083C
-            _dialog(state, player_index, _DIALOG_TRANSPORTER)  # 0x50840-0x5084C
+            dialog_first_encounter(state, player_index, _DIALOG_TRANSPORTER)  # 0x50840-0x5084C
         # The thief hears of the jump before the hero's record moves.
         if player_index == state.thief_victim:                # 0x50852 / 0x5088C
             from .thief import thief_track_victim_move, tport_route_connect
@@ -665,7 +647,7 @@ def tport_player_move(state: GameState, player_index: int) -> None:
     here = player.mob_slot                                        # 0x50A82: nowhere to land
     state.player_tile_or_tport_dest[player_index] = here
     if destination_pad:
-        _dialog(state, player_index, _DIALOG_TRANSPORTER)         # 0x50AAA
+        dialog_first_encounter(state, player_index, _DIALOG_TRANSPORTER)         # 0x50AAA
     handle_tport(state, here, player_index)                       # 0x50ABE
     if player_index == state.thief_victim:
         state.thief_victim_pos = here                             # 0x50ACE
@@ -676,7 +658,7 @@ def squeeze_through_check(state: GameState, candidate_slot: int,
                           current_slot: int, player_index: int) -> int:
     """0x42744 -- gate and dispatch invulnerable corner squeezing."""
     player = state.players[player_index]
-    if not (player.powers & _POWER_TRANSPORT):
+    if not (player.powers & PlayerPower.TRANSPORT):
         return 0
     if state.movement_type == 0:
         return 0

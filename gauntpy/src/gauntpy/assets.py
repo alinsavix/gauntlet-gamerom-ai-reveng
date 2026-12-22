@@ -20,7 +20,7 @@ directly:
    when the ROMs aren't set up -- this is the first thing anyone who clones
    the repo and tries to run gauntpy will hit.
 
-Reference: ``PLAN.md`` §6 WP-1; ``python-gex/README.md``;
+Reference: ``python-gex/README.md``;
 ``python-gex/src/gex/{roms,render,palettes,monsters}.py``;
 ``doc/05_data_reference.md`` §7 (monster animation pointer tables).
 

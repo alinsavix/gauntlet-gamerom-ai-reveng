@@ -1,15 +1,9 @@
-"""Worked examples of the ``tests/contracts.py`` helper -- WP-21 §1.
+"""Worked examples of the ``tests/contracts.py`` helper.
 
-Most of ``doc/generated/*.csv`` documents a table or function contract that
-belongs to a work package which has not landed yet (WP-5 through WP-17), so
-there is nothing in the tree to check most of them against. These two tests
-exercise the generic helper against what actually exists today:
+Two tables transcribed into Python, each checked against its CSV:
 
-1. WP-18 (sound) *has* landed -- ``subsystems/sound.py`` transcribes three
-   named command IDs from ``refs/soundcmds.csv``. That is a real "table
-   transcribed into Python, checked against its documented CSV row" case,
-   the shape sub-deliverable 1 asks every future package to add for its own
-   tables.
+1. The three named command IDs ``subsystems/sound.py`` takes from
+   ``refs/soundcmds.csv``.
 2. ``mainloop.py``'s call order is already covered by ``test_mainloop.py``,
    but only its *order* -- not the ROM address comment beside each call. This
    checks the addresses against ``main_loop_contracts.csv``'s ``target``
@@ -48,9 +42,9 @@ requires_soundcmds_csv = pytest.mark.skipif(
 )
 
 
-# --- 1. WP-18's sound command IDs against refs/soundcmds.csv ----------------
+# --- 1. sound.py's sound command IDs against refs/soundcmds.csv ----------------
 #
-# refs/soundcmds.csv is the catalog PLAN.md §"WP-18" cites, and the one
+# refs/soundcmds.csv is the one
 # subsystems/sound.py's own module docstring names as authoritative: it
 # carries the corrected CONTROL labels for 0x00/0x06/0x07 from the 2026-08-12
 # MAME trace pass (doc/08_known_issues.md). doc/generated/soundcmds.csv is
@@ -74,11 +68,7 @@ def test_soundcmds_catalog_is_the_documented_shape():
 
 @requires_soundcmds_csv
 def test_sound_command_constants_match_their_contract_row():
-    """The three IDs WP-18 actually transcribed, checked row-for-row.
-
-    This is the pattern every future package inherits: transcribe a table
-    (however small) into Python, then diff it against its CSV contract with
-    one call instead of one assertion per row.
+    """The three IDs sound.py transcribes, checked row-for-row.
     """
     rows = load_contract_csv(SOUNDCMDS_CSV)
     expected_subsystem = contract_map(rows, key_col="Sound Id", value_col="Subsystem", key_fn=parse_int)

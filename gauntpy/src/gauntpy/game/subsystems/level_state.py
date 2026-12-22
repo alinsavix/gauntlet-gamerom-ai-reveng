@@ -2,27 +2,26 @@
 
 from __future__ import annotations
 
-from ..constants import PlayerStatus
+from ..constants import PlayerStatus, MAZENUM_SECRET_1, MAZENUM_TREASURE_FIRST
 from ..state import GameState
-from .level_data import _SECRET_MAZE_FIRST, _TREASURE_MAZE_FIRST
 
 
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
 
-# ROM: direct game:0x4D900 | Counts exactly statuses 1, 2, 8 and 0x10, unlike GameState's ALIVE_HERE-only convenience properties.
+# ROM: direct game:0x4D900 | Counts exactly statuses 1, 2, 8 and 0x10, unlike GameState's ALIVEHERE-only convenience properties.
 def player_activecount(state: GameState) -> int:
     """0x4D900 ``player_activecount`` -- players with status 1, 2, 8 or 0x10.
 
     Reference: doc/04_game_subsystems.md §16; PlayerStatus values 1/2/8/0x10
-    = ALIVE_HERE / ALIVE_NEXT / EXITING / SELECTING.
+    = ALIVEHERE / ALIVENEXT / EXITING / SELECT.
     """
     active_statuses = (
-        int(PlayerStatus.ALIVE_HERE),
-        int(PlayerStatus.ALIVE_NEXT),
+        int(PlayerStatus.ALIVEHERE),
+        int(PlayerStatus.ALIVENEXT),
         int(PlayerStatus.EXITING),
-        int(PlayerStatus.SELECTING),
+        int(PlayerStatus.SELECT),
     )
     return sum(1 for p in state.players if p.status in active_statuses)
 
@@ -34,11 +33,11 @@ def in_bonus_room(state: GameState) -> bool:
     This is the ROM's own test, ``cmpi.w #0x68,mazenum_current`` followed by a
     carry-clear branch, used at 0x4D2D0, 0x4A756, 0x52DBA and 0x52E56.
     """
-    return state.mazenum_current >= _TREASURE_MAZE_FIRST
+    return state.mazenum_current >= MAZENUM_TREASURE_FIRST
 
 
 # ROM: part game:0x4800C,game:0x438AE,game:0x4D476 | Parameterized shared inline maze>=115 predicate from startup, setup and bonus branches; not an entry at any cited comparison instruction.
 def in_secret_room(state: GameState) -> bool:
     """True in a secret room (maze 115 or 116) -- ``cmpi.w #0x73`` at 0x48232,
     0x43916, 0x4D496, 0x4D544 and 0x4D8CA."""
-    return state.mazenum_current >= _SECRET_MAZE_FIRST
+    return state.mazenum_current >= MAZENUM_SECRET_1

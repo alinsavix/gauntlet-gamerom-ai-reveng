@@ -1,6 +1,6 @@
-"""WP-12: potion use and blast resolution.
+"""Potion use and blast resolution.
 
-Acceptance (PLAN.md §6 WP-12): all four characters x reachable object types
+What these tests hold it to: all four characters x reachable object types
 produce the documented outcome; a potion always kills Death.
 """
 
@@ -29,7 +29,7 @@ from gauntpy.game.subsystems.player_lifecycle import setup_infopanel
 def _active(state: GameState, index: int, slot: int,
             character: int = Character.WARRIOR) -> None:
     p = state.players[index]
-    p.status = PlayerStatus.ALIVE_HERE
+    p.status = PlayerStatus.ALIVEHERE
     p.character = character
     p.mob_slot = slot
     state.level_players_active += 1
@@ -127,7 +127,7 @@ class TestMagicGate:
         _camera_on(state, _FOCUS)
         state.debounce_shift_magic[1] = 0xFFFF
         state.demo_streams[1] = [8, 0xF2]  # active-low Magic, no directions
-        state.demo_timers[1] = 8
+        state.demo_timer[1] = 8
 
         main_handle_potions(state)
 

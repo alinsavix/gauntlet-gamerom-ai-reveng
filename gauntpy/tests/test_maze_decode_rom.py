@@ -78,9 +78,9 @@ def test_maze_decode_unpacks_every_maze_as_the_rom_does(mirror, wrap):
         state = GameState(game_mode=GameMode.NORMAL, levelnum_current=level, mazenum_current=maze,
                           level_flags=mirror, level_flags_4=wrap, rng=GameRandom(0x1234 + maze))
         data = gm.maze_record_read(gm.find_maze(maze))
-        state.playfield_wallpattern = data[5] & 0x0F
+        state.wallpattern = data[5] & 0x0F
         machine = _machine(state, maze)
-        machine.w16(0x904B5E, state.playfield_wallpattern)
+        machine.w16(0x904B5E, state.wallpattern)
         machine.call(0x4C1BC, _pointer(machine), count=5_000_000)
         assert machine.halted, maze
         gm.maze_decode(state, data)
@@ -98,7 +98,7 @@ def test_maze_tile_write_at_writes_a_column_as_the_rom_does(object_type, mirror,
     """0x4631C, on its own and over a record that is there already."""
     for start, count in ((0x1E5, 6), (0x3FF, 1), (0x2A0, 9)):
         state = GameState(game_mode=GameMode.NORMAL, levelnum_current=level, level_flags=mirror,
-                          playfield_wallpattern=6, rng=GameRandom(0x4321))
+                          wallpattern=6, rng=GameRandom(0x4321))
         if object_type in gm._SOLID_WALL_MARKERS | gm._TILE_MARKERS:
             gm.maze_place_object(state, start - 0x20, MazeObjIds.KEY, 1)
         machine = _machine(state)

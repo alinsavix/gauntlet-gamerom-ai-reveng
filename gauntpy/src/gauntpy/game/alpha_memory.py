@@ -9,6 +9,7 @@ from __future__ import annotations
 from .state import GameState
 
 ALPHA_COLUMNS = 64
+ALPHA_ROWS = 30
 ROUTE_FIRST_COLUMN = 42
 ROUTE_ROWS = 24
 ROUTE_ROW_BYTES = 0x80

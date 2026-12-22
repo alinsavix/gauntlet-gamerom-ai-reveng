@@ -1,10 +1,8 @@
-"""Tests for the display compositor and host shell (WP-2).
+"""Tests for the display compositor and host shell.
 
 Three tiers, mirroring ``test_assets.py``'s pattern:
 
-- **A fake asset source.** ``Framebuffer`` primitives, MOB draw-order (a
-  PLAN.md §6 WP-2 acceptance criterion -- "assert draw order matches chain
-  order"), the HUD layer, and a full ``render_frame`` smoke test all use a
+- **A fake asset source.** ``Framebuffer`` primitives, MOB draw-order, the HUD layer, and a full ``render_frame`` smoke test all use a
   ROM-free fake asset source (``_FakeAssets``) instead of a real
   ``AssetStore``, so they exercise real code paths without needing the ROMs
   gex would otherwise read.
@@ -231,7 +229,7 @@ class TestFramebuffer:
 
 
 # ---------------------------------------------------------------------------
-# MOB layer: draw order (ROM-free -- PLAN.md §6 WP-2 acceptance criterion)
+# MOB layer: draw order (ROM-free)
 # ---------------------------------------------------------------------------
 
 def test_live_mob_color_ram_changes_pixels_without_changing_mob_words():
@@ -276,7 +274,7 @@ def test_projectile_palette_12_to_15_resolves_through_player_colour_banks():
 
 class TestMobDrawOrder:
     def test_visible_mobs_yielded_in_chain_order_ascending_band(self):
-        """Chain order IS draw priority (PLAN.md §6 WP-2 step 2). The chain
+        """Chain order IS draw priority. The chain
         is sorted by vertical band, so three MOBs placed at increasing rows
         must come back out in the same order they were placed.
         """
@@ -489,7 +487,7 @@ class TestVisibleMobsCoverEverythingOnScreen:
 
     def test_a_creature_caught_between_cells_is_still_found(self):
         """A monster's pixels lead its cell by up to half a cell either way
-        (``monsters._destination_cell``'s +8px bias), so its sprite can sit a
+        (``coords.mob_cell_of``'s +8px bias), so its sprite can sit a
         band above the one its record names."""
         state = GameState()
         slot = _place(state.mobs, row=4, col=4, picture=0x200, size=3)
@@ -523,7 +521,7 @@ class TestVisibleMobsCoverEverythingOnScreen:
                        obj_type=MazeObjIds.PLAYERSTART, size=3)
         player = state.players[0]
         player.mob_slot = spawn
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
 
         walked = coords.pack_slot(20, 8)                    # 18 rows down
         state.mobs.vpos[spawn] = coords.encode_vpos_at_y(320, 3, 3)
@@ -538,8 +536,7 @@ class TestVisibleMobsCoverEverythingOnScreen:
 
     def test_the_walk_still_enters_late_and_stops_early(self):
         """The band window is widened by a fixed, documented amount, not
-        abandoned -- PLAN.md §6 WP-2 step 2's "skip MOBs outside the visible
-        bands" still holds."""
+        abandoned: MOBs outside the visible bands are still skipped."""
         from gauntpy.render.mobs import (
             BAND_SLACK_PIXELS, MAX_MOB_PIXELS, _chain_band_window,
         )
@@ -589,7 +586,7 @@ class TestSpriteKind:
             player = state.players[0]
             player.mob_slot = slot
             player.character = Character(character)
-            player.status = int(PlayerStatus.ALIVE_HERE)
+            player.status = int(PlayerStatus.ALIVEHERE)
             assert sprite_kind(state, slot) == name
 
     def test_the_thief_is_not_mistaken_for_a_hero(self):
@@ -651,7 +648,7 @@ class TestSpriteKind:
         player = state.players[0]
         player.mob_slot = slot
         player.character = Character.WIZARD
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
 
         assets = _FakeAssets()
         draw_mob_layer(Framebuffer(240, 240), state, assets, 0, 0, PLAYFIELD_VIEWPORT)
@@ -876,7 +873,7 @@ class TestHud:
 
         state = GameState(game_mode=GameMode.NORMAL)
         for player in state.players:
-            player.status = PlayerStatus.ALIVE_HERE
+            player.status = PlayerStatus.ALIVEHERE
             player.health = 750
         init_alpha_color_ram(state)
         setup_infopanel(state, -1)
@@ -897,7 +894,7 @@ class TestHud:
 
     def test_active_player_row_is_not_left_blank(self):
         state = self._state()
-        state.players[0].status = PlayerStatus.ALIVE_HERE
+        state.players[0].status = PlayerStatus.ALIVEHERE
         from gauntpy.game.subsystems.player_lifecycle import setup_infopanel
         setup_infopanel(state, 0)
         state.players[0].score = 1234
@@ -915,7 +912,7 @@ class TestHud:
 
     def test_it_label_appears_between_score_and_health_for_it_player(self):
         state = self._state()
-        state.players[0].status = PlayerStatus.ALIVE_HERE
+        state.players[0].status = PlayerStatus.ALIVEHERE
         state.frame_counter = 0
         main_score_display(state)
 
@@ -977,7 +974,7 @@ class TestHud:
 
     def test_multicolor_name_glyphs_use_all_live_alpha_palette_shades(self):
         state = self._state()
-        state.players[0].status = PlayerStatus.ALIVE_HERE
+        state.players[0].status = PlayerStatus.ALIVEHERE
         from gauntpy.game.subsystems.player_lifecycle import setup_infopanel
         setup_infopanel(state, 0)
         before = Framebuffer(336, 240)
@@ -1000,7 +997,7 @@ class TestHud:
         state = self._state()
         baseline = Framebuffer(336, 240)
         draw_hud(baseline, state, HUD_PANEL)
-        state.players[2].status = PlayerStatus.ALIVE_HERE
+        state.players[2].status = PlayerStatus.ALIVEHERE
         state.players[2].score = 7654321
         state.score_dirty[2] = 1                 # the producer's request
         state.frame_counter = 6                  # player 2, score window
@@ -1027,7 +1024,7 @@ class TestHud:
         """The panel is a latch: a score change only reaches the HUD when
         main_score_display next selects that player (frame_counter & 3)."""
         state = self._state()
-        state.players[0].status = PlayerStatus.ALIVE_HERE
+        state.players[0].status = PlayerStatus.ALIVEHERE
         state.players[0].score = 100
         state.frame_counter = 0
         main_score_display(state)
@@ -1085,7 +1082,7 @@ class TestMessageBox:
     def test_the_rom_message_lines_are_written_to_alpha_ram(self):
         state = GameState(game_mode=GameMode.NORMAL)
         dialog_first_encounter(state, 0, 1 << 3)
-        box_top = ((state.dialog_pos_ptr - 0x905000) >> 1) // score.ALPHA_ROW_STRIDE
+        box_top = ((state.ptr_dialog_pos - 0x905000) >> 1) // score.ALPHA_ROW_STRIDE
         for offset, line in enumerate(state.dialog_message, 1):
             assert _alpha_text(
                 state, state.dialog_box_column,
@@ -1102,7 +1099,7 @@ class TestMessageBox:
         vx, vy, vw, vh = PLAYFIELD_VIEWPORT
         expected_h = state.dialog_box_height * 8
         expected_w = (state.dialog_box_width + 2) * 8
-        box_top = ((state.dialog_pos_ptr - 0x905000) >> 1) // score.ALPHA_ROW_STRIDE
+        box_top = ((state.ptr_dialog_pos - 0x905000) >> 1) // score.ALPHA_ROW_STRIDE
         top = vy + box_top * 8
         left = vx + state.dialog_box_column * 8
         top_word = state.alpha_ram[
@@ -1126,7 +1123,7 @@ class TestMessageBox:
     def test_render_frame_puts_the_box_over_the_world(self):
         state = GameState(game_mode=GameMode.NORMAL)
         init_alpha_color_ram(state)
-        state.players[0].status = PlayerStatus.ALIVE_HERE
+        state.players[0].status = PlayerStatus.ALIVEHERE
         fb_plain, _ = render_frame(state, _FakeAssets())
         dialog_first_encounter(state, 0, 1 << 3)
         fb_box, _ = render_frame(state, _FakeAssets())
@@ -1346,11 +1343,11 @@ class TestTitleMobs:
         state = GameState()
         init_alpha_color_ram(state)
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = PlayerStatus.SELECTING
+        state.players[0].status = PlayerStatus.SELECT
         # player_coindrop credits health and one coin before select
         # (0x4890E-0x48962); without them the panel asks for a coin instead.
         state.players[0].health = 700
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         _write_character_select_alpha(state)
         fb = Framebuffer(336, 240)
         blank = fb.image.tobytes()
@@ -1417,11 +1414,11 @@ class TestFrontEndTextIsRomData:
 
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = PlayerStatus.SELECTING
+        state.players[0].status = PlayerStatus.SELECT
         # player_coindrop credits health and one coin before select
         # (0x4890E-0x48962); without them the panel asks for a coin instead.
         state.players[0].health = 700
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         from gauntpy.game.subsystems.player_lifecycle import setup_infopanel
 
         setup_infopanel(state, -1)          # the start screen's, 0x44F3E
@@ -1521,8 +1518,8 @@ class TestBonusScreenUsesThePerPlayerTally:
     def _bonus_state(self):
         state = GameState()
         state.level_players_active = 1
-        state.players[0].status = PlayerStatus.ALIVE_NEXT
-        state.players[0].coin_count = 1
+        state.players[0].status = PlayerStatus.ALIVENEXT
+        state.players[0].coincount = 1
         return state
 
     def test_one_row_per_player_who_collected_treasure(self):
@@ -1842,7 +1839,7 @@ class TestTheLayerNoLongerDropsEffectsAndDissolves:
 
         state = GameState()
         state.level_players_active = 1
-        state.players[0].status = int(PlayerStatus.ALIVE_HERE)
+        state.players[0].status = int(PlayerStatus.ALIVEHERE)
         source = coords.pack_slot(*self._SOURCE_CELL)
         x, y = coords.slot_to_pixels(source)
         state.mobs.create(
@@ -1944,7 +1941,7 @@ class TestTheHeroDissolveIsDrawnToTheEnd:
         player = state.players[0]
         player.mob_slot = slot
         player.character = Character(character)
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
         return state, HERO_NAMES[character]
 
     def _draw(self, character, picture, assets=None):
@@ -2050,7 +2047,7 @@ class TestAWizardRendersAsAWizard:
         player = state.players[0]
         player.mob_slot = slot
         player.character = Character(int(character))
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
         return state, slot, tile
 
     def test_core_wizard_picture_keeps_the_wizard_disambiguation(self):
@@ -2071,7 +2068,7 @@ class TestAWizardRendersAsAWizard:
         player = state.players[0]
         expected = _ANIM_TABLE_IDLE[
             int(Character.WIZARD) * 8
-            + player.direction
+            + player.facing_dir
         ]
         assert state.mobs.picture[slot] == expected
         assert sprite_kind(state, slot) == "wizard"
@@ -2174,7 +2171,7 @@ except ImportError:
     _PYGAME_AVAILABLE = False
 
 requires_pygame = pytest.mark.skipif(
-    not _PYGAME_AVAILABLE, reason="pygame not installed; HostShell tests skip per WP-2's brief"
+    not _PYGAME_AVAILABLE, reason="pygame not installed; HostShell tests skip"
 )
 
 
@@ -2719,7 +2716,7 @@ class TestHostShellInput:
 
 # ---------------------------------------------------------------------------
 # Throughput -- not a hard CI gate (generous bound), but documents measured
-# MOB-layer performance per PLAN.md §6 WP-2's "sustain 60fps with 100+ MOBs"
+# MOB-layer performance: 60 fps with 100+ MOBs
 # acceptance criterion. ROM-free (uses _FakeAssets), so it always runs.
 # ---------------------------------------------------------------------------
 
@@ -2743,8 +2740,7 @@ class TestMobLayerThroughput:
         # 60Hz budgets 16.7ms for the *entire* frame (sim + all 4 render
         # layers + present); this asserts the MOB layer alone, with 120
         # MOBs, stays comfortably inside that, not that it hits some tight
-        # bound. Generous on purpose to avoid flaking slower CI machines --
-        # see the WP-2 report for the actual measured figure.
+        # bound. Generous on purpose to avoid flaking slower CI machines.
         assert per_frame_ms < 50, f"MOB layer took {per_frame_ms:.2f}ms/frame for {len(rng_positions[:120])} MOBs"
 
 
@@ -2765,7 +2761,7 @@ class TestPanelStatusChain:
         state.game_mode = GameMode.DEMO
         elf = state.players[1]
         elf.status, elf.health, elf.mob_slot, elf.potionsnum = 1, 2000, 0xA5, 1
-        score.write_player_inventory(state, 1)
+        score.player_inv_update(state, 1)
         score.write_player_panel_status(state, 1)
         assert self._row(state, 1) == romtext.TEXT_INSERT_COIN
         start = (score.PLAYER_BLOCK_STRIDE + score.PLAYER_INV_ROW) * score.ALPHA_ROW_STRIDE + 30
@@ -2783,9 +2779,9 @@ class TestPanelStatusChain:
         state = GameState()
         state.game_settings = 0x0200          # coins to start: 3
         player = state.players[2]
-        player.health, player.coin_count = 700, 1
+        player.health, player.coincount = 700, 1
         score.write_player_panel_status(state, 2)
         assert self._row(state, 2) == "  ADD 2 COINS"
-        player.coin_count = 2
+        player.coincount = 2
         score.write_player_panel_status(state, 2)
         assert self._row(state, 2) == "  ADD 1 COIN "

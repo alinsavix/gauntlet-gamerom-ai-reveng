@@ -1,4 +1,4 @@
-"""Dragon runtime state, pose selection, and fire control -- WP-9.
+"""Dragon runtime state, pose selection, and fire control.
 
 The data and state transitions here are transcribed from 0x53D10--0x549E8,
 including the dragon-kill secret hook at 0x54420.
@@ -14,15 +14,9 @@ damage row -- is ``shots.py``'s demon path acting on the H word written here.
 from __future__ import annotations
 
 from ..constants import MazeObjIds
-from ..coords import (
-    POS_SHIFT,
-    hpos_x,
-    pack_slot,
-    position_field,
-    vpos_v,
-)
+from ..coords import POS_SHIFT, hpos_x, pack_slot, position_field, vpos_v
 from ..state import GameState
-from .sound import sound_play as _sound_play
+from .sound import sound_play
 
 _SOUND_DRAGON_HIT = 0x3A
 _FIRE_COOLDOWN = 8
@@ -83,15 +77,15 @@ _DRAGON_FIRE_SEGMENT_TBL = (
     3, 3, 1, 1, 3, 3, 2, 2,
     2, 2, 0, 0, 1, 1, 0, 0,
 )
-_FIRE_H_BY_FACING = (-4, 6, -4, -13)        # 0x5D428, index = facing >> 1
-_FIRE_V_BY_FACING = (5, -4, -11, -4)        # 0x5D430
-_FIRE_H_BY_POSE = (                          # 0x5D4C8, index = pose + facing*2
+_DRAGON_FACING_HOFFSET = (-4, 6, -4, -13)        # 0x5D428, index = facing >> 1
+_DRAGON_FACING_VOFFSET = (5, -4, -11, -4)        # 0x5D430
+_DRAGON_POSE_HDELTA = (                          # 0x5D4C8, index = pose + facing*2
     20, 12, 4, -4,
     24, 24, 24, 24,
     20, 12, 4, -4,
     -8, -8, -8, -8,
 )
-_FIRE_V_BY_POSE = (                          # 0x5D4E8
+_DRAGON_POSE_VDELTA = (                          # 0x5D4E8
     24, 24, 24, 24,
     20, 12, 4, -4,
     -8, -8, -8, -8,
@@ -122,7 +116,7 @@ _DRAGON_TARGET_LIMIT = 16 * 15
 _DRAGON_PROBE_OFFSETS_A = (0, -0x40, 2, -0x20, 1, 0x20, -1, 0)
 _DRAGON_PROBE_OFFSETS_B = (1, -0x40, 2, 0, 0, 0x20, -1, -0x20)
 _DRAGON_HEAD_PICS = (
-    # dragon_head_picture_tbl (0x5D528), 32 words on the same
+    # dragon_head_pics (0x5D528), 32 words on the same
     # ``raw byte + facing*4`` index as the two head delta tables.
     0xA2E0, 0xA2F0, 0xA2C0, 0xA2D0, 0xA2A0, 0xA2B0, 0xA280, 0xA290,
     0xA180, 0xA190, 0xA1A0, 0xA1B0, 0xA1C0, 0xA1D0, 0xA1E0, 0xA1F0,
@@ -185,7 +179,7 @@ def _pose_index(state: GameState) -> int:
 def _head_index(state: GameState) -> int:
     """0x54616-0x54626 -- ``raw path byte + facing * 4``.
 
-    The 32-entry index the *head* tables use: ``dragon_head_picture_tbl``
+    The 32-entry index the *head* tables use: ``dragon_head_pics``
     (0x5D528) and the two head delta tables (0x5D438/0x5D478).  It keeps the
     fire bit, so each (pose, facing) has a mouth-closed and a mouth-open
     entry -- which is exactly the pair the delta tables differ on.  This is
@@ -246,7 +240,7 @@ def _select_new_path(state: GameState) -> None:
 
 
 #: 0x5D508: head pictures while waking or falling asleep, four per facing.
-_DRAGON_WAKE_PICTURES = (
+_DRAGON_BODY_PICS = (
     0xA2E0, 0xA550, 0xA550, 0xA540, 0xA180, 0xA550, 0xA550, 0xA540,
     0xA260, 0xA750, 0xA750, 0xA740, 0xA100, 0xA750, 0xA750, 0xA740,
 )
@@ -262,12 +256,12 @@ def _advance_wake_or_turn(state: GameState, head_slot: int) -> bool:
             state.dragon_anim_ctr += 1                        # 0x5449E
             if not state.dragon_anim_ctr & 0x0F:
                 index = ((state.dragon_anim_ctr + 0x31) >> 4) + state.dragon_facing * 2
-                state.mobs.picture[head_slot] = _DRAGON_WAKE_PICTURES[index]   # 0x544D6
+                state.mobs.picture[head_slot] = _DRAGON_BODY_PICS[index]   # 0x544D6
             return True
         state.dragon_anim_ctr -= 1                            # 0x544DE
         if not state.dragon_anim_ctr & 0x0F:
             index = (state.dragon_anim_ctr >> 4) + state.dragon_facing * 2
-            state.mobs.picture[head_slot] = _DRAGON_WAKE_PICTURES[index]       # 0x54514
+            state.mobs.picture[head_slot] = _DRAGON_BODY_PICS[index]       # 0x54514
         if state.dragon_anim_ctr == 0:
             state.dragon_state = 0                            # 0x5451E clears every bit
             _select_new_path(state)
@@ -306,8 +300,8 @@ def _dragon_probe_open(state: GameState, head_slot: int, direction: int) -> bool
     )
 
 
-# ROM: direct game:0x53E4A | Represents dragon_choose_move_direction: selects a player, packed distance and facing, then starts a turn.
-def _choose_move_direction(state: GameState, head_slot: int) -> None:
+# ROM: direct game:0x53E4A | Selects a player, packed distance and facing, then starts a turn.
+def dragon_choose_move_direction(state: GameState, head_slot: int) -> None:
     """Pack the closest legal player, facing, and distance exactly as 0x53E4A."""
     # 0x53E66-0x53F28: native position words, (H + 0x800) >> 7 and (V + 0x800) >> 7 for the
     # head and +0x600 / +0x400 for a hero, never folded into the screen: a head below the
@@ -382,9 +376,9 @@ def _word_delta(a: int, b: int) -> int:
     return ((a - b + 0x100) & 0x1FF) - 0x100
 
 
-# ROM: direct game:0x53D10 | Static ROM body 0x53D10-0x53E48 tests muzzle alignment and toggles state bit 3; catalog name dragon_update_segments is misleading.
+# ROM: direct game:0x53D10 | Tests the muzzle's alignment with the selected hero and toggles state bit 3 (0x53D10-0x53E48).
 # ROM: part game:0x54454 | Also folds in the caller's player, range and facing gates at 0x546F8-0x5473A.
-def _update_fire_lock(state: GameState, head_slot: int) -> None:
+def dragon_update_fire_lock(state: GameState, head_slot: int) -> None:
     """Hold a close firing pose while its selected player stays on the line."""
     player_index = state.dragon_move_state & 0x0F
     facing = state.dragon_facing & 0x06
@@ -399,11 +393,11 @@ def _update_fire_lock(state: GameState, head_slot: int) -> None:
     pose = _pose_index(state)
     player = state.players[player_index]
     delta_x = _word_delta(
-        hpos_x(state.mobs.hpos[head_slot]) + _FIRE_H_BY_POSE[pose] + _FIRE_H_BY_FACING[facing >> 1],
+        hpos_x(state.mobs.hpos[head_slot]) + _DRAGON_POSE_HDELTA[pose] + _DRAGON_FACING_HOFFSET[facing >> 1],
         hpos_x(state.mobs.hpos[player.mob_slot]),
     )                                                         # 0x53DEC
     delta_v = _word_delta(
-        vpos_v(state.mobs.vpos[head_slot]) + _FIRE_V_BY_POSE[pose] + _FIRE_V_BY_FACING[facing >> 1],
+        vpos_v(state.mobs.vpos[head_slot]) + _DRAGON_POSE_VDELTA[pose] + _DRAGON_FACING_VOFFSET[facing >> 1],
         vpos_v(state.mobs.vpos[player.mob_slot]),
     )                                                         # 0x53E00
     aligned = -17 < delta_x < 18 if facing in (0, 4) else -17 < delta_v < 17   # 0x53E02-0x53E38
@@ -480,15 +474,15 @@ def dragon_fire_setup(state: GameState, shot_slot: int) -> None:
 
     if _breathing(state):
         counter = _BREATH_COUNTER
-        off_h = _FIRE_H_BY_FACING[facing >> 1] + _FIRE_H_BY_POSE[pose]
-        off_v = _FIRE_V_BY_FACING[facing >> 1] + _FIRE_V_BY_POSE[pose]
+        off_h = _DRAGON_FACING_HOFFSET[facing >> 1] + _DRAGON_POSE_HDELTA[pose]
+        off_v = _DRAGON_FACING_VOFFSET[facing >> 1] + _DRAGON_POSE_VDELTA[pose]
         hpos_low, vpos_low = _BREATH_HPOS_LOW, _BREATH_VPOS_LOW
     else:
         from .shot_state import _SHOT_COUNTER_RELOAD
 
         counter = _SHOT_COUNTER_RELOAD[channel]
-        off_h = _FIRE_H_BY_POSE[pose]
-        off_v = _FIRE_V_BY_POSE[pose]
+        off_h = _DRAGON_POSE_HDELTA[pose]
+        off_v = _DRAGON_POSE_VDELTA[pose]
         hpos_low, vpos_low = _FIREBALL_HPOS_LOW, _FIREBALL_VPOS_LOW
 
     state.shot_anim_lifetime_counter[channel] = counter
@@ -526,7 +520,7 @@ def _run_active_path(state: GameState, head_slot: int) -> None:
         state.dragon_fire_cooldown = 0
 
     if state.dragon_anim_ctr & 7:
-        _update_fire_lock(state, head_slot)
+        dragon_update_fire_lock(state, head_slot)
         return
 
     dragon_head_pose_update(state, head_slot)
@@ -538,8 +532,8 @@ def _run_active_path(state: GameState, head_slot: int) -> None:
         shot_slot = dragon_find_free_shot_slot(state)
         if shot_slot is not None:
             dragon_fire_setup(state, shot_slot)
-    _choose_move_direction(state, head_slot)
-    _update_fire_lock(state, head_slot)
+    dragon_choose_move_direction(state, head_slot)
+    dragon_update_fire_lock(state, head_slot)
 
 
 # ROM: direct game:0x54454 | Per-frame dragon state-machine entry with transition and active branches extracted.
@@ -614,7 +608,8 @@ def _dragon_die(state: GameState, shooter_id: int) -> None:
     # state word keep their values; nothing reads them once the first is zero.
     state.dragon_seg_mob_ids[0] = 0
 
-    from ..maze import placement_base_picture, placement_geometry
+    from ..maze import placement_geometry
+    from ...maze_rom import base_picture
 
     # ROM: part game:0x54112 | Nested extraction of the two death-loot placement argument builds; mob_create is its callee, not its entry.
     def spawn_loot(obj_type: MazeObjIds, h: int, v: int, picture: int) -> None:
@@ -631,7 +626,7 @@ def _dragon_die(state: GameState, shooter_id: int) -> None:
         MazeObjIds.TREASURE_BAG,
         loot_h + loot_a_h[facing_index],
         loot_v + loot_a_v[facing_index],
-        placement_base_picture(int(MazeObjIds.TREASURE_BAG)),
+        base_picture(int(MazeObjIds.TREASURE_BAG)),
     )
     spawn_loot(
         MazeObjIds.HIDDENPOT,
@@ -669,7 +664,7 @@ def dragon_shot_hit(state: GameState, target_slot: int, shooter_id: int) -> None
         shot_impact_spawn(state, target_slot, shooter_id)
         return
 
-    _sound_play(state, _SOUND_DRAGON_HIT)
+    sound_play(state, _SOUND_DRAGON_HIT)
     state.dragon_hits += 1
     if state.dragon_hits >= _DRAGON_MAX_HITS:
         _dragon_die(state, shooter_id)

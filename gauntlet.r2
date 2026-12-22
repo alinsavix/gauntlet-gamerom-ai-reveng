@@ -1185,15 +1185,15 @@ fs *
 fs *
 'f squeeze_through_check 1 0x00042744
 fs *
-'f failed_door_post 1 0x000427b4
+'f settle_pushed_wall 1 0x000427b4
 fs *
-'f door_traverse_right 1 0x0004280e
+'f push_wall_right 1 0x0004280e
 fs *
-'f door_traverse_left 1 0x000428a4
+'f push_wall_left 1 0x000428a4
 fs *
-'f door_traverse_up 1 0x0004293a
+'f push_wall_down 1 0x0004293a
 fs *
-'f door_traverse_down 1 0x000429d0
+'f push_wall_up 1 0x000429d0
 fs *
 'f g2mainloop 1 0x00042a66
 fs *
@@ -1555,7 +1555,7 @@ fs *
 fs *
 'f shot_reflect_pos3e_jumptbl 10 0x00053992
 fs *
-'f dragon_update_segments 1 0x00053d10
+'f dragon_update_fire_lock 1 0x00053d10
 fs *
 'f dragon_choose_move_direction 1 0x00053e4a
 fs *
@@ -1615,7 +1615,7 @@ fs *
 fs *
 'f residue_word_57000 2 0x00057000
 fs *
-'f character_announcement_speech_ptrs 16 0x00057002
+'f coin_slot_sounds 16 0x00057002
 fs *
 'f random_maze_flags 52 0x00057012
 fs *
@@ -1733,7 +1733,7 @@ fs *
 fs *
 'f random_item_group_counts 8 0x000578ea
 fs *
-'f score_spin_picture_cycle 24 0x000578f2
+'f tport_transition_pictures 24 0x000578f2
 fs *
 'f start_game_player_count_sounds 16 0x0005790a
 fs *
@@ -1753,7 +1753,7 @@ fs *
 fs *
 'f generator_spawn_object_type 36 0x0005798a
 fs *
-'f generator_spawn_vpos_correction 36 0x000579ae
+'f generator_spawn_tier_penalty 36 0x000579ae
 fs *
 'f death_potion_score_table 16 0x000579d2
 fs *
@@ -2083,11 +2083,11 @@ fs *
 fs *
 'f forcefield_gfx_ptrs 64 0x0005ba70
 fs *
-'f shot_reflect_hdelta 16 0x0005bab0
+'f player_shot_spawn_h_offset 16 0x0005bab0
 fs *
-'f shot_reflect_vdelta 16 0x0005bac0
+'f player_shot_spawn_v_offset 16 0x0005bac0
 fs *
-'f shot_reflect_sound_tbl 16 0x0005bad0
+'f player_shot_sound_ids 16 0x0005bad0
 fs *
 'f floor_desc_base 256 0x0005bae0
 fs *
@@ -2181,9 +2181,9 @@ fs *
 fs *
 'f mob_unlink 1 0x0005e064
 fs *
-'f ray_march_down 1 0x0005e10c
+'f ray_march_up 1 0x0005e10c
 fs *
-'f ray_march_up 1 0x0005e1d8
+'f ray_march_down 1 0x0005e1d8
 fs *
 'f ray_march_left 1 0x0005e2a2
 fs *
@@ -2589,7 +2589,7 @@ fs *
 fs *
 'f ram.it_player 2 0x009049dc
 fs *
-'f ram.mob_depth_list_head 2 0x009049de
+'f ram.mob_depth_list_tail 2 0x009049de
 fs *
 'f ram.maze_player_start_slot 2 0x009049e0
 fs *
@@ -2683,9 +2683,9 @@ fs *
 fs *
 'f ram.dialog_timer 2 0x00904a9e
 fs *
-'f ram.ptr_dialog_box_x 2 0x00904aa0
+'f ram.dialog_box_column 2 0x00904aa0
 fs *
-'f ram.ptr_dialog_box_y 2 0x00904aa2
+'f ram.dialog_box_row 2 0x00904aa2
 fs *
 'f ram.dialog_msg_buf 30 0x00904aa4
 fs *
@@ -2731,9 +2731,9 @@ fs *
 fs *
 'f ram.special_bonus_score 2 0x00904b56
 fs *
-'f ram.playfield_palette_index 2 0x00904b58
+'f ram.floorcolor 2 0x00904b58
 fs *
-'f ram.playfield_special_variant 2 0x00904b5a
+'f ram.wallcolor 2 0x00904b5a
 fs *
 'f ram.floorpattern 2 0x00904b5c
 fs *
@@ -2803,7 +2803,7 @@ fs *
 fs *
 'f ram.thief_start_location 2 0x00904bba
 fs *
-'f ram.thief_stolen_item 2 0x00904bbc
+'f ram.thief_anim_counter 2 0x00904bbc
 fs *
 'f ram.thief_tport_active 2 0x00904bbe
 fs *
@@ -2813,7 +2813,7 @@ fs *
 fs *
 'f ram.tport_saved_picture 8 0x00904bc4
 fs *
-'f ram.tport_saved_mob_state 2 0x00904bcc
+'f ram.thief_tport_saved_picture 2 0x00904bcc
 fs *
 'f ram.player_tport_phase 8 0x00904bce
 fs *

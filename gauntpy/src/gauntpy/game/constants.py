@@ -1,7 +1,7 @@
 """Enums and fixed constants.
 
 ``MazeObjIds`` mirrors ``gex.constants.MazeObjIds`` value-for-value; gex remains
-authoritative for maze decoding, and WP-1 wires the two together. It is
+authoritative for maze decoding, and is
 restated here so the simulation core can be imported and tested without the
 ROMs present.
 
@@ -112,12 +112,12 @@ class PlayerStatus(IntEnum):
     """
 
     REMOVED = 0x00
-    ALIVE_HERE = 0x01
-    ALIVE_NEXT = 0x02
-    DYING = 0x04
+    ALIVEHERE = 0x01
+    ALIVENEXT = 0x02
+    INITIALS = 0x04             # entering initials on the high-score table
     EXITING = 0x08
-    SELECTING = 0x10
-    SECRET_NAME_ENTRY = 0x20
+    SELECT = 0x10
+    SCODE = 0x20                # entering a name after a secret room
 
 
 class Character(IntEnum):
@@ -141,11 +141,8 @@ class PlayerPower(IntEnum):
     expires, 0x4A826 bit 9 with ``repulse_timer``, 0x4A880 bit 13 with the
     0x905F40 countdown -- each a ``bclr`` on the *high byte* of the word).
 
-    **Corrected twice.** The six pickup powers are bits 8-13, not bits 0-5 and
-    not bits 6-11; ``05_data_reference.md`` §3's "Character Powers enum" lists
-    REFLECT/TRANSPORT/SUPERSHOT/INVULN at 8/9/10/11, which is this table shifted
-    down by two, and INVISIBILITY at 6 rather than 8.  The six *stat* powers in
-    the low byte are unaffected and match that enum.
+    The six stat powers are bits 0-5 and the six pickup powers bits 8-13
+    (``05_data_reference.md`` §3.3).
 
     The pickup names follow the ``MazeObjIds`` type each bit is granted by,
     because the type -> bit mapping is what the ROM fixes.  Two of the labels
@@ -160,9 +157,7 @@ class PlayerPower(IntEnum):
         (0x5B72C) is its duration table.
     """
 
-    # Stat powers -- low byte.  Bit numbers are 05_data_reference.md §3's
-    # "Character Powers enum", which is right for this half and confirmed at two
-    # points: ``btst #0`` of the low byte selects the fast half of
+    # Stat powers -- low byte.  Confirmed at two points: ``btst #0`` of the low byte selects the fast half of
     # player_speed_normal (0x4A932) and ``btst #1`` the armoured half of
     # forcefield_damage_table (0x4AA82).  The table's IDs 0-5 map onto them in
     # its own order: ARMOR, SPEED, MAGIC, SHOTPOWER, SHOTSPEED, FIGHT.
@@ -174,8 +169,8 @@ class PlayerPower(IntEnum):
     MAGIC = 0x0020        # ID 2
 
     # Pickup powers -- high byte, one per MazeObjIds power-up tile.
-    INVIS = 0x0100        # ID 6,  MazeObjIds.POWER_INVIS (0x36)
-    REPULSE = 0x0200      # ID 7,  MazeObjIds.POWER_REPULSE (0x37)
+    INVISIBILITY = 0x0100        # ID 6,  MazeObjIds.POWER_INVIS (0x36)
+    REPULSIVE = 0x0200      # ID 7,  MazeObjIds.POWER_REPULSE (0x37)
     REFLECT = 0x0400      # ID 8,  MazeObjIds.POWER_REFLECT (0x38)
     TRANSPORT = 0x0800    # ID 9,  MazeObjIds.POWER_TRANSPORT (0x39)
     SUPERSHOT = 0x1000    # ID 10, MazeObjIds.POWER_SUPERSHOT (0x3A)
@@ -206,6 +201,32 @@ POWERUP_ITEM_ID: dict[int, int] = {
     int(MazeObjIds.POWER_SUPERSHOT): 10,
     int(MazeObjIds.POWER_INVULN): 11,
 }
+
+
+# --- Operator settings and maze numbers (doc/05 §3.10, §3.13) --------------------
+
+# Bits of ``game_settings`` (0x904A24).
+GSETTING_COINHEALTH = 0x001F            # row of health_per_coin_table
+GSETTING_DIFFICULTY_MASK = 0x00E0
+GSETTING_DIFFICULTY_SHIFT = 5
+GSETTING_COINTOSTART_MASK = 0x0300      # coins to start, less one
+GSETTING_COINTOSTART_SHIFT = 8
+GSETTING_TEXT_REDUCE = 0x0400           # the short message bank, and a shorter box timer
+GSETTING_SPEECH_DISABLE = 0x0800
+GSETTING_RESET_FLAG = 0x1000            # install the factory settings (0x432D8)
+GSETTING_ALLOW_CONTEST_FLAG = 0x2000
+GSETTING_ATTRACT_SOUNDS = 0x4000
+GSETTING_SCORE_RESET_FLAG = 0x8000      # read by highscore_table_init (0x49BEE)
+
+# Mazes 0-4 are levels 1-5; 5-101 rotate after them. From 104 on they are bonus rooms.
+MAZENUM_FIRST = 5
+MAZENUM_LAST = 101
+MAZENUM_DEMO = 102
+MAZENUM_LEGEND_SCORES = 103
+MAZENUM_TREASURE_FIRST = 104
+MAZENUM_TREASURE_LAST = 114
+MAZENUM_SECRET_1 = 115
+MAZENUM_SECRET_2 = 116
 
 
 # --- MOB slot allocation (§1.2) -------------------------------------------------
@@ -246,3 +267,35 @@ NUM_DEPTH_KEYS = 32
 FRAMES_PER_SECOND = 60
 HEALTH_DRAIN_MASK = 0x3F        # one point per player per 64 frames (§4.3)
 FRAME_OVERFLOW_SET = 8          # ``frame_overflow`` reload value
+
+# --- high scores ----------------------------------------------------------------
+
+#: Records per class ladder: the OS's score calls refuse a rank above 9.
+HIGHSCORE_RANKS = 10
+#: Character classes with their own ladder.
+HIGHSCORE_CLASSES = 4
+
+# --- level flags ----------------------------------------------------------------
+#
+# ``level_flags`` (0x90491C) is a longword; ``GameState`` keeps its four bytes apart, as
+# ``level_flags`` and ``level_flags_2`` to ``_4``, and each mask here is one bit of its own byte.
+# gex's masks of the same names are bits of the longword.
+
+LFLAG1_INVIS_TRAPWALLS = 0x80
+LFLAG2_INVIS_ALLWALLS = 0x80
+LFLAG3_RANDOMFOOD_MASK = 0x07
+LFLAG3_WALLS_CYCLIC = 0x08
+LFLAG3_WALLS_DELETABLE1 = 0x10
+LFLAG3_WALLS_DELETABLE2 = 0x20
+LFLAG3_EXIT_MOVES = 0x40
+#: Only one of several exits is real. ``maze_new_level_setup`` tests the pair with
+#: ``andi.l #0xC000`` (0x43B6A), so a maze with neither flag keeps every exit it decoded.
+LFLAG3_EXIT_CHOOSEONE = 0x80
+LFLAG4_SHOTS_STUN = 0x01
+LFLAG4_SHOTS_HURT = 0x02
+LFLAG4_TRAPS_LOCAL = 0x04
+LFLAG4_TRAPS_RANDOM = 0x08
+LFLAG4_WRAP_V = 0x10
+LFLAG4_WRAP_H = 0x20
+LFLAG4_EXIT_FAKE = 0x40
+LFLAG4_PLAYER_OFFSCREEN = 0x80

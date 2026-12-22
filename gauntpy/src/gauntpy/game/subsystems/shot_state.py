@@ -100,12 +100,6 @@ def _maze_position(value: int) -> int:
     return value & 0xFFFF
 
 
-# ROM: helper | Python signed-word arithmetic primitive.
-def _s16(value: int) -> int:
-    value &= 0xFFFF
-    return value - 0x10000 if value >= 0x8000 else value
-
-
 # ROM: helper | Converts the Python shooter/channel ID to its physical projectile MOB slot.
 def _shot_slot(shooter_id: int) -> int:
     """The MOB slot a shooter id owns.  The ROM writes ``shooter + 1``."""
@@ -148,11 +142,6 @@ def shot_create_cell(state: GameState, slot: int) -> int:
     created; the next re-key uses ``shot_cell``."""
     mobs = state.mobs
     return _shot_key(mobs.hpos[slot], mobs.vpos[slot], 12)
-
-
-# ROM: helper | Compatibility forwarding function for shot_cell, with no additional ROM body.
-def _shot_cell(state: GameState, slot: int) -> int:
-    return shot_cell(state, slot)
 
 
 # ROM: part game:0x474F6 | Extracts class-specific projectile picture table selection at 0x47622-0x47716 for reuse by creators.

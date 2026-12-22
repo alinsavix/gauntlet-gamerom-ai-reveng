@@ -72,8 +72,8 @@ def setup(maze: int) -> GameState | None:
     if not state.dragon_seg_mob_ids[0]:
         return None
     hero = state.players[0]
-    hero.status = PlayerStatus.ALIVE_HERE
-    hero.health, hero.coin_count = 2000, 1
+    hero.status = PlayerStatus.ALIVEHERE
+    hero.health, hero.coincount = 2000, 1
     state.level_players_active = 1
     state.rng.seed = 0x1234
     return state

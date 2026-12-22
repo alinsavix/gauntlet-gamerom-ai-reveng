@@ -1,4 +1,4 @@
-"""Scoring, HUD, and dialogs -- WP-14.
+"""Scoring, HUD, and dialogs.
 
 The two numeric HUD renderers (``draw_player_score`` 0x45940 and
 ``draw_player_health`` 0x459A2) write the alpha (text) layer on real hardware.
@@ -34,25 +34,21 @@ padding mode: nonzero pads with **spaces**); ``doc/07_function_index.md``
 from __future__ import annotations
 
 from .. import romtext
-from ..constants import GameMode, PlayerStatus
+from ..constants import (
+    GameMode, PlayerStatus, HIGHSCORE_RANKS, GSETTING_COINHEALTH, GSETTING_COINTOSTART_MASK,
+    GSETTING_COINTOSTART_SHIFT, GSETTING_SCORE_RESET_FLAG, GSETTING_TEXT_REDUCE,
+)
 from ..coords import hpos_x, vpos_y
 from ..state import NUM_PLAYERS, GameState
-from .player_data import _SPEECH_CHARNAME_TBL
+from .player_data import SPEECH_CHARNAME_TBL
 from ..alpha_memory import write_alpha_word
 from .display import (
-    alpha_index,
-    alpha_word,
-    clear_alpha_visible,
-    fill_alpha_rect,
-    maze_show as _clear_alpha_outside_panel,
-    write_alpha_large_char,
-    write_alpha_name_entry_large_char,
-    write_alpha_large_text,
-    write_alpha_decimal,
-    write_alpha_glyphs,
-    write_alpha_text,
+    alpha_index, alpha_word, clear_alpha_visible, alpha_clear_rect,
+    maze_show as _clear_alpha_outside_panel, name_entry_draw_large_char, write_alpha_large_text,
+    write_alpha_decimal, write_alpha_glyphs, write_alpha_text,
 )
 from .sound import sound_play, sound_speech_play
+from .eeprom import coins_to_start
 
 
 # ROM: direct game:0x5214C | Named unsigned score/multiplier accumulation boundary with longword wrap and redraw latch.
@@ -203,7 +199,6 @@ LOW_HEALTH_PULSE_MASK = 0xF
 LOW_HEALTH_DIM_PHASE = 8
 STATE_TIMER_IDLE = 0xFFFF
 #: ``game_settings`` bit 10, the reduced-text selector (doc/05 §1.10).
-_GSETTING_SHORT_TEXT = 0x0400
 ATTR_LOW_HEALTH_SHIFT = -0x1000
 ATTR_INVULN_SHIFT = -0x2000
 
@@ -245,7 +240,7 @@ def write_player_panel_background(state: GameState, player_index: int) -> None:
 # ROM: part game:0x452D0 | Extracted ordinary-level versus bonus-room header branch of setup_infopanel.
 def write_info_panel_header(state: GameState) -> None:
     """Write setup_infopanel's ordinary or bonus-room header."""
-    fill_alpha_rect(
+    alpha_clear_rect(
         state, PANEL_COLUMN, 0, PANEL_WIDTH, LEVEL_ROW + 1,
         alpha_word(0x8000),
     )
@@ -276,7 +271,7 @@ def write_info_panel_header(state: GameState) -> None:
 def maze_hide(state: GameState) -> None:
     """Port maze_hide's complete alpha-RAM rewrite at 0x4529A-0x452CA."""
     _clear_alpha_outside_panel(state)
-    fill_alpha_rect(
+    alpha_clear_rect(
         state, PANEL_COLUMN, 0, PANEL_WIDTH, 30, alpha_word(0x8000),
     )
 
@@ -300,9 +295,16 @@ def write_player_panel_static(state: GameState, player_index: int) -> None:
     )
 
 
-# ROM: direct game:0x45ACA | Renamed player_inv_update boundary for inventory/power glyphs, including the DEMO skip of the key/potion row.
-def write_player_inventory(state: GameState, player_index: int) -> None:
-    """player_inv_update's key/potion row and six power-up icon cells.
+# ROM: direct game:0x45ACA | Key, potion and power-up cells of one player's panel, including the DEMO skip of the key/potion row.
+def player_inv_update(state: GameState, player_index: int) -> None:
+    """0x45ACA -- redraw one player's key/potion row and power-up icons.
+
+    Every pickup that changes ``keysnum``, ``potionsnum`` or ``powers`` calls
+    it (0x515E4-0x51E0E), ``setup_infopanel`` calls it as part of the panel
+    rebuild (0x45522), and ``main_handle_potions`` calls it when a potion
+    is drunk (0x470BA). It draws at once and leaves ``player_redraw`` alone.
+    It does not draw the health or multiplier field; producers of those raise
+    ``player_redraw`` bit 1 for ``main_score_display``.
 
     In DEMO (0x45AD6) the ROM skips the key/potion row (0x45AE4-0x45B76) and
     only refreshes the power-up icons from 0x45B78.
@@ -342,10 +344,10 @@ def write_pricing_lines(state: GameState) -> None:
         display_text(state, TextDescriptor(33, 27, romtext.TEXT_ONE_COIN), 0x8000)   # 0x5759C
     else:
         display_text(state, TextDescriptor(30, 27, romtext.TEXT_FREE_PLAY), 0x8000)  # 0x575AE
-    index = state.game_settings & 0x1F if paid else 0x1F
+    index = state.game_settings & GSETTING_COINHEALTH if paid else 0x1F
     write_alpha_decimal(state, 30, 28, _HEALTH_PER_COIN_TABLE[index], 4, 0x8000)
     if paid:
-        coins = ((state.game_settings & 0x300) >> 8) + 1
+        coins = ((state.game_settings & GSETTING_COINTOSTART_MASK) >> GSETTING_COINTOSTART_SHIFT) + 1
         if coins > 1:
             display_text(state, TextDescriptor(33, 29, romtext.TEXT_COIN_MIN), 0x8400)  # 0x45446: 0x5757C
             write_alpha_decimal(state, 31, 29, coins, 1, 0x8400)
@@ -361,7 +363,6 @@ def write_player_panel_status(state: GameState, player_index: int) -> None:
     ADD n COIN(S) while coins-to-start is not yet met, SELECT HERO, and PRESS
     START. A playing demo hero therefore shows INSERT COIN on this row.
     """
-    from .eeprom import coins_to_start
 
     player = state.players[player_index]
     row = player_index * PLAYER_BLOCK_STRIDE + PLAYER_INV_ROW
@@ -370,7 +371,7 @@ def write_player_panel_status(state: GameState, player_index: int) -> None:
     demo = mode == int(GameMode.DEMO)
     no_mob = not player.mob_slot
     if no_mob and mode >= 0 and player.status in (
-        int(PlayerStatus.ALIVE_NEXT), int(PlayerStatus.SECRET_NAME_ENTRY),
+        int(PlayerStatus.ALIVENEXT), int(PlayerStatus.SCODE),
     ):                                                          # 0x4554E
         write_alpha_text(state, 30, row, romtext.TEXT_ON_LEVEL, attribute - 0x1000)
         write_alpha_decimal(state, 39, row, state.level_next, 3, attribute)
@@ -382,20 +383,20 @@ def write_player_panel_status(state: GameState, player_index: int) -> None:
         write_alpha_text(state, PANEL_COLUMN, row, romtext.TEXT_GAME_OVER, attribute - 0x1000)
         return
     if (not player.health or demo) and state.two_player_mode:  # 0x45628
-        if not state.game_settings & _GSETTING_SHORT_TEXT:      # 0x4564C
+        if not state.game_settings & GSETTING_TEXT_REDUCE:      # 0x4564C
             write_alpha_text(
                 state, PANEL_COLUMN, row, romtext.TEXT_INSERT_COIN, attribute - 0x1000,
             )
         return
-    unplaced = (no_mob and player.status != int(PlayerStatus.ALIVE_NEXT)) or demo
+    unplaced = (no_mob and player.status != int(PlayerStatus.ALIVENEXT)) or demo
     if unplaced and state.two_player_mode:                      # 0x45682
-        needed = coins_to_start(state) - player.coin_count      # 0x456BA-0x456D8
+        needed = coins_to_start(state) - player.coincount      # 0x456BA-0x456D8
         if needed > 0:
             text = romtext.TEXT_ADD_COINS if needed > 1 else romtext.TEXT_ADD_COIN
             write_alpha_text(state, PANEL_COLUMN, row, text, attribute - 0x2000)
             write_alpha_decimal(state, 35, row, needed, 1, attribute - 0x2000)
             return
-    if player.status == int(PlayerStatus.SELECTING):           # 0x4573C
+    if player.status == int(PlayerStatus.SELECT):           # 0x4573C
         write_alpha_text(state, PANEL_COLUMN, row, romtext.TEXT_SELECT_HERO, attribute - 0x2000)
     elif unplaced:                                              # 0x45760
         write_alpha_text(state, PANEL_COLUMN, row, romtext.TEXT_PRESS_START, attribute - 0x2000)
@@ -407,7 +408,7 @@ def player_it_announce(state: GameState, player_index: int) -> None:
     if player_index == state.player_it:
         return
     character = state.players[player_index].character & 0x03
-    sound_play(state, _SPEECH_CHARNAME_TBL[character + player_index * 4])  # 0x458E0
+    sound_play(state, SPEECH_CHARNAME_TBL[character + player_index * 4])  # 0x458E0
     sound_play(state, 0xD4 if state.player_it == 0xFFFF else 0xD3)         # 0x458FE
 
 
@@ -463,8 +464,6 @@ FACTORY_HIGHSCORE_RECORDS: tuple[tuple[tuple[int, str], ...], ...] = (
     ),
 )
 
-#: Ranks per class list (``read_high_score_entry`` returns 0 above rank 9).
-HIGHSCORE_RANKS = 10
 
 
 # ROM: direct game:0x49BD0 | Factory high-score bank initialization boundary using Python ladders; physical EEPROM reads are outside this body.
@@ -478,17 +477,16 @@ def highscore_table_init(state: GameState) -> None:
     exactly the banks the EEPROM did not supply and leaves any restored ladder
     alone -- which is what lets an EEPROM load run before this call.
 
-    ``GSETTING_SCORE_RESET`` is what asks for a reset: set by ``_player_dies`` after
+    ``GSETTING_SCORE_RESET_FLAG`` is what asks for a reset: set by ``_player_dies`` after
     2000 games, and carried by the factory word. 0x49BEE-0x49C1C blanks each
     ladder's top entry, so the fill below replaces all ten, and 0x49CC0 clears the bit.
     A ladder whose fifth entry is blank is refilled from there (0x49C5E).
     """
-    from .eeprom import GSETTING_SCORE_RESET
 
-    reset = state.game_settings & GSETTING_SCORE_RESET
+    reset = state.game_settings & GSETTING_SCORE_RESET_FLAG
     _fill_ladders(state, reset=bool(reset))
     if reset:
-        state.game_settings &= ~GSETTING_SCORE_RESET & 0xFFFF
+        state.game_settings &= ~GSETTING_SCORE_RESET_FLAG & 0xFFFF
         # An unprogrammed part has nothing to reset; anything else must lose the
         # bit at once, or the next power-on would wipe the ladders again.
         if state.eeprom_storage.read() is None:
@@ -567,7 +565,7 @@ def attract_highscores(state: GameState) -> None:
 def draw_initial(state: GameState, player_index: int, offset: int, attribute: int) -> None:
     code = state.players[player_index].initials[offset]
     character = "\b" if code == 0x08 else chr(code or 0x20)
-    write_alpha_name_entry_large_char(state, 36 + offset * 2, player_index * 5 + 9, character, attribute)
+    name_entry_draw_large_char(state, 36 + offset * 2, player_index * 5 + 9, character, attribute)
 
 
 # ROM: direct game:0x4A2CA | Per-player score/rank/initials display boundary; large-character drawing is delegated, not a body of the separate small-character routine.
@@ -579,7 +577,7 @@ def draw_player_initials_entry(state: GameState, player_index: int) -> None:
     write_alpha_text(state, 29, row, "  Enter your ", attribute - 0x1000)
     write_alpha_text(state, 29, row + 1, "   initials: ", attribute - 0x1000)
     write_alpha_decimal(
-        state, 29, row + 2, player.score_per_coin, 7, attribute,
+        state, 29, row + 2, player.scorepercoin, 7, attribute,
     )
     rank = player.highscore_rank
     rank_text = "#10" if rank == 9 else f" #{rank + 1}"      # 0x4A398-0x4A3C6
@@ -607,8 +605,8 @@ def write_secret_name_entry(state: GameState, player_index: int) -> None:
         write_alpha_glyphs(state, offset, row, (code,), attribute)
 
 
-# ROM: direct game:0x554B6 | name_entry_draw_char: one name cell, with a space blank only in the 0xD000-0xDC00 palettes and backspace as glyph 0x3B.
-def secret_name_draw_char(state: GameState, player_index: int, offset: int, attribute: int) -> None:
+# ROM: direct game:0x554B6 | One name cell, with a space blank only in the 0xD000-0xDC00 palettes and backspace as glyph 0x3B.
+def name_entry_draw_char(state: GameState, player_index: int, offset: int, attribute: int) -> None:
     """0x554B6 -- redraw one cell of the secret winner's name.
 
     The character goes to the alpha cell as its raw code, except that a space is
@@ -632,8 +630,8 @@ def write_secret_code_result(state: GameState, player_index: int) -> None:
     row = player_index * 5 + 7
     attribute = 0x8400 + player_index * 0x0400
     # 0x5528A-0x552DA blank the name row and the row two below it.
-    fill_alpha_rect(state, 0, row, 29, 1, alpha_word(0x8000))
-    fill_alpha_rect(state, 0, row + 2, 29, 1, alpha_word(0x8000))
+    alpha_clear_rect(state, 0, row, 29, 1, alpha_word(0x8000))
+    alpha_clear_rect(state, 0, row + 2, 29, 1, alpha_word(0x8000))
     write_alpha_large_text(state, 1, 1, "REMEMBER YOUR", 0x8000)
     write_alpha_large_text(state, 3, 4, "SECRET CODE", 0x8000)
     write_alpha_text(state, 10, row + 2, "TASK", attribute)
@@ -645,7 +643,7 @@ def write_secret_code_result(state: GameState, player_index: int) -> None:
     write_alpha_text(state, 2, row + 4, " TO ATARI GAMES CORP.  ", 0x8000)
     write_alpha_text(state, 2, row + 5, " CONTEST ENDS 12/19/86 ", 0x8000)
     for offset, character in enumerate(state.secret_code):
-        write_alpha_name_entry_large_char(
+        name_entry_draw_large_char(
             state, 7 + offset * 2, row, character, attribute,
         )
 
@@ -833,9 +831,6 @@ DIALOG_SPEECH_IDS: tuple[int, ...] = (
     0x00, 0x00, 0x00, 0xD2, 0x00, 0x00, 0x00, 0x00,
 )
 
-#: game_settings (0x904A24) bit 10 -- the operator "Reduce Text" option. It
-#: selects the short message bank during attract and shortens the box timer.
-GAME_SETTINGS_REDUCE_TEXT = 0x400
 
 #: dialog_timer reload, 0x4C6DC/0x4C6E6: 150 frames normally, 120 with Reduce
 #: Text set.
@@ -872,12 +867,12 @@ POWERUP_BOX_WIDTH = 0x16
 def _clear_dialog_alpha(state: GameState) -> None:
     # 0x4CCD8-0x4CD10 clears exactly width by height cells from ptr_dialog_pos, moving it on a
     # row (0x80 bytes) at the end of each.
-    cell = ((state.dialog_pos_ptr - _ALPHA_BASE) >> 1) & 0xFFFF
-    fill_alpha_rect(
+    cell = ((state.ptr_dialog_pos - _ALPHA_BASE) >> 1) & 0xFFFF
+    alpha_clear_rect(
         state, cell % 64, cell // 64,
         state.dialog_box_width, state.dialog_box_height, 0,
     )
-    state.dialog_pos_ptr = (state.dialog_pos_ptr + 0x80 * max(0, state.dialog_box_height)) & 0xFFFFFFFF
+    state.ptr_dialog_pos = (state.ptr_dialog_pos + 0x80 * max(0, state.dialog_box_height)) & 0xFFFFFFFF
 
 
 # ROM: part game:0x4C440,game:0x4C9A2 | Shared extraction of first-encounter/demo box background and line drawing; these are portions of the two dialog entries.
@@ -889,7 +884,7 @@ def _write_dialog_alpha(state: GameState, attribute: int | None = None) -> int:
     box's top row; the row word ends on the box's bottom row.
     """
     top = state.dialog_box_row
-    state.dialog_pos_ptr = _ALPHA_BASE + 2 * (top * 64 + state.dialog_box_column)   # 0x4C598-0x4C59E
+    state.ptr_dialog_pos = _ALPHA_BASE + 2 * (top * 64 + state.dialog_box_column)   # 0x4C598-0x4C59E
     if attribute is None:
         attribute = (
             PLAYER_TEXT_PALETTE_WORDS[state.dialog_player] - 0x1000
@@ -976,7 +971,7 @@ def demo_message_show(state: GameState, player_index: int,
     _write_dialog_alpha(state)
     state.dialog_timer = (
         DIALOG_TIMER_FRAMES_SHORT
-        if state.game_settings & GAME_SETTINGS_REDUCE_TEXT
+        if state.game_settings & GSETTING_TEXT_REDUCE
         else DIALOG_TIMER_FRAMES
     )
 
@@ -1044,7 +1039,7 @@ def dialog_first_encounter(
     while index < 32 and not (mask & (1 << index)):
         index += 1
 
-    reduce_text = bool(state.game_settings & GAME_SETTINGS_REDUCE_TEXT)
+    reduce_text = bool(state.game_settings & GSETTING_TEXT_REDUCE)
     if reduce_text and state.game_mode >= 0:
         lines = DIALOG_MESSAGES_SHORT[index]
     else:
@@ -1089,7 +1084,7 @@ def powerup_box_draw(state: GameState, player_index: int, item_id: int) -> None:
         main_msgbox_countdown(state)            # 0x4C7CC
     dialog_clear_message(state)
     item = romtext.POWERUP_ITEM_LINES[item_id]
-    if state.game_settings & GAME_SETTINGS_REDUCE_TEXT:      # 0x4C882
+    if state.game_settings & GSETTING_TEXT_REDUCE:      # 0x4C882
         lines = [item]
     else:
         character = state.players[player_index].character & 0x03
@@ -1108,13 +1103,13 @@ def powerup_box_finish(state: GameState) -> None:
     sound_play(state, SOUND_MESSAGE_APPEARS)
     state.dialog_timer = (
         DIALOG_TIMER_FRAMES_SHORT
-        if state.game_settings & GAME_SETTINGS_REDUCE_TEXT
+        if state.game_settings & GSETTING_TEXT_REDUCE
         else DIALOG_TIMER_FRAMES
     )
 
 
 # ---------------------------------------------------------------------------
-# Main-loop calls (WP-14 owns these three addresses)
+# Main-loop calls
 # ---------------------------------------------------------------------------
 
 # ROM: direct game:0x4CCBC | Timer/expiry boundary; the rectangle erasure is split into _clear_dialog_alpha.
@@ -1165,13 +1160,13 @@ def _advance_thief_transition(state: GameState) -> None:
     at 0x904BD6 advances every frame; milestones act on even counts only.
     """
     if (
-        state.thief_tport_timer < 0
+        state.tport_frame_counter < 0
         or state.mobs.picture[_THIEF_ANIM_SLOT] == 0
     ):
         return
 
-    counter = (state.thief_tport_timer + 1) & 0xFFFF
-    state.thief_tport_timer = counter
+    counter = (state.tport_frame_counter + 1) & 0xFFFF
+    state.tport_frame_counter = counter
     if counter & 1:
         return
     step = counter >> 1
@@ -1181,13 +1176,13 @@ def _advance_thief_transition(state: GameState) -> None:
         # destination cell recorded at 0x904BE0 as the thief's new position.
         state.thief_tport_saved_picture = state.mobs.picture[state.thief_current_pos]
         state.mobs.unlink_and_clear(state.thief_current_pos)
-        state.thief_current_pos = state.thief_tport_dest
+        state.thief_current_pos = state.tport_transition_mob
         state.thief_mob_slot = 0
     elif step == _TRANSITION_MOVE:
         # 0x47218: re-stamp the fixed thief animation channel (25 + 4) at the
         # destination through the one implementation of handle_tport.
         from .player_transport import handle_tport
-        handle_tport(state, state.thief_tport_dest, 4)
+        handle_tport(state, state.tport_transition_mob, 4)
     elif step == _TRANSITION_RESTORE:
         # 0x47236: put the saved picture back at the new position.
         state.mobs.picture[state.thief_current_pos] = state.thief_tport_saved_picture
@@ -1195,7 +1190,7 @@ def _advance_thief_transition(state: GameState) -> None:
         # 0x4724A: retire the animation MOB and re-plan the thief's route.
         state.mobs.depth_remove(_THIEF_ANIM_SLOT - 1)      # pea.l $1c.w
         state.mobs.picture[_THIEF_ANIM_SLOT] = 0
-        state.thief_tport_timer = _TRANSITION_IDLE
+        state.tport_frame_counter = _TRANSITION_IDLE
         state.thief_mob_slot = state.thief_current_pos
         from .thief import (
             calc_direction,
@@ -1219,7 +1214,7 @@ def _advance_thief_transition(state: GameState) -> None:
 
 
 # ROM: part game:0x4715E | Extracted per-player transporter milestone loop from main_score_update.
-# ROM: merged game:0x50616,game:0x50B88 | Inlines tport_player_flash's save/0x1709 replacement and tport_restore_player_picture's restore; Python also clears the saved slot. Legacy state.py restore owner does not exist.
+# ROM: merged game:0x50616,game:0x50B88 | Inlines tport_player_flash's save/0x1709 replacement and tport_restore_player_picture's restore; Python also clears the saved slot.
 def _advance_player_transition(state: GameState, player_index: int) -> None:
     """Part 2 (0x472CA-0x473C0) -- one player's transporter transition.
 
@@ -1241,7 +1236,7 @@ def _advance_player_transition(state: GameState, player_index: int) -> None:
         return
     step = counter >> 1
 
-    panel_saved = state.player_tport_saved_picture
+    panel_saved = state.tport_saved_picture
     player = state.players[player_index]
 
     if step == _TRANSITION_SAVE:
@@ -1317,7 +1312,7 @@ def main_score_display(state: GameState) -> None:
     # One player per frame, round-robin over the four slots.
     player_index = state.frame_counter & 3
     player = state.players[player_index]
-    if player.status == PlayerStatus.DYING or player.health == 0:
+    if player.status == PlayerStatus.INITIALS or player.health == 0:
         return
 
     if state.frame_counter & 0x04 and state.score_dirty[player_index]:

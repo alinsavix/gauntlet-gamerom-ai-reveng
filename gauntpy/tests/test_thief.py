@@ -1,6 +1,6 @@
-"""WP-10: thief and mugger scheduling, targeting, and state machine.
+"""Thief and mugger scheduling, targeting, and state machine.
 
-Acceptance criteria come from PLAN.md §6 WP-10 and doc §9.
+What these tests hold it to. Reference: doc/04 §9.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ def _active(state: GameState, index: int, slot: int) -> None:
     the cell, and palette nibble 0xC plus the player, by which the thief's routines
     recognize a hero (0x4F77C, 0x4EFF6)."""
     p = state.players[index]
-    p.status = PlayerStatus.ALIVE_HERE
+    p.status = PlayerStatus.ALIVEHERE
     p.health = max(p.health, 1000)
     p.mob_slot = slot
     row, col = slot >> 5, slot & 0x1F
@@ -394,7 +394,7 @@ class TestThiefComputePath:
     def _state_at(slot: int) -> GameState:
         state = GameState()
         state.thief_current_pos = slot
-        state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
+        state.tport_frame_counter = -1          # parked, as a deployment leaves it (0x4DFA2)
         state.thief_next_pos = slot
         return state
 
@@ -521,7 +521,7 @@ class TestRouteGridMovement:
         _active(state, 0, victim_slot)
         state.thief_mob_slot = thief_slot
         state.thief_current_pos = thief_slot
-        state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
+        state.tport_frame_counter = -1          # parked, as a deployment leaves it (0x4DFA2)
         state.thief_next_pos = thief_slot
         state.thief_victim = 0
         state.thief_mode = THIEF_PURSUE
@@ -544,7 +544,7 @@ class TestRouteGridMovement:
         _active(state, 0, victim_slot)
         state.thief_mob_slot = thief_slot
         state.thief_current_pos = thief_slot
-        state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
+        state.tport_frame_counter = -1          # parked, as a deployment leaves it (0x4DFA2)
         state.thief_next_pos = thief_slot
         state.thief_victim = 0
         state.thief_mode = THIEF_PURSUE
@@ -566,7 +566,7 @@ def _thief_at(state: GameState, slot: int, direction: int = 8) -> None:
     row, col = slot >> 5, slot & 0x1F
     state.thief_mob_slot = slot
     state.thief_current_pos = slot
-    state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
+    state.tport_frame_counter = -1          # parked, as a deployment leaves it (0x4DFA2)
     state.thief_previous_pos = slot
     state.thief_next_pos = slot
     state.thief_direction = direction
@@ -596,9 +596,9 @@ class TestTimerAndTheftDetails:
         _active(state, 0, pack_slot(5, 5))
         _active(state, 1, pack_slot(6, 6))
         state.players[0].score = 0
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         state.players[1].score = 15 << 13
-        state.players[1].coin_count = 1
+        state.players[1].coincount = 1
         state.thief_victim = 0
 
         thief_timer_set(state)
@@ -612,7 +612,7 @@ class TestTimerAndTheftDetails:
         state.levelnum_current = 6
         _active(state, 0, pack_slot(5, 5))
         state.players[0].score = 5 << 13
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         state.thief_victim = 0
 
         thief_timer_set(state)
@@ -731,8 +731,8 @@ class TestRemoveAndDropLoot:
         state.thief_mode = THIEF_PURSUE
         state.thief_victim = -1
         state.thief_item_carried = int(MazeObjIds.KEY)
-        state.thief_tport_timer = 0
-        state.thief_tport_dest = replacement
+        state.tport_frame_counter = 0
+        state.tport_transition_mob = replacement
         state.mobs.create(
             replacement,
             1,
@@ -746,7 +746,7 @@ class TestRemoveAndDropLoot:
         assert state.mobs.picture[thief_slot] == 0
         assert state.mobs.obj_type(replacement) == int(MazeObjIds.KEY)
         assert state.mobs.picture[replacement] == 0x8AFC
-        assert state.thief_tport_timer == -1
+        assert state.tport_frame_counter == -1
         assert 0x0924 in state.mobs.picture[13:17]
 
     def test_empty_mugger_carry_removes_the_mob_without_creating_a_pickup(self):
@@ -889,8 +889,8 @@ class TestDeployAndEscapeGraph:
         state.thief_next_pos = destination_pad
 
         assert thief_enter_tport(state, destination_pad) == -1
-        assert state.thief_tport_dest == thief_landing
-        assert state.thief_tport_timer == 0
+        assert state.tport_transition_mob == thief_landing
+        assert state.tport_frame_counter == 0
         source_hpos = state.mobs.hpos[thief_start]
         main_thief_anim(state)
         assert state.thief_current_pos == thief_start
@@ -899,7 +899,7 @@ class TestDeployAndEscapeGraph:
         for _ in range(48):
             main_score_update(state)
 
-        assert state.thief_tport_timer == -1
+        assert state.tport_frame_counter == -1
         assert state.thief_current_pos == thief_landing
         assert state.thief_mob_slot == thief_landing
         assert state.mobs.picture[thief_landing] == original_picture
@@ -930,13 +930,13 @@ class TestDeployAndEscapeGraph:
         _thief_at(state, slot)
         state.rng = _FixedRNG(0)
         state.thief_mode = THIEF_ESCAPE | THIEF_JUMPJUMP
-        state.thief_stolen_item = 0x3B
+        state.thief_anim_counter = 0x3B
         state.thief_start_location = pack_slot(9, 9)
 
         main_thief_anim(state)
 
         assert not state.thief_mode & THIEF_JUMPJUMP
-        assert state.thief_stolen_item == 0x3C
+        assert state.thief_anim_counter == 0x3C
         assert state.sound_log[-2:] == [0x62, 0x63]
 
     def test_speech_disable_keeps_the_laugh_but_silences_the_taunt_suffix(self):
@@ -945,7 +945,7 @@ class TestDeployAndEscapeGraph:
         _thief_at(state, slot)
         state.rng = _FixedRNG(0)
         state.thief_mode = THIEF_ESCAPE | THIEF_JUMPJUMP
-        state.thief_stolen_item = 0x3B
+        state.thief_anim_counter = 0x3B
 
         main_thief_anim(state)
 
@@ -1224,7 +1224,7 @@ class TestMoveEngineCollisionAndAnimation:
         for _ in range(16):
             _set_thief_animation(state, 0)
 
-        assert state.thief_stolen_item == 0x10
+        assert state.thief_anim_counter == 0x10
         assert thief_handle_tile_collision(state, monster_slot) == -1
         assert state.mobs.picture[monster_slot] == 0
         assert state.thief_collision_direction_code == 0
@@ -1314,7 +1314,7 @@ class TestMoveEngineCollisionAndAnimation:
         _active(state, 0, player_slot)
         state.players[0].health = 100
         state.thief_mode = THIEF_ESCAPE
-        state.thief_stolen_item = 0x10
+        state.thief_anim_counter = 0x10
         state.thief_collision_direction_code = 1
 
         assert thief_handle_tile_collision(state, player_slot) == 0
@@ -1335,7 +1335,7 @@ class TestMoveEngineCollisionAndAnimation:
         _thief_at(state, thief_slot, direction=2)
         state.mobs.hpos[thief_slot] = encode_hpos(10 * 16 - 1)
         state.thief_mode = THIEF_ESCAPE
-        state.thief_stolen_item = 0x10
+        state.thief_anim_counter = 0x10
 
         thief_move_engine(
             state, _THIEF_DIRECTION_STEP_SIZE[2], _SPEED_THIEF, _SPEED_THIEF,
@@ -1343,7 +1343,7 @@ class TestMoveEngineCollisionAndAnimation:
 
         assert state.players[0].health == 100
         assert state.thief_collision_direction_code == 3
-        assert state.thief_stolen_item == 0
+        assert state.thief_anim_counter == 0
 
     def test_blocked_motion_shows_the_idle_picture(self):
         """A blocked step returns zero, which 0x4ED60 sends to the idle table."""
@@ -1544,7 +1544,7 @@ def test_a_squeeze_down_from_row_31_leaves_the_list_of_objects_whole(column, h_w
     assert _thief_corner_squeeze_geometry(state, 4) == -2
 
     landing = 0x20 + column
-    assert state.thief_tport_dest == landing
+    assert state.tport_transition_mob == landing
     assert state.mobs.depth_list_head == landing
     assert {landing, ghost, start} <= set(state.mobs.iter_chain())
     assert state.mobs.picture[column] == 0

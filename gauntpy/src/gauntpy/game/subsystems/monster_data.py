@@ -2,31 +2,25 @@
 
 from __future__ import annotations
 
-from ..constants import MazeObjIds
 
 # =============================================================================
 # Constants and tables
 # =============================================================================
 
-# hpos flag bits (§ coords / 04 §3.3): bit 5 moving, bit 4 attacking.
-_HPOS_FLAG_MOVING = 0x20
-_HPOS_FLAG_ATTACK = 0x10
-
-# ``mazeobj_hsize_tier_tbl`` (0x5864C) rows for the ten creature types -- the
-# full-strength health nibble each family spawns with.  Read by
-# monster_playerhit at 0x495F4.
-_MAZEOBJ_HSIZE_TIER_TBL = {
-    int(MazeObjIds.MONST_GHOST): 0x4,
-    int(MazeObjIds.MONST_GRUNT): 0x4,
-    int(MazeObjIds.MONST_DEMON): 0x8,
-    int(MazeObjIds.MONST_LOBBER): 0xB,
-    int(MazeObjIds.MONST_SORC): 0xB,
-    int(MazeObjIds.MONST_AUX_GRUNT): 0x4,
-    int(MazeObjIds.MONST_DEATH): 0x0,
-    int(MazeObjIds.MONST_ACID): 0x1,
-    int(MazeObjIds.MONST_SUPERSORC): 0xB,
-    int(MazeObjIds.MONST_IT): 0x8,
-}
+# mazeobj_hsize_tier_tbl -- ROM 0x5864C, 64 bytes indexed by object type.  The
+# low nibble of hpos is the MOB palette; for monsters it doubles as the
+# three-step health/tier value each family spawns with, live while it stays in
+# ``[base-2, base]``.
+MAZEOBJ_HSIZE_TIER_TBL = (
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x04, 0x04, 0x08, 0x0B, 0x0B, 0x04,
+    0x00, 0x01, 0x0B, 0x08, 0x05, 0x05, 0x05, 0x05,
+    0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05,
+    0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x01, 0x01, 0x01, 0x08, 0x01, 0x00, 0x00,
+)
 
 # monster_oddangle_table (0x40E1E) -- ten rows of four bytes, indexed by
 # monster index.  Byte 1 is the per-family action mask ANDed with the frame

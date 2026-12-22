@@ -36,7 +36,7 @@ def pf_replace(state: GameState, slot: int, obj_type: int) -> None:
             clear_cell_descriptor(state, slot)
         return
 
-    from .maze import _place_one, set_cell_descriptor
+    from .maze import _place_one, refresh_tile_visual
 
     _place_one(state, slot, obj_type)                      # 0x5F394 on
-    set_cell_descriptor(state, slot, obj_type)
+    refresh_tile_visual(state, slot, obj_type)

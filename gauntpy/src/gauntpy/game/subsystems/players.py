@@ -3,8 +3,7 @@
 Movement/collision, lifecycle/health, pickups, and transport live in the
 corresponding ``player_*`` families. Public generic probes belong to
 ``mob_probes``; recorded input, picture selection, and names have separate owners.
-Public reexports preserve function identity. The legacy exit adapter additionally
-retains optional arguments; game callers use the actual transition routine.
+The names imported ``as`` themselves are re-exports for callers of this module.
 
 Reference: ``doc/04_game_subsystems.md`` §4 (all), §7.2, §10.5, §10.6, §13,
 §14.1, §21; ``doc/generated/player_collision_contracts.csv``,
@@ -19,15 +18,13 @@ ROM wins and the disagreement is written down at the point of use.
 from __future__ import annotations
 
 from ..constants import (
-    SLOT_PLAYER_SHOTS,
-    GameMode,
-    PlayerPower,
-    PlayerStatus,
+    SLOT_PLAYER_SHOTS, GameMode, PlayerPower, PlayerStatus, LFLAG3_EXIT_MOVES, LFLAG3_WALLS_CYCLIC,
 )
 from ..coords import position_field
 from ..state import NUM_PLAYERS, GameState
-from .input import fire_held
-from .score import player_add_score_with_mult as player_add_score_with_mult
+from .input import fire_held, JOY_FIRE_BIT
+from .score import player_add_score_with_mult as player_add_score_with_mult, dialog_first_encounter
+from .score import player_inv_update as player_inv_update
 # Explicit compatibility imports; implementations live with their ROM families.
 from .player_animation import (
     _ANIM_TABLE_IDLE,
@@ -44,7 +41,7 @@ from .player_names import (
     name_entry_step_char as name_entry_step_char,
     player_death_sequence as player_death_sequence,
 )
-from .sound import sound_play as _sound_play
+from .sound import sound_play
 
 
 # Compatibility exports; each routine and table has a single game-side owner.
@@ -56,30 +53,19 @@ from .mob_probes import (
 )
 from .player_data import _NO_MOVE, _SHOT_PALETTE_BASE
 from .player_items import (
-    TILE_TELEPORTED,
-    _dialog,
-    door_open_start as door_open_start,
+    TILE_TELEPORTED, door_open_start as door_open_start,
     initialize_player_temporary_power as initialize_player_temporary_power,
     maze_convert_walls_to_exits as maze_convert_walls_to_exits,
-    open_timed_doors as open_timed_doors,
     player_tile_interact as player_tile_interact,
 )
 from .player_lifecycle import (
-    calc_score_per_coin as calc_score_per_coin,
-    main_handle_death as main_handle_death,
+    calc_score_per_coin as calc_score_per_coin, main_handle_death as main_handle_death,
     main_health_countdown as main_health_countdown,
-    player_damage_sample_update as player_damage_sample_update,
-    player_hurt_palette_vblank as player_hurt_palette_vblank,
-    player_inv_update as player_inv_update,
-    player_join as player_join,
-    player_join_finalize as player_join_finalize,
-    player_lowhealth as player_lowhealth,
-    player_resetall as player_resetall,
-    player_resetcounters as player_resetcounters,
-    player_start_inner as player_start_inner,
-    setup_infopanel as setup_infopanel,
-    show_continue_prompt as show_continue_prompt,
-    speech_welcome as speech_welcome,
+    player_damage_sample_update as player_damage_sample_update, player_join as player_join,
+    player_join_finalize as player_join_finalize, player_lowhealth as player_lowhealth,
+    player_resetall as player_resetall, player_resetcounters as player_resetcounters,
+    player_start_inner as player_start_inner, setup_infopanel as setup_infopanel,
+    show_continue_prompt as show_continue_prompt, speech_welcome as speech_welcome,
 )
 from .player_movement import (
     _FIGHT_DIRECTION_MAP,
@@ -99,14 +85,12 @@ from .player_transport import (
     tport_transition_arm as tport_transition_arm,
 )
 from .player_input import (
-    _JOY_DIRECTIONS,
-    _JOY_FIRE_BIT,
-    _demo_playback,
-    _joystick_fire_held,
-    demo_playback_start as demo_playback_start,
-    demo_record_word as demo_record_word,
+    _JOY_DIRECTIONS, _demo_playback, _joystick_fire_held,
+    demo_playback_start as demo_playback_start, demo_record_word as demo_record_word,
     player_joystick_word as player_joystick_word,
 )
+from .maze_objects import open_timed_doors as open_timed_doors
+from .shot_state import _PROJECTILE_PICTURE_TBL
 
 
 # =============================================================================
@@ -135,7 +119,7 @@ _ESCAPE_TIMER_LIMIT = 0x5208
 # Sound played when the escape timeout actually converted something (0x4AD20).
 _SOUND_ESCAPE_WALLS = 0x27
 # level_flags_3 (0x90491E) bits cleared after the conversion (0x4AD34/0x4AD3C).
-_ESCAPE_CLEARS_LEVEL_FLAGS_3 = 0x08 | 0x40
+_ESCAPE_CLEARS_LEVEL_FLAGS_3 = LFLAG3_WALLS_CYCLIC | LFLAG3_EXIT_MOVES
 
 # Forcefield hurt-timer initial countdown value loaded on first contact
 # (0x4AACE); continuing contact refreshes a positive value below this threshold.
@@ -147,32 +131,17 @@ _FORCEFIELD_HURT_TIMEOUT = 0x10
 _DOOR_IDLE_THRESHOLD_WITH_KEYS = 0xA8C
 _DOOR_IDLE_THRESHOLD_NO_KEYS = 0x4B0
 
-_POWER_SHOTSPEED = int(PlayerPower.SHOTSPEED)   # bit 3, POWERUP_BIT_MASKS[3]
-# shot_reflect_sound_tbl -- ROM 0x5BAD0, indexed by character.
-_SHOT_REFLECT_SOUND_TBL = [0x45, 0x47, 0x46, 0x48]
-# Shot spawn offsets, ROM shot_spawn_hpos_tbl (0x5BAB0) and shot_spawn_vpos_tbl
+# player_shot_sound_ids -- ROM 0x5BAD0, indexed by character.
+_PLAYER_SHOT_SOUND_IDS = [0x45, 0x47, 0x46, 0x48]
+# Shot spawn offsets, ROM player_shot_spawn_h_offset (0x5BAB0) and player_shot_spawn_v_offset
 # (0x5BAC0), read by player_create_shot at 0x536FA/0x53746 and added to the
 # firing player's masked hpos/vpos.  Both are native position words, so they
 # are added to the MOB word as they stand and the vertical column keeps the
 # hardware's upward sense.  Indexed by ROM facing direction.
-_SHOT_REFLECT_HDELTA = [0x0200, 0x0500, 0x0600, 0x0300, 0x0200, -0x0080, -0x0200, -0x0100]
-_SHOT_REFLECT_VDELTA = [0x0700, 0x0300, 0x0180, -0x0080, -0x0100, -0x0280, 0x0180, 0x0380]
+_PLAYER_SHOT_SPAWN_H_OFFSET = [0x0200, 0x0500, 0x0600, 0x0300, 0x0200, -0x0080, -0x0200, -0x0100]
+_PLAYER_SHOT_SPAWN_V_OFFSET = [0x0700, 0x0300, 0x0180, -0x0080, -0x0100, -0x0280, 0x0180, 0x0380]
 _SHOT_TILE_WIDTH = 2
 _SHOT_TILE_HEIGHT = 2
-
-# player_shot_picture_tbl -- ROM 0x58B8A, 32 records of two words (frame A,
-# frame B) indexed ``character * 8 + rom_direction``; player_create_shot uses
-# frame A (0x536EA).  Transcribed from row76.bin offset 0x18B8A.
-_PLAYER_SHOT_PICTURE = [
-    # Warrior
-    0x1C9F, 0x1CA7, 0x1CAF, 0x1CB7, 0x1CBF, 0x1CC7, 0x1CCF, 0x1C97,
-    # Valkyrie
-    0x17FC, 0x18FC, 0x19FC, 0x1AFC, 0x1BC3, 0x1C68, 0x1C6C, 0x1C70,
-    # Wizard
-    0x1CD7, 0x1CDF, 0x1CE7, 0x1CEF, 0x1CF7, 0x1D00, 0x1D08, 0x1D10,
-    # Elf
-    0x1C74, 0x1C78, 0x1C7C, 0x1C80, 0x1C84, 0x1C8B, 0x1C8F, 0x1C93,
-]
 
 # ROM: part game:0x474F6 | One player's vacant-shot-channel held-Fire arming arm from main_handle_shots; Python adds idempotent standalone-frame support.
 def _player_shooting_input_update_one(state: GameState,
@@ -228,7 +197,7 @@ def _advance_player_sprite(state: GameState, player_index: int, *,
         state.player_shooting[player_index] = 0
 
 #: ``player_tport_phase`` value at which the transition's move milestone lands.
-#: WP-14's part 2 counts the phase up one per frame and acts on ``phase >> 1``
+#: score.py's part 2 counts the phase up one per frame and acts on ``phase >> 1``
 #: when the phase is even, so step 0x0B -- ``tport_player_move`` at 0x47324 --
 #: is phase 0x16.  Its idle sentinel is negative (the ROM stores 0xFFFF).
 _TRANSITION_MOVE_PHASE = 0x0B * 2
@@ -257,19 +226,19 @@ def player_create_shot(state: GameState, player_index: int) -> None:
     ``SLOT_PLAYER_SHOTS`` = slots 1-4). A new shot is created only while that
     channel is free (``picture == 0``), so a held Fire button produces one shot
     at a time -- the channel is re-armed when the live shot expires or hits
-    (``main_handle_shots``, WP-7).
+    (``main_handle_shots``, shots.py).
 
     Spawn picture and position are the ROM's, not placeholders:
 
-      * ``mob_picture`` = ``player_shot_picture_tbl[character * 8 + facing]``
+      * ``mob_picture`` = ``projectile_picture_table[character * 8 + facing]``
         (0x58B8A, read at 0x536EA);
-      * ``mob_hpos`` = firing player's X + ``shot_spawn_hpos_tbl[facing]``
+      * ``mob_hpos`` = firing player's X + ``player_shot_spawn_h_offset[facing]``
         (0x5BAB0) with palette ``0x0C + player`` (0x5371C);
-      * ``mob_vpos`` = firing player's Y + ``shot_spawn_vpos_tbl[facing]``
+      * ``mob_vpos`` = firing player's Y + ``player_shot_spawn_v_offset[facing]``
         (0x5BAC0) with the 2x2-tile size field the ROM writes as 9 (0x53768).
 
     The facing indexes those tables as it is.  Motion,
-    lifetime and hit resolution stay WP-7's.
+    lifetime and hit resolution stay shots.py's.
     """
     player = state.players[player_index]
     shot_slot = player_index + SLOT_PLAYER_SHOTS.start   # slots 1-4
@@ -278,17 +247,17 @@ def player_create_shot(state: GameState, player_index: int) -> None:
 
     base_h = position_field(state.mobs.hpos[player.mob_slot])
     base_v = position_field(state.mobs.vpos[player.mob_slot])
-    rom_dir = player.direction & 0x07
+    rom_dir = player.facing_dir & 0x07
     character = player.character & 0x03
 
     state.shot_anim_lifetime_counter[player_index] = 0   # 0x536B6
-    state.mobs.picture[shot_slot] = _PLAYER_SHOT_PICTURE[character * 8 + rom_dir]
+    state.mobs.picture[shot_slot] = _PROJECTILE_PICTURE_TBL[(character * 8 + rom_dir) * 2]
     state.mobs.hpos[shot_slot] = (
-        base_h + _SHOT_REFLECT_HDELTA[rom_dir]
+        base_h + _PLAYER_SHOT_SPAWN_H_OFFSET[rom_dir]
         + _SHOT_PALETTE_BASE + player_index
     ) & 0xFFFF
     state.mobs.vpos[shot_slot] = (
-        base_v + _SHOT_REFLECT_VDELTA[rom_dir]
+        base_v + _PLAYER_SHOT_SPAWN_V_OFFSET[rom_dir]
         + (((_SHOT_TILE_WIDTH - 1) & 0x07) << 3)
         + ((_SHOT_TILE_HEIGHT - 1) & 0x07)
     ) & 0xFFFF
@@ -299,7 +268,7 @@ def player_create_shot(state: GameState, player_index: int) -> None:
 
     state.player_shot_last_wall_pos[player_index] = player.mob_slot
     state.mobs.insert(shot_slot, depth_key=shot_cell(state, shot_slot))   # mob_place_explosion (0x537D0)
-    _sound_play(state, _SHOT_REFLECT_SOUND_TBL[character])
+    sound_play(state, _PLAYER_SHOT_SOUND_IDS[character])
     if player.supershot > 0:
         player.supershot = (player.supershot - 1) & 0xFF
 
@@ -308,29 +277,16 @@ def player_create_shot(state: GameState, player_index: int) -> None:
 # Player frame helpers and main-loop routine
 # =============================================================================
 
-# ROM: adapter game:0x53346 | Player-index adapter to maze_objects.check_forcefield_collision; 0x4AA68 is the caller's JSR site, not an entry.
-def _check_forcefield_collision(state: GameState, player_index: int) -> bool:
-    """0x4AA68 -- True when the player overlaps a live forcefield beam.
+# ROM: adapter game:0x53346 | Asks pf_isff whether the hero's cell is under a beam, where the ROM reads the cell's playfield word for the forcefield palette 0x3000.
+def check_forcefield_collision(state: GameState, player_index: int) -> bool:
+    """0x53346 -- True when the hero's cell is under a live forcefield beam.
 
-    The ROM call site converts the player's MOB position to a packed cell and
-    hands it to ``check_forcefield_collision`` (0x53346), which walks the packed
-    segment table at 0x910780 through ``pf_isff`` (0x5FC5E).  Both of those --
-    the table build (``forcefield_segments_setup``, 0x53398) and the query --
-    belong to the living-maze subsystem and now exist there, so this is a thin
-    adapter over them rather than the second, independent hub scan it used to
-    carry.  That scan approximated the segment table from the MOB grid every
-    frame and could not see the wrap and length fields the packed words encode.
-
-    Level set-up builds the table (``maze_setupnew``, 0x44C1E), as the ROM's does.
+    The caller hands it the hero's own MOB id (0x4AA5E-0x4AA68), which is the cell the hero
+    stands in, because the record migrates with it.
     """
-    from .maze_objects import check_forcefield_collision
+    from .maze_objects import pf_isff
 
-    # 0x4AA5E-0x4AA68 hands ``check_forcefield_collision`` the player's own MOB
-    # id out of ``active_mob_ids`` -- which is the cell the hero stands in,
-    # because the record migrates with it.
-    return check_forcefield_collision(
-        state, state.players[player_index].mob_slot,
-    )
+    return pf_isff(state, state.players[player_index].mob_slot)
 
 
 # ROM: part game:0x4A53A | Invisibility, repulsion, acid damage/expiry and dizzy countdown arms at 0x4A7FE-0x4A89E.
@@ -342,8 +298,8 @@ def _power_timers_tick(state: GameState, player_index: int) -> None:
     ROM clears each one with a ``bclr`` on the *high byte* of the word, so
     ``bclr #0`` is bit 8, ``bclr #1`` is bit 9 and ``bclr #5`` is bit 13.
 
-      * ``invis_timer`` (0x905F50) -> PlayerPower.INVIS   (bit 8,  0x4A80E)
-      * the repulsiveness countdown (0x905F38) -> PlayerPower.REPULSE
+      * ``invis_timer`` (0x905F50) -> PlayerPower.INVISIBILITY   (bit 8,  0x4A80E)
+      * the repulsiveness countdown (0x905F38) -> PlayerPower.REPULSIVE
         (bit 9, 0x4A826) -- bit 9 is the one 0x4185C tests to make monsters
         flee; reflection is bit 10
       * the 0x905F40 countdown -> PlayerPower.INVULN (bit 13, 0x4A880)
@@ -356,15 +312,15 @@ def _power_timers_tick(state: GameState, player_index: int) -> None:
     """
     player = state.players[player_index]
 
-    if state.player_invis_timer[player_index]:                       # 0x4A804
-        state.player_invis_timer[player_index] -= 1
-        if state.player_invis_timer[player_index] == 0:
-            player.powers &= ~int(PlayerPower.INVIS) & 0xFFFF        # 0x4A80E
+    if state.invis_timer[player_index]:                       # 0x4A804
+        state.invis_timer[player_index] -= 1
+        if state.invis_timer[player_index] == 0:
+            player.powers &= ~int(PlayerPower.INVISIBILITY) & 0xFFFF        # 0x4A80E
 
-    if state.player_repulse_timer[player_index]:                     # 0x4A81A
-        state.player_repulse_timer[player_index] -= 1
-        if state.player_repulse_timer[player_index] == 0:
-            player.powers &= ~int(PlayerPower.REPULSE) & 0xFFFF      # 0x4A826
+    if state.repulse_timer[player_index]:                     # 0x4A81A
+        state.repulse_timer[player_index] -= 1
+        if state.repulse_timer[player_index] == 0:
+            player.powers &= ~int(PlayerPower.REPULSIVE) & 0xFFFF      # 0x4A826
 
     if player.invuln_timer:                                            # 0x4A832
         if (state.frame_counter & 0x07) == 0:                        # 0x4A840
@@ -376,8 +332,8 @@ def _power_timers_tick(state: GameState, player_index: int) -> None:
             player.powers &= ~int(PlayerPower.INVULN) & 0xFFFF       # 0x4A880
             state.health_dirty[player_index] = 1                     # 0x4A88C
 
-    if state.player_dizzy_timer[player_index]:                       # 0x4A898
-        state.player_dizzy_timer[player_index] -= 1                  # 0x4A89E
+    if state.dizzy_timer[player_index]:                       # 0x4A898
+        state.dizzy_timer[player_index] -= 1                  # 0x4A89E
 
 
 # ROM: part game:0x4A53A | The joystick word for this frame, D6 at 0x4A8A2-0x4A906: hardware sample with the dizzy remap, or the demo record.
@@ -386,7 +342,7 @@ def _hero_joystick(state: GameState, player_index: int) -> int:
     joystick = player_joystick_word(state, player_index)
     if state.game_mode == int(GameMode.DEMO):
         return joystick & 0xF3                                       # 0x4A904
-    if state.game_mode == int(GameMode.NORMAL) and state.player_dizzy_timer[player_index]:
+    if state.game_mode == int(GameMode.NORMAL) and state.dizzy_timer[player_index]:
         remapped = _DIZZY_DIRECTION_REMAP[(state.frame_counter & 0x30) + (joystick >> 4 & 0x0F)]
         joystick = joystick & ~_JOY_DIRECTIONS | remapped            # 0x4A8E6-0x4A8EA
     return joystick
@@ -406,7 +362,7 @@ def _status8_complete(state: GameState, player_index: int) -> None:
     screen runs (0x4A78C).
     """
     player = state.players[player_index]
-    player.status = int(PlayerStatus.ALIVE_NEXT)             # 0x4A6B2
+    player.status = int(PlayerStatus.ALIVENEXT)             # 0x4A6B2
     # 0x4A6B8-0x4A6C0 removes the exit animation's own slot, 0x15 + player, not whatever
     # active_mob_ids names: a hero whose transport lands while it is leaving (0x508D0) has
     # been put back in the maze, and that record stays behind (seed 11435).
@@ -435,7 +391,7 @@ def main_move_players(state: GameState) -> None:
     1. Game-mode gate: skip demo in normal play; skip entirely for
        TITLE/SCORES/LEGEND; use demo stream for DEMO mode.
     2. Demo playback: reads [timer, joystick] pairs from per-player streams.
-    3. Per-player status dispatch: SECRET_NAME_ENTRY, DYING, EXITING,
+    3. Per-player status dispatch: SCODE, INITIALS, EXITING,
        active gameplay (damage sample, power-ups, forcefield contact, movement,
        tile interaction, shooting, animation).
     4. Post-loop (gated at ROM 0x4ACD4 on the 0x4A8B4 counter, which only
@@ -468,12 +424,12 @@ def main_move_players(state: GameState) -> None:
         # Status 0x20: secret winner name entry (0x4A616-0x4A624), the only call of 0x54FE8. It
         # runs in its hero's turn, and the other heroes are served too: one entering initials
         # alongside it counts down as usual.
-        if player.status == int(PlayerStatus.SECRET_NAME_ENTRY):
+        if player.status == int(PlayerStatus.SCODE):
             secret_name_entry_update(state)
             continue
 
         # Status 0x04: initials entry / GAME OVER dwell -- countdown (0x49DE6).
-        if player.status == int(PlayerStatus.DYING):
+        if player.status == int(PlayerStatus.INITIALS):
             player_death_sequence(state, player_index)
             continue
 
@@ -489,11 +445,11 @@ def main_move_players(state: GameState) -> None:
             player.anim_counter = (player.anim_counter + 1) & 0xFFFF
             if player.anim_counter & _EXIT_SPIN_STEP_MASK:
                 continue
-            frame = player.direction                              # 0x4A666
+            frame = player.facing_dir                              # 0x4A666
             if frame != _EXIT_SPIN_LAST_FACING:
                 player.anim_counter = 0
                 frame = (frame - 1) & 0x07
-                player.direction = frame                          # 0x4A67C
+                player.facing_dir = frame                          # 0x4A67C
                 if player.mob_slot:
                     state.mobs.picture[player.mob_slot] = _ANIM_TABLE_IDLE[
                         (player.character & 0x03) * 8 + frame
@@ -521,7 +477,7 @@ def main_move_players(state: GameState) -> None:
             # 60-frame damage sample window (§4.3 / 0x50E34).
             player_damage_sample_update(state, player_index)
 
-            # 0x4A7E2-0x4A7EC: a non-negative transport phase means WP-14's part 2
+            # 0x4A7E2-0x4A7EC: a non-negative transport phase means score.py's part 2
             # is running this player's dissolve/move/re-form, so everything below --
             # power timers, forcefield, movement, pickups, shooting, animation --
             # is skipped until the transition retires and the phase goes negative
@@ -560,15 +516,15 @@ def main_move_players(state: GameState) -> None:
                 throwing = (state.player_shooting[player_index]
                             and player.anim_counter <= _FIGHTING_ANIM_END[player_index])
                 if joystick & _JOY_DIRECTIONS != _JOY_DIRECTIONS and not throwing:
-                    player.direction = _FIGHT_DIRECTION_MAP[joystick >> 4 & 0x0F]   # 0x4A998
+                    player.facing_dir = _FIGHT_DIRECTION_MAP[joystick >> 4 & 0x0F]   # 0x4A998
                 # 0x4A9A4-0x4A9BC: the latch holds the facing the fight began with, plus one, so
                 # turning more than one step off it ends the fight and lets this frame's move
                 # start another.
-                if (state.player_fighting_dir[player_index] - player.direction) & 0x07 >= 3:
+                if (state.player_fighting_dir[player_index] - player.facing_dir) & 0x07 >= 3:
                     state.player_fighting_dir[player_index] = 0
                 # 0x4A9DE-0x4AA06: held Fire stands still, and a fight strikes once in sixteen.
                 if (not throwing
-                        and joystick & _JOY_FIRE_BIT
+                        and joystick & JOY_FIRE_BIT
                         and (not state.player_fighting_dir[player_index]
                              or player.anim_counter & 0x0F == 7)):
                     state.movement_type = 2                          # 0x4AA0A
@@ -586,7 +542,7 @@ def main_move_players(state: GameState) -> None:
             # player on every lit frame regardless of position.
             if (state.forcefield_color != 0
                     and player.invuln_timer == 0
-                    and _check_forcefield_collision(state, player_index)):
+                    and check_forcefield_collision(state, player_index)):
                 armor_bit = 1 if (player.powers & 0x02) else 0
                 dmg = _FORCEFIELD_DAMAGE_TABLE[player.character + 4 * armor_bit]
                 player.health = max(0, player.health - dmg)          # 0x4AAA8-0x4AAAE
@@ -597,12 +553,12 @@ def main_move_players(state: GameState) -> None:
                     state.forcefield_hurt_timer[player_index] = -_FORCEFIELD_HURT_TIMEOUT
                 elif 0 < state.forcefield_hurt_timer[player_index] < _FORCEFIELD_HURT_TIMEOUT:
                     state.forcefield_hurt_timer[player_index] = _FORCEFIELD_HURT_TIMEOUT
-                _dialog(state, player_index, _DIALOG_FORCEFIELD, dmg)   # 0x4AAE4-0x4AAEE
+                dialog_first_encounter(state, player_index, _DIALOG_FORCEFIELD, dmg)   # 0x4AAE4-0x4AAEE
                 player.hurt_cooldown = 0x12                        # 0x4AAFC-0x4AB06
 
             _advance_player_sprite(
                 state, player_index, walking=moved != _NO_MOVE,
-                fire_held=not joystick & _JOY_FIRE_BIT,
+                fire_held=not joystick & JOY_FIRE_BIT,
             )
             keys_held += player.keysnum                  # 0x4AC8C: add.w -2(a6),d2
             # 0x4AC9A: only a hero who gets this far has the word rewritten, so a lobber
@@ -650,6 +606,6 @@ def main_move_players(state: GameState) -> None:
     state.escape_timer = (state.escape_timer + 1) & 0xFFFF
     if state.escape_timer >= _ESCAPE_TIMER_LIMIT:
         if maze_convert_walls_to_exits(state):
-            _sound_play(state, _SOUND_ESCAPE_WALLS)
+            sound_play(state, _SOUND_ESCAPE_WALLS)
         state.escape_timer = 0
         state.level_flags_3 &= ~_ESCAPE_CLEARS_LEVEL_FLAGS_3 & 0xFF

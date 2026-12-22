@@ -1,11 +1,11 @@
-"""WP-16 · Coins, credits, character select, and session start.
+"""Coins, credits, character select, and session start.
 
 Covers coincheck, character_select_input_update, and main_start_game.
 
 The switches are active low: a bit that is 0 (cleared) means pressed.
 ``player_input_raw`` defaults to 0xFFFF (nothing pressed).
 
-Reference: doc/04_game_subsystems.md §10.1, §22, §6.4; PLAN.md §6 WP-16.
+Reference: doc/04_game_subsystems.md §10.1, §22, §6.4.
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ def test_coincheck_health_add_wraps_as_a_32_bit_longword():
 
 
 def test_coincheck_zero_health_player_enters_selecting():
-    """Coin for a player with zero health moves them to SELECTING status."""
+    """Coin for a player with zero health moves them to SELECT status."""
     state = GameState()
     state.game_mode = GameMode.NORMAL
     # all players start with health = 0 by default
@@ -121,7 +121,7 @@ def test_coincheck_zero_health_player_enters_selecting():
     _coin_for_player(state, 1)
     coincheck(state)
 
-    assert state.players[1].status == PlayerStatus.SELECTING, (
+    assert state.players[1].status == PlayerStatus.SELECT, (
         "a coin for a dead/absent player must start character selection"
     )
     assert state.players[1].character == Character.VALKYRIE, (
@@ -130,14 +130,14 @@ def test_coincheck_zero_health_player_enters_selecting():
 
 
 def test_coincheck_zero_health_increments_coin_count():
-    """A joining coin increments the player's coin_count."""
+    """A joining coin increments the player's coincount."""
     state = GameState()
     state.game_mode = GameMode.NORMAL
 
     _coin_for_player(state, 0)
     coincheck(state)
 
-    assert state.players[0].coin_count == 1
+    assert state.players[0].coincount == 1
 
 
 def test_coincheck_attract_all_zero_health_starts_game():
@@ -205,7 +205,7 @@ def test_coincheck_free_play_shadows_but_ignores_coin_effects():
     assert state.last_coin_state == state.coin_counters
     assert state.players[0].status == PlayerStatus.REMOVED
     assert state.players[0].health == 0
-    assert state.players[0].coin_count == 0
+    assert state.players[0].coincount == 0
     assert state.sound_log == []
 
 
@@ -236,7 +236,7 @@ def test_coincheck_only_affected_player_is_changed():
 
     assert state.players[0].status == PlayerStatus.REMOVED
     assert state.players[1].status == PlayerStatus.REMOVED
-    assert state.players[2].status == PlayerStatus.SELECTING
+    assert state.players[2].status == PlayerStatus.SELECT
     assert state.players[3].status == PlayerStatus.REMOVED
 
 
@@ -247,7 +247,7 @@ def test_coincheck_only_affected_player_is_changed():
 def test_charselect_up_yields_warrior():
     """Bit 7 clear (up held) → Warrior (doc §22 priority order)."""
     state = GameState()
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.pending_character[0] = Character.ELF  # start somewhere other than Warrior
     state.players[0].character = Character.ELF
     state.player_input_raw[0] = 0xFFFF & ~0x80  # bit 7 cleared = up held
@@ -261,7 +261,7 @@ def test_charselect_up_yields_warrior():
 def test_charselect_right_yields_elf():
     """Bit 4 clear (right held, no higher-priority direction) → Elf."""
     state = GameState()
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.pending_character[0] = Character.WARRIOR
     state.players[0].character = Character.WARRIOR
     # bit 4 (0x10) cleared; bits 7 (0x80), 5 (0x20), 6 (0x40) left set
@@ -276,7 +276,7 @@ def test_charselect_right_yields_elf():
 def test_charselect_left_yields_valkyrie():
     """Bit 5 clear (left held, no up) → Valkyrie."""
     state = GameState()
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.pending_character[0] = Character.WARRIOR
     state.players[0].character = Character.WARRIOR
     # bit 5 (0x20) cleared; bit 7 (0x80) left set (no up)
@@ -290,7 +290,7 @@ def test_charselect_left_yields_valkyrie():
 def test_charselect_down_yields_wizard():
     """Bit 6 clear (down held, no up or left) → Wizard."""
     state = GameState()
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.pending_character[0] = Character.WARRIOR
     state.players[0].character = Character.WARRIOR
     # bit 6 (0x40) cleared; bits 7 (0x80) and 5 (0x20) left set
@@ -304,7 +304,7 @@ def test_charselect_down_yields_wizard():
 def test_charselect_no_direction_keeps_current():
     """No direction held → pending_character unchanged."""
     state = GameState()
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.pending_character[0] = Character.ELF
     state.players[0].character = Character.ELF
     state.player_input_raw[0] = 0xFFFF  # nothing pressed (active low)
@@ -316,7 +316,7 @@ def test_charselect_no_direction_keeps_current():
 
 
 def test_charselect_not_selecting_player_unchanged():
-    """A player not in SELECTING status must not be modified."""
+    """A player not in SELECT status must not be modified."""
     state = GameState()
     state.players[0].status = PlayerStatus.REMOVED
     state.players[0].character = Character.WARRIOR
@@ -330,11 +330,11 @@ def test_charselect_not_selecting_player_unchanged():
 
 
 def test_charselect_only_selecting_players_updated():
-    """Only the SELECTING player should be updated; others are untouched."""
+    """Only the SELECT player should be updated; others are untouched."""
     state = GameState()
     state.players[0].status = PlayerStatus.REMOVED
     state.players[0].character = Character.WIZARD
-    state.players[1].status = PlayerStatus.SELECTING
+    state.players[1].status = PlayerStatus.SELECT
     state.pending_character[1] = Character.WARRIOR
     state.players[1].character = Character.WARRIOR
     state.player_input_raw[1] = 0xFFFF & ~0x10  # right → Elf for player 1
@@ -350,20 +350,20 @@ def test_charselect_only_selecting_players_updated():
 # ---------------------------------------------------------------------------
 
 def test_main_start_game_magic_edge_commits_and_sets_alive():
-    """Magic press edge on a SELECTING player → ALIVE_HERE with committed char."""
+    """Magic press edge on a SELECT player → ALIVEHERE with committed char."""
     state = GameState()
     state.game_mode = GameMode.NORMAL
     state.attract_timer = 0xFFFF            # a new game parks it, 0x4436C
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.players[0].health = 1234
-    state.players[0].coin_count = 1         # 0x4842A-0x4844E: the coins to start
+    state.players[0].coincount = 1         # 0x4842A-0x4844E: the coins to start
     state.pending_character[0] = Character.ELF
 
     _make_magic_edge(state, 0)
     main_start_game(state)
 
-    assert state.players[0].status == PlayerStatus.ALIVE_HERE, (
-        "Magic press must commit the character and flip status to ALIVE_HERE"
+    assert state.players[0].status == PlayerStatus.ALIVEHERE, (
+        "Magic press must commit the character and flip status to ALIVEHERE"
     )
     assert state.players[0].character == Character.ELF, (
         "committed character must come from pending_character"
@@ -372,16 +372,16 @@ def test_main_start_game_magic_edge_commits_and_sets_alive():
 
 
 def test_main_start_game_no_magic_edge_leaves_player_unchanged():
-    """Without a settled Magic press, SELECTING player must stay SELECTING."""
+    """Without a settled Magic press, SELECT player must stay SELECT."""
     state = GameState()
     state.game_mode = GameMode.NORMAL
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.pending_character[0] = Character.ELF
     _no_magic(state, 0)
 
     main_start_game(state)
 
-    assert state.players[0].status == PlayerStatus.SELECTING
+    assert state.players[0].status == PlayerStatus.SELECT
     assert state.players[0].health == 0
 
 
@@ -392,9 +392,9 @@ def test_main_start_game_first_warrior_sets_spawn_bonus_not_multiplier():
     state.ptr_maze_data = bytes(11)
     state.maze_player_start_slot = 0x120
     state.attract_timer = 0xFFFF
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.players[0].health = 1234
-    state.players[0].coin_count = 1
+    state.players[0].coincount = 1
     state.pending_character[0] = Character.WARRIOR
 
     _make_magic_edge(state, 0)
@@ -410,9 +410,9 @@ def test_main_start_game_first_wizard_sets_spawn_bonus_not_multiplier():
     state.ptr_maze_data = bytes(11)
     state.maze_player_start_slot = 0x120
     state.attract_timer = 0xFFFF
-    state.players[0].status = PlayerStatus.SELECTING
+    state.players[0].status = PlayerStatus.SELECT
     state.players[0].health = 1234
-    state.players[0].coin_count = 1
+    state.players[0].coincount = 1
     state.pending_character[0] = Character.WIZARD
 
     _make_magic_edge(state, 0)
@@ -431,16 +431,16 @@ def test_main_start_game_later_join_clears_spawn_bonus_not_multiplier():
         obj_type=int(MazeObjIds.PLAYERSTART),
     )
     # Player 0 is already alive.
-    state.players[0].status = PlayerStatus.ALIVE_HERE
+    state.players[0].status = PlayerStatus.ALIVEHERE
     state.players[0].health = 800
     state.players[0].mob_slot = 0x100
     state.level_players_active = 1
     state.monster_spawn_probability_bonus = 3
 
     # Player 1 commits.
-    state.players[1].status = PlayerStatus.SELECTING
+    state.players[1].status = PlayerStatus.SELECT
     state.players[1].health = 1234
-    state.players[1].coin_count = 1
+    state.players[1].coincount = 1
     state.pending_character[1] = Character.WARRIOR  # would be 3 if first
 
     _make_magic_edge(state, 1)
@@ -456,7 +456,7 @@ def test_main_start_game_free_play_magic_in_attract_starts_game():
     state.game_mode = GameMode.TITLE   # attract, < 0
     state.two_player_mode = 0          # free play
 
-    # Player 0 is not SELECTING -- this is the free-play attract interruption.
+    # Player 0 is not SELECT -- this is the free-play attract interruption.
     state.players[0].status = PlayerStatus.REMOVED
     _make_magic_edge(state, 0)
 
@@ -497,7 +497,7 @@ def test_main_start_game_expires_a_completed_demo_and_resets_its_players():
     state.attract_timer = 100
     state.dialog_timer = 20
     for index in (0, 1, 3):
-        state.players[index].status = PlayerStatus.ALIVE_NEXT
+        state.players[index].status = PlayerStatus.ALIVENEXT
         state.players[index].health = 1000
 
     main_start_game(state)
@@ -512,13 +512,13 @@ def test_main_start_game_expires_a_completed_demo_and_resets_its_players():
 def test_completed_demo_waits_for_shared_effect_slots_to_clear():
     state = GameState(game_mode=GameMode.DEMO)
     state.attract_timer = 100
-    state.players[1].status = PlayerStatus.ALIVE_NEXT
+    state.players[1].status = PlayerStatus.ALIVENEXT
     state.mobs.picture[13] = 0x0924
 
     main_start_game(state)
 
     assert state.attract_timer == 100
-    assert state.players[1].status == PlayerStatus.ALIVE_NEXT
+    assert state.players[1].status == PlayerStatus.ALIVENEXT
 
     state.mobs.picture[13] = 0
     main_start_game(state)
@@ -582,7 +582,7 @@ class TestStartAttractToGame:
         state = GameState()
         state.game_mode = GameMode.DEMO
         p = state.players[1]
-        p.status, p.health, p.score, p.mob_slot = PlayerStatus.ALIVE_HERE, 800, 500, 99
+        p.status, p.health, p.score, p.mob_slot = PlayerStatus.ALIVEHERE, 800, 500, 99
         start_attract_to_game(state)
         assert p.status == PlayerStatus.REMOVED
         assert (p.health, p.score, p.mob_slot) == (0, 0, 0)
@@ -593,7 +593,7 @@ class TestStartAttractToGame:
 # ---------------------------------------------------------------------------
 
 class TestPlayerInitForCoin:
-    """The join half of a coin: sound, health, one coin, SELECTING, panel."""
+    """The join half of a coin: sound, health, one coin, SELECT, panel."""
 
     def test_free_play_health_and_one_coin(self):
         state = GameState()
@@ -602,9 +602,9 @@ class TestPlayerInitForCoin:
         player_coindrop(state, 2)
         p = state.players[2]
         assert p.health == 0x7D0            # 0x578A0 free-play start
-        assert p.coin_count == 1            # 0x48962
+        assert p.coincount == 1            # 0x48962
         assert p.score == 0                 # 0x48954
-        assert p.status == PlayerStatus.SELECTING
+        assert p.status == PlayerStatus.SELECT
         assert p.state_timer == 0xFFFF      # 0x4896C
 
     def test_new_credit_resets_stale_health_and_multiplier(self):
@@ -666,7 +666,7 @@ class TestCoinForActivePlayer:
         state = GameState()
         state.game_mode = GameMode.NORMAL
         state.players[0].health = 100
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         state.score_dirty[0] = 0
         state.health_dirty[0] = 0
         state.sound_log.clear()
@@ -678,9 +678,9 @@ class TestCoinForActivePlayer:
         state = self._active()
         coincheck(state)
         assert state.players[0].health == 200
-        assert state.players[0].coin_count == 2     # 0x42C04
+        assert state.players[0].coincount == 2     # 0x42C04
 
-    def test_coin_slot_sound_plays(self):
+    def test_coin_slotsound_plays(self):
         state = self._active()
         coincheck(state)
         assert 0x22 in state.sound_log            # 0x42CB6, red slot
@@ -689,7 +689,7 @@ class TestCoinForActivePlayer:
         """0x42C88-0x42CA4: the full rebuild only runs while coincount is still
         within "coins to start" + 1."""
         state = self._active()
-        state.players[0].coin_count = 9             # well past the allowance
+        state.players[0].coincount = 9             # well past the allowance
         state.info_panel.players[0].score_drawn = False
         coincheck(state)
         assert not state.info_panel.players[0].score_drawn, (
@@ -710,7 +710,7 @@ class TestCharacterSelectPanel:
         """0x42E7E -- the real setup_infopanel, not a notification stub."""
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.players[0].status = PlayerStatus.SELECTING
+        state.players[0].status = PlayerStatus.SELECT
         state.info_panel.players[0].score_drawn = False
         state.player_input_raw[0] = 0xFFFF & ~0x40   # bit 6 -> Wizard
         character_select_input_update(state)
@@ -727,7 +727,7 @@ class TestPlayerReset:
     @staticmethod
     def _dirty(state: GameState, index: int) -> None:
         p = state.players[index]
-        p.status = PlayerStatus.ALIVE_HERE
+        p.status = PlayerStatus.ALIVEHERE
         p.health, p.score = 777, 4242
         p.keysnum, p.potionsnum = 5, 3
         p.powers = 0x1FFF
@@ -735,8 +735,8 @@ class TestPlayerReset:
         p.state_timer, p.stundelay, p.supershot = 12, 34, 7
         p.invuln_timer = 20
         p.character = Character.ELF
-        state.player_invis_timer[index] = 50
-        state.player_repulse_timer[index] = 60
+        state.invis_timer[index] = 50
+        state.repulse_timer[index] = 60
         state.player_tport_phase[index] = 4
 
     def test_resetcounters_clears_the_whole_slot(self):
@@ -753,8 +753,8 @@ class TestPlayerReset:
         assert p.state_timer == 0xFFFF              # 0x904A26
         assert p.powers == 0                        # 0x9048E0
         assert (p.invuln_timer, p.supershot, p.stundelay) == (0, 0, 0)
-        assert state.player_invis_timer[2] == 0     # 0x905F50
-        assert state.player_repulse_timer[2] == 0   # 0x905F38
+        assert state.invis_timer[2] == 0     # 0x905F50
+        assert state.repulse_timer[2] == 0   # 0x905F38
         assert state.player_tport_phase[2] == -1    # 0x904BCE
         # 0x43360 does not touch these: player_resetall clears them itself.
         assert (p.health, p.score) == (777, 4242)
@@ -817,8 +817,8 @@ class TestSpawnProbabilityBonus:
 
         state = GameState()
         for i in (0, 1):
-            state.players[i].status = PlayerStatus.ALIVE_HERE
-            state.players[i].coin_count = 1
+            state.players[i].status = PlayerStatus.ALIVEHERE
+            state.players[i].coincount = 1
         state.players[0].score = 100_000
         state.players[1].score = 60_000
         update_monster_spawn_bonus_from_score_per_coin(state)
@@ -831,10 +831,10 @@ class TestSpawnProbabilityBonus:
         )
 
         state = GameState()
-        state.players[0].status = PlayerStatus.ALIVE_HERE
-        state.players[0].score, state.players[0].coin_count = 1_000_000, 1
-        state.players[1].status = PlayerStatus.ALIVE_NEXT     # not counted
-        state.players[1].score, state.players[1].coin_count = 9_000_000, 1
+        state.players[0].status = PlayerStatus.ALIVEHERE
+        state.players[0].score, state.players[0].coincount = 1_000_000, 1
+        state.players[1].status = PlayerStatus.ALIVENEXT     # not counted
+        state.players[1].score, state.players[1].coincount = 9_000_000, 1
         update_monster_spawn_bonus_from_score_per_coin(state)
         assert state.monster_spawn_probability_bonus == 1_000_000 >> 14
 
@@ -845,7 +845,7 @@ class TestSpawnProbabilityBonus:
         )
 
         state = GameState()
-        state.players[0].status = PlayerStatus.ALIVE_HERE
+        state.players[0].status = PlayerStatus.ALIVEHERE
         state.players[0].score = 1_000_000
         state.monster_spawn_probability_bonus = 7
         update_monster_spawn_bonus_from_score_per_coin(state)
@@ -857,8 +857,8 @@ class TestSpawnProbabilityBonus:
         )
 
         state = GameState()
-        state.players[0].status = PlayerStatus.ALIVE_HERE
-        state.players[0].score, state.players[0].coin_count = 0x7F0000, 1
+        state.players[0].status = PlayerStatus.ALIVEHERE
+        state.players[0].score, state.players[0].coincount = 0x7F0000, 1
         state.monster_spawn_probability_bonus = 0xFF
         update_monster_spawn_bonus_from_score_per_coin(state)
         assert 0 <= state.monster_spawn_probability_bonus <= 0xFF     # add.b wraps
@@ -868,7 +868,7 @@ class TestSpawnProbabilityBonus:
         state = GameState()
         state.game_mode = GameMode.NORMAL
         state.players[0].health = 100
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         state.monster_spawn_probability_bonus = 3
         _coin_for_player(state, 0)
         coincheck(state)
@@ -878,7 +878,7 @@ class TestSpawnProbabilityBonus:
         state = GameState()
         state.game_mode = GameMode.NORMAL
         state.players[0].health = 100
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         state.monster_spawn_probability_bonus = 0xFE           # -2
         _coin_for_player(state, 0)
         coincheck(state)
@@ -888,7 +888,7 @@ class TestSpawnProbabilityBonus:
         state = GameState()
         state.game_mode = GameMode.NORMAL
         state.players[0].health = 100
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         state.monster_spawn_probability_bonus = 0
         _coin_for_player(state, 0)
         coincheck(state)
@@ -899,7 +899,7 @@ class TestSpawnProbabilityBonus:
         state = GameState()
         state.game_mode = GameMode.NORMAL
         state.players[0].health = 100
-        state.players[0].coin_count = 1
+        state.players[0].coincount = 1
         state.players[0].state_timer = 40
         state.player_lowhealth_spoken[0] = 1
         state.player_respawn_speech_timer[0] = 500

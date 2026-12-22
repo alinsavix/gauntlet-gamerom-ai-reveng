@@ -11,7 +11,7 @@ import pytest
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "gauntpy"
 CORE_MODULES = (
     "alpha_memory", "constants", "coords", "eeprom_device", "mainloop", "maze",
-    "mob", "playfield", "playfield_vram", "rng", "romtext", "state",
+    "mob", "playfield", "playfield_vram", "rng", "romtext", "state", "words",
 )
 COMPATIBILITY_EXPORTS = {
     "players": set("""
@@ -21,7 +21,7 @@ COMPATIBILITY_EXPORTS = {
         mob_probe_down mob_probe_left mob_probe_right mob_probe_up
         door_open_start initialize_player_temporary_power maze_convert_walls_to_exits
         open_timed_doors player_tile_interact calc_score_per_coin main_handle_death
-        main_health_countdown player_damage_sample_update player_hurt_palette_vblank
+        main_health_countdown player_damage_sample_update
         player_inv_update player_join player_join_finalize player_lowhealth
         player_resetall player_resetcounters player_start_inner setup_infopanel
         show_continue_prompt speech_welcome player_try_move
@@ -36,7 +36,7 @@ COMPATIBILITY_EXPORTS = {
         update_monster_spawn_bonus_from_score_per_coin CHALLENGE_COUNT CHALLENGE_FIRST
         TRICK_BEPUSHY TRICK_DIET TRICK_IT TRICK_NOFOOLED TRICK_NOGETHIT
         TRICK_NOGREEDY1 TRICK_NOGREEDY2 TRICK_NOHURTFRIENDS TRICK_NONE
-        TRICK_NOUSEINVUL TRICK_NO_TREASURE TRICK_SAVESUPERSHOTS TRICK_WATCHSHOOT1
+        TRICK_NOUSEINVUL TRICK_NOGREEDY2 TRICK_SAVESUPERSHOTS TRICK_WATCHSHOOT1
         TRICK_WATCHSHOOT2 secret_check secret_check_winner secret_new_level_setup
         secret_room_spawn secret_trick_check secret_trick_progress secret_trick_set
         treasure_collected main_treasure_timer show_level_end_bonus_screen

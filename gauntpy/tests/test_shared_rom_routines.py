@@ -76,8 +76,7 @@ def _pad_state(pads):
 def test_shared_routine_exports_have_one_identity():
     for module in (players, shots, monsters, thief):
         assert module.player_add_score_with_mult is score.player_add_score_with_mult
-    for module in (maze_objects, thief):
-        assert module.tport_find_id is player_transport.tport_find_id
+    assert thief.tport_find_id is player_transport.tport_find_id
 
 
 @pytest.mark.parametrize("player_index", range(4))
@@ -161,7 +160,7 @@ def test_thief_bounty_uses_shared_score_and_keeps_no_award_sentinel(player_index
     state.special_bonus_score = 321
     state.thief_victim = -1
     state.thief_enter_time = 42
-    state.thief_tport_timer = -1          # parked, as a deployment leaves it (0x4DFA2)
+    state.tport_frame_counter = -1          # parked, as a deployment leaves it (0x4DFA2)
     expected = deepcopy(state)
     expected.special_bonus_score = 0
     expected.thief_item_carried = 0x7D30

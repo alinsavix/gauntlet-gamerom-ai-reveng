@@ -331,7 +331,7 @@ class Lockstep:
         """Start a pickup power's countdown, as its pickup does: Repulse at 0x905F38 or
         invulnerability at 0x905F40, a word per player, on both sides."""
         if address == 0x905F38:
-            self.state.player_repulse_timer[player] = frames
+            self.state.repulse_timer[player] = frames
         elif address == 0x905F40:
             self.state.players[player].invuln_timer = frames
         else:
@@ -543,7 +543,7 @@ class Lockstep:
                 ("thief timer", r16(0x904B9E), state.thief_enter_time & 0xFFFF),
                 ("thief speed", r16(0x9048BC), state.thief_speed & 0xFFFF),
                 ("thief contact", r16(0x904BB8), state.thief_collision_direction_code & 0xFFFF),
-                ("thief count", r16(0x904BBC), state.thief_stolen_item & 0xFFFF),
+                ("thief count", r16(0x904BBC), state.thief_anim_counter & 0xFFFF),
                 ("thief carried", r32(0x904BB4), state.thief_item_carried & 0xFFFFFFFF),
                 ("mugger carried", r32(0x904BB0), state.mugger_item_carried & 0xFFFFFFFF),
                 ("thief next level", r32(0x904BAC), state.thief_item_nextlevel & 0xFFFFFFFF),
@@ -566,16 +566,16 @@ class Lockstep:
                 (("keys", index), r8(0x90405A + index), player.keysnum & 0xFF),
                 (("potions", index), r8(0x904055 + index), player.potionsnum & 0xFF),
                 (("powers", index), r16(0x9048E0 + 2 * index), player.powers & 0xFFFF),
-                (("coins", index), r16(0x904B2A + 2 * index), player.coin_count & 0xFFFF),
+                (("coins", index), r16(0x904B2A + 2 * index), player.coincount & 0xFFFF),
                 (("anim", index), r16(0x9049BC + 2 * index), player.anim_counter & 0xFFFF),
                 (("shoot", index), r16(0x9049B4 + 2 * index), state.player_shooting[index] & 0xFFFF),
                 (("stun", index), r16(0x904A54 + 2 * index), player.stundelay & 0xFFFF),
                 (("bonus", index), r16(0x90490E + 2 * index), player.bonusmult & 0xFFFF),
                 (("supershot", index), r8(0x905F68 + 1 * index), player.supershot & 0xFF),
                 (("invuln", index), r16(0x905F40 + 2 * index), player.invuln_timer & 0xFFFF),
-                (("invis", index), r16(0x905F50 + 2 * index), state.player_invis_timer[index] & 0xFFFF),
-                (("repulse", index), r16(0x905F38 + 2 * index), state.player_repulse_timer[index] & 0xFFFF),
-                (("dizzy", index), r16(0x905F48 + 2 * index), state.player_dizzy_timer[index] & 0xFFFF),
+                (("invis", index), r16(0x905F50 + 2 * index), state.invis_timer[index] & 0xFFFF),
+                (("repulse", index), r16(0x905F38 + 2 * index), state.repulse_timer[index] & 0xFFFF),
+                (("dizzy", index), r16(0x905F48 + 2 * index), state.dizzy_timer[index] & 0xFFFF),
                 (("hurt", index), r16(0x905F30 + 2 * index), player.hurt_cooldown & 0xFFFF),
                 (("statetimer", index), r16(0x904A26 + 2 * index), player.state_timer & 0xFFFF),
                 (("magic", index), r16(0x905F58 + 2 * index), state.debounce_shift_magic[index] & 0xFFFF),
@@ -586,7 +586,7 @@ class Lockstep:
                 words += [
                     (("moved", index), r16(0x9048F0 + 2 * index), state.player_joystick[index] & 0xFFFF),
                     (("pending", index), r16(0x904AD6 + 2 * index), player.pending_damage & 0xFFFF),
-                    (("cumulative", index), r16(0x904ADE + 2 * index), player.cumulative_damage & 0xFFFF),
+                    (("cumulative", index), r16(0x904ADE + 2 * index), player.damage_total & 0xFFFF),
                     (("sampletimer", index), r16(0x904AE6 + 2 * index), player.damage_sample_timer & 0xFFFF),
                     (("samplecount", index), r16(0x904AEE + 2 * index), player.damage_sample_count & 0xFFFF),
                 ]
@@ -671,7 +671,7 @@ class Lockstep:
         if self.ram_compared:
             out += [f"depth key of slot {slot:#x}: ROM {keys[slot]:#x} PY {state.mobs.depth_key[slot] & 0xFFFF:#x}"
                     for slot in range(1, 30) if keys[slot] != state.mobs.depth_key[slot] & 0xFFFF]
-        # mob_depth_list_head (0x9049DE), the chain's tail.
+        # mob_depth_list_tail (0x9049DE), the chain's tail.
         if self.ram_compared and r16(0x9049DE) != state.mobs.depth_list_tail & 0xFFFF:
             out.append(f"chain tail 0x9049de: ROM {r16(0x9049DE):#x} PY {state.mobs.depth_list_tail:#x}")
         if self.ram_compared:
@@ -684,7 +684,7 @@ class Lockstep:
                 ("logo_scroll_ptr", 0x904A10, motion + 4 * state.logo_motion_index),
             ]
             if state.ptr_maze_data is not None:
-                pointers.append(("ptr_exit_openclose_anim", 0x90489C, 0x5B81C + 0x40 * state.playfield_floorpattern))
+                pointers.append(("ptr_exit_openclose_anim", 0x90489C, 0x5B81C + 0x40 * state.floorpattern))
             out += [f"ram {name} {address:#x}: ROM {r32(address):#x} PY {value & 0xFFFFFFFF:#x}"
                     for name, address, value in pointers if r32(address) != value & 0xFFFFFFFF]
         return out
@@ -1157,22 +1157,22 @@ class Pilot:
             lockstep.set_task(0x56 if state.mazenum_current == 0x73 else self.rng.choice((0x5A, 0x5D)))
             self.room_level = self.level
         if (self.rooms and self.room_shots_level != self.level and state.secret_trick_id == 0x5A
-                and any(p.mob_slot >= 0x20 and p.status == PlayerStatus.ALIVE_HERE for p in state.players)):
+                and any(p.mob_slot >= 0x20 and p.status == PlayerStatus.ALIVEHERE for p in state.players)):
             # Treasure counts toward the task only when a supershot takes it (0x4B81E-0x4B83A). Entering
             # the room stashed and zeroed the heroes' charges, so they come once the heroes are in.
             for player in state.players:
-                if player.mob_slot >= 0x20 and player.status == PlayerStatus.ALIVE_HERE:
+                if player.mob_slot >= 0x20 and player.status == PlayerStatus.ALIVEHERE:
                     lockstep.give_supershots(player.index, 40)
             self.room_shots_level = self.level
         if (self.rooms and self.room_keys_level != self.level and state.secret_trick_id == 0x56
-                and any(p.mob_slot >= 0x20 and p.status == PlayerStatus.ALIVE_HERE for p in state.players)):
+                and any(p.mob_slot >= 0x20 and p.status == PlayerStatus.ALIVEHERE for p in state.players)):
             # Keys for maze 115's doors, once the heroes are in: entering the room stashed the winner's.
             for player in state.players:
-                if player.mob_slot >= 0x20 and player.status == PlayerStatus.ALIVE_HERE:
+                if player.mob_slot >= 0x20 and player.status == PlayerStatus.ALIVEHERE:
                     lockstep.give_keys(player.index, 6)
             self.room_keys_level = self.level
         if (self.lose and not self.lost_at and frame > 3000 and state.levelnum_current > 1
-                and all(p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20
+                and all(p.status == PlayerStatus.ALIVEHERE and p.mob_slot >= 0x20
                         for p in state.players[:self.heroes])):
             lockstep.lose_hero(min(1, self.heroes - 1))
             self.lost_at = frame
@@ -1186,12 +1186,12 @@ class Pilot:
                 and state.level_players_active == 1 and self.rng.random() < 1 / 40):
             # In free play: the last hero dying while a message box is up cuts the box short
             # (0x46B30-0x46B48).
-            last = [p.index for p in state.players if p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20]
+            last = [p.index for p in state.players if p.status == PlayerStatus.ALIVEHERE and p.mob_slot >= 0x20]
             if last and frame >= self.frail_until[last[0]]:
                 lockstep.set_health(last[0], 1)
                 self.frail_until[last[0]] = frame + 300
         if self.edges and frame - self.arrived > 200 and self.rng.random() < 1 / 400:
-            here_now = [p.index for p in state.players if p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20]
+            here_now = [p.index for p in state.players if p.status == PlayerStatus.ALIVEHERE and p.mob_slot >= 0x20]
             if here_now:
                 index = self.rng.choice(here_now)
                 if frame >= self.frail_until[index]:
@@ -1203,12 +1203,12 @@ class Pilot:
             # A secret room's winner walks out once it has had a while at the task.
             winner = state.players[state.secret_player]
             if (frame - self.arrived > self.room_time and winner.mob_slot >= 0x20
-                    and winner.status == PlayerStatus.ALIVE_HERE and state.player_tport_phase[winner.index] < 0):
+                    and winner.status == PlayerStatus.ALIVEHERE and state.player_tport_phase[winner.index] < 0):
                 lockstep.force_exit(winner.index)
                 self.room_time = 10_000 if self.rooms else self.rng.randint(300, 1500)
         if state.mazenum_current >= 0x68:
             return
-        here = [p.index for p in state.players if p.status == PlayerStatus.ALIVE_HERE and p.mob_slot >= 0x20]
+        here = [p.index for p in state.players if p.status == PlayerStatus.ALIVEHERE and p.mob_slot >= 0x20]
         if self.it and self.it_level != self.level and here:
             # Most of these mazes' IT monsters wait behind doors: keys to open the way.
             for index in here:
@@ -1309,7 +1309,7 @@ class Pilot:
             player = state.players[index]
             # Settings that want several coins before a start hold a hero in character select:
             # one held there for two seconds gets another coin.
-            if player.status == PlayerStatus.SELECTING:
+            if player.status == PlayerStatus.SELECT:
                 if not self.selecting[index] and self.edges and state.two_player_mode == 0:
                     # In free play, now and then a hero leaves character select alone until it
                     # times out, and the game starts all the same (0x448A4-0x448CE).
@@ -1327,7 +1327,7 @@ class Pilot:
                 coins.append(index)
                 self.paid[index] += 1
                 self.fed[index] = frame + 90
-            if self.coins is not None and player.status == PlayerStatus.DYING:
+            if self.coins is not None and player.status == PlayerStatus.INITIALS:
                 raw[index] = self._initials(frame, player)
             elif self.loiter[index]:
                 raw[index] = _IDLE

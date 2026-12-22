@@ -3,23 +3,16 @@
 from __future__ import annotations
 
 from .. import romtext
-from ..constants import SLOT_EXIT_ANIMS, GameMode, MazeObjIds, PlayerStatus
+from ..constants import (
+    SLOT_EXIT_ANIMS, GameMode, MazeObjIds, PlayerStatus, LFLAG1_INVIS_TRAPWALLS,
+    LFLAG2_INVIS_ALLWALLS, LFLAG3_EXIT_MOVES, LFLAG4_PLAYER_OFFSCREEN, LFLAG4_SHOTS_HURT,
+    LFLAG4_SHOTS_STUN, GSETTING_TEXT_REDUCE, MAZENUM_SECRET_1, MAZENUM_TREASURE_FIRST,
+    MAZENUM_TREASURE_LAST,
+)
 from ..coords import position_field
 from ..state import GameState
-from .display import alpha_word, fill_alpha_rect, write_alpha_decimal, write_alpha_large_text, write_alpha_text
+from .display import alpha_word, alpha_clear_rect, write_alpha_decimal, write_alpha_large_text, write_alpha_text
 from .sound import sound_play, sound_speech_play
-from .level_data import (
-    LFLAG3_EXIT_MOVES as LFLAG3_EXIT_MOVES,
-    _SECRET_MAZE_FIRST as _SECRET_MAZE_FIRST,
-    _TREASURE_MAZE_FIRST as _TREASURE_MAZE_FIRST,
-)
-
-_LFLAG1_INVIS_TRAPWALLS = 0x80
-_LFLAG2_INVIS_ALLWALLS = 0x80
-_LFLAG4_SHOTS_STUN = 0x01
-_LFLAG4_SHOTS_HURT = 0x02
-_LFLAG4_PLAYER_OFFSCREEN = 0x80
-_TREASURE_MAZE_LAST = 0x72    # 114
 
 # treasure_room_duration, ROM 0x57358 -- four words indexed by
 # player_activecount() - 1; show_level_start_screen stores value + 1 into
@@ -35,41 +28,39 @@ def _write_level_flag_hint(state: GameState, key: str) -> None:
     display_text(state, TextDescriptor(column, row, text), attribute)
 
 
-# ROM: direct game:0x4BE24 | level_splash notice, speech and gameplay-tip boundary, with secret-hint arm extracted; not a merged alias merely because show_level_start_screen calls it.
-def _write_level_splash_details(state: GameState) -> None:
+# ROM: direct game:0x4BE24 | Notices, speech and gameplay tip, with the secret-hint arm extracted.
+def level_splash(state: GameState) -> None:
     """0x4BE24-0x4C1B2 -- write flag notices and the lower gameplay hint."""
     from .level_state import in_bonus_room
-    from .secret_rooms import (
-        _write_secret_hint as _write_secret_hint,
-    )
+    from .secret_rooms import _write_secret_hint
 
     speech_used = False
     if (
         state.level_next_potion == 0
         and state.levelnum_current >= 6
-        and state.mazenum_current < _SECRET_MAZE_FIRST
+        and state.mazenum_current < MAZENUM_SECRET_1
     ):
         _write_level_flag_hint(state, "hidden_potion")
         if state.getrandom(4) == 0:
             sound_speech_play(state, 0x9B)
             speech_used = True
 
-    if state.level_flags_4 & _LFLAG4_SHOTS_STUN:
+    if state.level_flags_4 & LFLAG4_SHOTS_STUN:
         _write_level_flag_hint(state, "shots_stun")
         if not speech_used:
             sound_speech_play(state, 0x8C)
             speech_used = True
-    if state.level_flags_4 & _LFLAG4_SHOTS_HURT:
+    if state.level_flags_4 & LFLAG4_SHOTS_HURT:
         _write_level_flag_hint(state, "shots_hurt")
         if not speech_used:
             sound_speech_play(state, 0x99)
             speech_used = True
-    if state.level_flags_4 & _LFLAG4_PLAYER_OFFSCREEN:
+    if state.level_flags_4 & LFLAG4_PLAYER_OFFSCREEN:
         _write_level_flag_hint(state, "player_offscreen")
 
-    if state.level_flags_2 & _LFLAG2_INVIS_ALLWALLS:
+    if state.level_flags_2 & LFLAG2_INVIS_ALLWALLS:
         _write_level_flag_hint(state, "all_walls_invisible")
-    elif state.level_flags & _LFLAG1_INVIS_TRAPWALLS:
+    elif state.level_flags & LFLAG1_INVIS_TRAPWALLS:
         _write_level_flag_hint(state, "trap_walls_invisible")
         if not speech_used and state.getrandom(4) == 0:
             sound_speech_play(state, 0xCD)
@@ -88,7 +79,7 @@ def _write_level_splash_details(state: GameState) -> None:
     if state.secret_need_hint:
         _write_secret_hint(state)
         return
-    if in_bonus_room(state) or state.game_settings & 0x0400:
+    if in_bonus_room(state) or state.game_settings & GSETTING_TEXT_REDUCE:
         return
 
     first, second = romtext.GAMEPLAY_TIPS[state.getrandom(9)]
@@ -104,7 +95,7 @@ def _write_level_splash_details(state: GameState) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Level-transition orchestration (WP-20) -- player_exit_sequence (0x52B40),
+# Level-transition orchestration -- player_exit_sequence (0x52B40),
 # maze_checknum (0x52ECA), show_level_start_screen (0x44DB4),
 # show_level_end_bonus_screen (0x4D476).
 # ---------------------------------------------------------------------------
@@ -185,12 +176,12 @@ def compute_next_level(state: GameState, exit_type: int) -> None:
 
 # ROM: part game:0x52B40 | Extracted all-players-gone predicate for the bonus-room timer-stop tail at 0x52E56-0x52E88.
 def _players_still_here(state: GameState) -> bool:
-    """True while any player is still ALIVE_HERE (has not yet reached the exit)."""
-    return any(p.status == int(PlayerStatus.ALIVE_HERE) for p in state.players)
+    """True while any player is still ALIVEHERE (has not yet reached the exit)."""
+    return any(p.status == int(PlayerStatus.ALIVEHERE) for p in state.players)
 
 
 # ROM: direct game:0x52B40 | Player exit commitment and animation setup with secret qualification/rotation extracted; ordinary sprite removal here is not remove_dying_player_sprites at 0x489B8.
-# ROM: part game:0x5DF80 | Inlines exit_create_player_anim's channel-to-physical-slot bias before delegating depth insertion; legacy exits.py exit_create_player_anim FunctionDef no longer exists.
+# ROM: part game:0x5DF80 | Inlines exit_create_player_anim's channel-to-physical-slot bias before delegating depth insertion.
 def player_exit_sequence(state: GameState, player_index: int,
                          exit_mob_slot: int, exit_type: int) -> None:
     """0x52B40 -- one player reaches an exit and starts the exit animation.
@@ -213,9 +204,7 @@ def player_exit_sequence(state: GameState, player_index: int,
     (0x4A748-0x4A78C).  ``players._status8_complete`` is that tail.
     """
     from .level_state import in_bonus_room
-    from .secret_rooms import (
-        secret_trick_check as secret_trick_check,
-    )
+    from .secret_rooms import secret_trick_check
 
     secret_trick_check(state, player_index)        # 0x52B60-0x52C4E
 
@@ -236,7 +225,7 @@ def player_exit_sequence(state: GameState, player_index: int,
     # A hero still in a transporter's sparkle wears the picture saved at its start
     # (0x52CDE); one landing on the exit has only the exit's own record to read.
     if state.player_tport_phase[player_index] >= 0:
-        picture = state.player_tport_saved_picture[player_index]
+        picture = state.tport_saved_picture[player_index]
     else:
         picture = state.mobs.picture[hero_slot] if hero_slot else 0
     state.mobs.picture[anim_slot] = picture                # 0x52D26, then placed at 0x52D38
@@ -278,8 +267,7 @@ def advance_level_countdowns(state: GameState) -> bool:
     directly to ``show_level_start_screen``, which interleaves the treasure room;
     only leaving a bonus room requests the visible tally.
 
-    Lives here rather than in WP-6's ``main_move_players`` because the whole
-    block exists to feed WP-15's treasure scheduling, and this reimplementation
+    The ROM has this block in ``main_move_players``; it is here because gauntpy
     reaches the end of the level through ``player_exit_sequence``.
     """
     from .level_state import in_bonus_room
@@ -329,10 +317,7 @@ def show_level_start_screen(state: GameState) -> None:
     """
     from ..maze import maze_load_pickup_config, maze_select_bank
     from .level_state import in_bonus_room, in_secret_room, player_activecount
-    from .secret_rooms import (
-        _enter_secret_room as _enter_secret_room,
-        _write_secret_room_start as _write_secret_room_start,
-    )
+    from .secret_rooms import _enter_secret_room, _write_secret_room_start
 
     if state.levelnum_current > 6:                               # 0x44DCA
         entered_secret = _enter_secret_room(state)               # 0x44DD6
@@ -342,9 +327,9 @@ def show_level_start_screen(state: GameState) -> None:
             maze_select_bank(state, state.mazenum_current)       # 0x44EC4
 
             state.treas_mazerand_num += state.treas_mazerand_adder + 1   # 0x44ECA
-            if state.treas_mazerand_num > _TREASURE_MAZE_LAST:           # 0x44ED8
+            if state.treas_mazerand_num > MAZENUM_TREASURE_LAST:           # 0x44ED8
                 state.treas_mazerand_num -= 11                           # 0x44EE4
-                if state.treas_mazerand_num == _TREASURE_MAZE_FIRST:     # 0x44EFC
+                if state.treas_mazerand_num == MAZENUM_TREASURE_FIRST:     # 0x44EFC
                     state.treas_mazerand_adder = (state.treas_mazerand_adder + 1) & 3
 
             players = min(4, max(1, player_activecount(state)))       # 0x44F1A
@@ -355,11 +340,11 @@ def show_level_start_screen(state: GameState) -> None:
     from .player_lifecycle import setup_infopanel
 
     setup_infopanel(state, -1)                               # 0x44F38-0x44F3E
-    fill_alpha_rect(state, 0, 0, 29, 30, alpha_word(0x8000)) # 0x44F44-0x44F66
+    alpha_clear_rect(state, 0, 0, 29, 30, alpha_word(0x8000)) # 0x44F44-0x44F66
     sound_play(state, 0xD7)                                  # 0x44F68-0x44F6E
     if in_secret_room(state):
         _write_secret_room_start(state)
-    elif _TREASURE_MAZE_FIRST <= state.mazenum_current <= _TREASURE_MAZE_LAST:
+    elif MAZENUM_TREASURE_FIRST <= state.mazenum_current <= MAZENUM_TREASURE_LAST:
         from .display import display_large_decimal_value, display_large_text_at
 
         display_large_text_at(state, 1, 5, romtext.TREASURE_ROOM_TITLE, 0x8000)   # 0x45116
@@ -379,12 +364,12 @@ def show_level_start_screen(state: GameState) -> None:
         display_large_decimal_value(state, 16, 9, state.levelnum_current, 3, 0x8000)  # 0x4520C
     if state.ptr_maze_data is not None:
         maze_load_pickup_config(state, state.ptr_maze_data)   # 0x45216-0x4521C
-    _write_level_splash_details(state)               # 0x45222
+    level_splash(state)               # 0x45222
 
     # 0x45228-0x45260: normal/reduced-text/secret-room display holds.
     state.global_delay_timer = (
         0x258 if in_secret_room(state)
-        else (0x96 if state.game_settings & 0x400 else 0xB4)
+        else (0x96 if state.game_settings & GSETTING_TEXT_REDUCE else 0xB4)
     )
 
 
@@ -408,7 +393,7 @@ def _finish_level_end(state: GameState, *, after_tally: bool = False) -> bool:
     if not after_tally:
         sound_play(state, 0x39)                      # 0x4812E-0x48134
     show_level_start_screen(state)                   # 0x4813A
-    if state.mazenum_current < _TREASURE_MAZE_FIRST and not after_tally:
+    if state.mazenum_current < MAZENUM_TREASURE_FIRST and not after_tally:
         sound_play(state, 0x42)                      # 0x48140-0x4814E
     # player_treascount is not cleared here: player_start_inner clears each
     # hero's own count as it spawns (0x48E86), so one who stays out keeps theirs.
@@ -423,7 +408,7 @@ def update_monster_spawn_bonus_from_score_per_coin(state: GameState) -> None:
     """0x48B58 -- make the generators harder for a rich party.
 
     Loops the four slots (0x48B6A-0x48B9A) and, for each player whose status is
-    exactly 1 (ALIVE_HERE), accumulates ``player_coincount`` (0x904B2A) and
+    exactly 1 (ALIVEHERE), accumulates ``player_coincount`` (0x904B2A) and
     ``player_score`` (0x904990).  Then ``monster_spawn_probability_bonus``
     (0x90405F) gains ``(total_score >> 14) / total_coins`` as a **signed byte
     add** (0x48B9C-0x48BA6), so the counter wraps the way the ROM's ``add.b``
@@ -440,9 +425,9 @@ def update_monster_spawn_bonus_from_score_per_coin(state: GameState) -> None:
     total_coins = 0
     total_score = 0
     for player in state.players:
-        if player.status != int(PlayerStatus.ALIVE_HERE):      # 0x48B72
+        if player.status != int(PlayerStatus.ALIVEHERE):      # 0x48B72
             continue
-        total_coins += player.coin_count                       # 0x48B84
+        total_coins += player.coincount                       # 0x48B84
         total_score += player.score                            # 0x48B92
     if total_coins <= 0:
         return
@@ -480,7 +465,7 @@ def _spawn_level_players(state: GameState, survivors: list[int]) -> None:
             # restore status, redraw the panel, and clear this level's progress.
             # Join sounds, WELCOME speech, and join-time field resets belong only
             # to the actual join path through 0x48A36.
-            state.players[i].status = int(PlayerStatus.ALIVE_HERE)
+            state.players[i].status = int(PlayerStatus.ALIVEHERE)
             setup_infopanel(state, state.secret_player)
             state.secret_tricks_flags[i] = 0         # next-level survivor, 0x48280
     from .session import _cancel_solo_only_trick
@@ -496,7 +481,7 @@ def _spawn_level_players(state: GameState, survivors: list[int]) -> None:
 
     thief_setup(state)                               # 0x4835E
     state.idle_timer = 0                             # 0x4836A
-    if _TREASURE_MAZE_FIRST <= state.mazenum_current < 0x73:
+    if MAZENUM_TREASURE_FIRST <= state.mazenum_current < MAZENUM_SECRET_1:
         active = min(4, max(1, player_activecount(state)))
         sound_play(state, (0x40, 0x3F, 0x3E, 0x3D)[active - 1])  # 0x5790A
         sound_speech_play(

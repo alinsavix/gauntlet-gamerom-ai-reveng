@@ -1,4 +1,4 @@
-"""ROM-regression tests for the living-maze WP-11 routines."""
+"""ROM-regression tests for the living-maze routines."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from gauntpy.game.coords import encode_hpos, encode_vpos_at_y, pack_slot
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.maze_objects import (
     pf_isblankfloor,
-    check_forcefield_collision,
+    pf_isff,
     forcefield_segments_setup,
     main_cycle_tport_and_ffield,
     main_open_doors,
@@ -85,7 +85,7 @@ class TestTransporterAndForcefieldCycle:
         from gauntpy.game.subsystems.maze_objects import playfield_palette_vblank
 
         state = GameState(frame_counter=2, game_mode=GameMode.NORMAL)
-        state.playfield_floorpattern = 5
+        state.floorpattern = 5
         state.playfield_color_ram[2 * 16] = 0xDDD0
         state.playfield_color_ram[1 * 16] = 0xA0AA
 
@@ -114,7 +114,7 @@ class TestTransporterAndForcefieldCycle:
         from gauntpy.game.subsystems.maze_objects import playfield_palette_vblank
 
         state = GameState(game_mode=GameMode.NORMAL, frame_counter=3)
-        state.playfield_floorpattern = 0
+        state.floorpattern = 0
         state.forcefield_color = 0xF00F
         state.playfield_color_ram[16] = 0x5555
         state.playfield_color_ram[32] = 0x6666
@@ -212,11 +212,11 @@ class TestForcefieldSetup:
         forcefield_segments_setup(state)
 
         assert state.forcefield_segment_table == [0x8000 | (3 << 10) | left]
-        assert check_forcefield_collision(state, pack_slot(5, 6))
-        assert check_forcefield_collision(state, pack_slot(5, 8))
-        assert not check_forcefield_collision(state, left)
-        assert not check_forcefield_collision(state, right)
-        assert not check_forcefield_collision(state, pack_slot(6, 6))
+        assert pf_isff(state, pack_slot(5, 6))
+        assert pf_isff(state, pack_slot(5, 8))
+        assert not pf_isff(state, left)
+        assert not pf_isff(state, right)
+        assert not pf_isff(state, pack_slot(6, 6))
 
     def test_real_marker_hubs_build_the_same_repeating_beam(self):
         from gauntpy.game.maze import maze_place_object
@@ -231,7 +231,7 @@ class TestForcefieldSetup:
 
         assert state.mobs.picture[left] == 0x8000
         assert state.forcefield_segment_table == [0x8000 | (3 << 10) | left]
-        assert check_forcefield_collision(state, pack_slot(5, 7))
+        assert pf_isff(state, pack_slot(5, 7))
 
     def test_wrapped_segment_crosses_the_maze_seam(self):
         state = GameState(wrap_h=True)
@@ -243,8 +243,8 @@ class TestForcefieldSetup:
         forcefield_segments_setup(state)
 
         assert state.forcefield_segment_table == [0xC000 | (3 << 10) | first]
-        assert check_forcefield_collision(state, pack_slot(8, 0))
-        assert not check_forcefield_collision(state, pack_slot(8, 2))
+        assert pf_isff(state, pack_slot(8, 0))
+        assert not pf_isff(state, pack_slot(8, 2))
 
     def test_vertical_segment_uses_row_distance_and_same_column(self):
         state = GameState()
@@ -256,8 +256,8 @@ class TestForcefieldSetup:
         forcefield_segments_setup(state)
 
         assert state.forcefield_segment_table == [(3 << 10) | top]
-        assert check_forcefield_collision(state, pack_slot(6, 12))
-        assert not check_forcefield_collision(state, pack_slot(6, 11))
+        assert pf_isff(state, pack_slot(6, 12))
+        assert not pf_isff(state, pack_slot(6, 11))
 
     def test_wall_blocks_segment_construction(self):
         state = GameState()

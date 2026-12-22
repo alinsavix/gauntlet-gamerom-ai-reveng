@@ -98,7 +98,7 @@ The non-normal control-transfer cases in this group are:
 | 0x4D29E | `main_treasure_timer` | Decrements `treasure_timer` (0x9049E8) each frame while the UI delay and `game_mode` allow it and the maze number is at least 0x68; `divu.w #0x3C` converts frames to seconds and each new second announces the count through OS `display_large_decimal_value` (0x272) at alpha (34,2) plus `sound_play` using the voice tables at 0x5ABE0/0x5ABF0/0x5AC08, and reaching zero calls `show_level_end_bonus_screen` when a player remains |
 | 0x4DCBA | `main_logo_updcolors` | Title-screen palette animator: when `game_mode` is -1 it defers to `score_screen_color_cycle`; otherwise it counts `logo_cycle_timer` (0x904A18) down to reload a 10 × 7-word block into color RAM at 0x910204/0x910206, counts `logo_bright_timer` (0x904A1A) down to step `logo_color_dir` clamped by 0x5BA6C/0x5BA6E into 0x910332, and walks the logo motion script at `logo_scroll_ptr` (0x904A10) calling `scroll_apply` |
 | 0x4DEB8 | `main_start_thief` | Ticks `thief_enter_time` (0x904B9E): decrements it while nonzero, parks it at -1 when a thief already exists (`thief_current_pos` 0x904BA4), otherwise tests `thief_start_location` (0x904BBA) with `tile_occupancy_test` and either retries after 0x12C frames or spawns the thief via `mob_create`, `tport_cycle_start` and `thief_compute_path`, sets the timer to 0x3C, and plays sound 0x2D or 0x29 |
-| 0x4E8DC | `main_thief_anim` | Per-frame thief movement/animation state machine; increments `thief_stolen_item` as the shared escape/fight/compact animation counter, including the 16-frame monster-fight dwell |
+| 0x4E8DC | `main_thief_anim` | Per-frame thief movement/animation state machine; increments `thief_anim_counter` as the shared escape/fight/compact animation counter, including the 16-frame monster-fight dwell |
 | 0x5287C | `main_exit_move` | Handles periodically relocating exits (ExitMoves flag) |
 | 0x54454 | `main_handle_dragon` | Dragon state machine (sleeping/awake/stunned/turning) |
 | 0x5E41A | `main_walls_random_move` | Random wall animation gated on `game_mode` being 0 or -3, one wall per frame: decrements a positive timer at 0x9048A6 (doing nothing else on the frame it reaches zero), advances the cursor 0x9048A4 toward the target 0x9048A2 through the attribute table 0x903800 to the next cell whose `(byte >> 2)` is 6, on `random_word(0x20) > 15` toggles that tile's 0x8000 bit in `vram.mob_picture` and calls `refresh_tile_visual`, and when the scan has finished with the timer at zero restarts it from `low - 1` with timer 0x78 or 0x3C (negative `game_mode`); a vanished tail shrinks the target and can disable the timer |
@@ -294,16 +294,16 @@ runtime, movement, collision, and path contracts.
 | 0x408A0 | `mob_probe_right` | Mirrored frameless probe (three BSRs to `mob_probe_candidate` at 0x408CC, 0x408DC, 0x408EE) for the cell to the right plus its two vertical neighbours |
 | 0x407A6 | `mob_probe_candidate` | Shared BSR-only helper for the four directional probes: reject an empty candidate, compute wrapped horizontal/vertical separation for an occupied cell, store signed/absolute deltas at 0x904024–0x90402A, and return the distance comparison in condition codes |
 | 0x4FEB2 | `corner_squeeze_geometry` | Resolves diagonal squeeze geometry and transporter entry for `packed_slot`/`player_index`: derives a direction from the table at 0x580FC and neighbour offsets from 0x5B64A/0x5B65C, tests the surrounding tile types (0xF, 0x10, 0x11, 0x2F, 0x3C, 0x3E and the range 0x12–0x1B) in `vram.mob_picture`/0x903800, and on a clear diagonal commits via `handle_tport`, `thief_start_tport_anim`, `path_grid_set_high_direction_if_empty` and sound 0x28, returning `D0.l` = -2; a blocked shape, or a cell that is any hero's in-flight transport destination (0x500F0-0x50134), returns 0 |
-| 0x4280E | `door_traverse_right` | Despite its name, pushes a movable wall one pixel right: probes with `ray_march_right`; if clear, stores the new H and runs `failed_door_post`; into an exit or transporter, dissolves the wall (`tport_cycle_start`, and `secret_player` for trick 10 at an exit). Returns zero for a wall moved or dissolved, else the blocking cell in D1 |
-| 0x428A4 | `door_traverse_left` | The same push one pixel left, via `ray_march_left` |
-| 0x4293A | `door_traverse_up` | Despite its name, the same push one pixel *down* the screen, via `ray_march_up` |
-| 0x429D0 | `door_traverse_down` | Despite its name, the same push one pixel *up* the screen, via `ray_march_down` |
+| 0x4280E | `push_wall_right` | Pushes a movable wall one pixel right: probes with `ray_march_right`; if clear, stores the new H and runs `settle_pushed_wall`; into an exit or transporter, dissolves the wall (`tport_cycle_start`, and `secret_player` for trick 10 at an exit). Returns zero for a wall moved or dissolved, else the blocking cell in D1 |
+| 0x428A4 | `push_wall_left` | The same push one pixel left, via `ray_march_left` |
+| 0x4293A | `push_wall_down` | The same push one pixel *down* the screen, via `ray_march_down` |
+| 0x429D0 | `push_wall_up` | The same push one pixel *up* the screen, via `ray_march_up` |
 | 0x5E35E | `ray_march_right` | Scan rightward: 3 neighbors, distance test in X/Y |
 | 0x5E2A2 | `ray_march_left` | Mirror of ray_march_right but column-- |
-| 0x5E1D8 | `ray_march_up` | Despite its name, the march down the screen: the cell in row + 1, then its left and right neighbours. At row 31 it blocks with D1 = 0 once V goes negative |
-| 0x5E10C | `ray_march_down` | Despite its name, the march up the screen: the same for row − 1. In rows 0 and 1 it blocks with D1 = 0 above V 0xF080 |
+| 0x5E1D8 | `ray_march_down` | The march down the screen: the cell in row + 1, then its left and right neighbours. At row 31 it blocks with D1 = 0 once V goes negative |
+| 0x5E10C | `ray_march_up` | The march up the screen: the same for row − 1. In rows 0 and 1 it blocks with D1 = 0 above V 0xF080 |
 | 0x414A4 | `monster_update_anim_tile` | Inline sub-function in `monsters_everything`: reads direction from high byte of `mob_anim[mob]`, masks to 6-bit counter+direction index, looks up tile from per-type animation table (via pointer at `0x40DB2`), writes to `mob_picture`. Reached only from particular branches, not after every move (`04_game_subsystems.md` §3.3). |
-| 0x427B4 | `failed_door_post` | Despite its name, settles a movable wall that has just been pushed: if its position now names another cell and that is empty, moves its record there with `move_mob_slot`, taking `monster_iter_ptr` along when it was that wall |
+| 0x427B4 | `settle_pushed_wall` | Settles a movable wall that has just been pushed: if its position now names another cell and that is empty, moves its record there with `move_mob_slot`, taking `monster_iter_ptr` along when it was that wall |
 | 0x5DE44 | `moblist_remove_and_clear_regs` | Register-state unlink-and-clear entry: repair both links, the global head, and bucket heads, then zero all five slot words |
 | 0x5DED4 | `moblist_unlink_regs` | Register-state unlink entry used by `moblist_remove`: repair forward/back links and list heads, then preserve the removed slot's upper object-state bits rather than clearing its five array words |
 | 0x49DE6 | `player_death_sequence` | Per-frame death/name-entry handler; decrements the reused `player_state_timer` countdown |
@@ -347,7 +347,7 @@ and body-checked by
 ### 4.2 Player movement / collision callable contracts
 
 **Confidence: Verified** for caller locations, stack/register inputs, and
-returns below. The meaning of the four `door_traverse_*` returns is confirmed by
+returns below. The meaning of the four `push_wall_*` returns is confirmed by
 running them (`gauntpy/tests/test_rom_movement.py`). Normal stack-ABI rows have
 no convention exception.
 
@@ -370,15 +370,15 @@ no convention exception.
 | 0x52192 | `mob_collision_test` | `uint16 candidate_slot, uint16 player_index` | `D0.l` boolean | — |
 | 0x42598 | `mob_collision_test_preserve_d1_a` | `D1.w` candidate, `D5.w` doubled player | `D0.l` boolean; Z reflects result; preserves `D1` | Register wrapper |
 | 0x425B4 | `mob_collision_test_preserve_d1_b` | Same as prior row | Same as prior row | Register wrapper |
-| 0x4280E | `door_traverse_right` | `D2.w` the wall's doubled slot; `A2-A4` arrays; caller-saved `D5` doubled player index | Z set = moved or dissolved; else `D1.w` the blocking cell | Register/shared-caller-stack entry |
-| 0x428A4 | `door_traverse_left` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
-| 0x4293A | `door_traverse_up` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
-| 0x429D0 | `door_traverse_down` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
-| 0x427B4 | `failed_door_post` | `D2.w` the wall's doubled slot, `D4.w`/`D5.w` its new H and V; `A2-A4` arrays | void | BSR-only register entry |
+| 0x4280E | `push_wall_right` | `D2.w` the wall's doubled slot; `A2-A4` arrays; caller-saved `D5` doubled player index | Z set = moved or dissolved; else `D1.w` the blocking cell | Register/shared-caller-stack entry |
+| 0x428A4 | `push_wall_left` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
+| 0x4293A | `push_wall_down` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
+| 0x429D0 | `push_wall_up` | Same as prior row | Same as prior row | Register/shared-caller-stack entry |
+| 0x427B4 | `settle_pushed_wall` | `D2.w` the wall's doubled slot, `D4.w`/`D5.w` its new H and V; `A2-A4` arrays | void | BSR-only register entry |
 | 0x5E35E | `ray_march_right` | `D2.w` current, `D3.w` clearance, `D4/D5` coordinates; `A2-A4` arrays | `D1.w` candidate or `-1`; N = failure; failure sets D2 bit 31 | Register entry |
 | 0x5E2A2 | `ray_march_left` | Same as prior row | Same as prior row | Register entry |
-| 0x5E1D8 | `ray_march_up` | Same as prior row | Same as prior row | Register entry |
-| 0x5E10C | `ray_march_down` | Same as prior row | Same as prior row | Register entry |
+| 0x5E1D8 | `ray_march_down` | Same as prior row | Same as prior row | Register entry |
+| 0x5E10C | `ray_march_up` | Same as prior row | Same as prior row | Register entry |
 
 The checked machine-readable form is
 [`generated/player_collision_contracts.csv`](generated/player_collision_contracts.csv); regenerate
@@ -570,7 +570,7 @@ movement, segment, and shot contracts.
 | 0x5496E | `dragon_setup_segments` | Derive and store all four 2×2 dragon segment MOB IDs from the primary cell and initialize dragon state/facing/movement/hit counters |
 | 0x54748 | `dragon_fire_setup` | Arms one *monster*-shot channel (MOB slots 5–8) with the dragon's projectile: sets fire cooldown (0x90487C) = 8; records the origin segment MOB via `dragon_fire_segment_tbl` 0x5D4B8[(byte>>1)+facing*2] (the path byte is halved at 0x54790 before the index is formed at 0x5479E) into `active_mob_ids[shot_slot-1]`; writes `shot_direction[shot_slot-1] = dragon_facing` — every per-channel word is indexed by `shot_slot - 1`, never by the MOB slot. Two branches on the caller's flag: close-range breath (0x5480A, counter 0x13, `special_projectile_picture_table`, H low byte 0x38 = max-tier bits + palette 8, V low byte 0x12 = live 3x3 size) and long-range fireball (0x54894, `shot_counter_reload`, `projectile_picture_table`, H low byte 0x2E, V low byte 9 = 2x2). Position comes from `dragon_seg_mob_ids[0]` masked 0xFF80, not from the origin segment |
 | 0x53E4A | `dragon_choose_move_direction` | Compare the dragon with active players, test candidate maze cells, and update packed movement state/facing toward the best unobstructed direction |
-| 0x53D10 | `dragon_update_segments` | Muzzle-alignment test: set state bit 3 (sustained flame) when the selected hero is within the lock window of the muzzle, clear it otherwise. Despite the name, it moves no segment |
+| 0x53D10 | `dragon_update_fire_lock` | Muzzle-alignment test: set state bit 3 (sustained flame) when the selected hero is within the lock window of the muzzle, clear it otherwise. |
 | 0x540E8 | `dragon_find_free_shot_slot` | Scan the ordinary monster-shot MOB slots 8 down to 5 and return logical subslot 4 down to 1 for the first empty picture (0 if none); the caller adds 4 back. The dragon has no channels of its own and never uses the lobber channels 9–12 |
 | 0x545FA | `dragon_head_pose_update` | At a path phase boundary, index the **32**-entry head tables with `path byte + dragon_facing*4` (0x54616–0x54626): picture from 0x5D528 into `mob_picture[dragon_seg_mob_ids[0]]`, then `dragon_head_hpos/vpos` (0x904882/84) = `(delta + segment word) & 0xFF80`. Distinct from the 16-entry `(byte>>1) + facing*2` index the fire/segment tables use |
 
@@ -630,7 +630,7 @@ bodies in more detail.
 | 0x5496E | `dragon_setup_segments` | `uint16 primary_dragon_mob_slot` | void | — |
 | 0x54748 | `dragon_fire_setup` | `uint16 shot_mob_slot, uint16 variant_flag` | void | — |
 | 0x53E4A | `dragon_choose_move_direction` | void | void | — |
-| 0x53D10 | `dragon_update_segments` | void | void | — |
+| 0x53D10 | `dragon_update_fire_lock` | void | void | — |
 | 0x540E8 | `dragon_find_free_shot_slot` | void | `D0.l`: subslot 1–4, or zero | — |
 | 0x54AF8 | `dragon_any_segment_near_screen` | void | `D0.l=-1` if any segment is near, zero otherwise | Four indirect calls through `A2` |
 | 0x4DFF6 | `thief_target_calc` | void | void | — |
@@ -1105,7 +1105,7 @@ These functions are called from multiple top-level subsystems:
 | 0x4D1A4 | `secret_check_winner` | Check the active secret-challenge code/progress and return whether the entrant earns the 5,000-per-coin secret-room bonus |
 | 0x489B8 | `remove_dying_player_sprites` | Remove the two auxiliary sprite slots associated with a dying/departing player and clear that player's animation-state word |
 | 0x50B88 | `tport_restore_player_picture` | Stack-argument leaf: maps `player_index` through `ram.active_mob_ids` (0x9048C8), then restores that MOB's picture word in `vram.mob_picture` (0x902000) from `ram.tport_saved_picture` (0x904BC4) when transporter movement completes |
-| 0x4119A | `monster_special_handler` | Per-MOB AI body inside the monster loop (`D2` slot, `D4`/`D5` state, `D6` type): probes four directions with `ray_march_up`/`down`/`left`/`right` using the heading in `mob_state` bits 0x1C00, relocates the MOB into the chosen empty cell with `move_mob_slot`, fires through `monster_find_and_shoot`, damages overlapping players via `monster_playerhit`, and handles the teleport/phase types by adding 0x2000 to the state word plus the acid (0x1C) and IT-chase (0x24) cases driven by `random_word` |
+| 0x4119A | `monster_special_handler` | Per-MOB AI body inside the monster loop (`D2` slot, `D4`/`D5` state, `D6` type): probes four directions with `ray_march_down`/`down`/`left`/`right` using the heading in `mob_state` bits 0x1C00, relocates the MOB into the chosen empty cell with `move_mob_slot`, fires through `monster_find_and_shoot`, damages overlapping players via `monster_playerhit`, and handles the teleport/phase types by adding 0x2000 to the state word plus the acid (0x1C) and IT-chase (0x24) cases driven by `random_word` |
 | 0x40FAE | `monster_loop_core` | Interior per-MOB iteration entry within `monsters_everything`; inherits its saved-register/local-stack frame and MOB-array registers, and is reached by loop-back branches rather than a normal call |
 | 0x46F56 | `set_scroll_pos` | Apply scroll X/Y to hardware registers with clamping |
 | 0x41B7E | `apply_direction_from_delta` | Face a creature toward the MOB it hit: full-word H/V deltas, an axis under 0x400 counts as aligned (vertical wins), signs folded as `(0x20-d3)&0x1C` / `(0x30-d3)&0x1C`; writes the state direction bits |

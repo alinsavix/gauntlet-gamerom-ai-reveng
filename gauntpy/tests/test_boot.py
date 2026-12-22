@@ -1,4 +1,4 @@
-"""WP-20: one_time_init -- boot initialization before the first frame.
+"""One_time_init -- boot initialization before the first frame.
 
 Reference: doc/03_game_rom_structure.md §5.
 """

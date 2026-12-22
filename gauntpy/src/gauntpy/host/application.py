@@ -26,7 +26,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING
 
-from ..game.constants import Character, MazeObjIds
+from ..game.constants import Character, MazeObjIds, GSETTING_TEXT_REDUCE
 from ..game.mainloop import tick
 from ..game.mob import EndlessWalk
 from ..performance_workloads import (
@@ -153,9 +153,8 @@ def _enabled_sound_dir(enabled: bool) -> Path | None:
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
 def _apply_operator_overrides(state: GameState, *, reduce_text: bool) -> None:
     if reduce_text:
-        from ..game.subsystems.score import GAME_SETTINGS_REDUCE_TEXT
 
-        state.game_settings |= GAME_SETTINGS_REDUCE_TEXT
+        state.game_settings |= GSETTING_TEXT_REDUCE
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.

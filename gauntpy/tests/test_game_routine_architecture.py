@@ -118,11 +118,11 @@ def test_owned_picture_writer_preserves_action_counters_and_rng(
 ):
     state = GameState()
     player = state.players[0]
-    player.status = int(PlayerStatus.ALIVE_HERE)
+    player.status = int(PlayerStatus.ALIVEHERE)
     player.health = 500
     player.mob_slot = 0x80
     player.character = int(Character.WARRIOR)
-    player.direction = 0  # up
+    player.facing_dir = 0  # up
     player.anim_counter = 4
     state.player_fighting_dir[0] = fighting
     state.player_walking[0] = walking

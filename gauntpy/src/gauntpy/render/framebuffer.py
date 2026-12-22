@@ -1,20 +1,19 @@
 """The compositor's output type.
 
 **Representation chosen:** an RGBA raster wrapping a ``PIL.Image`` (mode
-``"RGBA"``). Rationale (a WP-2 design decision -- the docs don't pin an
+``"RGBA"``). Rationale (a the renderer design decision -- the docs don't pin an
 implementation, only the logical 336x240 resolution, ``doc/01_hardware.md``
 §4):
 
 - PIL is already a hard dependency of ``gex`` (``assets.py`` pulls it in
-  transitively, and ``python-gex/src/gex/render.py`` -- the module WP-1 names
+  transitively, and ``python-gex/src/gex/render.py`` -- the module assets.py names
   as the reference for ``Stamp``/``TileData`` shapes -- is built entirely on
   ``PIL.Image``). Using it here means tile/stamp blitting can reuse gex's own
   ``write_tile_to_image``-style pixel loops instead of reinventing them, and
   the playfield layer's golden-image tests compare like for like against
   gex's own ``genpfimage`` PNGs.
 - It is inspectable without pygame: ``get_pixel``/``to_pil_image`` work in
-  any headless test, which is the hard requirement from PLAN.md §6 WP-2
-  ("must be inspectable by tests without pygame").
+  any headless test.
 - PNG export for golden-image comparisons falls out for free
   (``Image.save``), rather than hand-rolling a PNG encoder.
 
@@ -93,8 +92,7 @@ class Framebuffer:
 
     # ROM: infrastructure | Host rasterization/presentation infrastructure; not a game-side video-memory writer.
     def save_png(self, path: str) -> None:
-        """Golden-image export, per PLAN.md §6 WP-2's request for a PNG dump
-        path."""
+        """Write the frame out as a PNG."""
         self.image.save(path, "PNG")
 
     # -- clearing --------------------------------------------------------------
@@ -139,8 +137,7 @@ class Framebuffer:
     def paste_region(self, source: Image.Image, box: tuple[int, int, int, int], dest_xy: tuple[int, int]) -> None:
         """Copy ``source.crop(box)`` to ``dest_xy``. Used by the playfield
         layer to blit the scrolled window out of the cached world raster --
-        this is what makes "camera scroll applied at blit time" (PLAN.md §6
-        WP-2 step 1) a plain crop-and-paste rather than a per-tile
+        this is what makes the camera's scroll a plain crop-and-paste rather than a per-tile
         recomputation every frame.
         """
         region = source.crop(box)

@@ -1,4 +1,4 @@
-"""Tests for the maze and level system (WP-3).
+"""Tests for the maze and level system.
 
 Level selection, ``maze_place_object`` and the row-0 fill are tested on states
 built here; the rest decodes real maze records from the Slapstic ROMs.
@@ -47,7 +47,7 @@ def test_first_level_ordinary_food_heals_and_is_not_poison():
     )
     assert state.mobs.picture[slot] != _POISONED_FOOD_PICTURE
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.health = 500
 
     assert player_tile_interact(state, slot, 0) == -1
@@ -1010,7 +1010,7 @@ class TestLoadLevelExitScan:
 
     def test_level_past_opening_act_reuses_existing_mazenum_current(self):
         """No fixed rule past level 5 (doc/06 §3.2) -- load_level trusts
-        state.mazenum_current, which the caller (not WP-3) is responsible
+        state.mazenum_current, which the caller is responsible
         for advancing. Here nothing advances it, so it stays put.
         """
         state = GameState(mazenum_current=42)

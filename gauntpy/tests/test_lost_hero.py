@@ -23,7 +23,7 @@ _HERO_PICTURE = 0x0C3F
 
 def _hero(state: GameState, index: int, slot: int, lost: bool = False) -> None:
     player = state.players[index]
-    player.status, player.health, player.mob_slot = int(PlayerStatus.ALIVE_HERE), 500, slot
+    player.status, player.health, player.mob_slot = int(PlayerStatus.ALIVEHERE), 500, slot
     row, col = slot >> 5, slot & 0x1F
     state.mobs.create(
         slot, tile=_HERO_PICTURE,
@@ -107,7 +107,7 @@ def test_a_creature_touching_a_record_charges_the_player_its_state_word_names():
     state = GameState(game_mode=GameMode.NORMAL)
     cell, monster = pack_slot(11, 10), pack_slot(10, 10)
     _hero(state, 0, cell)
-    state.players[1].status, state.players[1].health = int(PlayerStatus.ALIVE_HERE), 500
+    state.players[1].status, state.players[1].health = int(PlayerStatus.ALIVEHERE), 500
     state.mobs.set_state(cell, 1)                 # left over from a shared record
     state.mobs.hpos[cell] = (state.mobs.hpos[cell] & ~0x0F) | 0x0D
     state.mobs.create(monster, tile=0x0890, hpos=encode_hpos(10 * 16 - 4, 0x22),

@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from ..alpha_memory import fill_alpha_words, write_alpha_word
+from ..alpha_memory import fill_alpha_words, write_alpha_word, ALPHA_COLUMNS, ALPHA_ROWS
 from ..constants import NULL_SLOT
 from ..state import GameState
+from ..words import rom_words
 
-ALPHA_COLUMNS = 64
 ALPHA_VISIBLE_COLUMNS = 42
-ALPHA_ROWS = 30
 ALPHA_GLYPH_MASK = 0x03FF
 ALPHA_ATTRIBUTE_MASK = 0xFC00
 
@@ -46,10 +45,6 @@ _LARGE_GLYPH_QUADS = (
 )
 
 
-# ROM: helper | Parses transcribed hexadecimal palette literals into Python tuples; no ROM callable.
-def _rom_words(words: str) -> tuple[int, ...]:
-    return tuple(int(word, 16) for word in words.split())
-
 # teleff_palette, ROM 0x5ACFE. init_display (0x4356C-0x4357C) copies all
 # sixteen words to playfield palette 4 at 0x910580.
 PLAYFIELD_PALETTE4_INIT = (
@@ -79,7 +74,7 @@ ALPHA_PALETTE_INIT = (
 )
 
 # init_display 0x435F2: 0x60 longwords from ROM 0x5AE1E to 0x910200.
-MOB_PALETTE_EXTENDED = _rom_words("""
+MOB_PALETTE_EXTENDED = rom_words("""
 0000 0000 988F A99F C99F FBBF A888 0000 9999 7F8F 711F 5F93 6F84 EF86 F0F0 FFBB
 0000 0000 7F84 8F85 AF83 40F7 FF20 FF82 FFC0 FFFF 5F50 81F8 EF88 D79F A17F A00F
 0000 0000 0000 7165 7387 7598 76BA 78DC 7AFE 0000 0000 7E7A 7FDF 7FC0 3FF0 7F72
@@ -97,25 +92,25 @@ MOB_PALETTE_EXTENDED = _rom_words("""
 # Four 128-byte character palettes at ROM 0x5B00E/0x5B08E/0x5B10E/0x5B18E.
 # Each contains the four player-position variants copied by player_start_inner.
 CHARACTER_MOB_PALETTES = (
-    _rom_words("""
+    rom_words("""
 0000 0000 6944 9B74 BF96 DFA8 BFB6 6F99 FF9A 8F00 FF00 FFB3 4D74 7DB0 F6FF FFFF
 0000 0000 6944 9B74 BF96 DFA8 BFB6 7F99 FF9A A00F F24F D3BF 4D74 7DB0 F6FF FFFF
 0000 0000 6944 9B74 BF96 DFA8 9FC5 4FA8 FF9A BE90 FFF0 CFFB 4D74 7DB0 F6FF FFFF
 0000 0000 6944 9B74 BD96 DFA8 BFB6 44F9 FF9A 90F0 D3F0 FBFB 4D74 7DB0 F6FF FFFF
 """),
-    _rom_words("""
+    rom_words("""
 0000 0000 6F93 9F84 CF83 FF66 9FB0 8FBC FF9A 8F22 AF22 FF22 7F00 EFB0 D111 FFFF
 0000 0000 6F93 9F84 CF83 FF66 9FB0 8FBC FF9A F25F F48F F8BF 700F EFB0 D111 FFFF
 0000 0000 6F93 9F84 CF83 FF66 9F90 8FBC FF9A 7FF2 AFF2 EFF2 7FF0 EF90 D111 FFFF
 0000 0000 6F93 9F84 CF83 FF66 9FB0 8FBC FF9A 60F0 90F0 F0F0 70F0 EFB0 D111 FFFF
 """),
-    _rom_words("""
+    rom_words("""
 0000 0000 6F93 4F00 DF86 FF9A 6F00 9F00 FF00 8FFF DFFF 0000 0000 0000 7F43 0000
 0000 0000 6F93 222F DF86 FF9A 622F A22F F22F 8FFF DFFF 0000 0000 0000 7F43 0000
 0000 0000 6F93 7F84 DF86 FF9A 9FD0 CFC0 FFD0 8FFF DFFF 0000 0000 0000 7F43 0000
 0000 0000 6F93 21F1 DF86 FF9A 42F2 82F2 A2F2 8FFF DFFF 0000 0000 0000 7F43 0000
 """),
-    _rom_words("""
+    rom_words("""
 0000 0000 4F93 9F84 DF86 FF8A 9FD9 CFC8 FFF6 DFFF FFFF 5F01 9F00 DF32 6F10 4A8F
 0000 0000 4F93 9F84 DF86 FF8A 9FD9 CFC8 FFF6 DFFF FFFF 801F F11D C06F 6F10 4A8F
 0000 0000 4F93 9F84 DF86 FF8A 9FD9 CFC8 FFF6 DFFF FFFF 9FC0 CFD0 FFF0 6F10 4A8F
@@ -130,22 +125,22 @@ MOB_PALETTE_INIT = MOB_PALETTE_EXTENDED + CHARACTER_MOB_PALETTES[2]
 # game_vblank 0x401DE-0x40304 sources. Rows correspond to player positions;
 # player_hurt_palette_offset adds character * 0x12 bytes.
 PLAYER_HURT_PALETTE_CYCLES = (
-    _rom_words("""
+    rom_words("""
 DFA8 4D74 0000 FFFF FFFF 0000 FFFF FFFF 0000 9FB0 FF9A 8F22 FFFF FFFF FFFF FFFF
 FFFF FFFF 6F00 FF00 DFFF FFFF FFFF FFFF FFFF FFFF FFFF 5F01 9F00 0000 FFFF FFFF
 0000 FFFF FFFF 0000
 """),
-    _rom_words("""
+    rom_words("""
 DFA8 4D74 0000 FFFF FFFF 0000 FFFF FFFF 0000 9FB0 FF9A F25F FFFF FFFF FFFF FFFF
 FFFF FFFF 622F F22F DFFF FFFF FFFF FFFF FFFF FFFF FFFF 801F F11D 0000 FFFF FFFF
 0000 FFFF FFFF 0000
 """),
-    _rom_words("""
+    rom_words("""
 DFA8 4D74 0000 FFFF FFFF 0000 FFFF FFFF 0000 9F90 FF9A 7FF2 F00F F00F F00F F00F
 F00F F00F 9FD0 FFD0 DFFF F00F F00F F00F F00F F00F F00F 9FC0 CFD0 0000 FFFF FFFF
 0000 FFFF FFFF 0000
 """),
-    _rom_words("""
+    rom_words("""
 DFA8 4D74 0000 FFFF FFFF 0000 FFFF FFFF 0000 9FB0 FF9A 60F0 FFFF FFFF FFFF FFFF
 FFFF FFFF 42F2 A2F2 DFFF FFFF FFFF FFFF FFFF FFFF FFFF 60F1 90F0 0000 FFFF FFFF
 0000 FFFF FFFF 0000
@@ -155,7 +150,7 @@ FFFF FFFF 42F2 A2F2 DFFF FFFF FFFF FFFF FFFF FFFF FFFF 60F1 90F0 0000 FFFF FFFF
 # game_vblank's four 192-byte power-cycle sources at ROM
 # 0x5B32E/0x5B3EE/0x5B4AE/0x5B56E.
 PLAYER_POWER_PALETTE_CYCLES = (
-    _rom_words("""
+    rom_words("""
 DFA8 BFA8 9FA8 7FA8 5FA8 7FA8 9FA8 BFA8 4D74 3D74 2D74 1D74 0D74 1D74 2D74 3D74
 0000 0000 0000 0000 0000 0000 0000 0000 9FB0 7FB0 5FB0 3FB0 1FB0 3FB0 5FB0 7FB0
 FF9A CF9A 9F9A 6F9A 3F9A 6F9A 9F9A CF9A 8F22 6F22 4F22 2F22 1F22 2F22 4F22 6F22
@@ -163,7 +158,7 @@ FF9A CF9A 9F9A 6F9A 3F9A 6F9A 9F9A CF9A 8F22 6F22 4F22 2F22 1F22 2F22 4F22 6F22
 DFFF BFFF 9FFF 7FFF 5FFF 7FFF 9FFF BFFF 5F01 4F01 3F01 2F01 1F01 2F01 3F01 4F01
 9F00 7F00 5F00 3F00 1F00 3F00 5F00 7F00 0000 0000 0000 0000 0000 0000 0000 0000
 """),
-    _rom_words("""
+    rom_words("""
 DFA8 BFA8 9FA8 7FA8 5FA8 7FA8 9FA8 BFA8 4D74 3D74 2D74 1D74 0D74 1D74 2D74 3D74
 0000 0000 0000 0000 0000 0000 0000 0000 9FB0 7FB0 5FB0 3FB0 1FB0 3FB0 5FB0 7FB0
 FF9A CF9A 9F9A 6F9A 3F9A 6F9A 9F9A CF9A F25F C25F 925F 625F 325F 625F 925F C25F
@@ -171,7 +166,7 @@ FF9A CF9A 9F9A 6F9A 3F9A 6F9A 9F9A CF9A F25F C25F 925F 625F 325F 625F 925F C25F
 DFFF BFFF 9FFF 7FFF 5FFF 7FFF 9FFF BFFF 801F 601F 401F 201F 101F 201F 401F 601F
 F11D C11D 911D 611D 311D 611D 911D C11D 0000 0000 0000 0000 0000 0000 0000 0000
 """),
-    _rom_words("""
+    rom_words("""
 DFA8 BFA8 9FA8 7FA8 5FA8 7FA8 9FA8 BFA8 4D74 3D74 2D74 1D74 0D74 1D74 2D74 3D74
 0000 0000 0000 0000 0000 0000 0000 0000 9F90 7F90 5F90 3F90 1F90 3F90 5F90 7F90
 FF9A CF9A 9F9A 6F9A 3F9A 6F9A 9F9A CF9A 7FF2 5FF2 3FF2 1FF2 0FF2 1FF2 3FF2 5FF2
@@ -179,7 +174,7 @@ FF9A CF9A 9F9A 6F9A 3F9A 6F9A 9F9A CF9A 7FF2 5FF2 3FF2 1FF2 0FF2 1FF2 3FF2 5FF2
 DFFF BFFF 9FFF 7FFF 5FFF 7FFF 9FFF BFFF 9FC0 7FC0 5FC0 3FC0 1FC0 3FC0 5FC0 7FC0
 CFD0 AFD0 8FD0 6FD0 4FD0 6FD0 8FD0 AFD0 0000 0000 0000 0000 0000 0000 0000 0000
 """),
-    _rom_words("""
+    rom_words("""
 DFA8 BFA8 9FA8 7FA8 5FA8 7FA8 9FA8 BFA8 4D74 3D74 2D74 1D74 0D74 1D74 2D74 3D74
 0000 0000 0000 0000 0000 0000 0000 0000 9FB0 7FB0 5FB0 3FB0 1FB0 3FB0 5FB0 7FB0
 FF9A CF9A 9F9A 6F9A 3F9A 6F9A 9F9A CF9A 60F0 50F0 40F0 30F0 20F0 30F0 40F0 50F0
@@ -189,7 +184,7 @@ DFFF BFFF 9FFF 7FFF 5FFF 7FFF 9FFF BFFF 60F1 50F1 40F1 30F1 20F1 30F1 40F1 50F1
 """),
 )
 
-LOGO_BRIGHTNESS_SEQUENCE = _rom_words("000F 0077 00F0 0770 0F00 0707 0000")
+LOGO_BRIGHTNESS_SEQUENCE = rom_words("000F 0077 00F0 0770 0F00 0707 0000")
 LOGO_OUTER_TIMER_INIT = 0x0000  # ROM 0x5BA68
 LOGO_INNER_TIMER_INIT = 0x0002  # ROM 0x5BA6A
 LOGO_BRIGHT_MIN = 0x0002        # ROM 0x5BA6C
@@ -198,7 +193,7 @@ LOGO_BRIGHT_MAX = 0x000F        # ROM 0x5BA6E
 # vscroll_alpha_gradient, ROM 0x405E8. game_vblank 0x40304-0x40324 folds
 # frame_counter & 0xFC around 0x80 and writes the selected word to alpha color
 # RAM 0x91002E (palette 5, color 3), animating the dungeon logo in the HUD.
-VSCROLL_ALPHA_GRADIENT = _rom_words("""
+VSCROLL_ALPHA_GRADIENT = rom_words("""
 F00F F00E F00D F00C F00B F00A F009 F008
 F007 F006 F005 F004 F003 F002 F001 F000
 F000 F100 F200 F300 F400 F500 F600 F700
@@ -224,7 +219,7 @@ def init_alpha_color_ram(
     0x434EE, so that caller leaves the cleared MOB color RAM for
     ``title_logo_init`` to populate.
     """
-    fill_alpha_rect(state, 0, 0, ALPHA_COLUMNS, ALPHA_ROWS, 0)
+    alpha_clear_rect(state, 0, 0, ALPHA_COLUMNS, ALPHA_ROWS, 0)
     restore_alpha_color_ram(state)
     if initialize_mobs:
         init_mob_color_ram(state)
@@ -261,7 +256,7 @@ def display_state_clear(state: GameState) -> None:
     state.scroll_y = 0                                         # 0x5FD22
     state.scroll_x = 0                                         # 0x5FD28
     mobs.vpos[0] = mobs.hpos[0] = mobs.picture[0] = 0          # 0x5FD2E-0x5FD3A
-    fill_alpha_rect(state, 0, 0, ALPHA_COLUMNS, ALPHA_ROWS, 0)  # 0x5FD40-0x5FD4A
+    alpha_clear_rect(state, 0, 0, ALPHA_COLUMNS, ALPHA_ROWS, 0)  # 0x5FD40-0x5FD4A
     state.playfield_ram[:] = [0] * len(state.playfield_ram)    # 0x5FD4C-0x5FD56
     state.playfield_generation += 1
 
@@ -317,7 +312,7 @@ def player_palette_vblank(state: GameState) -> None:
                 ]
             continue
 
-        power_timer = state.player_repulse_timer[player_index]
+        power_timer = state.repulse_timer[player_index]
         if power_timer == 0:
             continue
         byte_offset = (
@@ -518,7 +513,7 @@ def alpha_palette_rgba(state: GameState, attribute: int) -> tuple[tuple[int, int
     return tuple(_irgb_rgba(word) for word in alpha_palette_words(state, attribute))
 
 
-# ROM: helper | Composes hardware glyph/attribute bitfields; legacy attribution to ascii_to_alpha_glyph is incorrect because this performs no ASCII/control-character conversion.
+# ROM: helper | Composes hardware glyph/attribute bitfields; it converts no ASCII or control characters.
 def alpha_word(attribute: int, glyph: int = 0) -> int:
     """Compose the hardware's attribute and ten-bit alpha glyph fields."""
     return (attribute & ALPHA_ATTRIBUTE_MASK) | (glyph & ALPHA_GLYPH_MASK)
@@ -598,8 +593,8 @@ def write_alpha_large_char(
     return width
 
 
-# ROM: direct game:0x4A44A | Actual game name-entry large-character boundary, including backspace/dash controls; replaces the stale legacy owner write_alpha_large_char.
-def write_alpha_name_entry_large_char(
+# ROM: direct game:0x4A44A | One large character of name entry, including the backspace and dash controls.
+def name_entry_draw_large_char(
     state: GameState, column: int, row: int, character: str, attribute: int,
 ) -> int:
     """Port name_entry_draw_large_char 0x4A44A, including its two controls."""
@@ -693,7 +688,7 @@ def write_alpha_decimal(
 
 
 # ROM: adapter game:0x4D12E | Generalizes alpha_clear_rect to a clipped rectangle with an arbitrary fill word; the ROM boundary clears zero words with its own argument order.
-def fill_alpha_rect(
+def alpha_clear_rect(
     state: GameState, column: int, row: int, width: int, height: int,
     word: int,
 ) -> None:
@@ -708,7 +703,7 @@ def fill_alpha_rect(
 
 # ROM: part os:0x3522 | Visible standard-orientation alpha-surface clear from init_alpha_display; does not select orientation or reset the OS text-effect state.
 def clear_alpha_visible(state: GameState) -> None:
-    fill_alpha_rect(state, 0, 0, ALPHA_VISIBLE_COLUMNS, ALPHA_ROWS, 0)
+    alpha_clear_rect(state, 0, 0, ALPHA_VISIBLE_COLUMNS, ALPHA_ROWS, 0)
 
 
 # ROM: direct game:0x4526A | Maze reveal boundary clearing alpha outside the information panel.
@@ -719,8 +714,8 @@ def maze_show(state: GameState) -> None:
     (0x905054) and the transporter routes (0x905C54/0x905D54) there, so this
     clear empties them too: ``alpha_memory`` mirrors both.
     """
-    fill_alpha_rect(state, 0, 0, 29, ALPHA_ROWS, 0)
-    fill_alpha_rect(state, 42, 0, ALPHA_COLUMNS - 42, ALPHA_ROWS, 0)
+    alpha_clear_rect(state, 0, 0, 29, ALPHA_ROWS, 0)
+    alpha_clear_rect(state, 42, 0, ALPHA_COLUMNS - 42, ALPHA_ROWS, 0)
 
 
 # ROM: infrastructure | MAME-style host rasterizer IRGB-to-RGBA conversion; not game/OS ROM logic.

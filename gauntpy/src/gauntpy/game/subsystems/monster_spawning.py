@@ -2,34 +2,20 @@
 
 from __future__ import annotations
 
-from ..constants import SLOT_DEMON_SHOTS, MazeObjIds
-from ..coords import POS_SHIFT, encode_hpos, encode_vpos_at_y, native_v, replace_position
+from ..constants import SLOT_DEMON_SHOTS, MazeObjIds, GSETTING_DIFFICULTY_MASK
+from ..coords import (
+    POS_SHIFT, encode_hpos, encode_vpos_at_y, native_v, replace_position, HPOS_FLAG_ATTACK,
+    HPOS_FLAG_MOVING,
+)
 from ..state import GameState
+from ..words import signed_byte
 from .monster_data import (
-    _BLANK_PICTURE,
-    _DIR_DELTAS,
-    _HPOS_FLAG_ATTACK,
-    _HPOS_FLAG_MOVING,
-    _MAZEOBJ_HSIZE_TIER_TBL,
-    _OVERLAP,
-    _SOFTWARE_MOB_BIAS,
+    _BLANK_PICTURE, _DIR_DELTAS, _OVERLAP, _SOFTWARE_MOB_BIAS, MAZEOBJ_HSIZE_TIER_TBL,
 )
-from .monster_shooting import (
-    _find_target_player,
-    find_unused_shot,
-    monster_create_shot,
-)
+from .monster_shooting import find_unused_shot, monster_create_shot
 from .monster_state import (
-    _aim_direction,
-    _anim_add_high,
-    _anim_advance,
-    _delta_units,
-    _get_direction,
-    _set_direction,
-    _signed_byte,
-    _ANIM_SUPERSORC_FADE,
-    monster_set_anim_picture,
-    monster_update_anim_tile,
+    _anim_add_high, _anim_advance, _get_direction, _set_direction, _ANIM_TILES_MONSTER_SPECIAL_STATE,
+    monster_set_anim_picture, monster_update_anim_tile,
 )
 
 # Spawn probability out of 32 (§3.4).  ``monster_spawn_probability_table``
@@ -73,15 +59,11 @@ _GENERATOR_SPAWN = {
     int(MazeObjIds.GEN_AUX_GRUNT3): int(MazeObjIds.MONST_AUX_GRUNT),
 }
 
-# Starting health nibble per spawned creature -- the same
-# ``mazeobj_hsize_tier_tbl`` (0x5864C) rows the contact path reads, which is
-# also what WP-7's kill maths uses (ghost/grunt/aux 4, demon 8).
-_SPAWN_HEALTH = _MAZEOBJ_HSIZE_TIER_TBL
 
 # ``mazeobj_vpos_offset_tbl`` (0x5860C) rows for the creature types, added
 # straight to the new MOB's V word at 0x493B2: bits 5-3 width-1, bits 2-0
 # height-1.  Every family is 3x3 tiles bar the lobber, which is 3x2.
-_MAZEOBJ_VSIZE = {
+_MAZEOBJ_VPOS_OFFSET_TBL = {
     int(MazeObjIds.MONST_GHOST): 0x12,
     int(MazeObjIds.MONST_GRUNT): 0x12,
     int(MazeObjIds.MONST_DEMON): 0x12,
@@ -94,12 +76,12 @@ _MAZEOBJ_VSIZE = {
     int(MazeObjIds.MONST_IT): 0x12,
 }
 
-# ``generator_spawn_hpos_correction`` (0x579AE), indexed by the generator's
+# ``generator_spawn_tier_penalty`` (0x579AE), indexed by the generator's
 # family index (``gen_type - GEN_GHOST1``) and *subtracted* from the new
 # creature's H word at 0x493E4.  The word lands in the palette nibble, which is
 # the creature's health tier, so the three tiers of every generator family spawn
 # progressively healthier creatures: -2, -1, 0.
-_GENERATOR_TIER_PENALTY = (2, 1, 0)
+_GENERATOR_SPAWN_TIER_PENALTY = (2, 1, 0)
 
 # ``mazeobj_hpos_correction_tbl`` (0x5858C) is 0x200 for every creature type,
 # and 0x493CE bakes it straight into the spawn position: the H word is
@@ -110,9 +92,9 @@ _GENERATOR_TIER_PENALTY = (2, 1, 0)
 # its own candidate cells.
 _SPAWN_HPOS_CORRECTION = 4
 
-# ``monster_anim_walk_tbl`` (0x40DB2) -- ten longword pointers, one per creature
+# ``monster_anim_idle_ptrs`` (0x40DB2) -- ten longword pointers, one per creature
 # type 0x12-0x1B, each naming a 64-word animation table laid out as eight
-# animation frames of eight directions.  Its sibling ``monster_anim_attack_tbl``
+# animation frames of eight directions.  Its sibling ``monster_anim_moving_ptrs``
 # (0x40DDA) holds the attack cycles and is zero for the four families that have
 # none (ghost, lobber, super sorcerer, IT).  The shared per-frame picture writer
 # at 0x414A4-0x414B8 indexes the selected table with ``(state_byte & 0xFC) >> 1``
@@ -150,7 +132,7 @@ _MONSTER_WALK_PICTURES = {
         (0x2600, 0x2600, 0x2600, 0x2600, 0x2600, 0x2600, 0x2600, 0x2600),
 }
 
-# ``generator_spawn_col_delta`` (0x57B50), ``generator_spawn_row_delta``
+# ``generator_cell_dx`` (0x57B50), ``generator_cell_dy``
 # (0x57B68) and ``generator_spawn_direction`` (0x57B80): three parallel word
 # tables of *twelve* entries each.  Entries 0-7 are the eight candidate cells in
 # the ROM's order -- up, right, down, left, then the four diagonals -- and 8-11
@@ -163,7 +145,7 @@ _MONSTER_WALK_PICTURES = {
 # Entries 12-14 are *not* table data: the attract-mode seed of 7 (see
 # ``handle_generate``) runs the counter to 14 and each table reads three words
 # past its own end, into the head of the next one -- the column table into
-# ``generator_spawn_row_delta``, the row table into ``generator_spawn_direction``
+# ``generator_cell_dy``, the row table into ``generator_spawn_direction``
 # and the direction table into ``monster_shot_spawn_h_offset`` (0x57B98).  They
 # are transcribed here as the ROM's real bytes rather than elided, because that
 # is what makes the outcome provable: every one of the three column values is a
@@ -193,7 +175,7 @@ _GEN_ATTRACT_GHOST_FAMILIES = range(0, 3)
 _OCCUPANCY_MIN_SLOT = 0x20
 _OCCUPANCY_MAX_SLOT = 0x400
 
-# ``tile_neighbour_col_delta`` (0x578A2) / ``tile_neighbour_row_delta``
+# ``spawn_candidate_column_delta`` (0x578A2) / ``spawn_candidate_row_delta``
 # (0x578B2) -- the eight cells around a candidate, left/right first.  Unlike the
 # generator's own offsets the row term is *not* masked (0x48F76-0x48F92 adds it
 # straight onto ``slot & 0x3E0``), so a neighbour that would fall off the top or
@@ -239,10 +221,10 @@ def _spawn_probability(state: GameState) -> int:
     """
     if state.frame_overflow:
         return 0
-    idx = ((state.game_settings & 0xE0) >> 3) + state.level_players_active - 1   # 0x40F5C-0x40F6E
+    idx = ((state.game_settings & GSETTING_DIFFICULTY_MASK) >> 3) + state.level_players_active - 1   # 0x40F5C-0x40F6E
     # With no hero on the level the index is -1, and 0x40F7E reads the byte before the table.
     entry = _MONSTER_SPAWN_PROBABILITY_TABLE[idx] if idx >= 0 else _SPAWN_TABLE_BYTE_BEFORE
-    bonus = _signed_byte(state.monster_spawn_probability_bonus)
+    bonus = signed_byte(state.monster_spawn_probability_bonus)
     prob = (bonus & 0xFF00) | ((bonus + entry) & 0xFF)
     level = state.levelnum_current
     if level != 1:
@@ -401,11 +383,11 @@ def _spawn_monster(state: GameState, slot: int, monster_type: int,
     direction = rom_direction & 0x07
     x = (slot & 0x1F) * 16 - _SPAWN_HPOS_CORRECTION
     y = ((slot >> 5) & 0x1F) * 16
-    penalty = _GENERATOR_TIER_PENALTY[
-        (gen_type - int(MazeObjIds.GEN_GHOST1)) % len(_GENERATOR_TIER_PENALTY)
+    penalty = _GENERATOR_SPAWN_TIER_PENALTY[
+        (gen_type - int(MazeObjIds.GEN_GHOST1)) % len(_GENERATOR_SPAWN_TIER_PENALTY)
     ]
-    health = max(0, _SPAWN_HEALTH.get(monster_type, 4) - penalty)
-    size = _MAZEOBJ_VSIZE.get(monster_type, 0x12)
+    health = max(0, MAZEOBJ_HSIZE_TIER_TBL[monster_type] - penalty)
+    size = _MAZEOBJ_VPOS_OFFSET_TBL.get(monster_type, 0x12)
     state.mobs.create(
         slot,
         tile=monster_walk_picture(monster_type, direction),
@@ -456,8 +438,8 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
     animation counter every other family uses.
     """
     hpos = state.mobs.hpos[slot]
-    moving = hpos & _HPOS_FLAG_MOVING
-    attack = hpos & _HPOS_FLAG_ATTACK
+    moving = hpos & HPOS_FLAG_MOVING
+    attack = hpos & HPOS_FLAG_ATTACK
 
     if moving and attack:                       # 0x41078: blinked out -- jump
         if (((slot * 2) | 2) ^ frame_word) & 0x1E:
@@ -470,7 +452,7 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
                 state.monster_iter_ptr = dest
             state.mobs.move_slot(slot, dest)                            # 0x410B0
         _anim_add_high(state, dest, 0xE0)       # 0x410B8
-        state.mobs.hpos[dest] &= ~(_HPOS_FLAG_MOVING | _HPOS_FLAG_ATTACK)
+        state.mobs.hpos[dest] &= ~(HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK)
         monster_update_anim_tile(
             state, dest, int(MazeObjIds.MONST_SUPERSORC),
         )
@@ -480,10 +462,10 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
         if frame_word & 6:
             return
         if not _anim_advance(state, slot):
-            monster_set_anim_picture(state, slot, _ANIM_SUPERSORC_FADE)  # 0x410EA
+            monster_set_anim_picture(state, slot, _ANIM_TILES_MONSTER_SPECIAL_STATE)  # 0x410EA
             return
-        state.mobs.hpos[slot] |= _HPOS_FLAG_ATTACK
-        state.mobs.hpos[slot] &= ~_HPOS_FLAG_MOVING
+        state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
+        state.mobs.hpos[slot] &= ~HPOS_FLAG_MOVING
         state.mobs.picture[slot] = _BLANK_PICTURE
         return
 
@@ -492,7 +474,7 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
             return
         if not _anim_advance(state, slot):
             return
-        state.mobs.hpos[slot] |= _HPOS_FLAG_MOVING
+        state.mobs.hpos[slot] |= HPOS_FLAG_MOVING
         return
 
     if frame_word & 0x1E:                       # 0x4112C: idle, then fire
@@ -510,11 +492,11 @@ def _supersorc_shoot(state: GameState, slot: int) -> None:
         _anim_add_high(state, slot, 0x80)       # 0x4114C: try again sooner
         return
     monster_create_shot(state, slot, _get_direction(state, slot), shot_slot)
-    state.mobs.hpos[shot_slot] |= _HPOS_FLAG_ATTACK      # 0x41178
+    state.mobs.hpos[shot_slot] |= HPOS_FLAG_ATTACK      # 0x41178
     _anim_add_high(state, slot, 0x40)                     # 0x4117E
-    state.mobs.hpos[slot] |= _HPOS_FLAG_MOVING
-    state.mobs.hpos[slot] &= ~_HPOS_FLAG_ATTACK
-    monster_set_anim_picture(state, slot, _ANIM_SUPERSORC_FADE)  # 0x41190
+    state.mobs.hpos[slot] |= HPOS_FLAG_MOVING
+    state.mobs.hpos[slot] &= ~HPOS_FLAG_ATTACK
+    monster_set_anim_picture(state, slot, _ANIM_TILES_MONSTER_SPECIAL_STATE)  # 0x41190
 
 
 # ROM: direct game:0x5FDE0 | Represents the register-body placement search; the separate 0x5FDB8 ABI wrapper has no standalone Python definition.
@@ -539,7 +521,7 @@ def supersorc_place(state: GameState, slot: int, start: int) -> int:
         # 0x5FE1A reads active_mob_ids directly. A hero's corrected sprite
         # origin is four pixels left of that slot and must not be quantized back.
         prow, pcol = p.mob_slot >> 5, p.mob_slot & 0x1F
-        behind = (p.direction + 4) & 0x07
+        behind = (p.facing_dir + 4) & 0x07
 
         for bias, run in zip(_SUPERSORC_DIRECTION_BIAS, _SUPERSORC_PROBE_STEPS):
             direction = (behind + bias) & 0x07

@@ -17,6 +17,7 @@ from gauntpy.host.state_dump import (
     load_game_state,
     state_dump_payload,
 )
+from gauntpy.host import state_dump
 
 
 def test_payload_contains_complete_modeled_memory_without_mutating_state():
@@ -65,7 +66,7 @@ def test_a_dump_from_before_the_decoder_keeps_its_mazes_header():
     """Older dumps hold the decoded maze (S-310): its header is what is still read."""
     payload = state_dump_payload(GameState())
     dumped = payload["state"]
-    for name in ("ptr_maze_data", "playfield_floorcolor", "playfield_wallcolor", "playfield_floorpattern"):
+    for name in ("ptr_maze_data", "floorcolor", "wallcolor", "floorpattern"):
         del dumped[name]
     dumped["pickup_config_maze"] = -1
     dumped["maze"] = {
@@ -76,7 +77,27 @@ def test_a_dump_from_before_the_decoder_keeps_its_mazes_header():
     state = game_state_from_payload(payload)
 
     assert state.ptr_maze_data[:7] == bytes([13, 0x12, 0x34, 0x56, 0x78, 0x46, 0x79])
-    assert (state.playfield_floorpattern, state.playfield_floorcolor, state.playfield_wallcolor) == (4, 7, 9)
+    assert (state.floorpattern, state.floorcolor, state.wallcolor) == (4, 7, 9)
+
+
+def test_a_dump_with_the_old_field_names_keeps_its_values():
+    """Fields renamed to match the documents (S-313) are read under their old names too."""
+    state = GameState()
+    state.floorcolor, state.thief_anim_counter, state.ptr_dialog_pos = 5, 9, 0x905123
+    state.repulse_timer[2] = 77
+    state.players[1].facing_dir, state.players[1].damage_total = 3, 44
+    payload = state_dump_payload(state)
+    dumped = payload["state"]
+    for old, new in state_dump._SCHEMA_1_RENAMED_FIELDS.items():
+        dumped[old] = dumped.pop(new)
+    for player in dumped["players"]:
+        for old, new in state_dump._SCHEMA_1_RENAMED_PLAYER_FIELDS.items():
+            player[old] = player.pop(new)
+
+    loaded = state_dump_payload(game_state_from_payload(payload))["state"]
+    wanted = state_dump_payload(state)["state"]
+    wanted["eeprom_persistence_enabled"] = False      # a loaded state never writes the save file
+    assert loaded == wanted
 
 
 def test_dump_writes_parseable_unique_json_files(tmp_path):
@@ -141,7 +162,7 @@ def test_load_migrates_original_schema_one_shape(tmp_path):
         del payload["state"][name]
     for player in payload["state"]["players"]:
         del player["damage_sample_count"]
-        player["cumulative_damage"] = 1234
+        player["damage_total"] = 1234
     payload["state"]["playfield_color_ram"][8] = 0x2468
     path = tmp_path / "original-schema-one.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -154,7 +175,7 @@ def test_load_migrates_original_schema_one_shape(tmp_path):
     assert restored.eeprom_persistence_enabled is False
     assert restored.dialog_once_flags == 0
     assert all(player.damage_sample_count == 0 for player in restored.players)
-    assert all(player.cumulative_damage == 0 for player in restored.players)
+    assert all(player.damage_total == 0 for player in restored.players)
 
 
 def test_load_ignores_retired_host_message_suppression_field(tmp_path):
@@ -191,13 +212,13 @@ def test_loaded_state_cannot_overwrite_external_eeprom(tmp_path, monkeypatch):
     state.eeprom_write_timer = 2
     state.game_settings = 1
     writes = []
-    save = eeprom.eeprom_save_settings
+    save = eeprom.eeprom_write
 
     def observe_save(value):
         writes.append(value.game_settings)
         save(value)
 
-    monkeypatch.setattr(eeprom, "eeprom_save_settings", observe_save)
+    monkeypatch.setattr(eeprom, "eeprom_write", observe_save)
 
     eeprom.eeprom_periodic_write(state)
     assert state.eeprom_write_timer == 1
@@ -208,7 +229,7 @@ def test_loaded_state_cannot_overwrite_external_eeprom(tmp_path, monkeypatch):
     assert state.eeprom_settings_cache == 1
     assert state.eeprom_storage.read().game_settings == 1
     state.game_settings = 2
-    eeprom.eeprom_save_settings(state)
+    eeprom.eeprom_write(state)
     assert state.eeprom_storage.read().game_settings == 2
     assert external.read_text() == original
 
@@ -233,7 +254,7 @@ def test_load_rejects_unknown_schema_and_incomplete_state(tmp_path):
 
 
 def test_snapshot_preserves_device_image_distinct_from_live_ram(tmp_path):
-    from gauntpy.game.subsystems.eeprom import eeprom_load_settings
+    from gauntpy.game.subsystems.eeprom import eeprom_load_config
 
     image = EepromImage(
         0x2345, 0, (((12345, "ABC"),), (), (), ()),
@@ -253,7 +274,7 @@ def test_snapshot_preserves_device_image_distinct_from_live_ram(tmp_path):
     before["eeprom_persistence_enabled"] = False
     assert state_dump_payload(restored)["state"] == before
 
-    eeprom_load_settings(restored)
+    eeprom_load_config(restored)
     assert restored.game_settings == 0x2345
     assert restored.two_player_mode == 0
     assert restored.maze_number == 55
@@ -303,7 +324,7 @@ def test_resume_never_reads_external_eeprom_or_calls_game_initializers(tmp_path,
 
     monkeypatch.setattr(Path, "read_text", protected_read)
     monkeypatch.setattr(boot, "one_time_init", forbidden_initializer)
-    monkeypatch.setattr(eeprom, "eeprom_load_settings", forbidden_initializer)
+    monkeypatch.setattr(eeprom, "eeprom_load_config", forbidden_initializer)
     restored = load_game_state(snapshot)
     assert isinstance(restored.eeprom_storage, MemoryEepromStorage)
     assert restored.eeprom_storage.read().game_settings == (0x2468 if legacy else 9029)

@@ -6,36 +6,28 @@ from ..constants import MazeObjIds
 from ..coords import POS_FIELD_MASK, position_field
 from ..low_ram import link_word
 from ..state import GameState
-from .shot_data import (
-    CONSUMED as CONSUMED,
-)
-from .shot_effects import (
-    _sound,
-)
-from .shot_state import (
-    _is_maxtier,
-    _s16,
-    _shot_slot,
-    _u16,
-)
+from ..words import signed_word
+from .shot_data import CONSUMED
+from .shot_state import _is_maxtier, _shot_slot, _u16
+from .sound import sound_play
 
 # shot_collision_width (0x40B98) and its companion span table (0x40BB0),
 # twelve words each, in native position units.  Player shots index by
 # character, other channels by channel.
-_SHOT_HITBOX_WIDTH = [
+_SHOT_COLLISION_WIDTH = [
     0x0580, 0x0400, 0x0480, 0x0400, 0x0480, 0x0480,
     0x0480, 0x0480, 0x0480, 0x0480, 0x0480, 0x0480,
 ]
-_SHOT_HITBOX_SPAN = [
+_SHOT_COLLISION_HEIGHT = [
     0x0800, 0x0600, 0x0700, 0x0600, 0x0600, 0x0600,
     0x0600, 0x0600, 0x0600, 0x0600, 0x0600, 0x0600,
 ]
 # dragon_shot_collision_width (0x40BC8) plus its span half (0x40BD0).
-_DRAGON_HITBOX_WIDTH = [0x0300, 0x0200, 0x0280, 0x0200]
-_DRAGON_HITBOX_SPAN = [0x0500, 0x0300, 0x0400, 0x0300]
+_DRAGON_SHOT_COLLISION_WIDTH = [0x0300, 0x0200, 0x0280, 0x0200]
+_DRAGON_SHOT_COLLISION_HEIGHT = [0x0500, 0x0300, 0x0400, 0x0300]
 # A max-tier monster shot swaps in a fixed, much larger box (0x4094C).
 _MAXTIER_HITBOX_WIDTH = 0x0880
-_MAXTIER_HITBOX_SPAN = 0x0E80
+_MAXTIER_HITBOX_HEIGHT = 0x0E80
 _MAXTIER_H_BIAS = 0x0200          # 0x40990: nudge before masking
 
 # shot_collision_probe_offsets -- ROM 0x40BD8, eight direction records of five
@@ -43,7 +35,7 @@ _MAXTIER_H_BIAS = 0x0200          # 0x40990: nudge before masking
 # into the MOB arrays: 2 per cell horizontally, 0x40 per maze row.  Each probe
 # takes the previous probe's index, adds the horizontal delta, keeps only the
 # column (``& 0x3E``), adds the vertical delta and re-adds the shot's own row.
-_PROBE_OFFSETS = [
+_SHOT_COLLISION_PROBE_OFFSETS = [
     [(-64, -64), (62, 0), (4, 0), (-68, -64), (4, -64)],
     [(-62, -64), (-2, -64), (66, 0), (62, 64), (-66, 0)],
     [(2, 0), (-66, -64), (128, 64), (-126, -64), (128, 64)],
@@ -56,7 +48,7 @@ _PROBE_OFFSETS = [
 
 # 0x40B58, 64 bytes: 0 = a max-tier shot collides with this object type,
 # 0xFF = it passes straight through.
-_MAXTIER_PASS_TBL = [
+_MOB_COLLISION_TYPE_FILTER = [
     0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF,
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00,
     0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -69,7 +61,7 @@ _MAXTIER_PASS_TBL = [
 _SOUND_REFLECT = 0x2C
 
 
-# ROM: direct game:0x4AEA0 | Door-direction and recorded-separation predicate despite its broad legacy onscreen name.
+# ROM: direct game:0x4AEA0 | Door-direction and recorded-separation predicate, despite its name.
 def shot_onscreen_check(state: GameState, target: int,
                         h_limit: int, v_limit: int) -> int:
     """0x4AEA0 -- does the door at ``target`` face the shot that just hit it?
@@ -81,14 +73,14 @@ def shot_onscreen_check(state: GameState, target: int,
     door = state.mobs.state_link[target]
 
     if v_limit > state.collision_dist_V:
-        if (door & 0x2000) and _s16(state.shothit_dist_H) > -h_limit:
+        if (door & 0x2000) and signed_word(state.shothit_dist_H) > -h_limit:
             return CONSUMED
-        if (door & 0x0800) and h_limit > _s16(state.shothit_dist_H):
+        if (door & 0x0800) and h_limit > signed_word(state.shothit_dist_H):
             return CONSUMED
     if h_limit > state.collision_dist_H:
-        if (door & 0x1000) and _s16(state.shothit_dist_V) > -v_limit:
+        if (door & 0x1000) and signed_word(state.shothit_dist_V) > -v_limit:
             return CONSUMED
-        if (door & 0x0400) and v_limit > _s16(state.shothit_dist_V):
+        if (door & 0x0400) and v_limit > signed_word(state.shothit_dist_V):
             return CONSUMED
     return 0
 
@@ -169,7 +161,7 @@ def shot_collision_candidate_core(state: GameState, index: int, shooter_id: int,
     if span < _u16(folded_v + folded_h):
         return None
 
-    if maxtier and _MAXTIER_PASS_TBL[mobs.obj_type(slot)] != 0:
+    if maxtier and _MOB_COLLISION_TYPE_FILTER[mobs.obj_type(slot)] != 0:
         return None      # 0x40B3A: this type ignores a max-tier shot
     return slot
 
@@ -203,14 +195,14 @@ def shot_mob_collision(state: GameState, cell: int, shooter_id: int) -> int:
 
     if shooter_id >= 4:
         if maxtier:
-            width, span = _MAXTIER_HITBOX_WIDTH, _MAXTIER_HITBOX_SPAN
+            width, span = _MAXTIER_HITBOX_WIDTH, _MAXTIER_HITBOX_HEIGHT
         else:
-            width = _SHOT_HITBOX_WIDTH[shooter_id]
-            span = _SHOT_HITBOX_SPAN[shooter_id]
+            width = _SHOT_COLLISION_WIDTH[shooter_id]
+            span = _SHOT_COLLISION_HEIGHT[shooter_id]
     else:
         character = state.players[shooter_id].character & 0x03
-        width = _SHOT_HITBOX_WIDTH[character]
-        span = _SHOT_HITBOX_SPAN[character]
+        width = _SHOT_COLLISION_WIDTH[character]
+        span = _SHOT_COLLISION_HEIGHT[character]
 
     shot_h = mobs.hpos[slot]
     shot_v = mobs.vpos[slot]
@@ -229,11 +221,11 @@ def shot_mob_collision(state: GameState, cell: int, shooter_id: int) -> int:
         self_index, maxtier,
     )
     if hit is not None:
-        return _dragon_hitbox_retry(state, hit, shooter_id, shot_h, shot_v,
+        return dragon_shot_hitbox_adjust(state, hit, shooter_id, shot_h, shot_v,
                                     self_index, maxtier)
 
     row_base = index & 0x7C0
-    for h_delta, v_delta in _PROBE_OFFSETS[state.shot_direction[shooter_id] & 7]:
+    for h_delta, v_delta in _SHOT_COLLISION_PROBE_OFFSETS[state.shot_direction[shooter_id] & 7]:
         index = _u16(_u16(index + h_delta) & 0x3E)
         index = _u16(index + v_delta + row_base)
         hit = shot_collision_candidate_core(
@@ -241,14 +233,14 @@ def shot_mob_collision(state: GameState, cell: int, shooter_id: int) -> int:
             self_index, maxtier,
         )
         if hit is not None:
-            return _dragon_hitbox_retry(state, hit, shooter_id, shot_h,
+            return dragon_shot_hitbox_adjust(state, hit, shooter_id, shot_h,
                                         shot_v, self_index, maxtier)
     return -1
 
 
-# ROM: direct game:0x54B68 | Implements moving-head overlap/tagging, not merely the legacy width/span constants; ROM timer resets are not certified here.
+# ROM: direct game:0x54B68 | Tests the moving head's overlap and tags the candidate; ROM timer resets are not certified here.
 # ROM: part game:0x40906 | Also contains the caller's dragon-type and tighter-hitbox setup at 0x40A3E; that address is not the leaf entry.
-def _dragon_hitbox_retry(state: GameState, slot: int, shooter_id: int,
+def dragon_shot_hitbox_adjust(state: GameState, slot: int, shooter_id: int,
                          shot_h: int, shot_v: int, self_index: int,
                          maxtier: bool) -> int:
     """0x40A3E -- the dragon gets a second, tighter pass over the same cell."""
@@ -274,18 +266,18 @@ def _dragon_hitbox_retry(state: GameState, slot: int, shooter_id: int,
     hsep = _u16(state.dragon_head_hpos - shot_h)
     if hsep & 0x8000:
         hsep ^= POS_FIELD_MASK
-    hsep = _s16(hsep - offsets[(facing >> 1) + 1])
+    hsep = signed_word(hsep - offsets[(facing >> 1) + 1])
     state.collision_dist_H = hsep & 0xFFFF                # 0x54BA0
-    width = _DRAGON_HITBOX_WIDTH[character]
+    width = _DRAGON_SHOT_COLLISION_WIDTH[character]
     if hsep >= width:
         return slot
 
     vsep = _u16(state.dragon_head_vpos - shot_v)
     if vsep & 0x8000:
         vsep ^= POS_FIELD_MASK
-    vsep = _s16(vsep - offsets[facing >> 1])
+    vsep = signed_word(vsep - offsets[facing >> 1])
     state.collision_dist_V = vsep & 0xFFFF                # 0x54BBC
-    if vsep >= width or hsep + vsep >= _DRAGON_HITBOX_SPAN[character]:
+    if vsep >= width or hsep + vsep >= _DRAGON_SHOT_COLLISION_HEIGHT[character]:
         return slot
 
     # The ROM adds 0x1000 to the doubled MOB index and then shifts right once,
@@ -346,7 +338,7 @@ def shot_reflect_calc(state: GameState, target: int, shooter_id: int) -> int:
             outcome = _REFLECT_XOR2 if near_top else _REFLECT_NONE
         return _reflect_finish(state, target, shooter_id, direction, outcome)
 
-    delta = _s16(target - state.player_shot_last_wall_pos[shooter_id])
+    delta = signed_word(target - state.player_shot_last_wall_pos[shooter_id])
     if delta > 0x200:
         delta -= 0x400
     if (state.player_shot_last_wall_pos[shooter_id] & 0x3E0) == (target & 0x3E0):
@@ -429,8 +421,8 @@ def _reflect_corner(state: GameState, target: int, shooter_id: int,
     sep_h = mobs.hpos[target] - mobs.hpos[shot]
     if negate_h:
         sep_h = -sep_h
-    sep_v = _s16(mobs.vpos[target] - mobs.vpos[shot])
-    nearer = _s16(sep_h) < sep_v
+    sep_v = signed_word(mobs.vpos[target] - mobs.vpos[shot])
+    nearer = signed_word(sep_h) < sep_v
     if band in ("UL", "UR"):
         return direction, _REFLECT_XOR2 if nearer else _REFLECT_XOR6
     return direction, _REFLECT_XOR6 if nearer else _REFLECT_XOR2
@@ -449,7 +441,7 @@ def _reflect_finish(state: GameState, target: int, shooter_id: int,
 
     state.reflect_count[shooter_id] = _u16(state.reflect_count[shooter_id] - 1)
     if state.reflect_count[shooter_id] != 0:
-        _sound(state, _SOUND_REFLECT)
+        sound_play(state, _SOUND_REFLECT)
 
     if target >= 0x190:
         slot = _shot_slot(shooter_id)

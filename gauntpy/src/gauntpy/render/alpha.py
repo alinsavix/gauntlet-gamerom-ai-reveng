@@ -4,13 +4,9 @@ from __future__ import annotations
 
 from ..game.state import GameState
 from ..game.subsystems.display import (
-    ALPHA_ATTRIBUTE_MASK,
-    ALPHA_COLUMNS,
-    ALPHA_GLYPH_MASK,
-    ALPHA_ROWS,
-    ALPHA_VISIBLE_COLUMNS,
-    alpha_palette_rgba,
+    ALPHA_ATTRIBUTE_MASK, ALPHA_GLYPH_MASK, ALPHA_VISIBLE_COLUMNS, alpha_palette_rgba,
 )
+from ..game.alpha_memory import ALPHA_COLUMNS, ALPHA_ROWS
 from .text import GLYPH_H, GLYPH_W, draw_alpha_glyph
 
 __all__ = ["draw_alpha_layer"]

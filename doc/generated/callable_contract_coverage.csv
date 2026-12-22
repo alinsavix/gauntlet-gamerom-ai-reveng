@@ -58,11 +58,11 @@ address,name,catalogs,confidence
 0x426D4,probe_left,player_collision_contracts.csv,Verified
 0x4270C,probe_right,player_collision_contracts.csv,Verified
 0x42744,squeeze_through_check,player_collision_contracts.csv,Verified
-0x427B4,failed_door_post,player_collision_contracts.csv,Verified
-0x4280E,door_traverse_right,player_collision_contracts.csv,Verified
-0x428A4,door_traverse_left,player_collision_contracts.csv,Verified
-0x4293A,door_traverse_up,player_collision_contracts.csv,Verified
-0x429D0,door_traverse_down,player_collision_contracts.csv,Verified
+0x427B4,settle_pushed_wall,player_collision_contracts.csv,Verified
+0x4280E,push_wall_right,player_collision_contracts.csv,Verified
+0x428A4,push_wall_left,player_collision_contracts.csv,Verified
+0x4293A,push_wall_down,player_collision_contracts.csv,Verified
+0x429D0,push_wall_up,player_collision_contracts.csv,Verified
 0x42A66,g2mainloop,orchestration_sound_contracts.csv,Verified
 0x42B6A,coincheck,main_loop_contracts.csv;score_coin_dialog_contracts.csv,Verified
 0x42D0A,sound_response,main_loop_contracts.csv,Verified
@@ -229,7 +229,7 @@ address,name,catalogs,confidence
 0x53398,forcefield_segments_setup,tport_forcefield_contracts.csv,Verified
 0x53666,player_create_shot,player_runtime_contracts.csv,Verified
 0x53818,shot_reflect_calc,monster_combat_contracts.csv,Verified
-0x53D10,dragon_update_segments,dragon_thief_exit_contracts.csv,Verified
+0x53D10,dragon_update_fire_lock,dragon_thief_exit_contracts.csv,Verified
 0x53E4A,dragon_choose_move_direction,dragon_thief_exit_contracts.csv,Verified
 0x540E8,dragon_find_free_shot_slot,dragon_thief_exit_contracts.csv,Verified
 0x54112,dragon_shot_hit,monster_combat_contracts.csv,Verified
@@ -269,8 +269,8 @@ address,name,catalogs,confidence
 0x5DF9C,mob_place_explosion,mob_list_contracts.csv,Verified
 0x5DFA6,insert_mob_depth_sorted,mob_list_contracts.csv,Verified
 0x5E064,mob_depth_remove,mob_list_contracts.csv,Verified
-0x5E10C,ray_march_down,player_collision_contracts.csv,Verified
-0x5E1D8,ray_march_up,player_collision_contracts.csv,Verified
+0x5E10C,ray_march_up,player_collision_contracts.csv,Verified
+0x5E1D8,ray_march_down,player_collision_contracts.csv,Verified
 0x5E2A2,ray_march_left,player_collision_contracts.csv,Verified
 0x5E35E,ray_march_right,player_collision_contracts.csv,Verified
 0x5E41A,main_walls_random_move,main_loop_contracts.csv,Verified

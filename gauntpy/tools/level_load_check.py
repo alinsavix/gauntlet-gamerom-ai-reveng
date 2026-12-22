@@ -87,9 +87,9 @@ def start_screen_state(maze: int, level: int, seed: int, next_treasure: int) -> 
     state.level_next_treasure = next_treasure
     state.level_next_potion = 1
     player = state.players[0]
-    player.status = int(PlayerStatus.ALIVE_NEXT)
+    player.status = int(PlayerStatus.ALIVENEXT)
     player.health = 500
-    player.coin_count = 1
+    player.coincount = 1
     return state
 
 
@@ -153,9 +153,9 @@ def party_state(maze: int, level: int, seed: int, characters: tuple[int, ...],
     state.monster_spawn_probability_bonus = bonus
     for i, character in enumerate(characters):
         player = state.players[i]
-        player.status = int(PlayerStatus.ALIVE_NEXT)
+        player.status = int(PlayerStatus.ALIVENEXT)
         player.health = 500
-        player.coin_count = 1 + i
+        player.coincount = 1 + i
         player.character = character
         player.score = 30000 * (i + 1)
     return state
@@ -170,10 +170,10 @@ def check_party(maze: int, level: int, seed: int, characters: tuple[int, ...],
         return "ROM did not finish the load", {}
     machine.w8(0x90405F, bonus)
     for i in range(len(characters)):
-        machine.w8(0x9049A0 + i, int(PlayerStatus.ALIVE_NEXT))
+        machine.w8(0x9049A0 + i, int(PlayerStatus.ALIVENEXT))
         machine.cpu.mem_write(0x904990 + 4 * i, (30000 * (i + 1)).to_bytes(4, "big"))
         machine.call(0x48BEC, i, count=5_000_000)
-        machine.w8(0x9049A0 + i, int(PlayerStatus.ALIVE_HERE))
+        machine.w8(0x9049A0 + i, int(PlayerStatus.ALIVEHERE))
     machine.call(0x48B58, count=500_000)
     machine.call(0x43F68, 1, count=5_000_000)
     machine.call(0x4E432, count=500_000)
@@ -260,7 +260,7 @@ def _rom_with_party(state: GameState) -> rom_exec.RomMachine:
         machine.w16(0x9048C8 + 2 * i, player.mob_slot)
         machine.cpu.mem_write(0x904980 + 4 * i, player.health.to_bytes(4, "big", signed=True))
         machine.cpu.mem_write(0x904990 + 4 * i, player.score.to_bytes(4, "big"))
-        machine.w16(0x904B2A + 2 * i, player.coin_count)
+        machine.w16(0x904B2A + 2 * i, player.coincount)
         machine.w16(0x9048E8 + 2 * i, int(player.character))
         machine.w16(0x904A26 + 2 * i, player.state_timer)
     return machine
@@ -328,9 +328,9 @@ def check_first_hero(maze: int, level: int, seed: int, pricing: int, attract_tim
     state.attract_timer = attract_timer
     state.global_delay_timer = 0
     player = state.players[0]
-    player.status = int(PlayerStatus.SELECTING)
+    player.status = int(PlayerStatus.SELECT)
     player.health = 2000
-    player.coin_count = 1
+    player.coincount = 1
     player.mob_slot = 0
     player.character = 1
     state.pending_character[0] = 1
@@ -359,16 +359,16 @@ def check_second_hero(maze: int, level: int, seed: int, pricing: int, attract_ti
     state.attract_timer = attract_timer
     state.global_delay_timer = 0
     first = state.players[0]
-    first.status = int(PlayerStatus.ALIVE_HERE)
-    first.health, first.coin_count, first.character = 2000, 1, 0
+    first.status = int(PlayerStatus.ALIVEHERE)
+    first.health, first.coincount, first.character = 2000, 1, 0
     hero = next(slot for slot in range(0x1D6, 1023) if not state.mobs.picture[slot])
     first.mob_slot = hero
     state.mobs.create(hero, tile=0x1E0D, hpos=(((hero & 0x1F) * 16 - 4) << 7) | 0x0C,
                       vpos=native_v((hero >> 5) * 16) << 7, obj_type=0, state=0)
     state.level_players_active = 1
     second = state.players[1]
-    second.status = int(PlayerStatus.SELECTING)
-    second.health, second.coin_count, second.character = 2000, 1, 2
+    second.status = int(PlayerStatus.SELECT)
+    second.health, second.coincount, second.character = 2000, 1, 2
     state.pending_character[1] = 2
     state.alpha_ram[:] = [0x8000 if 29 <= i % 64 < 42 else 0 for i in range(len(state.alpha_ram))]
     machine = _rom_with_party(state)
@@ -516,7 +516,7 @@ def panel_state(rng: random.Random) -> GameState:
         player.status = rng.choice((0, 0, 1, 1, 1, 2, 8, 0x10, 0x20))
         player.health = rng.choice((0, 500, 150)) if player.status else 0
         player.mob_slot = 100 + state.players.index(player) if player.status in (1, 8) else 0
-        player.coin_count = rng.choice((0, 1, 2, 3))
+        player.coincount = rng.choice((0, 1, 2, 3))
         player.score = rng.choice((0, 1200, 99999))
         player.keysnum = rng.randint(0, 6)
         player.potionsnum = rng.randint(0, 6)
@@ -581,10 +581,10 @@ def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, lis
     scalar("random_wall_timer", r16(0x9048A6), state.random_wall_timer & 0xFFFF)
     scalar("exit_count", r16(0x904A06), len(state.exit_slots))
     scalar("tport_count", r16(0x904B84), len(_tport_pos_table(state)))
-    scalar("floorcolor", r16(0x904B58), state.playfield_floorcolor)
-    scalar("wallcolor", r16(0x904B5A), state.playfield_wallcolor)
-    scalar("floorpattern", r16(0x904B5C), state.playfield_floorpattern)
-    scalar("wallpattern", r16(0x904B5E), state.playfield_wallpattern)
+    scalar("floorcolor", r16(0x904B58), state.floorcolor)
+    scalar("wallcolor", r16(0x904B5A), state.wallcolor)
+    scalar("floorpattern", r16(0x904B5C), state.floorpattern)
+    scalar("wallpattern", r16(0x904B5E), state.wallpattern)
     for i, slot in enumerate(state.exit_slots):
         scalar(f"exit_slots[{i}]", r16(0x910740 + 2 * i), slot)
     for i, slot in enumerate(_tport_pos_table(state)):

@@ -67,9 +67,9 @@ def read_tile_descriptor(state, slot: int) -> tuple[int, int, int, int]:  # noqa
     return tuple(state.playfield_ram[index] for index in descriptor_indices(slot))
 
 
-# ROM: direct game:0x5E536 | Normal-stack pf_stamp_update boundary represented by a Python iterable; changed-result/cache generation and descriptor-length validation are port additions. Legacy pf_stamp_update Python name is stale.
+# ROM: direct game:0x5E536 | Normal-stack pf_stamp_update boundary represented by a Python iterable; changed-result/cache generation and descriptor-length validation are port additions.
 # ROM: part game:0x5E542 | Contains the shared register body's four additive word stores, with address calculation extracted to descriptor_indices.
-def write_tile_descriptor(
+def pf_stamp_update(
     state, slot: int, descriptor: Iterable[int], addend: int = 0,  # noqa: ANN001
 ) -> bool:
     """``pf_stamp_update`` (0x5E536): write one four-word 2x2 descriptor.

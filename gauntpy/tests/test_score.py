@@ -1,43 +1,27 @@
-"""WP-14 tests: Scoring, HUD, and dialogs.
+"""Scoring, HUD, and dialogs.
 
 Covers main_msgbox_countdown, main_score_update, and main_score_display.
 
-Acceptance criteria (PLAN §6, WP-14):
+What these tests hold it to:
   - Popup timers decrement; slot cleared at zero.
   - dialog_timer decrements; gate opens when it reaches zero.
   - main_score_display skips the title and scores screens.
   - Score and health draw on their correct frames.
 
-Reference: doc/04_game_subsystems.md §10.4-10.5, §14, §25; PLAN.md §6 WP-14.
+Reference: doc/04_game_subsystems.md §10.4-10.5, §14, §25.
 """
 
 from __future__ import annotations
 
-from gauntpy.game.constants import GameMode, PlayerStatus
+from gauntpy.game.constants import GameMode, PlayerStatus, GSETTING_TEXT_REDUCE
 from gauntpy.game.mainloop import tick
 from gauntpy.game.state import GameState, InfoPanel, PanelField
 from gauntpy.game.subsystems.score import (
-    DIALOG_MESSAGES,
-    DIALOG_MESSAGES_SHORT,
-    DIALOG_SPEECH_IDS,
-    DIALOG_TIMER_FRAMES,
-    DIALOG_TIMER_FRAMES_SHORT,
-    FACTORY_HIGHSCORE_RECORDS,
-    GAME_SETTINGS_REDUCE_TEXT,
-    HIGHSCORE_RANKS,
-    PLAYER_TEXT_PALETTE_WORDS,
-    SOUND_MESSAGE_APPEARS,
-    dialog_clear_message,
-    dialog_first_encounter,
-    format_field,
-    high_scores,
-    highscore_table_init,
-    info_panel,
-    main_msgbox_countdown,
-    main_score_display,
-    main_score_update,
-    rank_high_score,
-    write_high_score_entry,
+    DIALOG_MESSAGES, DIALOG_MESSAGES_SHORT, DIALOG_SPEECH_IDS, DIALOG_TIMER_FRAMES,
+    DIALOG_TIMER_FRAMES_SHORT, FACTORY_HIGHSCORE_RECORDS, HIGHSCORE_RANKS,
+    PLAYER_TEXT_PALETTE_WORDS, SOUND_MESSAGE_APPEARS, dialog_clear_message, dialog_first_encounter,
+    format_field, high_scores, highscore_table_init, info_panel, main_msgbox_countdown,
+    main_score_display, main_score_update, rank_high_score, write_high_score_entry,
 )
 from gauntpy.game.subsystems import score as score_mod
 
@@ -59,7 +43,7 @@ def _normal_state() -> GameState:
     """Return a GameState in NORMAL gameplay mode."""
     state = GameState(game_mode=GameMode.NORMAL)
     for player in state.players:
-        player.status = PlayerStatus.ALIVE_HERE
+        player.status = PlayerStatus.ALIVEHERE
         player.health = 750
     return state
 
@@ -687,19 +671,19 @@ def test_a_second_dialog_retires_the_box_already_on_screen() -> None:
 def test_reduce_text_selects_the_short_bank_only_during_normal_play() -> None:
     """0x4C4D6: with the bit set, BGE selects 0x5A300 for game_mode >= 0."""
     playing = GameState(game_mode=GameMode.NORMAL,
-                        game_settings=GAME_SETTINGS_REDUCE_TEXT)
+                        game_settings=GSETTING_TEXT_REDUCE)
     dialog_first_encounter(playing, 0, 1 << 0)
     assert playing.dialog_message == list(DIALOG_MESSAGES_SHORT[0])
 
     attract = GameState(game_mode=GameMode.DEMO,
-                        game_settings=GAME_SETTINGS_REDUCE_TEXT)
+                        game_settings=GSETTING_TEXT_REDUCE)
     dialog_first_encounter(attract, 0, 1 << 0)
     assert attract.dialog_message == list(DIALOG_MESSAGES[0])
 
 
 def test_reduce_text_shortens_the_box_timer() -> None:
     state = GameState(game_mode=GameMode.NORMAL,
-                      game_settings=GAME_SETTINGS_REDUCE_TEXT)
+                      game_settings=GSETTING_TEXT_REDUCE)
     dialog_first_encounter(state, 0, 1 << 0)
     assert state.dialog_timer == DIALOG_TIMER_FRAMES_SHORT
 
@@ -708,7 +692,7 @@ def test_a_null_short_record_shows_nothing() -> None:
     """Only index 0 of the 0x5A300 bank is populated; a NULL record returns 0
     without a box (0x4C504)."""
     state = GameState(game_mode=GameMode.NORMAL,
-                      game_settings=GAME_SETTINGS_REDUCE_TEXT)
+                      game_settings=GSETTING_TEXT_REDUCE)
     assert dialog_first_encounter(state, 0, 1 << 3) == 0
     assert state.dialog_message == []
     assert state.dialog_timer == 0
@@ -719,7 +703,7 @@ def test_the_countdown_erases_the_box_at_zero() -> None:
     state = _normal_state()
     dialog_first_encounter(state, 0, 1 << 2)
     state.dialog_timer = 1
-    drawn_at, height, width = state.dialog_pos_ptr, state.dialog_box_height, state.dialog_box_width
+    drawn_at, height, width = state.ptr_dialog_pos, state.dialog_box_height, state.dialog_box_width
     top = ((drawn_at - 0x905000) >> 1) // 64
     message = list(state.dialog_message)
 
@@ -728,7 +712,7 @@ def test_the_countdown_erases_the_box_at_zero() -> None:
     assert state.dialog_timer == 0
     assert all(state.alpha_ram[(top + row) * 64 + state.dialog_box_column + col] == 0
                for row in range(height) for col in range(width))
-    assert state.dialog_pos_ptr == drawn_at + 0x80 * height
+    assert state.ptr_dialog_pos == drawn_at + 0x80 * height
     assert (state.dialog_message, state.dialog_box_height, state.dialog_box_width) == (message, height, width)
 
 
@@ -776,7 +760,7 @@ def _run_frames(state: GameState, n: int) -> None:
 def test_transition_loops_idle_while_their_animation_mob_is_empty() -> None:
     state = _normal_state()
     _run_frames(state, 10)
-    assert state.thief_tport_timer == 0           # its boot value: no thief has come
+    assert state.tport_frame_counter == 0           # its boot value: no thief has come
     assert state.player_tport_phase == [-1] * 4
 
 
@@ -800,12 +784,12 @@ def test_player_transition_saves_and_restores_the_hero_picture() -> None:
     state.player_tport_phase[0] = 0
 
     _run_frames(state, 10)                       # counter 10 -> milestone 5
-    assert state.player_tport_saved_picture[0] == 0x7A5
+    assert state.tport_saved_picture[0] == 0x7A5
     assert state.mobs.picture[0x120] == 0x1709, "the hero flashes mid-transport"
 
     _run_frames(state, 22)                       # counter 32 -> milestone 0x10
     assert state.mobs.picture[0x120] == 0x7A5, "and comes back"
-    assert state.player_tport_saved_picture[0] == 0x7A5, "0x50B88 leaves it saved"
+    assert state.tport_saved_picture[0] == 0x7A5, "0x50B88 leaves it saved"
 
 
 def test_player_transition_cleans_up_past_the_last_milestone() -> None:
@@ -863,10 +847,10 @@ def test_player_transition_steps_the_rom_sparkle_cycle() -> None:
 def test_thief_transition_hides_moves_and_restores_the_thief() -> None:
     state = _normal_state()
     state.thief_current_pos = 0x140
-    state.thief_tport_dest = 0x180
+    state.tport_transition_mob = 0x180
     state.mobs.create(0x140, tile=0x1234, hpos=0, vpos=0, obj_type=0)
     state.mobs.picture[_THIEF_ANIM] = 0x1DCF
-    state.thief_tport_timer = 0
+    state.tport_frame_counter = 0
 
     _run_frames(state, 10)                       # milestone 5
     assert state.thief_tport_saved_picture == 0x1234
@@ -881,14 +865,14 @@ def test_thief_transition_restamps_fixed_animation_slot_at_destination() -> None
     """Milestone 0x0B calls 0x47CFE with channel 4, i.e. fixed slot 0x1D."""
     state = _normal_state()
     state.thief_current_pos = 0x140
-    state.thief_tport_dest = 0x180
+    state.tport_transition_mob = 0x180
     state.mobs.create(
         0x140, tile=0x1234, hpos=0x1000, vpos=0x2000, obj_type=0,
     )
     state.mobs.hpos[0x180] = 0x3000
     state.mobs.vpos[0x180] = 0x4000
     state.mobs.picture[_THIEF_ANIM] = 0x1DCF
-    state.thief_tport_timer = 0
+    state.tport_frame_counter = 0
 
     _run_frames(state, 22)                       # milestone 0x0B
     assert state.mobs.hpos[_THIEF_ANIM] == 0x3001
@@ -903,16 +887,16 @@ def test_thief_transition_cleanup_reprograms_the_route() -> None:
     state.thief_current_pos = 0x140
     state.thief_previous_pos = 0x160
     state.thief_mode = THIEF_ESCAPE
-    state.thief_tport_dest = 0x180
+    state.tport_transition_mob = 0x180
     state.mobs.picture[_THIEF_ANIM] = 0x1DCF
     _link(state.mobs, _THIEF_ANIM)
     _link(state.mobs, _THIEF_ANIM - 1)           # neighbour must survive
-    state.thief_tport_timer = 0
+    state.tport_frame_counter = 0
 
     _run_frames(state, 46)
 
     assert state.mobs.picture[_THIEF_ANIM] == 0
-    assert state.thief_tport_timer == -1
+    assert state.tport_frame_counter == -1
     chain = list(state.mobs.iter_chain())
     assert _THIEF_ANIM not in chain, "mob_depth_remove(0x1C) resolves to 0x1D"
     assert _THIEF_ANIM - 1 in chain
@@ -924,11 +908,11 @@ def test_the_thief_pass_runs_once_per_frame_not_four_times() -> None:
     """0x471B4 gates part 1b on the loop index being zero."""
     state = _normal_state()
     state.mobs.picture[_THIEF_ANIM] = 0x1DCF
-    state.thief_tport_timer = 0
+    state.tport_frame_counter = 0
 
     main_score_update(state)
 
-    assert state.thief_tport_timer == 1
+    assert state.tport_frame_counter == 1
 
 
 def test_transition_loops_do_not_disturb_effect_aging() -> None:
@@ -1103,7 +1087,7 @@ def test_reduce_text_removes_normal_play_damage_potion_and_wall_encounters() -> 
     for index in (8, 19, 22):
         state = GameState(
             game_mode=GameMode.NORMAL,
-            game_settings=GAME_SETTINGS_REDUCE_TEXT,
+            game_settings=GSETTING_TEXT_REDUCE,
         )
 
         assert dialog_first_encounter(state, 0, 1 << index) == 0

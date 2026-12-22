@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from ..constants import MazeObjIds, PlayerPower
+from ..constants import MazeObjIds
 
 # speech_charname_tbl, ROM 0x596F6 (16 longwords), indexed
 # ``character + player * 4``.  Used by speech_welcome (0x487B0) and
 # player_lowhealth (0x48884).
-_SPEECH_CHARNAME_TBL = [
+SPEECH_CHARNAME_TBL = [
     0xBD, 0xBE, 0xBF, 0xC0,
     0xC1, 0xC2, 0xC3, 0xC4,
     0xC5, 0xC6, 0xC7, 0xC8,
@@ -39,12 +39,6 @@ _VERTICAL_BOUNDARY = 0x0400
 
 # No movement return value for player_try_move (§4.2, contracts CSV).
 _NO_MOVE = 0x00F0
-# The corner-squeeze and transporter gates both test ``btst #3`` of the
-# player_powers *high* byte -- 0x42744 and 0x50252 -- which is word bit 11, the
-# bit ``MazeObjIds.POWER_TRANSPORT`` grants.  The value 0x0800 was right; the
-# old ``_POWER_INVULN`` name was not, and a "transportability" power gating the
-# transporter and the squeeze-through is what the ROM is actually doing.
-_POWER_TRANSPORT = int(PlayerPower.TRANSPORT)
 
 _FIGHT_PASS_TYPES = frozenset((
     int(MazeObjIds.TILE_STUN),
@@ -82,3 +76,14 @@ _TOP_PLAYER_BOUNDARY_V = 0xF080
 # compares proposed H/V anchors with scroll_hpos_origin / scroll_vpos_origin
 # against 0x7000 / 0x7400 (0x41C52-0x41C6A and 0x42092-0x420AA).
 _PLAYER_OFFSCREEN = 0x80
+
+#: joystick_nibble_to_direction -- ROM 0x580FC, indexed by the active-low
+#: joystick high nibble. Direction order is up, up-right, right, down-right,
+#: down, down-left, left, up-left; 8 means no valid direction.
+JOYSTICK_NIBBLE_TO_DIRECTION = (
+    8, 8, 8, 8, 8, 7, 1, 0, 8, 5, 3, 4, 8, 6, 2, 8,
+)
+
+#: A movable wall's picture (§18): what the move core pushes (0x41C84), and what
+#: maze_convert_walls_to_exits takes beside the 0x8000 marker (0x5E832).
+MOVABLE_WALL_PICTURE = 0x20F6

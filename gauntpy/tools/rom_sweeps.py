@@ -68,7 +68,7 @@ import rom_exec  # noqa: E402
 from jobs import default_jobs  # noqa: E402
 from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus  # noqa: E402
 from gauntpy.game.coords import native_v  # noqa: E402
-from gauntpy.game.maze import maze_place_object, reset_and_load_level, set_cell_descriptor  # noqa: E402
+from gauntpy.game.maze import maze_place_object, reset_and_load_level, refresh_tile_visual  # noqa: E402
 from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems import input as gin  # noqa: E402
 from gauntpy.game.subsystems import player_items  # noqa: E402
@@ -106,12 +106,12 @@ def _name(obj_type: int) -> str:
 def _state_with_hero(slot: int, *, keys: int = 0, powers: int = 0) -> GameState:
     state = GameState(game_mode=GameMode.NORMAL)
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.mob_slot = slot
     player.health = 500
     player.keysnum = keys
     player.powers = powers
-    player.coin_count = 1
+    player.coincount = 1
     state.level_players_active = 1
     state.level_flags_4 |= 0x80
     state.movement_type = 2
@@ -219,7 +219,7 @@ def _walk(obj_type: int, keys: int, delta: int, steps: int = 24, beyond_type: in
             rom_status = machine.r8(0x9049A0)
             if rom_status != int(player.status):
                 return f"status differs at step {step}: ROM {rom_status:#x} gauntpy {int(player.status):#x}"
-            if rom_status != int(PlayerStatus.ALIVE_HERE):
+            if rom_status != int(PlayerStatus.ALIVEHERE):
                 break
             if rom != ours:
                 return f"differs at step {step}: ROM {[hex(x) for x in rom]} gauntpy {[hex(x) for x in ours]}"
@@ -367,11 +367,11 @@ def exits(count: int = 1500) -> int:
         hero = heroes[0]
         for index in heroes:
             player = state.players[index]
-            status = int(PlayerStatus.ALIVE_HERE) if index == hero else rng.choice((1, 1, 2))
+            status = int(PlayerStatus.ALIVEHERE) if index == hero else rng.choice((1, 1, 2))
             player.status = status
             player.health = 500
             player.character = index
-            player.coin_count = 1
+            player.coincount = 1
             player_start_inner(state, index)
             player.status = status
         cell = rng.choice(exit_cells)
@@ -483,11 +483,11 @@ def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int,
     if not reset_and_load_level(state, 8, maze_number=20):
         raise SystemExit("shots: maze 20 does not load")
     hero_player = state.players[0]
-    hero_player.status = int(PlayerStatus.ALIVE_HERE)
-    hero_player.coin_count = 1
+    hero_player.status = int(PlayerStatus.ALIVEHERE)
+    hero_player.coincount = 1
     hero_player.health = 500
     player_start_inner(state, 0)
-    hero_player.status = int(PlayerStatus.ALIVE_HERE)
+    hero_player.status = int(PlayerStatus.ALIVEHERE)
     state.player_input_raw[0] = 0xFFFF
     target = next(
         cell for cell in range(12 << 5, 1000)
@@ -497,8 +497,8 @@ def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int,
     if obj_type == _HERO_TARGET:
         # The second hero stands in the target cell, and the first fires at it.
         victim = state.players[1]
-        victim.status = int(PlayerStatus.ALIVE_HERE)
-        victim.coin_count = 1
+        victim.status = int(PlayerStatus.ALIVEHERE)
+        victim.coincount = 1
         victim.mob_slot = target
         state.level_players_active = 2
         state.mobs.create(target, tile=0x1E0D, hpos=(((target & 0x1F) * 16 - 4) << 7) | 0x0D,
@@ -509,7 +509,7 @@ def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int,
             return None
         # wall_crumble reads its headroom from the tile's palette (0x5313A).
         if state.mobs.picture[target] == 0x8000:
-            set_cell_descriptor(state, target, obj_type)
+            refresh_tile_visual(state, target, obj_type)
         if obj_type == int(MazeObjIds.HIDDENPOT):
             state.mobs.picture[target] = 0xA728
     hero = state.players[0]
@@ -538,8 +538,8 @@ def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int,
         state.player_shot_last_wall_pos[shooter] = target - 1
     machine = rom_exec.RomMachine.from_state(state, reuse=True)
     machine.install_slapstic()
-    for address, value in ((0x904000, 20), (0x904004, 8), (0x904B5C, state.playfield_floorpattern),
-                           (0x904B5E, state.playfield_wallpattern)):
+    for address, value in ((0x904000, 20), (0x904004, 8), (0x904B5C, state.floorpattern),
+                           (0x904B5E, state.wallpattern)):
         machine.w16(address, value)
     machine.write_words(0x900000, state.playfield_ram)
     # The machine's state copy leaves out the progress bytes and the charges.
@@ -675,9 +675,9 @@ def _with_hero(level: GameState, hero: int, powers: int = 0) -> GameState:
     if state.mobs.picture[hero]:
         state.mobs.unlink_and_clear(hero)
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.mob_slot = hero
-    player.health, player.coin_count, player.powers = 500, 1, powers
+    player.health, player.coincount, player.powers = 500, 1, powers
     state.level_players_active = 1
     state.mobs.create(
         hero, tile=0x1E0D, hpos=(((hero & 0x1F) * 16 - 4) << 7) | 0x0C,
@@ -695,7 +695,7 @@ def _starts(state: GameState, delta: int) -> int | None:
         state.movement_type = 2
         state.player_input_raw[0] = 0xFFFF & ~delta     # corner_squeeze_geometry reads the stick (0x4FEE8)
         _step_hero(state, delta)
-        if player.status != PlayerStatus.ALIVE_HERE:
+        if player.status != PlayerStatus.ALIVEHERE:
             return None
         if state.player_tport_phase[0] >= 0:
             # The whole word: a pad on the last row can name a landing below it, 0x400 up (0x50578).
@@ -882,9 +882,9 @@ def _camera_case(seed: int) -> list[str]:
             continue
         cells.add(cell)
         player = state.players[index]
-        player.status = int(PlayerStatus.ALIVE_HERE)
+        player.status = int(PlayerStatus.ALIVEHERE)
         player.mob_slot = cell
-        player.health, player.coin_count = 500, 1
+        player.health, player.coincount = 500, 1
         h = ((column * 16 - 4 + rng.randrange(-6, 7)) << 7) & 0xFF80 | (0x0C + index)
         v = (native_v(row * 16 + rng.randrange(-6, 7)) << 7) & 0xFF80 | 0x12
         state.mobs.create(cell, tile=0x1E0D, hpos=h, vpos=v, obj_type=0, state=0)
@@ -981,7 +981,7 @@ def _hero_words(machine, state: GameState) -> list[str]:
     health = int.from_bytes(bytes(machine.cpu.mem_read(0x904980, 4)), "big", signed=True)
     if health != player.health:
         wrong.append(f"health: ROM {health} PY {player.health}")
-    for name, address in (("pending_damage", 0x904AD6), ("cumulative_damage", 0x904ADE),
+    for name, address in (("pending_damage", 0x904AD6), ("damage_total", 0x904ADE),
                           ("damage_sample_timer", 0x904AE6), ("damage_sample_count", 0x904AEE)):
         rom, ours = machine.r16(address), getattr(player, name) & 0xFFFF
         if rom != ours:
@@ -998,7 +998,7 @@ def _forcefield_floor(seed: int) -> list[str] | None:
         reset_and_load_level(level, 7, maze_number=maze)
         maze_objects.forcefield_segments_setup(level)
         cells = [cell for cell in range(0x40, 0x3E0)
-                 if not level.mobs.picture[cell] and maze_objects.check_forcefield_collision(level, cell)]
+                 if not level.mobs.picture[cell] and maze_objects.pf_isff(level, cell)]
         _FLOOR_LEVELS[maze] = (level, cells)
     level, cells = _FLOOR_LEVELS[maze]
     if not cells:
@@ -1033,7 +1033,7 @@ def _contact_floor(seed: int) -> list[str]:
     obj_type = rng.choice(sorted(t for t in MONSTER_TYPES if t != int(MazeObjIds.MONST_IT)))
     # A strength nibble whose damage row is in the table, rows 0-7 (0x495F0-0x49620): gauntpy
     # deals nothing for any other, where the ROM reads on into the next table.
-    base = monster_contact._MAZEOBJ_HSIZE_TIER_TBL.get(obj_type, 0) - 2
+    base = monster_contact.MAZEOBJ_HSIZE_TIER_TBL[obj_type] - 2
     offset = monster_contact._CONTACT_ROW_OFFSET.get(obj_type, 0)
     tier = rng.choice([t for t in range(16) if 0 <= t - base + offset <= 7] or [base + 2])
     # Now and then the demo, where acid's first touch hurts at once instead of winding up (0x49934),
@@ -1059,11 +1059,11 @@ def _sample_floor(seed: int) -> list[str]:
     player = state.players[0]
     player.health = rng.choice((rng.randint(1, 600), rng.randint(1, 5000)))
     player.pending_damage = rng.choice((rng.randrange(0, 40), rng.randrange(0, 0x800), rng.randrange(0x8000)))
-    player.cumulative_damage = rng.choice((rng.randrange(0, 0x400), rng.randrange(0x7000, 0x7D01)))
+    player.damage_total = rng.choice((rng.randrange(0, 0x400), rng.randrange(0x7000, 0x7D01)))
     player.damage_sample_timer = rng.choice((1, 1, rng.randrange(-3, 40)))
     player.damage_sample_count = rng.randrange(0, 12)
     machine = rom_exec.RomMachine.from_state(state, reuse=True)
-    for name, address in (("pending_damage", 0x904AD6), ("cumulative_damage", 0x904ADE),
+    for name, address in (("pending_damage", 0x904AD6), ("damage_total", 0x904ADE),
                           ("damage_sample_timer", 0x904AE6), ("damage_sample_count", 0x904AEE)):
         machine.w16(address, getattr(player, name))
     machine.w16(0x904BFC, state.rng.seed)
@@ -1114,7 +1114,7 @@ def _dragon_aim_case(seed: int) -> list[str]:
         if state.mobs.picture[cell]:
             continue
         player = state.players[index]
-        player.status, player.mob_slot, player.health = int(PlayerStatus.ALIVE_HERE), cell, 500
+        player.status, player.mob_slot, player.health = int(PlayerStatus.ALIVEHERE), cell, 500
         h = (((cell & 0x1F) << 11) - 0x200 + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
         v = (((31 - (cell >> 5)) << 11) + (rng.randrange(-0x3F, 0x40) << 4)) & 0xFF80
         state.mobs.create(cell, tile=0x1E0D, hpos=h | (0x0C + index), vpos=v | 0x12,
@@ -1124,7 +1124,7 @@ def _dragon_aim_case(seed: int) -> list[str]:
     machine.call(0x53E4A, count=200_000)
     if not machine.halted:
         return [f"seed {seed}: the ROM stops (fault {machine.fault_pc})"]
-    dragon._choose_move_direction(state, head)
+    dragon.dragon_choose_move_direction(state, head)
     wrong = []
     for name, address in (("dragon_move_state", 0x90488C), ("dragon_facing", 0x90488E),
                           ("dragon_state", 0x904890), ("dragon_anim_ctr", 0x904892)):

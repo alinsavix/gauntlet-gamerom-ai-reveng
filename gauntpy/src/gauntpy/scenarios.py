@@ -93,7 +93,7 @@ def _forcefield_state() -> GameState:
     maze_place_object(state, left, MazeObjIds.FORCEFIELDHUB, 1)
     maze_place_object(state, right, MazeObjIds.FORCEFIELDHUB, 1)
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.health = 2000
     player.mob_slot = pack_slot(5, 7)
     state.mobs.create(
@@ -133,7 +133,7 @@ def _dragon_state() -> GameState:
         )
     dragon_setup_segments(state, primary)
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.health = 2000
     player.mob_slot = pack_slot(13, 10)
     state.mobs.create(
@@ -170,7 +170,7 @@ def _close_combat_state() -> GameState:
 
     state = GameState(game_mode=GameMode.NORMAL, level_players_active=1)
     player = state.players[0]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.health = 2000
     player.mob_slot = pack_slot(10, 10)
     state.mobs.create(
@@ -188,7 +188,7 @@ def _close_combat_state() -> GameState:
         vpos=encode_vpos_at_y(157, 3, 3),
         obj_type=MazeObjIds.MONST_SORC,
     )
-    player.direction = 2                    # facing right
+    player.facing_dir = 2                    # facing right
     state.reflect_count[0] = 4          # as the fire press does (0x47BC8)
     player_create_shot(state, 0)
     return state
@@ -345,10 +345,7 @@ def run_synthetic_scenario(
     path: str | Path, frames: int | None = None, every: int = 1,
 ) -> tuple[object, list[dict]]:
     """Run a declarative synthetic fixture through the ordinary frame loop."""
-    from .custom_scenario import (
-        build_synthetic_state,
-        load_synthetic_scenario,
-    )
+    from .custom_scenario import build_synthetic_state, load_synthetic_scenario
     from .host.session import HostSession
 
     scenario = load_synthetic_scenario(path)

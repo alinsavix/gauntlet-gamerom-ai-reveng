@@ -89,6 +89,41 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-313 · Names that match the documents
+
+gauntpy, `doc/05` and `doc/07` now call the same thing by the same name, so a name found in one can be searched for in
+the others. A field of `Player` leaves off the document's `player_`. `tests/test_document_names.py` holds the RAM
+fields, the one-to-one routines and the constants to it, and lists the eight fields that keep a name of their own, with
+why. No behaviour changed.
+
+* **gauntpy took the document's name** where that one was right. RAM: `floorcolor`, `wallcolor`, `floorpattern`,
+  `wallpattern`, `demo_timer`, `ptr_dialog_pos`, `tport_frame_counter`, `tport_transition_mob`, `tport_saved_picture`,
+  `repulse_timer`, `dizzy_timer`, `invis_timer`, and on `Player` `facing_dir`, `damage_total`, `scorepercoin`,
+  `coincount`, `name_entry_scroll_velocity`. Routines: `refresh_tile_visual`, `pf_floor_draw_xy`,
+  `wall_place_playfield_update`, `pf_stamp_update`, `alpha_clear_rect`, `name_entry_draw_char` and `_large_char`,
+  `scroll_apply`, the three `dragon_...` helpers, `eeprom_load_config`, `eeprom_write`, `level_splash`,
+  `monster_special_handler`. Constants: `PlayerStatus` (`INITIALS` was `DYING`, though a hero there is entering
+  initials), `PlayerPower`, `GSETTING_*`, `MAZENUM_*`, and some forty tables. Demo mode (-3) was called the secret-room
+  mode in `shot_damage`.
+* **The document took a new name** where its own misled: `door_traverse_*` push walls (`push_wall_*`, and up and down
+  were swapped, as they were in `ray_march_*`), `failed_door_post` is `settle_pushed_wall`, `dragon_update_segments` is
+  `dragon_update_fire_lock`, `ptr_dialog_box_x/y` are `dialog_box_column/row`, `playfield_palette_index` and
+  `playfield_special_variant` are `floorcolor` and `wallcolor`, `tport_saved_mob_state` is `thief_tport_saved_picture`,
+  `thief_stolen_item` is `thief_anim_counter`, `mob_depth_list_head` is `mob_depth_list_tail`. Tables:
+  `shot_reflect_hdelta`, `_vdelta` and `_sound_tbl` are `player_shot_spawn_h_offset`, `_v_offset` and
+  `player_shot_sound_ids`, `score_spin_picture_cycle` is `tport_transition_pictures`, `generator_spawn_vpos_correction`
+  is `generator_spawn_tier_penalty` (it comes off the H word, 0x493E4) and `character_announcement_speech_ptrs` is
+  `coin_slot_sounds`. The radare2 files and `doc/generated/` follow. Older entries here keep the old names.
+* **Defined once.** Sign extension and ROM word reads (`game/words.py`), the level-flag, settings and maze-number
+  constants (`constants.py`), the alpha screen's size, the object strength table, the projectile pictures and the
+  joystick table each had two to five copies. Functions that only called another are gone.
+* **Cleared.** The work-package labels in comments, notes on what the code used to be, and imports nothing used.
+
+A state dump saved under the old names still loads (`host/state_dump.py`).
+
+All 50 flights and the 26 checks pass, as do 4,831 tests and all 84,501 hero moves; 67 call differences are reviewed, one
+more than before, because `check_forcefield_collision` now shows its call to `pf_isff`.
+
 ### S-312 · The Python code no comparison ran
 
 `rom_coverage.py` says which of the ROM's code the comparisons run. Nothing said the same of gauntpy's, and a count in

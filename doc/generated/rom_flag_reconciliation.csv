@@ -65,7 +65,7 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x56F5C,76,dead_slapstic_verify_suffix,dead_slapstic_verify_suffix,,exact_catalog_match,Verified
 0x56FA8,88,pad_56fa8,pad_56fa8,,exact_catalog_match,Verified
 0x57000,2,residue_word_57000,residue_word_57000,,exact_catalog_match,Verified
-0x57002,16,character_announcement_speech_ptrs,Per-player character announcement speech IDs (ROM pointer table),,exact_catalog_match,Verified
+0x57002,16,coin_slot_sounds,coin_slot_sounds,,exact_catalog_match,Verified
 0x57012,52,random_maze_flags,get_random_maze_flags,,exact_catalog_match,Verified
 0x57046,8,slapstic_bitwise_addr_a,slapstic_bitwise_addr_a,,exact_catalog_match,Verified
 0x5704E,8,slapstic_bitwise_addr_b,slapstic_bitwise_addr_b,,exact_catalog_match,Verified
@@ -124,7 +124,7 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x578C2,24,shot_counter_reload,shot_counter_reload,,exact_catalog_match,Verified
 0x578DA,16,random_item_group_ptrs,random_item_group_ptrs,,exact_catalog_match,Verified
 0x578EA,8,random_item_group_counts,random_item_group_counts,,exact_catalog_match,Verified
-0x578F2,24,score_spin_picture_cycle,score_spin_picture_cycle,,exact_catalog_match,Verified
+0x578F2,24,tport_transition_pictures,tport_transition_pictures,,exact_catalog_match,Verified
 0x5790A,16,start_game_player_count_sounds,start_game_player_count_sounds,,exact_catalog_match,Verified
 0x5791A,24,random_item_group_values,random_item_group_values,,exact_catalog_match,Verified
 0x57932,16,player_transition_sound_ids,player_transition_sound_ids,,exact_catalog_match,Verified
@@ -134,7 +134,7 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x5796E,12,later_level_speech_choices,later_level_speech_choices,,exact_catalog_match,Verified
 0x5797A,16,character_lowhealth_speech,character_lowhealth_speech,,exact_catalog_match,Verified
 0x5798A,36,generator_spawn_object_type,generator_spawn_object_type,,exact_catalog_match,Verified
-0x579AE,36,generator_spawn_vpos_correction,generator_spawn_vpos_correction,,exact_catalog_match,Verified
+0x579AE,36,generator_spawn_tier_penalty,generator_spawn_tier_penalty,,exact_catalog_match,Verified
 0x579D2,16,death_potion_score_table,death_potion_score_table,,exact_catalog_match,Verified
 0x579E2,16,death_potion_popup_type_table,death_potion_popup_type_table,,exact_catalog_match,Verified
 0x579F2,60,score_popup_picture_table,score_popup_picture_table,,exact_catalog_match,Verified
@@ -299,9 +299,9 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x5BA6C,2,logo_bright_min,logo_bright_min,,exact_catalog_match,Verified
 0x5BA6E,2,logo_bright_max,logo_bright_max,,exact_catalog_match,Verified
 0x5BA70,64,forcefield_gfx_ptrs,forcefield_gfx_ptrs,,exact_catalog_match,Verified
-0x5BAB0,16,shot_reflect_hdelta,shot_reflect_hdelta,,exact_catalog_match,Verified
-0x5BAC0,16,shot_reflect_vdelta,shot_reflect_vdelta,,exact_catalog_match,Verified
-0x5BAD0,16,shot_reflect_sound_tbl,shot_reflect_sound_tbl,,exact_catalog_match,Verified
+0x5BAB0,16,player_shot_spawn_h_offset,player_shot_spawn_h_offset,,exact_catalog_match,Verified
+0x5BAC0,16,player_shot_spawn_v_offset,player_shot_spawn_v_offset,,exact_catalog_match,Verified
+0x5BAD0,16,player_shot_sound_ids,player_shot_sound_ids,,exact_catalog_match,Verified
 0x5BAE0,256,floor_desc_base,floor_desc_base,,exact_catalog_match,Verified
 0x5BBE0,3264,wall_desc_blocks,wall_desc_blocks,,exact_catalog_match,Verified
 0x5C8A0,8,floor_type10_desc,floor_type10_desc,,exact_catalog_match,Verified

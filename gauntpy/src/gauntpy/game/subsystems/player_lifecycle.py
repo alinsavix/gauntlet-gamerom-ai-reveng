@@ -3,21 +3,22 @@
 from __future__ import annotations
 
 from .. import romtext
-from ..constants import HEALTH_DRAIN_MASK, Character, GameMode, MazeObjIds, PlayerStatus
+from ..constants import (
+    HEALTH_DRAIN_MASK, Character, GameMode, MazeObjIds, PlayerStatus, GSETTING_SCORE_RESET_FLAG,
+    GSETTING_TEXT_REDUCE, MAZENUM_TREASURE_FIRST,
+)
 from ..coords import encode_hpos, encode_vpos_at_y, position_field
 from ..state import NUM_PLAYERS, GameState
-from .player_animation import (
-    _ANIM_TABLE_IDLE as _ANIM_TABLE_IDLE,
-    update_player_sprite as update_player_sprite,
-)
-from .player_names import _HIGHSCORE_NO_RANK as _HIGHSCORE_NO_RANK, highscore_check
-from .sound import sound_play as _sound_play
-from .sound import sound_speech_play as _sound_speech_play
+from .player_animation import _ANIM_TABLE_IDLE
+from .player_names import highscore_check
+from .sound import sound_play, sound_speech_play
 from .player_data import (
-    _LOW_HEALTH_THRESHOLD as _LOW_HEALTH_THRESHOLD,
-    _SPEECH_CHARNAME_TBL as _SPEECH_CHARNAME_TBL,
-    _STATE_TIMER_DISABLED as _STATE_TIMER_DISABLED,
+    _LOW_HEALTH_THRESHOLD,
+    SPEECH_CHARNAME_TBL,
+    _STATE_TIMER_DISABLED,
 )
+from .eeprom import GAMES_PLAYED_LIMIT
+from .score import dialog_first_encounter
 
 # heartbeat_mask table at 0x576A8, seven words, transcribed from the ROM image
 # (row76.bin offset 0x176A8): {0x1F, 0x3F, 0x3F, 0x7F, 0x7F, 0xFF, 0xFF}.  The
@@ -25,9 +26,8 @@ from .player_data import (
 # (0x576B6) and is not part of this table.  §4.3 / main_health_countdown
 # 0x46BC0-0x46BE2: index = health >> 5, the pulse fires when
 # (player_state_timer & mask) == 0 -- smaller mask = more frequent.
-# (The previous {1,3,7,15,31,63,127} entries were a plausible-looking guess and
-# did not match the ROM: the real cadence never gets faster than every 32
-# frames, and steps only three times across the whole 0-199 band.)
+# The cadence never gets faster than every 32 frames, and steps only three times
+# across the whole 0-199 band.
 _HEARTBEAT_MASK_TABLE = [0x001F, 0x003F, 0x003F, 0x007F,
                              0x007F, 0x00FF, 0x00FF]
 
@@ -65,23 +65,18 @@ _DIALOG_LOW_HEALTH = 0x00000004     # record 2, 0x4677E / 0x50EB0
 # Character-specific death SFX, refs/soundcmds.csv 0x14-0x17; ROM 0x57932
 # (four longwords), played by the death path of main_health_countdown (0x46B2A).
 _PLAYER_DEATH_SOUND_BASE = 0x14
-_FIRST_TREASURE_MAZE = 0x68         # 0x469E8
 _RESUME_MIN_LEVEL = 6               # 0x46A00
 
 
 # ROM: part game:0x466F6,game:0x511AC | Extracted character-group random voice selection from health-zero death and poison pickup arms; ROM pointer/count tables are data.
 def _play_random_character_voice(state: GameState, character: int) -> None:
     group = _RANDOM_ITEM_GROUP_VALUES[character & 0x03]
-    _sound_play(state, group[state.getrandom(len(group))])
+    sound_play(state, group[state.getrandom(len(group))])
 
 
 # =============================================================================
-# Cross-package hooks
+# Continue prompt and other calls from main_move_players
 # =============================================================================
-# main_move_players and player_tile_interact call these; the presentation half
-# of each belongs to another work package, so each hook implements exactly the
-# RAM-visible half the ROM performs and routes the rest through the state the
-# owning package already reads.
 
 # ROM: direct game:0x44C7E | Continue-prompt gate, text/sound and title-state boundary; OS drawing services are callees, not this routine's provenance.
 def show_continue_prompt(state: GameState) -> None:
@@ -89,12 +84,11 @@ def show_continue_prompt(state: GameState) -> None:
 
     Verified gates, all of them RAM: ``level_players_active == 0``, a level
     other than 1, ``attract_timer`` not holding its disabled sentinel, and
-    every player status either 0 or SELECTING (0x10).  When it draws, sound
+    every player status either 0 or SELECT (0x10).  When it draws, sound
     0x3B ("Gauntlet II Theme Song") plays and ``title_intro_state`` becomes 1.
     It does **not** decrement ``level_players_active``.
 
-    The five text lines go through the fixed OS ``draw_string`` service; that
-    is WP-2's, so this hook stops at the state the rest of the port reads.
+    The five text lines go through the fixed OS ``draw_string`` service.
     """
     if state.level_players_active != 0:
         return
@@ -102,16 +96,16 @@ def show_continue_prompt(state: GameState) -> None:
         return
     if state.attract_timer == 0xFFFF:
         return
-    allowed = (int(PlayerStatus.REMOVED), int(PlayerStatus.SELECTING))
+    allowed = (int(PlayerStatus.REMOVED), int(PlayerStatus.SELECT))
     if any(p.status not in allowed for p in state.players):
         return
 
     from .display import write_alpha_text
 
-    _sound_play(state, 0x00)          # 0x44D06
+    sound_play(state, 0x00)          # 0x44D06
     for text, column, row in romtext.CONTINUE_PROMPT_LINES:
         write_alpha_text(state, column, row, text, 0x8000)
-    _sound_play(state, 0x3B)          # "Gauntlet II Theme Song" (§10.5)
+    sound_play(state, 0x3B)          # "Gauntlet II Theme Song" (§10.5)
     state.title_intro_state = 1
 
 
@@ -137,7 +131,7 @@ def setup_infopanel(state: GameState, player_selector: int) -> None:
 
     if player_selector < 0:
         score.write_info_panel_header(state)             # 0x452F2-0x4537C
-        if not state.game_settings & 0x400 or state.game_mode < 0:   # 0x4537E-0x45396
+        if not state.game_settings & GSETTING_TEXT_REDUCE or state.game_mode < 0:   # 0x4537E-0x45396
             score.write_pricing_lines(state)             # 0x4539A-0x4546A
         targets = range(NUM_PLAYERS - 1, -1, -1)         # 0x4546E-0x45470
     else:
@@ -147,8 +141,8 @@ def setup_infopanel(state: GameState, player_selector: int) -> None:
         score.write_player_panel_static(state, i)
         score.draw_player_score(state, i)                # 0x45940
         score.draw_player_health(state, i)               # 0x459A2
-        player_inv_update(state, i)                      # 0x45ACA
-        if state.players[i].status == int(PlayerStatus.DYING):   # 0x45530
+        score.player_inv_update(state, i)                # 0x45ACA
+        if state.players[i].status == int(PlayerStatus.INITIALS):   # 0x45530
             score.draw_player_initials_entry(state, i)   # 0x4A2CA
         else:
             score.write_player_panel_status(state, i)
@@ -172,32 +166,14 @@ def speech_welcome(state: GameState, player_index: int) -> None:
     player = state.players[player_index]
 
     if state.level_players_active == 1 or state.welcome_elapsed_frames >= _WELCOME_DELAY:
-        _sound_speech_play(state, _SPEECH_WELCOME_LEADIN)
+        sound_speech_play(state, _SPEECH_WELCOME_LEADIN)
 
     if state.welcome_elapsed_frames < _WELCOME_DELAY:
         return
 
     index = (player.character & 0x03) + player_index * 4
-    _sound_speech_play(state, _SPEECH_CHARNAME_TBL[index])
+    sound_speech_play(state, SPEECH_CHARNAME_TBL[index])
     state.welcome_elapsed_frames = _WELCOME_DELAY
-
-
-# ROM: adapter game:0x45ACA | Inventory-update entry delegates the actual key/potion/icon writes to score.write_player_inventory.
-def player_inv_update(state: GameState, player_index: int) -> None:
-    """0x45ACA -- redraw one player's key/potion row and power-up icons.
-
-    Every pickup that changes ``keysnum``, ``potionsnum`` or ``powers`` calls
-    it (0x515E4-0x51E0E), ``setup_infopanel`` calls it as part of the panel
-    rebuild (0x45522), and ``main_handle_potions`` calls it when a potion
-    is drunk (0x470BA).  It is a pure draw: the ROM never touches ``player_redraw`` here,
-    because it is not asking for a redraw later -- it is doing one now. It does
-    not draw the health or multiplier field; producers of those raise
-    ``player_redraw`` bit 1 for ``main_score_display``.
-    """
-    from . import score
-
-    if 0 <= player_index < NUM_PLAYERS:
-        score.write_player_inventory(state, player_index)
 
 
 # ROM: direct game:0x487CA | Contextual spoken low-health warning boundary, distinct from the heartbeat cadence in main_health_countdown.
@@ -241,8 +217,8 @@ def player_lowhealth(state: GameState, player_index: int) -> None:
         phrase = state.getrandom(3)                 # 0x4885A
 
     index = (player.character & 0x03) + player_index * 4
-    _sound_speech_play(state, _SPEECH_CHARNAME_TBL[index])         # 0x48884
-    _sound_speech_play(
+    sound_speech_play(state, SPEECH_CHARNAME_TBL[index])         # 0x48884
+    sound_speech_play(
         state, _CHARACTER_LOWHEALTH_SPEECH[phrase],
     )                                                               # 0x4889C
     state.player_lowhealth_spoken[player_index] = 1
@@ -252,9 +228,6 @@ def player_lowhealth(state: GameState, player_index: int) -> None:
 # ROM: direct game:0x50E34 | Signed damage-sample window, low-health warning and commentary cooldown boundary.
 def player_damage_sample_update(state: GameState, player_index: int) -> None:
     """0x50E34 -- advance the signed damage sample/commentary window."""
-    from .player_items import (
-        _dialog as _dialog,
-    )
 
     player = state.players[player_index]
 
@@ -273,29 +246,29 @@ def player_damage_sample_update(state: GameState, player_index: int) -> None:
             player.health < 500
             and player.pending_damage * 4 > player.health
         ):
-            _dialog(state, player_index, _DIALOG_LOW_HEALTH)       # 0x50EB0
+            dialog_first_encounter(state, player_index, _DIALOG_LOW_HEALTH)       # 0x50EB0
             player_lowhealth(state, player_index)
 
         if player.pending_damage > 20:
             # 0x50EF0-0x50F04: a word add, clamped to 0x7D00 by a signed compare, so a total
             # that passes 0x7FFF goes negative and stays there.
-            total = (player.cumulative_damage + player.pending_damage) & 0xFFFF
+            total = (player.damage_total + player.pending_damage) & 0xFFFF
             total -= 0x10000 if total & 0x8000 else 0
-            player.cumulative_damage = min(total, 0x7D00)
+            player.damage_total = min(total, 0x7D00)
         else:
             # 0x50F22: divs.w, which rounds toward zero.
             count = player.damage_sample_count
             average = (
-                int(player.cumulative_damage / count) if count else 0
+                int(player.damage_total / count) if count else 0
             )
             if average > 80 and player.damage_sample_count > 3:
                 speech = _DAMAGE_COMMENT_SPEECH_IDS[state.getrandom(2)]
-                _sound_speech_play(state, speech)                  # 0x50F58
+                sound_speech_play(state, speech)                  # 0x50F58
                 player.damage_sample_timer = -600
-                player.cumulative_damage = 0
+                player.damage_total = 0
             elif average < 60:
                 player.damage_sample_count = 0
-                player.cumulative_damage = 0
+                player.damage_total = 0
 
     if player.damage_sample_timer:
         return
@@ -329,21 +302,13 @@ def player_resetcounters(state: GameState, player_index: int) -> None:
     player.bonusmult = 1                                     # 0x90490E
     player.state_timer = _STATE_TIMER_DISABLED               # 0x904A26
     player.powers = 0                                        # 0x9048E0
-    state.player_invis_timer[player_index] = 0               # 0x905F50
-    state.player_repulse_timer[player_index] = 0             # 0x905F38
+    state.invis_timer[player_index] = 0               # 0x905F50
+    state.repulse_timer[player_index] = 0             # 0x905F38
     player.invuln_timer = 0                                    # 0x905F40
     player.supershot = 0                                     # 0x905F68
     player.stundelay = 0                                     # 0x904A54
     state.player_tport_phase[player_index] = -1              # 0x904BCE = 0xFFFF
     state.player_walking[player_index] = 0                    # port-side frame result
-
-
-# ROM: part game:0x4017E | Delegates only the game_vblank player palette subsection at 0x401DE-0x40304 to display.player_palette_vblank, not the full interrupt entry.
-def player_hurt_palette_vblank(state: GameState) -> None:
-    """0x401DE-0x40304 -- perform the live player MOB-palette writes."""
-    from .display import player_palette_vblank
-
-    player_palette_vblank(state)
 
 
 # ROM: direct game:0x4341E | Four-slot reset, score/health clearing and default-character assignment boundary.
@@ -369,7 +334,7 @@ def player_resetall(state: GameState) -> None:
 
 
 # ROM: direct game:0x40628 | Unsigned score/coin division callable represented with Python arithmetic and a coinless-player guard rather than the ROM two-stage divide.
-# ROM: part game:0x466F6 | Also absorbs its health-countdown caller's player-field argument selection and score_per_coin result store at 0x46A18-0x46A48.
+# ROM: part game:0x466F6 | Also absorbs its health-countdown caller's player-field argument selection and scorepercoin result store at 0x46A18-0x46A48.
 def calc_score_per_coin(state: GameState, player_index: int) -> int:
     """0x40628 as main_health_countdown calls it at 0x46A18-0x46A48.
 
@@ -382,8 +347,8 @@ def calc_score_per_coin(state: GameState, player_index: int) -> int:
     one coin, so the floor below only matters for a directly placed hero.
     """
     player = state.players[player_index]
-    player.score_per_coin = player.score // max(1, player.coin_count)
-    return player.score_per_coin
+    player.scorepercoin = player.score // max(1, player.coincount)
+    return player.scorepercoin
 
 
 #: A joining hero's candidate cells around each hero already in the maze: left, right, up, down.
@@ -491,16 +456,16 @@ def player_start_inner(state: GameState, player_index: int) -> int:
         # 0x48DFC-0x48E26: the arrival sparkle, except for a next-level
         # survivor (status bit 1, byte test at 0x48E04) and on LEGEND.
         if (
-            not player.status & int(PlayerStatus.ALIVE_NEXT)
+            not player.status & int(PlayerStatus.ALIVENEXT)
             and state.game_mode != int(GameMode.LEGEND)
         ):
             from .shot_effects import tport_cycle_start
 
             tport_cycle_start(state, slot, player_index)
-        player.direction = 4                # facing down (§4.4)
+        player.facing_dir = 4                # facing down (§4.4)
         player.death_damage_counter = 0
         player.pending_damage = 0
-        player.cumulative_damage = 0
+        player.damage_total = 0
         player.damage_sample_count = 0
         player.damage_sample_timer = 60
         # hurt_cooldown (0x905F30) is not in this run (0x48E62-0x48EDC): a hero who starts while
@@ -525,7 +490,7 @@ def player_start_inner(state: GameState, player_index: int) -> int:
             state.monster_spawn_probability_bonus = 0
         return -1
 
-    _sound_play(state, 0x43)                              # 0x48C94-0x48C9A
+    sound_play(state, 0x43)                              # 0x48C94-0x48C9A
     return 0  # no usable spawn position
 
 
@@ -537,7 +502,7 @@ def player_join_finalize(state: GameState, player_index: int) -> None:
     sets status/on-level state, plays character join sound, redraws HUD,
     calls speech_welcome.
 
-    The coin-initialisation half is ``player_coindrop`` (0x488CA, WP-16), which
+    The coin-initialisation half is ``player_coindrop`` (0x488CA, session.py), which
     also resets the low-health cadence timer, the spoken-warning latch and the
     speech spacing timer (0x48972-0x4898E) when the coin goes in.
     """
@@ -556,13 +521,13 @@ def player_join_finalize(state: GameState, player_index: int) -> None:
     # 0x48AC2-0x48AEE: the hero joins the level in play, unless its splash is still up
     # past level 1 or the maze is a secret room; then they wait for the next one.
     if (state.levelnum_current == 1 or not state.global_delay_timer) and state.mazenum_current < 0x73:
-        player.status = PlayerStatus.ALIVE_HERE
+        player.status = PlayerStatus.ALIVEHERE
     else:
-        player.status = PlayerStatus.ALIVE_NEXT
+        player.status = PlayerStatus.ALIVENEXT
     state.player_walking[player_index] = 0
     # The low-health resets (0x48972-0x4898E) belong to player_coindrop, at the
     # coin; joining does not repeat them.
-    _sound_play(
+    sound_play(
         state, _PLAYER_COIN_SOUND_IDS[player.character & 0x03],
     )                                                       # 0x48AB2-0x48ABC
     # 0x48B06-0x48B30: the second hero in play ends every run of food, and any other
@@ -662,23 +627,22 @@ def _player_dies(state: GameState, player_index: int) -> None:
     if state.level_players_active == 0:
         state.secret_player = -1                              # 0x469E0
         # doc/06 s3.3: the game is over, so record where the rotation stands.
-        if state.mazenum_current >= _FIRST_TREASURE_MAZE:     # 0x469E8
+        if state.mazenum_current >= MAZENUM_TREASURE_FIRST:     # 0x469E8
             state.mazenum_current = state.maze_next
         if state.levelnum_current >= _RESUME_MIN_LEVEL:       # 0x46A00
             state.maze_number = state.mazenum_current
     calc_score_per_coin(state, player_index)                  # 0x46A18
     if all(p.health == 0 for p in state.players):             # 0x46A4C-0x46A62
-        from .eeprom import GAMES_PLAYED_LIMIT, GSETTING_SCORE_RESET
 
         state.games_played_counter = (state.games_played_counter + 1) & 0xFFFF   # 0x46A64
         if GAMES_PLAYED_LIMIT < state.games_played_counter < 0x8000:   # 0x46A6A, signed
-            state.game_settings |= GSETTING_SCORE_RESET       # 0x46A74
+            state.game_settings |= GSETTING_SCORE_RESET_FLAG       # 0x46A74
             state.games_played_counter = 0                    # 0x46A90
             state.eeprom_write_timer = 1                      # 0x46A98
     highscore_check(state, player_index)                      # 0x46AC4
     setup_infopanel(state, player_index)                      # 0x46AD0
     _play_random_character_voice(state, character)            # 0x46B16
-    _sound_play(state, _PLAYER_DEATH_SOUND_BASE + (character & 0x03))  # 0x46B2A
+    sound_play(state, _PLAYER_DEATH_SOUND_BASE + (character & 0x03))  # 0x46B2A
     if state.level_players_active == 0 and state.dialog_timer:  # 0x46B30-0x46B3E
         from .score import main_msgbox_countdown
         state.dialog_timer = 1
@@ -705,17 +669,17 @@ def main_health_countdown(state: GameState) -> None:
     §4.3 TRAP 1).  Health is a 32-bit longword (§4.3 TRAP 2); no masking.
 
     The drain has four gates, all read straight off the ROM's own loop
-    (0x46720-0x46758) and all of them previously missing here:
+    (0x46720-0x46758):
 
       * ``player_health != 0`` -- a player already at zero is on the death
         path, so the drain cannot push health negative;
-      * ``player_status == 1`` exactly (ALIVE_HERE);
+      * ``player_status == 1`` exactly (ALIVEHERE);
       * ``active_mob_ids[p] != 0`` -- no MOB, no drain;
       * ``invuln_timer == 0`` (0x905F40) -- an invulnerable player stops draining.
 
     Each drained point raises ``player_redraw`` bit 1 (0x4676A) and, below 200
     health, calls ``player_lowhealth`` (0x46794) -- **on the drain tick, not on
-    the heartbeat cadence**.  The two were conflated here before.
+    the heartbeat cadence**.
 
     The heartbeat is the second pass (0x467AC-0x46BF8), which runs every frame
     for every player that has a MOB:
@@ -732,9 +696,6 @@ def main_health_countdown(state: GameState) -> None:
         the only writers are player_resetcounters (0x433B4), coincheck (0x42C64)
         and the food branch of player_tile_interact (0x51D24).
     """
-    from .player_items import (
-        _dialog as _dialog,
-    )
 
     drain_this_frame = (state.frame_counter & HEALTH_DRAIN_MASK) == 0
 
@@ -743,7 +704,7 @@ def main_health_countdown(state: GameState) -> None:
         for player_index, player in enumerate(state.players):
             if player.health == 0:                          # 0x46720
                 continue
-            if player.status != int(PlayerStatus.ALIVE_HERE):   # 0x46730
+            if player.status != int(PlayerStatus.ALIVEHERE):   # 0x46730
                 continue
             if player.mob_slot == 0:                        # 0x46744
                 continue
@@ -752,7 +713,7 @@ def main_health_countdown(state: GameState) -> None:
             player.health -= 1  # 32-bit longword; no mask (§4.3 TRAP 2)
             state.health_dirty[player_index] = 1            # player_redraw bit 1
             if player.health < _LOW_HEALTH_THRESHOLD:       # 0x46774
-                _dialog(state, player_index, _DIALOG_LOW_HEALTH)  # 0x4677E
+                dialog_first_encounter(state, player_index, _DIALOG_LOW_HEALTH)  # 0x4677E
                 player_lowhealth(state, player_index)   # 0x46794
 
     # ── Per-frame pass (0x467AC-0x46BF8), all four players ────────────────────
@@ -777,7 +738,7 @@ def main_health_countdown(state: GameState) -> None:
         mask_idx = max(0, min(player.health >> 5,
                               len(_HEARTBEAT_MASK_TABLE) - 1))
         if (player.state_timer & _HEARTBEAT_MASK_TABLE[mask_idx]) == 0:
-            _sound_play(state, _HEARTBEAT_SOUND_TABLE[player_index])     # 0x46BEE
+            sound_play(state, _HEARTBEAT_SOUND_TABLE[player_index])     # 0x46BEE
 
     # 0x46C04-0x46C52: fewer heroes means a lower ceiling on the survivors' bonus.
     if someone_died:
@@ -812,19 +773,19 @@ def main_handle_death(state: GameState) -> None:
             if ff < 0:
                 # New contact: play start sound, flip to positive countdown,
                 # which starts on this same pass (0x46678-0x46682).
-                _sound_play(state, 0x2E)  # "Player Touches Force Field" (§21)
+                sound_play(state, 0x2E)  # "Player Touches Force Field" (§21)
                 ff = -ff
             state.forcefield_hurt_timer[i] = ff - 1
             if state.forcefield_hurt_timer[i] == 0:
-                _sound_play(state, 0x2F)  # "Force Field Silencer" (§21)
+                sound_play(state, 0x2F)  # "Force Field Silencer" (§21)
 
         # ── Death touch timer ─────────────────────────────────────────────────
         dt = state.death_touch_timer[i]
         if dt:
             if dt < 0:
                 # New contact, the same shape as above (0x466BC-0x466C6).
-                _sound_play(state, 0x20)  # "Death Touches Player" (§21)
+                sound_play(state, 0x20)  # "Death Touches Player" (§21)
                 dt = -dt
             state.death_touch_timer[i] = dt - 1
             if state.death_touch_timer[i] == 0:
-                _sound_play(state, 0x21)  # "Death Silencer" (§21)
+                sound_play(state, 0x21)  # "Death Silencer" (§21)

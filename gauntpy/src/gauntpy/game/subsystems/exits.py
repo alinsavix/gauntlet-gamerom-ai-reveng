@@ -9,19 +9,18 @@ Reference: ``doc/04_game_subsystems.md`` §12, §16, §10.6;
 
 from __future__ import annotations
 
-from ..constants import MazeObjIds
+from ..constants import MazeObjIds, LFLAG3_EXIT_MOVES
 from ..playfield_vram import (
     EXIT_ANIM_FRAMES,
     EXIT_SETTLED_DESC,
     exit_descriptor,
-    write_tile_descriptor,
+    pf_stamp_update,
 )
 from ..state import GameState
 from .sound import sound_play
 
 
 # Compatibility exports; each routine and table has a single game-side owner.
-from .level_data import LFLAG3_EXIT_MOVES
 from .level_state import (
     in_bonus_room as in_bonus_room,
     in_secret_room as in_secret_room,
@@ -36,29 +35,17 @@ from .level_transitions import (
     update_monster_spawn_bonus_from_score_per_coin as update_monster_spawn_bonus_from_score_per_coin,
 )
 from .secret_rooms import (
-    CHALLENGE_COUNT as CHALLENGE_COUNT,
-    CHALLENGE_FIRST as CHALLENGE_FIRST,
-    TRICK_BEPUSHY as TRICK_BEPUSHY,
-    TRICK_DIET as TRICK_DIET,
-    TRICK_IT as TRICK_IT,
-    TRICK_NOFOOLED as TRICK_NOFOOLED,
-    TRICK_NOGETHIT as TRICK_NOGETHIT,
-    TRICK_NOGREEDY1 as TRICK_NOGREEDY1,
-    TRICK_NOGREEDY2 as TRICK_NOGREEDY2,
-    TRICK_NOHURTFRIENDS as TRICK_NOHURTFRIENDS,
-    TRICK_NONE as TRICK_NONE,
-    TRICK_NOUSEINVUL as TRICK_NOUSEINVUL,
-    TRICK_NO_TREASURE as TRICK_NO_TREASURE,
-    TRICK_SAVESUPERSHOTS as TRICK_SAVESUPERSHOTS,
-    TRICK_WATCHSHOOT1 as TRICK_WATCHSHOOT1,
-    TRICK_WATCHSHOOT2 as TRICK_WATCHSHOOT2,
-    secret_check as secret_check,
-    secret_check_winner as secret_check_winner,
-    secret_new_level_setup as secret_new_level_setup,
-    secret_room_spawn as secret_room_spawn,
-    secret_trick_check as secret_trick_check,
-    secret_trick_progress as secret_trick_progress,
-    secret_trick_set as secret_trick_set,
+    CHALLENGE_COUNT as CHALLENGE_COUNT, CHALLENGE_FIRST as CHALLENGE_FIRST,
+    TRICK_BEPUSHY as TRICK_BEPUSHY, TRICK_DIET as TRICK_DIET, TRICK_IT as TRICK_IT,
+    TRICK_NOFOOLED as TRICK_NOFOOLED, TRICK_NOGETHIT as TRICK_NOGETHIT,
+    TRICK_NOGREEDY1 as TRICK_NOGREEDY1, TRICK_NOGREEDY2 as TRICK_NOGREEDY2,
+    TRICK_NOHURTFRIENDS as TRICK_NOHURTFRIENDS, TRICK_NONE as TRICK_NONE,
+    TRICK_NOUSEINVUL as TRICK_NOUSEINVUL, TRICK_NOGREEDY2 as TRICK_NOGREEDY2,
+    TRICK_SAVESUPERSHOTS as TRICK_SAVESUPERSHOTS, TRICK_WATCHSHOOT1 as TRICK_WATCHSHOOT1,
+    TRICK_WATCHSHOOT2 as TRICK_WATCHSHOOT2, secret_check as secret_check,
+    secret_check_winner as secret_check_winner, secret_new_level_setup as secret_new_level_setup,
+    secret_room_spawn as secret_room_spawn, secret_trick_check as secret_trick_check,
+    secret_trick_progress as secret_trick_progress, secret_trick_set as secret_trick_set,
     treasure_collected as treasure_collected,
 )
 from .treasure_rooms import (
@@ -66,17 +53,7 @@ from .treasure_rooms import (
     show_level_end_bonus_screen as show_level_end_bonus_screen,
 )
 
-# LFLAG3_EXIT_CHOOSEONE = 1 << 15 in the longword, i.e. bit 7 of the LFLAG3
-# byte: "Exit1of", only one of several exits is real.  maze_new_level_setup
-# tests the pair with ``andi.l #0xC000`` at 0x43B6A and only then calls
-# maze_scan_objects, so a maze with neither flag keeps every exit it decoded.
-LFLAG3_EXIT_CHOOSEONE = 0x80
 
-# LFLAG4_EXIT_FAKE = 1 << 6 in the 32-bit longword.
-# LFLAG4 is the fourth byte (bits 7-0 of the longword), so bit 6 in the
-# longword = bit 6 of the LFLAG4 byte.
-# Reference: gex.constants.LFLAG4_EXIT_FAKE; doc/04_game_subsystems.md §12
-LFLAG4_EXIT_FAKE = 0x40    # bit 6 of level_flags_4 byte
 
 # Moving-exit timer reload = 0x12C (300 frames, 5 s).  Verified by disassembly:
 # the game's exit_move_timer (0x904A08) is loaded with #0x12C both at level setup
@@ -94,7 +71,7 @@ _EXIT_ANIM_STEP_MASK = 3         # 0x52A66 moveq #3
 # set (0x43EAC); the exit tile stays but reads as a decoy.
 EXIT_FAKE_MARK = 0x10
 
-# exit_move_stride, ROM 0x5B7FC (row76.bin offset 0x1B7FC) -- 33 bytes indexed
+# exit_rotation_offset_by_count, ROM 0x5B7FC (row76.bin offset 0x1B7FC) -- 33 bytes indexed
 # by exit_count.  main_exit_move adds the selected entry to the open exit's
 # index in exit_slot_list to pick the next one (0x528D8-0x528EA).
 _EXIT_ROTATION_OFFSET_BY_COUNT = [
@@ -103,11 +80,6 @@ _EXIT_ROTATION_OFFSET_BY_COUNT = [
 ]
 # maze_new_level_setup stops recording exits at 32 (0x43A3A).
 MAX_EXIT_SLOTS = 0x20
-TRICK_TRANSPORT1 = 1        # try transportability (land beside acid)
-TRICK_TRANSPORT2 = 2        # ... onto death
-TRICK_TRANSPORT3 = 3        # ... into the exit
-TRICK_TRANSPORT4 = 4        # ... corner-transport through a secret wall
-TRICK_PUSHWALL = 10
 
 #: What each progress hook should name, so a caller never has to remember which
 #: way round §3.17's two "greedy" entries go.
@@ -186,7 +158,7 @@ def _exit_move_animate(state: GameState) -> None:
     scripts themselves are playfield stamp descriptors reached through
     ``ptr_exit_openclose_anim`` (0x90489C, set from 0x5B81C + floorpattern*0x40
     at 0x44BAA) and drawn by ``pf_stamp_update`` (0x5E536) -- pixels, owned by
-    WP-2 -- so what is modelled here is the step counter and the cadence it
+    the renderer -- so what is modelled here is the step counter and the cadence it
     gates, which is what makes an exit take 332 frames rather than 300 to move
     again.
 
@@ -201,22 +173,22 @@ def _exit_move_animate(state: GameState) -> None:
     if state.exit_move_timer <= _EXIT_ANIM_SETTLE:        # 0x52A6E
         state.exit_move_timer = EXIT_MOVE_TIMER_RELOAD   # 0x52A74
         state.exit_anim_frame = 0                         # settled stamp 0x5C8A0
-        write_tile_descriptor(state, state.exit_open_id, EXIT_SETTLED_DESC)
+        pf_stamp_update(state, state.exit_open_id, EXIT_SETTLED_DESC)
         if state.exit_close_id:
-            from ..maze import write_floor_descriptor
-            write_floor_descriptor(state, state.exit_close_id)
+            from ..maze import pf_floor_draw_xy
+            pf_floor_draw_xy(state, state.exit_close_id)
         # 0x52A90-0x52AA4 repaint the vacated cell and leave exit_close_id
         # pointing at it: nothing in the ROM clears it.
         return
 
     state.exit_anim_frame = (-state.exit_move_timer) >> 2  # 0x52AAC-0x52AB4
-    floorpattern = state.playfield_floorpattern
-    write_tile_descriptor(
+    floorpattern = state.floorpattern
+    pf_stamp_update(
         state, state.exit_open_id,
         exit_descriptor(floorpattern, EXIT_ANIM_FRAMES + state.exit_anim_frame),
     )
     if state.exit_close_id:
-        write_tile_descriptor(
+        pf_stamp_update(
             state, state.exit_close_id,
             exit_descriptor(floorpattern, state.exit_anim_frame),
         )
@@ -235,7 +207,7 @@ def _exit_relocate(state: GameState) -> None:
         index -= count
     new_slot = state.exit_slots[index]
     state.exit_open_id = new_slot               # 0x52908
-    floorpattern = state.playfield_floorpattern
+    floorpattern = state.floorpattern
 
     # A hero standing on the destination exits through it (0x5293C-0x52958), the hero its
     # palette names (0x52936: 0x0C-0x0F, then & 3); anything else in the way is removed
@@ -265,13 +237,13 @@ def _exit_relocate(state: GameState) -> None:
     # 0x529DE writes the whole link word, and nothing writes the state word. Where the thief has
     # just dropped its loot, that cuts the chain at this cell.
     state.mobs.link[new_slot] = int(MazeObjIds.EXIT) << 10
-    write_tile_descriptor(
+    pf_stamp_update(
         state, new_slot, exit_descriptor(floorpattern, EXIT_ANIM_FRAMES),
     )                                           # 0x529F6
 
     # 0x529FC-0x52A32 zeroes four of the old marker's words; its state word stays.
     for words in (state.mobs.link, state.mobs.vpos, state.mobs.hpos, state.mobs.picture):
         words[old_slot] = 0
-    write_tile_descriptor(state, old_slot, exit_descriptor(floorpattern, 0))   # 0x52A46
+    pf_stamp_update(state, old_slot, exit_descriptor(floorpattern, 0))   # 0x52A46
     # The sound comes last (0x52A4C), after a hero on the new cell has started to leave.
     sound_play(state, 0x31)

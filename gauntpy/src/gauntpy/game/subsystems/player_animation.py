@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from ..constants import PlayerPower, PlayerStatus
 from ..state import GameState
+from ..words import rom_words
 
 
-# ``player.direction`` is the ROM's own ``player_facing_dir`` (0x9049A4), which
+# ``player.facing_dir`` is the ROM's own ``player_facing_dir`` (0x9049A4), which
 # 05_data_reference documents as 0=up, 1=up-right, 2=right, 3=down-right, 4=down,
 # 5=down-left, 6=left, 7=up-left. Every ROM table keyed by facing (shot picture, shot
 # spawn offset, the animation tables) takes it as it is.
@@ -19,12 +20,12 @@ from ..state import GameState
 # ``character * 8 + frame`` by the first half of
 # the status-0x08 branch at 0x4A696: the hero spins from its facing direction
 # down to 4, one step per four frames.
-_ANIM_TABLE_IDLE = [
+_ANIM_TABLE_IDLE = (
     0x0BD8, 0x0BF3, 0x0C12, 0x0C2D, 0x0C3F, 0x0B87, 0x0BA2, 0x0BBD,
     0x11B4, 0x11CF, 0x1112, 0x112D, 0x1148, 0x1163, 0x117E, 0x1199,
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
     0x15D8, 0x15F3, 0x1612, 0x162D, 0x1648, 0x1663, 0x15A2, 0x15BD,
-]
+)
 
 # player_exit_picture_tbl -- ROM 0x5870A, 4 characters x 8 frames, transcribed
 # from row76.bin offset 0x1870A.  The *second* half of the status-0x08 branch
@@ -38,16 +39,8 @@ _PLAYER_EXIT_PICTURE = [
     0x1548, 0x176C, 0x1775, 0x177E, 0x1787, 0x1790, 0x1799, 0x17A2,
 ]
 
-# The four player picture banks are literal game-ROM words, not host/gex
-# animation metadata, indexed by the ROM compass (up, up-right, ... up-left),
-# which ``player.direction`` holds.
-# ROM: helper | Parses embedded hexadecimal picture data into Python tuples; animation-table addresses are data, not callables.
-def _rom_picture_table(words: str) -> tuple[int, ...]:
-    return tuple(int(word, 16) for word in words.split())
-
-
 # anim_table_walking -- ROM 0x58A8A, 4 characters × 8 directions × 4 frames.
-_ANIM_TABLE_WALKING = _rom_picture_table("""
+_ANIM_TABLE_WALKING = rom_words("""
     0BCF 0BD8 0BE1 0BD8 0BEA 0BF3 0C00 0BF3
     0C09 0C12 0C1B 0C12 0C24 0C2D 0C36 0C2D
     0B63 0B6C 0B75 0B6C 0B7E 0B87 0B90 0B87
@@ -67,7 +60,7 @@ _ANIM_TABLE_WALKING = _rom_picture_table("""
 """)
 
 # anim_table_fighting -- ROM 0x5884A, 4 characters × 8 directions × 8 frames.
-_ANIM_TABLE_FIGHTING = _rom_picture_table("""
+_ANIM_TABLE_FIGHTING = rom_words("""
     0D5A 0D63 0D6C 0D75 0D75 0D6C 0D63 0D5A
     0D7E 0D87 0D90 0D99 0D99 0D90 0D87 0D7E
     0DA2 0DAB 0DB4 0DBD 0DBD 0DB4 0DAB 0DA2
@@ -103,7 +96,7 @@ _ANIM_TABLE_FIGHTING = _rom_picture_table("""
 """)
 
 # anim_table_shooting -- ROM 0x5874A, 4 characters × 8 directions × 4 frames.
-_ANIM_TABLE_SHOOTING = _rom_picture_table("""
+_ANIM_TABLE_SHOOTING = rom_words("""
     0C87 0C90 0C90 0C90 0C99 0CA2 0CA2 0CA2
     0CAB 0CB4 0CB4 0CB4 1087 0CBD 0CBD 0CBD
     0C3F 0C48 0C48 0C48 0C51 0C5A 0C5A 0C5A
@@ -121,9 +114,6 @@ _ANIM_TABLE_SHOOTING = _rom_picture_table("""
     1590 1548 1548 1548 1599 1551 1551 1551
     155A 1512 1512 1512 1563 151B 151B 151B
 """)
-
-# Freeze the literal list as the tuple used by both idle and death-spin readers.
-_ANIM_TABLE_IDLE = tuple(_ANIM_TABLE_IDLE)
 
 # fighting_anim_end -- ROM 0x58090.  It controls both the four-frame firing
 # cadence and the input gate that re-arms another shot.
@@ -174,7 +164,7 @@ def update_player_sprite(state: GameState, player_index: int,
         return
 
     character = player.character & 0x03
-    rom_direction = player.direction & 0x07
+    rom_direction = player.facing_dir & 0x07
     action = _player_animation_action(state, player_index, walking)
     counter = player.anim_counter & 0xFFFF
     if action == "fight":
@@ -195,8 +185,8 @@ def update_player_sprite(state: GameState, player_index: int,
     # 0x4AC30-0x4AC7A: the invisibility blink is applied after every ordinary
     # action-table lookup.  ``main_move_players`` clears the power as its timer
     # reaches zero, so a manual active bit with timer 0 follows ROM table row 0.
-    if player.powers & int(PlayerPower.INVIS) and not state.dialog_timer:  # 0x4AC3E
-        phase = (state.player_invis_timer[player_index] >> 7) & 0x0F
+    if player.powers & int(PlayerPower.INVISIBILITY) and not state.dialog_timer:  # 0x4AC3E
+        phase = (state.invis_timer[player_index] >> 7) & 0x0F
         if (_INVISIBILITY_FLASH_MASKS[phase] & state.frame_counter) == 0:
             picture = _PLAYER_INVISIBLE_PICTURE
 

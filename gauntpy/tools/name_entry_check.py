@@ -46,11 +46,11 @@ def _machine(state: GameState, player: int) -> rom_exec.RomMachine:
     machine.w8(0x9049A0 + player, int(hero.status))
     machine.w16(0x904A26 + 2 * player, hero.state_timer)
     machine.w8(0x904A36 + player, hero.name_entry_repeat_delay)
-    machine.w16(0x904A2E + 2 * player, hero.name_entry_velocity)
+    machine.w16(0x904A2E + 2 * player, hero.name_entry_scroll_velocity)
     machine.w8(0x904A3A + 4 * player, hero.initials_cursor)
     machine.cpu.mem_write(0x904A3B + 4 * player, bytes(hero.initials))
     machine.w8(0x904A4A + player, hero.highscore_rank)
-    machine.cpu.mem_write(0x904B1A + 4 * player, struct.pack(">I", hero.score_per_coin))
+    machine.cpu.mem_write(0x904B1A + 4 * player, struct.pack(">I", hero.scorepercoin))
     machine.w16(0x9048E8 + 2 * player, int(hero.character))
     machine.w16(0x9048C8 + 2 * player, 0)
     machine.w16(0x9049E2, state.two_player_mode)
@@ -65,7 +65,7 @@ def _words(machine: rom_exec.RomMachine, state: GameState, player: int) -> list[
         ("status", machine.r8(0x9049A0 + player), int(hero.status)),
         ("timer", machine.r16(0x904A26 + 2 * player), hero.state_timer & 0xFFFF),
         ("repeat delay", machine.r8(0x904A36 + player), hero.name_entry_repeat_delay & 0xFF),
-        ("velocity", machine.r16(0x904A2E + 2 * player), hero.name_entry_velocity & 0xFFFF),
+        ("velocity", machine.r16(0x904A2E + 2 * player), hero.name_entry_scroll_velocity & 0xFFFF),
         ("cursor", machine.r8(0x904A3A + 4 * player), hero.initials_cursor & 0xFF),
         ("initials", bytes(machine.cpu.mem_read(0x904A3B + 4 * player, 3)), bytes(hero.initials)),
     )
@@ -95,7 +95,7 @@ def highscore_cases(rng: random.Random, count: int = 1200) -> list[str]:
         score.high_scores(state)
         state.high_scores[int(hero.character) & 3] = [(value, "AAA") for value in ladder]
         pick = rng.choice(ladder)
-        hero.score_per_coin = rng.choice(
+        hero.scorepercoin = rng.choice(
             (pick, pick + 1, max(pick - 1, 0), 0, 1, rng.randint(0, 500000),
              0xFFFFFF, 0x1000000, 0x7FFFFFF),
         )
@@ -116,7 +116,7 @@ def highscore_cases(rng: random.Random, count: int = 1200) -> list[str]:
         if machine.r8(0x904A4A + player) != hero.highscore_rank & 0xFF:
             found.append(f"rank: ROM {machine.r8(0x904A4A + player)} PY {hero.highscore_rank}")
         if found:
-            out.append(f"score {hero.score_per_coin:#x}: " + "; ".join(found[:3]))
+            out.append(f"score {hero.scorepercoin:#x}: " + "; ".join(found[:3]))
     return out
 
 
@@ -124,7 +124,7 @@ def _editor_setup(rng: random.Random) -> tuple:
     """One session's hero and stick script, drawn in the order the serial loop drew them."""
     player = rng.randint(0, 3)
     rank = rng.randint(0, 9)
-    score_per_coin = rng.choice((1200, 50000))
+    scorepercoin = rng.choice((1200, 50000))
     character = rng.randint(0, 3)
     script = []
     for _ in range(40):
@@ -132,7 +132,7 @@ def _editor_setup(rng: random.Random) -> tuple:
         if rng.random() < 0.5:
             script.append((rng.randint(1, 4), rng.choice((_MAGIC_HELD, _FIRE_HELD))))
         script.append((rng.randint(1, 6), _IDLE))
-    return player, rank, score_per_coin, character, script
+    return player, rank, scorepercoin, character, script
 
 
 def editor_cases(rng: random.Random, count: int = 60, jobs: int = 1) -> tuple[list[str], int]:
@@ -146,13 +146,13 @@ def editor_cases(rng: random.Random, count: int = 60, jobs: int = 1) -> tuple[li
 
 
 def _editor_session(setup: tuple) -> tuple[str, bool]:
-    player, rank, score_per_coin, character, script = setup
+    player, rank, scorepercoin, character, script = setup
     state = GameState(game_mode=GameMode.NORMAL, levelnum_current=8, mazenum_current=20)
     state.attract_timer = 0x5DD
     hero = state.players[player]
-    hero.status = int(PlayerStatus.DYING)
+    hero.status = int(PlayerStatus.INITIALS)
     hero.highscore_rank = rank
-    hero.score_per_coin = score_per_coin
+    hero.scorepercoin = scorepercoin
     hero.character = character
     hero.state_timer = 0xA8C
     hero.name_entry_repeat_delay = 0xA0
@@ -163,7 +163,7 @@ def _editor_session(setup: tuple) -> tuple[str, bool]:
     found: list[str] = []
     for frames, raw in script:
         for _ in range(frames):
-            if hero.status != PlayerStatus.DYING or found:
+            if hero.status != PlayerStatus.INITIALS or found:
                 break
             frame += 1
             state.player_input_raw[player] = raw
@@ -182,7 +182,7 @@ def _editor_session(setup: tuple) -> tuple[str, bool]:
             player_death_sequence(state, player)
             found = _words(machine, state, player)
     line = f"frame {frame}: " + "; ".join(found[:3]) if found else ""
-    return line, hero.status != PlayerStatus.DYING
+    return line, hero.status != PlayerStatus.INITIALS
 
 
 def main() -> int:

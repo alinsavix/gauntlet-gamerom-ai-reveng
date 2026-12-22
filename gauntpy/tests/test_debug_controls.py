@@ -18,7 +18,7 @@ from gauntpy.game.state import GameState
 
 def _active_state() -> GameState:
     state = GameState(game_mode=GameMode.NORMAL)
-    state.players[0].status = PlayerStatus.ALIVE_HERE
+    state.players[0].status = PlayerStatus.ALIVEHERE
     state.level_players_active = 1
     return state
 
@@ -75,7 +75,7 @@ def test_enabled_secret_trick_enters_room_only_after_exit_check_passes():
     assert state.secret_player == -1
 
     exits.secret_trick_check(state, 0)
-    state.players[0].status = PlayerStatus.ALIVE_NEXT
+    state.players[0].status = PlayerStatus.ALIVENEXT
     exits.show_level_start_screen(state)
 
     assert state.secret_player == 0
@@ -125,7 +125,7 @@ def test_force_secret_room_winner_cannot_be_replaced_by_exit_objective_check():
     state.levelnum_current = 20
     state.mazenum_current = 40
     state.secret_trick_id = exits.TRICK_DIET
-    state.players[1].status = PlayerStatus.ALIVE_HERE
+    state.players[1].status = PlayerStatus.ALIVEHERE
 
     assert debug_force_secret_room(state, 0)
     exits.secret_trick_check(state, 1)
@@ -144,7 +144,7 @@ def test_forced_secret_winner_enters_through_normal_status_handoff():
     assert debug_force_secret_room(state, 0)
     assert state.mazenum_current == 40
 
-    state.players[0].status = PlayerStatus.ALIVE_NEXT
+    state.players[0].status = PlayerStatus.ALIVENEXT
     exits.show_level_start_screen(state)
 
     assert state.mazenum_current in (115, 116)
@@ -180,7 +180,7 @@ def test_skip_level_uses_rotation_and_preserves_inventory():
     assert debug_skip_level(state)
 
     assert (state.levelnum_current, state.mazenum_current) == (2, 1)
-    assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT)
+    assert state.players[0].status == int(PlayerStatus.ALIVENEXT)
     assert state.players[0].keysnum == 2
     assert state.players[0].potionsnum == 3
     assert state.players[0].mob_slot == 0          # 0x44B10: nobody is in the new maze yet
@@ -196,7 +196,7 @@ def test_skip_level_uses_rotation_and_preserves_inventory():
 
     for _ in range(0xB4):
         main_start_game(state)
-    assert state.players[0].status == int(PlayerStatus.ALIVE_HERE)
+    assert state.players[0].status == int(PlayerStatus.ALIVEHERE)
     assert state.players[0].mob_slot
     assert state.global_delay_timer == 0
     assert state.level_players_active == 1
@@ -239,7 +239,7 @@ def test_skip_level_neutralizes_an_in_flight_exit():
     assert (
         state.levelnum_current, state.mazenum_current, state.maze_stride,
     ) == expected
-    assert player.status == PlayerStatus.ALIVE_NEXT
+    assert player.status == PlayerStatus.ALIVENEXT
     assert state.global_delay_timer and state.level_players_active == 0
 
 
@@ -253,7 +253,7 @@ def test_skip_secret_room_restores_stashed_inventory(monkeypatch):
     state.secret_trick_id = 0x54
     state.monster_spawn_probability_bonus = 3
     player = state.players[1]
-    player.status = PlayerStatus.ALIVE_HERE
+    player.status = PlayerStatus.ALIVEHERE
     player.keysnum = 2
     player.potionsnum = 1
     player.supershot = 2
@@ -269,7 +269,7 @@ def test_skip_secret_room_restores_stashed_inventory(monkeypatch):
 
     assert debug_skip_level(state)
     assert state.secret_player == -1
-    assert player.status == PlayerStatus.ALIVE_NEXT
+    assert player.status == PlayerStatus.ALIVENEXT
     assert (player.keysnum, player.potionsnum, player.supershot) == (5, 5, 7)
     assert (state.levelnum_current, state.mazenum_current) == (20, 41)
     assert state.secret_possible_counter == 4
