@@ -664,7 +664,7 @@ class TestForcefieldContactUsesTheRecordCell:
 class TestSpawnPlacesTheRecordInItsOwnCell:
     def test_a_later_join_takes_an_empty_cell_beside_the_first_hero(self):
         state = GameState(game_mode=GameMode.NORMAL)
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
         first = pack_slot(10, 10)
         _spawn(state, 0, first)
         state.level_players_active = 1

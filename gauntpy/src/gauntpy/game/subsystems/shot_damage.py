@@ -585,11 +585,8 @@ def _handle_wall(state: GameState, raw_target: int, slot: int,
         # directly in mob_state_link and dissolves at 0x6400 (25 hits).
         mobs.state_link[slot] = _u16(mobs.state_link[slot] + _WALL_MOVE_HIT_UNIT)
         if mobs.state_link[slot] >= _WALL_MOVE_DISSOLVE:
-            from ..maze import set_cell_type
-
             tport_cycle_start(state, slot, shooter_id)
             mobs.unlink_and_clear(slot)                  # 0x4B490: the floor stays as drawn
-            set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
             return _consume(state, shooter_id)
     return _handle_generic_wall(state, raw_target, shooter_id)
 

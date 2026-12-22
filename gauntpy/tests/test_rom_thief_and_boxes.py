@@ -781,7 +781,7 @@ def test_a_join_avoids_a_neighbour_too_close_and_a_cell_off_screen():
     # Both tests matter here: left of the hero is off screen, right has a ghost
     # too close, and above is clear.
     state = _state()
-    state.maze = SimpleNamespace()
+    state.ptr_maze_data = bytes(11)
     state.scroll_x = (_HERO & 0x1F) * 16 - 4
     ghost = _HERO + 2
     state.mobs.create(

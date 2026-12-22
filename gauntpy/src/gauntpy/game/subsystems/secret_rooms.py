@@ -92,13 +92,13 @@ _SECRET_ROOM_BONUS = 0x1388
 # Secret rooms (§10.6): the level's trick, who wins it, and the challenge room
 # ---------------------------------------------------------------------------
 
-# ROM: part game:0x438AE | Secret objective and winner initialization block at 0x43916-0x4395C, invoked later by the Python spawn bridge.
+# ROM: part game:0x438AE | Secret objective and winner initialization block at 0x43916-0x4395C.
 def secret_new_level_setup(state: GameState) -> None:
     """0x43916-0x4395C -- give the freshly loaded maze its secret objective.
 
     A secret room keeps the challenge it was entered with; an ordinary maze
     clears the objective and the winner, and then takes the maze header's trick
-    byte (gex ``Maze.secret``) only when ``secret_possible_counter`` has run
+    byte, the first of its record, only when ``secret_possible_counter`` has run
     out. Trick 9 wants a dragon to survive, so it is cancelled below level 12.
     """
     from .level_state import in_secret_room
@@ -109,7 +109,7 @@ def secret_new_level_setup(state: GameState) -> None:
     state.secret_player = -1                     # 0x43928, 0xFF = nobody
     if state.secret_possible_counter:            # 0x43930
         return
-    state.secret_trick_id = getattr(state.maze, "secret", TRICK_NONE)   # 0x4393E
+    state.secret_trick_id = state.ptr_maze_data[0] if state.ptr_maze_data else TRICK_NONE   # 0x4393E
     if (state.secret_trick_id == TRICK_NOGETHIT                          # 0x43944
             and state.levelnum_current < _TRICK_NOGETHIT_MIN_LEVEL):
         state.secret_trick_id = TRICK_NONE       # 0x43958
@@ -281,6 +281,9 @@ def _enter_secret_room(state: GameState) -> bool:
     state.mazenum_current = _SECRET_MAZE_FIRST                   # 0x44E1E
     if task >= _CHALLENGE_MAZE_SPLIT:                            # 0x44E26
         state.mazenum_current += 1
+    from ..maze import maze_select_bank
+
+    maze_select_bank(state, state.mazenum_current)               # 0x44E3E
 
     index = task - CHALLENGE_FIRST
     duration = _CHALLENGE_TIMER_BASE[index]                      # 0x44E44
@@ -288,17 +291,6 @@ def _enter_secret_room(state: GameState) -> bool:
     state.treasure_timer = duration                              # 0x44E80
     state.secret_need_hint = 0                                   # 0x44E86
     return True
-
-
-# ROM: adapter game:0x4BE24 | Selected-header-byte access from the level_splash hint arm is replaced by decoded-ROM acquisition with an existing-maze fallback; not a full splash or decoder implementation.
-def _maze_secret_for_hint(state: GameState) -> int:
-    """Read the selected maze header byte that level_splash sees at 0x4C084."""
-    from ...maze_rom import MazeError, decode_maze
-
-    try:
-        return int(decode_maze(state.mazenum_current).secret)
-    except MazeError:
-        return int(getattr(state.maze, "secret", TRICK_NONE) or TRICK_NONE)
 
 
 # ROM: part game:0x4BE24 | Secret-hint eligibility, fallback draw, text and latch consumption at 0x4C04E-0x4C108.
@@ -315,7 +307,7 @@ def _write_secret_hint(state: GameState) -> None:
     write_alpha_text(state, 4, row, romtext.SECRET_HINT_HEADER, 0x8000)
     row += 1
 
-    trick = _maze_secret_for_hint(state)
+    trick = state.ptr_maze_data[0] if state.ptr_maze_data else TRICK_NONE   # 0x4C084
     eligible = (
         TRICK_NONE < trick <= TRICK_NOHURTFRIENDS
         and state.secret_possible_counter == 0

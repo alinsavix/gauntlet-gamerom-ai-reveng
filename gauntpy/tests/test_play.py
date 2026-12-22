@@ -556,7 +556,7 @@ def test_front_end_character_commit_uses_the_selected_hero_picture():
     )
     from gauntpy.game.subsystems.session import main_start_game
 
-    state = GameState(game_mode=GameMode.NORMAL, maze=object())
+    state = GameState(game_mode=GameMode.NORMAL, ptr_maze_data=bytes(11))
     start = 0x80
     x, y = slot_to_pixels(start)
     state.mobs.create(
@@ -604,7 +604,7 @@ class TestBuildState:
 
         assert state.game_mode == GameMode.NORMAL
         assert (state.levelnum_current, state.mazenum_current) == (1, 0)
-        assert state.maze is not None
+        assert state.ptr_maze_data is not None
 
         player = state.players[0]
         assert player.active
@@ -909,7 +909,7 @@ class TestBuildState:
 
     def test_the_mid_level_drop_arrives_with_a_scanned_exit_table(self):
         """The drop-in goes straight to ``maze.load_level`` -- it never touches
-        the front end that used to be the only caller of ``exit_scan_level``.
+        the front end that used to be the only caller of the exit scan.
         With the scan on the common load path it gets one anyway."""
         state = play.build_state(1, Character.WARRIOR)
         assert state.exit_slots

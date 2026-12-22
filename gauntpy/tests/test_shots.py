@@ -2504,12 +2504,6 @@ class TestShotTimerNext:
 # Probe wrapping (0x40A78-0x40AA4) -- the two maze-edge windows
 # =============================================================================
 
-class _FakeMaze:
-    def __init__(self, wallpattern: int) -> None:
-        self.wallpattern = wallpattern
-        self.data = {}
-
-
 def _probe_indices(cell: int, direction: int):
     """Every word index shot_mob_collision probes for one cell/direction."""
     index = (cell * 2) & 0xFFFF
@@ -2635,7 +2629,7 @@ class TestWallCrumbleStages:
 
     def _wall(self, slot: int, wallpattern: int) -> GameState:
         state = _make_state()
-        state.maze = _FakeMaze(wallpattern=wallpattern)
+        state.playfield_wallpattern = wallpattern
         _place_typed(state, slot, MazeObjIds.WALL_DESTRUCTABLE)
         if wallpattern >= 6:
             write_tile_descriptor(state, slot, self.DESCS[0], 0x7000)
@@ -2711,7 +2705,7 @@ class TestWallCrumbleStages:
         assert wall_crumble(state, SLOT, 1) == -1
         assert not stamped
         assert read_tile_descriptor(state, SLOT) == before
-        assert state.maze.data[(SLOT & 0x1F, SLOT >> 5)] == int(MazeObjIds.TILE_FLOOR)
+        assert state.mobs.obj_type(SLOT) == int(MazeObjIds.TILE_FLOOR)
 
     def test_an_unmatched_shrub_descriptor_destroys_outright(self):
         """0x530F6: a tile whose stamp is in no record reads back huge."""
@@ -3082,24 +3076,21 @@ class TestPfReplace:
     def test_replacing_with_floor_clears_the_cell(self):
         state = _make_state()
         SLOT = (9 << 5) | 9
-        state.maze = _FakeMaze(wallpattern=0)
-        state.maze.data[(9, 9)] = int(MazeObjIds.WALL_DESTRUCTABLE)
+        state.playfield_wallpattern = 0
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE)
         playfield.pf_replace(state, SLOT, int(MazeObjIds.TILE_FLOOR))
         assert state.mobs.picture[SLOT] == 0
         assert state.mobs.link[SLOT] == 0
         assert state.mobs.obj_type(SLOT) == int(MazeObjIds.TILE_FLOOR)
-        assert state.maze.data[(9, 9)] == int(MazeObjIds.TILE_FLOOR)
 
     def test_replacing_with_a_marker_stamps_the_new_tile(self):
         state = _make_state()
         SLOT = (9 << 5) | 9
-        state.maze = _FakeMaze(wallpattern=0)
+        state.playfield_wallpattern = 0
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE)
         playfield.pf_replace(state, SLOT, int(MazeObjIds.WALL_REGULAR))
         assert state.mobs.obj_type(SLOT) == int(MazeObjIds.WALL_REGULAR)
         assert state.mobs.picture[SLOT] != 0
-        assert state.maze.data[(9, 9)] == int(MazeObjIds.WALL_REGULAR)
 
     def test_a_static_tile_marker_keeps_its_position(self):
         """0x5F37E: picture 0x8000/0x8001 loses picture and type only."""
@@ -3127,7 +3118,7 @@ class TestWallDestroyPosition:
         """0x53106 stamps floor without clearing H/V, so 0x4B70C's burst
         still knows where the wall was."""
         state = _make_state()
-        state.maze = _FakeMaze(wallpattern=6)
+        state.playfield_wallpattern = 6
         SLOT = (9 << 5) | 9
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE,
                      picture=0x8000, x=160, y=160)
@@ -3143,8 +3134,7 @@ class TestWallDestroyPosition:
         state = _make_state()
         state.level_flags_2 = 0x80
         SLOT = (9 << 5) | 9
-        state.maze = _FakeMaze(wallpattern=0)
-        state.maze.data[(9, 9)] = int(MazeObjIds.WALL_DESTRUCTABLE)
+        state.playfield_wallpattern = 0
         _place_typed(state, SLOT, MazeObjIds.WALL_DESTRUCTABLE,
                      picture=0x8000, x=160, y=160)
         assert wall_crumble(state, SLOT, 1) == -1
@@ -3152,7 +3142,7 @@ class TestWallDestroyPosition:
         assert state.mobs.vpos[SLOT] == 0
         assert state.mobs.hpos[SLOT] == 0
         assert state.mobs.picture[SLOT] == 0
-        assert state.maze.data[(9, 9)] == int(MazeObjIds.TILE_FLOOR)
+        assert state.mobs.obj_type(SLOT) == int(MazeObjIds.TILE_FLOOR)
 
 
 # =============================================================================

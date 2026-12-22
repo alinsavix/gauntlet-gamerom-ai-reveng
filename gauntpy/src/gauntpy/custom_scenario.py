@@ -364,20 +364,28 @@ def synthetic_runtime_for(state: GameState) -> SyntheticScenarioRuntime | None:
 
 
 # ROM: infrastructure | Synthetic fixture parsing, setup or replay infrastructure; not original-game evidence.
+def synthetic_maze_record(scenario: SyntheticScenario) -> bytes:
+    """The scenario's maze in the ROM's own form: a header, then one token for each cell.
+
+    A floor is token 0xC0 and anything else is its own type, so no repeats are used.
+    """
+    legend = dict(scenario.legend)
+    header = (
+        b"\0" + scenario.flags.to_bytes(4, "big")
+        + bytes([scenario.floorpattern << 4 | scenario.wallpattern,
+                 scenario.floorcolor << 4 | scenario.wallcolor, 0, 0, 0, 0])
+    )
+    return header + bytes(
+        int(legend[symbol]) or 0xC0 for line in scenario.grid[1:] for symbol in line
+    )
+
+
+# ROM: infrastructure | Synthetic fixture parsing, setup or replay infrastructure; not original-game evidence.
 def build_synthetic_state(scenario: SyntheticScenario) -> GameState:
     """Build a playable state through the ordinary game-side memory writers."""
-    from gex.mazedecode import Maze
-
     from .game import maze as maze_module
     from .host.startup import spawn_player
     from .game.subsystems.display import init_alpha_color_ram
-    from .game.subsystems.exits import exit_scan_level
-    from .game.subsystems.maze_objects import (
-        forcefield_segments_setup,
-        maze_forcefield_setup,
-        select_forcefield_delay_profile,
-        maze_doors_setup,
-    )
     from .game.subsystems.player_lifecycle import setup_infopanel
     from .game.subsystems.eeprom import GAME_DEFAULT_SETTINGS
 
@@ -389,44 +397,17 @@ def build_synthetic_state(scenario: SyntheticScenario) -> GameState:
     init_alpha_color_ram(state)
     state.levelnum_current = scenario.level
     state.mazenum_current = scenario.maze_number
+    state.ptr_maze_data = synthetic_maze_record(scenario)
+    # The scenario's flags stand as written: maze_load_pickup_config would change some at random.
     (
         state.level_flags,
         state.level_flags_2,
         state.level_flags_3,
         state.level_flags_4,
-    ) = maze_module._split_flags(scenario.flags)
+    ) = scenario.flags.to_bytes(4, "big")
     state.wrap_h = bool(state.level_flags_4 & 0x20)
     state.wrap_v = bool(state.level_flags_4 & 0x10)
-    select_forcefield_delay_profile(state)
-
-    legend = dict(scenario.legend)
-    data = {
-        (column, row): int(legend[symbol])
-        for row, line in enumerate(scenario.grid)
-        for column, symbol in enumerate(line)
-        if legend[symbol] != int(MazeObjIds.TILE_FLOOR)
-    }
-    decoded = Maze(
-        data=data,
-        flags=scenario.flags,
-        wallpattern=scenario.wallpattern,
-        wallcolor=scenario.wallcolor,
-        floorpattern=scenario.floorpattern,
-        floorcolor=scenario.floorcolor,
-    )
-    maze_module.place_decoded_objects(state, decoded)
-    maze_module.maze_place_object(
-        state, 0, MazeObjIds.WALL_REGULAR, 32,
-    )
-    state.maze = maze_module.mirror_maze(state, decoded)
-    maze_module.select_player_start_slot(state)
-    forcefield_segments_setup(state)
-    if state.level_flags_3 & 0x08:
-        maze_forcefield_setup(state)
-    maze_module.initialize_playfield_ram(state, state.maze)
-    maze_doors_setup(state)
-    maze_module.postdecode_level_setup(state)
-    exit_scan_level(state)
+    maze_module.maze_new_level_setup(state)
     spawn_player(state, scenario.character)
     state.players[0].health = scenario.health
     # A direct start has had no attract screen to leave the panel opaque.

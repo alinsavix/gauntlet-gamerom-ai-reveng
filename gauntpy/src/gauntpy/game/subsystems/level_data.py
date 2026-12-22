@@ -11,7 +11,7 @@ from __future__ import annotations
 # LFLAG3 is the third byte (bits 15-8 of the longword), so bit 14 in the
 # longword = bit 6 of the LFLAG3 byte.
 # Reference: gex.constants.LFLAG3_EXIT_MOVES; doc/04_game_subsystems.md §12.2
-_LFLAG3_EXIT_MOVES = 0x40   # bit 6 of level_flags_3 byte
+LFLAG3_EXIT_MOVES = 0x40   # bit 6 of level_flags_3 byte
 
 # Maze-number bands (doc/06 §3.5, §6).  Everything >= 104 is a bonus room; the
 # treasure rooms are 104-114 and the two secret rooms are 115/116.

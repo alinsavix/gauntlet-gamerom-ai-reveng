@@ -175,6 +175,8 @@ def debug_skip_level(state: GameState) -> bool:
         state.levelnum_current = state.level_next or old_level + 1
         state.mazenum_current = state.maze_next
 
+    # Every hero has left now, as when each one's exit has run out (0x4A6E6).
+    state.level_players_active = 0
     if not _finish_level_end(state):
         raise RuntimeError(
             "debug level skip could not load "

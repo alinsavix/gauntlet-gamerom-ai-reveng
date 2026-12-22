@@ -252,15 +252,12 @@ def wall_crumble(state: GameState, slot: int, damage: int) -> int:
         state.mobs.vpos[slot] = 0
         state.mobs.hpos[slot] = 0
         state.mobs.picture[slot] = 0
-        from ..maze import set_cell_type
-
-        set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
         return CONSUMED
 
     from ..playfield_vram import read_tile_descriptor, write_tile_descriptor
 
     words = read_tile_descriptor(state, slot)
-    if _wallpattern(state) >= 6:
+    if state.playfield_wallpattern >= 6:                       # 0x530C2
         stamp = words[0] & 0x0FFF
         firsts = [record[0] for record in _WALL_CRUMBLE_DESCS]
         stage = (firsts.index(stamp) if stamp in firsts else stamp) + damage
@@ -283,8 +280,3 @@ def _wall_destroy(state: GameState, slot: int) -> None:
     """0x530FE -- the crumble ladders' shared "wall is gone" tail."""
     pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))
 
-
-# ROM: helper | Python maze wall-pattern accessor with a missing-maze fallback.
-def _wallpattern(state: GameState) -> int:
-    """``wallpattern`` (0x904B5E) -- the level's wall tile set."""
-    return int(getattr(state.maze, "wallpattern", 0) or 0)

@@ -35,7 +35,7 @@ implementation specification.
    feeds gameplay. The playfield's authoritative pixels are the 4096
    column-first words in `GameState.playfield_ram`, resolved through the live
    128-word `playfield_color_ram` and `playfield_shadow_color_ram` banks;
-   `maze.data` is logical gameplay/catalog state, never a renderer input.
+   the maze's record (`ptr_maze_data`) is never a renderer input.
    Gameplay VBLANK effects, including the HUD-logo gradient at alpha color RAM
    `0x91002E`, must likewise mutate modeled color RAM before rendering.
 9. **Randomness.** Route every game draw through `state.getrandom()`. Literal
@@ -94,7 +94,7 @@ implementation specification.
 24. **Corner transport has a zero pad identity.** `corner_squeeze_geometry`
     stores zero in `player_tport_type`; at the move milestone that zero enables
     `pf_replace(..., floor)` for an ordinary `0x8000` landing wall. Preserve the
-    logical maze, MOB marker, and playfield descriptor write together.
+    MOB marker and playfield descriptor write together.
 25. **High-bit collision pictures still use live geometry.** The player probe's
     `0x8000` branch rounds the candidate MOB's live H/V words; it does not rebuild
     them from the packed slot. Door and item pictures can have bit 15 set while
@@ -210,7 +210,7 @@ implementation specification.
     that response instead of widening the lane.
 48. **A resumed state must bypass initialization.** Host save/load is not an
     arcade routine. A complete snapshot reconstructs the typed modeled RAM,
-    decoded maze, MOB links, display memory, path grids, and RNG seed, then
+    maze record, MOB links, display memory, path grids, and RNG seed, then
     enters the repeated frame body directly. Do not call `one_time_init`, reload
     the maze, rebuild VRAM, or repair selected fields on load; reject an
     incompatible snapshot rather than blending it with defaults.
@@ -345,7 +345,7 @@ implementation specification.
     randomly selected type-7/8/9 wall group and its type-10/11/12 trigger;
     bit 5 removes the selected group and the next cyclic group. These draws run
     after exit selection and use `maze_place_object_types`, including the
-    LFLAG4 `TrapsLocal` visibility gate, so logical maze state, MOB records, and
+    LFLAG4 `TrapsLocal` visibility gate, so MOB records and
     playfield descriptors must change together.
 74. **Level flags have every consumer they reach.** A flag can affect setup,
     simulation, video RAM, and presentation independently. In particular,
@@ -746,10 +746,11 @@ path behind one. `--order` lists the routines whose direct function makes its
 calls in another order than the compiled ROM's, by address: straight-line code
 should keep the ROM's order, where arms laid out differently are only shape.
 
-`maze_rom.py` owns ROM acquisition and the gex decoder/stamp adapters;
-`game/maze.py` owns setup sequencing, random selection, and native memory writes.
-Decoded maze data satisfies the pure `MazeData` contract. Acquiring a maze
-record must succeed before a level reset mutates state. The explicit
+`maze_rom.py` owns ROM acquisition and the gex stamp adapters; `game/maze.py`
+owns decoding, setup sequencing, random selection, and native memory writes.
+A maze's record stays raw bytes (`ptr_maze_data`) until `maze_decode` unpacks it
+straight into the MOB table, as the ROM does: there is no decoded copy to
+consult. Acquiring a maze record must succeed before a level reset mutates state. The explicit
 ROM-free `reset_and_load_level` failure path returns false without partial
 setup; errors during game-side setup are not swallowed.
 

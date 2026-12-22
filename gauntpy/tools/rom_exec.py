@@ -417,9 +417,10 @@ class RomMachine:
         self.w16(0x904004, state.levelnum_current)
         self.w16(0x904A24, state.game_settings)
         self.w16(0x904B86, state.games_played_counter)
-        if state.maze is not None:
-            self.w16(0x904B5C, getattr(state.maze, "floorpattern", 0))
-            self.w16(0x904B5E, getattr(state.maze, "wallpattern", 0))
+        if state.ptr_maze_data is not None:
+            for address, value in ((0x904B58, state.playfield_floorcolor), (0x904B5A, state.playfield_wallcolor),
+                                   (0x904B5C, state.playfield_floorpattern), (0x904B5E, state.playfield_wallpattern)):
+                self.w16(address, value)
             # The colour-set pointers level setup leaves (0x44BB0-0x44BEC), which a cell past
             # 0x3FF reads as link words.
             for address, pointer in zip((0x904036, 0x90403A, 0x90403E), low_ram.colour_pointers(state)):

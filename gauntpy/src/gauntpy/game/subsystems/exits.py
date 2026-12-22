@@ -9,8 +9,7 @@ Reference: ``doc/04_game_subsystems.md`` §12, §16, §10.6;
 
 from __future__ import annotations
 
-from ..constants import FIRST_PLAYABLE_SLOT, MazeObjIds
-from ..coords import unpack_slot
+from ..constants import MazeObjIds
 from ..playfield_vram import (
     EXIT_ANIM_FRAMES,
     EXIT_SETTLED_DESC,
@@ -22,7 +21,7 @@ from .sound import sound_play
 
 
 # Compatibility exports; each routine and table has a single game-side owner.
-from .level_data import _LFLAG3_EXIT_MOVES
+from .level_data import LFLAG3_EXIT_MOVES
 from .level_state import (
     in_bonus_room as in_bonus_room,
     in_secret_room as in_secret_room,
@@ -70,21 +69,20 @@ from .treasure_rooms import (
 # LFLAG3_EXIT_CHOOSEONE = 1 << 15 in the longword, i.e. bit 7 of the LFLAG3
 # byte: "Exit1of", only one of several exits is real.  maze_new_level_setup
 # tests the pair with ``andi.l #0xC000`` at 0x43B6A and only then calls
-# maze_pick_one_exit, so a maze with neither flag keeps every exit it decoded.
-_LFLAG3_EXIT_CHOOSEONE = 0x80
-_LFLAG3_EXIT_PICK_MASK = _LFLAG3_EXIT_MOVES | _LFLAG3_EXIT_CHOOSEONE
+# maze_scan_objects, so a maze with neither flag keeps every exit it decoded.
+LFLAG3_EXIT_CHOOSEONE = 0x80
 
 # LFLAG4_EXIT_FAKE = 1 << 6 in the 32-bit longword.
 # LFLAG4 is the fourth byte (bits 7-0 of the longword), so bit 6 in the
 # longword = bit 6 of the LFLAG4 byte.
 # Reference: gex.constants.LFLAG4_EXIT_FAKE; doc/04_game_subsystems.md §12
-_LFLAG4_EXIT_FAKE = 0x40    # bit 6 of level_flags_4 byte
+LFLAG4_EXIT_FAKE = 0x40    # bit 6 of level_flags_4 byte
 
 # Moving-exit timer reload = 0x12C (300 frames, 5 s).  Verified by disassembly:
 # the game's exit_move_timer (0x904A08) is loaded with #0x12C both at level setup
 # (0x43B90) and on reload inside main_exit_move (move.w #0x12c,(a0) at 0x52A74).
 # Reference: doc/04_game_subsystems.md §12.2; main_exit_move (0x5287C).
-_EXIT_MOVE_TIMER_RELOAD = 0x12C  # 300 frames
+EXIT_MOVE_TIMER_RELOAD = 0x12C  # 300 frames
 
 # The open/close stamp animation runs while exit_move_timer is negative: one step
 # every fourth frame (``exit_move_timer & 3`` at 0x52A62), settling once the timer
@@ -94,7 +92,7 @@ _EXIT_ANIM_SETTLE = -0x20        # 0x52A6E cmpi.w #$ffe0
 _EXIT_ANIM_STEP_MASK = 3         # 0x52A66 moveq #3
 # Marker the ROM ORs into a losing exit's hpos word when the FakeExit flag is
 # set (0x43EAC); the exit tile stays but reads as a decoy.
-_EXIT_FAKE_MARK = 0x10
+EXIT_FAKE_MARK = 0x10
 
 # exit_move_stride, ROM 0x5B7FC (row76.bin offset 0x1B7FC) -- 33 bytes indexed
 # by exit_count.  main_exit_move adds the selected entry to the open exit's
@@ -104,7 +102,7 @@ _EXIT_ROTATION_OFFSET_BY_COUNT = [
     7, 7, 7, 7, 7, 5, 7, 7, 7, 11, 11, 11, 11, 11, 11, 0, 0,
 ]
 # maze_new_level_setup stops recording exits at 32 (0x43A3A).
-_MAX_EXIT_SLOTS = 0x20
+MAX_EXIT_SLOTS = 0x20
 TRICK_TRANSPORT1 = 1        # try transportability (land beside acid)
 TRICK_TRANSPORT2 = 2        # ... onto death
 TRICK_TRANSPORT3 = 3        # ... into the exit
@@ -123,99 +121,6 @@ _TRICK_MULTIPLAYER_LAST = 0x11
 # ---------------------------------------------------------------------------
 # main_exit_move (0x5287C) -- the moving exit
 # ---------------------------------------------------------------------------
-
-# ROM: part game:0x438AE | Exit table and moving-exit timer portion of maze_new_level_setup; the legacy full-function name/ownership is stale.
-def exit_scan_level(state: GameState) -> None:
-    """Rebuild the level's exit table -- ``maze_new_level_setup``'s exit work.
-
-    Three ROM steps, in order:
-
-      * the decode pass records every ``MAZEOBJ_EXIT`` tile into
-        ``exit_slot_list`` (0x910740), capping the list at 32 (0x43A34-0x43A5A);
-      * when the level carries ExitMoves or Exit1of (``andi.l #0xC000`` at
-        0x43B6A), ``maze_pick_one_exit`` (0x43D8C, called with 0 at 0x43B76)
-        chooses which of them is real;
-      * the ExitMoves flag then either arms ``exit_move_timer`` with 0x12C or clears
-        ``exit_open_id`` (0x43B7E-0x43B9A).
-
-    Game-side level setup calls this after placement and before the secret-maze
-    transformation. The port scans live markers in packed-slot order, starting
-    at ``FIRST_PLAYABLE_SLOT``: the ROM scan starts at slot 0x20
-    (``moveq #$20,d3`` at 0x43DA6), and row 0 is reserved.
-
-    It runs once per level, as maze_new_level_setup does: the pick removes the
-    losing exits, so a second scan of the same level would see one exit and
-    disarm it. A level that reloads the maze before has the same exits, and the
-    ROM picks among them again (S-260).
-    """
-    slots = [
-        slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
-        if state.mobs.obj_type(slot) == int(MazeObjIds.EXIT)
-    ][:_MAX_EXIT_SLOTS]
-
-    state.exit_slots = slots
-    # exit_close_id carries over: the ROM never clears it (its one reference is
-    # 0x5288A's pointer load). exit_open_id keeps its old value through the pick,
-    # too: only 0x43B9A clears it, on a level whose exits stay put.
-    state.exit_anim_frame = 0
-    if state.mazenum_current >= 0x73:
-        return              # 0x43AEC: a secret maze branches to 0x43C20, past the exit pick
-
-    maze_pick_one_exit(state)                             # 0x43B62-0x43B76
-
-    if state.level_flags_3 & _LFLAG3_EXIT_MOVES:
-        state.exit_move_timer = _EXIT_MOVE_TIMER_RELOAD   # 0x43B90
-    else:
-        state.exit_open_id = 0                            # 0x43B9A
-
-
-# ROM: part game:0x43D8C,game:0x438AE | Only scanner mode zero, plus its caller's ExitMoves/Exit1of gate; food-removal and player-start modes are in maze.py.
-def maze_pick_one_exit(state: GameState) -> None:
-    """0x43D8C called with 0 -- pick the one real exit out of the level's exits.
-
-    Gated at 0x43B62-0x43B72 on ExitMoves or Exit1of (LFLAG longword bits 14-15),
-    so an ordinary maze keeps every exit it decoded. When it does run it counts
-    the exit tiles (0x43DA6-0x43DD8) and then:
-
-      * **no exits** -- nothing to do (0x43DFE);
-      * **exactly one exit** -- clear the ExitMoves flag (0x43ED4-0x43EE8), which
-        is why a single-exit maze can never have a moving exit no matter what its
-        header says, and why ``exit_open_id`` is left alone there;
-      * **more than one** -- ``getrandom(count)`` picks the real one, whose slot
-        becomes ``exit_open_id`` (0x43E28-0x43E8C). Every other exit is either
-        marked as a decoy, when the FakeExit flag (LFLAG4 bit 6) is set -- the
-        ROM ORs 0x10 into its hpos word at 0x43EAC and the exit-collision path
-        reads it back -- or removed outright (``mob_remove`` at 0x43EBC), which
-        is the Exit1of behaviour.
-    """
-    if not state.level_flags_3 & _LFLAG3_EXIT_PICK_MASK:  # 0x43B6A
-        return
-
-    # The scanner walks the records (0x43DA6-0x43DD8), not exit_slot_list, whose 32
-    # entries maze 52's 201 exits overflow.
-    exits = [
-        slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
-        if state.mobs.obj_type(slot) == int(MazeObjIds.EXIT)
-    ]
-    count = len(exits)
-    if count == 0:                                        # 0x43DFA-0x43DFE
-        return
-    if count == 1:                                        # 0x43ED4-0x43EE8
-        state.level_flags_3 &= ~_LFLAG3_EXIT_MOVES
-        return
-
-    chosen = state.getrandom(count)                       # 0x43E2E
-    state.exit_open_id = exits[chosen]                    # 0x43E8C
-    fake_exits = state.level_flags_4 & _LFLAG4_EXIT_FAKE  # 0x43E98
-    for index, slot in enumerate(exits):
-        if index == chosen:
-            continue
-        if fake_exits:
-            state.mobs.hpos[slot] |= _EXIT_FAKE_MARK      # 0x43EAC
-        else:
-            from ..playfield import pf_replace
-            pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))   # 0x43EBC: a marker keeps its H and V
-
 
 # ROM: direct game:0x52B06 | Zero-based exit-table search returning table length on a miss.
 def exit_get_id(state: GameState, slot: int) -> int:
@@ -257,7 +162,7 @@ def main_exit_move(state: GameState) -> None:
     if not state.exit_open_id:                  # 0x52890
         return
     if state.exit_move_timer > 0 and not (
-        state.level_flags_3 & _LFLAG3_EXIT_MOVES and state.level_players_active
+        state.level_flags_3 & LFLAG3_EXIT_MOVES and state.level_players_active
     ):
         return                                  # 0x5289A-0x528B6
 
@@ -294,7 +199,7 @@ def _exit_move_animate(state: GameState) -> None:
         return
 
     if state.exit_move_timer <= _EXIT_ANIM_SETTLE:        # 0x52A6E
-        state.exit_move_timer = _EXIT_MOVE_TIMER_RELOAD   # 0x52A74
+        state.exit_move_timer = EXIT_MOVE_TIMER_RELOAD   # 0x52A74
         state.exit_anim_frame = 0                         # settled stamp 0x5C8A0
         write_tile_descriptor(state, state.exit_open_id, EXIT_SETTLED_DESC)
         if state.exit_close_id:
@@ -305,7 +210,7 @@ def _exit_move_animate(state: GameState) -> None:
         return
 
     state.exit_anim_frame = (-state.exit_move_timer) >> 2  # 0x52AAC-0x52AB4
-    floorpattern = int(getattr(state.maze, "floorpattern", 0) or 0)
+    floorpattern = state.playfield_floorpattern
     write_tile_descriptor(
         state, state.exit_open_id,
         exit_descriptor(floorpattern, EXIT_ANIM_FRAMES + state.exit_anim_frame),
@@ -332,15 +237,9 @@ def _exit_relocate(state: GameState) -> None:
         index -= count
     new_slot = state.exit_slots[index]
     state.exit_open_id = new_slot               # 0x52908
-    data = getattr(state.maze, "data", None)
-    if data is not None and new_slot != old_slot:
-        old_row, old_col = unpack_slot(old_slot)
-        new_row, new_col = unpack_slot(new_slot)
-        data[(old_col, old_row)] = int(MazeObjIds.TILE_FLOOR)
-        data[(new_col, new_row)] = int(MazeObjIds.EXIT)
-    floorpattern = int(getattr(state.maze, "floorpattern", 0) or 0)
+    floorpattern = state.playfield_floorpattern
     if new_slot == old_slot:
-        # Single-exit maze: the stride wraps straight back. maze_pick_one_exit
+        # Single-exit maze: the stride wraps straight back. maze_scan_objects
         # clears the ExitMoves flag in that case (0x43EDE) so the ROM never gets
         # here; guarded because nothing has actually moved.
         write_tile_descriptor(state, new_slot, exit_descriptor(floorpattern, EXIT_ANIM_FRAMES))

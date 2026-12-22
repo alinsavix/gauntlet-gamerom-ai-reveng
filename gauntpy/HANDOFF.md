@@ -39,7 +39,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-309) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-310) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -57,7 +57,7 @@ everything. `uv run python ...` uses the venv.
 **Windows** (the venv on Python 3.13; the system Python 3.12 has no pytest-xdist):
 
 ```powershell
-.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4519 tests
+.venv\Scripts\python -m pytest -q    # the suite, ~25 s, 4570 tests
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --affected    # what a change can reach
 $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # everything: 50 flights + 24 checks
 ```
@@ -65,7 +65,7 @@ $env:GEX_ROM_DIR = '../ROMs'; uv run python tools/check_all.py --flights 50   # 
 **macOS** (the venv on Python 3.12.13, which uv chose; Homebrew's `python3` has no project packages):
 
 ```bash
-.venv/bin/python -m pytest -q                # the suite, ~14 s, 4519 tests
+.venv/bin/python -m pytest -q                # the suite, ~14 s, 4570 tests
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --affected     # what a change can reach
 GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everything: 50 flights + 24 checks
 ```
@@ -171,6 +171,9 @@ GEX_ROM_DIR=../ROMs .venv/bin/python tools/check_all.py --flights 50    # everyt
   - `depth_list_tail` is 0x9049DE, the tail.
   - `moblist_remove` walks the band entries from the *raw slot* (the ROM's quirk), `mob_depth_remove` from the depth
     key. Remove a managed slot (below 0x20) the way the ROM does at that call site.
+- A level is built in the ROM's steps (S-310): `maze_select_bank` points `ptr_maze_data` at the record,
+  `maze_load_pickup_config` sets the level's flags, `maze_new_level_setup` decodes it into the MOB table and draws it.
+  There is no decoded copy of a maze: what stands in a cell is what its record says.
 - Randomness goes through `state.getrandom()` / `GameRandom`; the RNG stream must stay in step with the ROM's.
 - Video RAM (alpha, playfield, MOB, colour) is authoritative. The renderer only reads it.
 - A hero's record is type 0, as the ROM makes it, and the ROM knows a hero by the palette nibble of its H word.
@@ -188,10 +191,10 @@ What each comparison covers now:
   S-271, S-282, S-283). Both machines have screen captures, and `check_all.py` runs the check where they exist. The
   Mac and Windows both have all sixteen, with no differences on either (S-307).
 - **Every reachable ROM block** runs against the ROM, in a check, a flight or a test (S-280, S-281).
-- **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 87 differences are reviewed, and 77 calls go into
-  routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285).
+- **Calls.** `ROM_CALL_GRAPH.csv` holds 2,534 ROM references; 70 differences are reviewed, and 72 calls go into
+  routines the crosswalk records as unported (veneers, Slapstic commands, OS services) (S-268, S-273, S-285, S-310).
 - **RAM.** `rom_dataflow.py` compares what each routine reads, writes and tests (S-276, S-284).
-  `ROM_DATA_ACCESS.csv` holds 4,245 ROM accesses, and the 178 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
+  `ROM_DATA_ACCESS.csv` holds 4,245 ROM accesses, and the 173 differences are reviewed in `DATA_FLOW_REVIEW.csv`.
 - **Hero moves.** All 31,256 the suite makes end as the ROM's do: result word, cell and position (S-288).
 - **New seeds.** 10,000 seeds past the standing ones (10000-19999) were flown; thirty-six differed or stopped. Twenty-four, from
   nineteen causes, are fixed and fly clean (S-289 to S-300); 11647, 13746, 14336, 14631, 15233, 16283, 17606, 17821,
@@ -217,19 +220,18 @@ From `ISSUES.md`'s open issues and the last review:
    settings-change screen `eeprom_load_config` shows) stay out of the port by the owner's decision (S-278).
    Sound playback is deliberately out of scope.
 3. **Python-only structure still left** (S-275):
-   - 2 routines whose calls `rom_callgraph.py --order` finds in another order. Both run in the ROM's order; ISSUES
-     says why the tool still lists them (S-285).
+   - 3 routines whose calls `rom_callgraph.py --order` finds in another order. All run in the ROM's order; ISSUES
+     says why the tool still lists them (S-285, S-310).
 4. **Function bodies beyond calls and data.** The call graph and `--order` compare which calls happen and in what
    order; `rom_dataflow.py` compares which `ram_map` fields each routine reads, writes and tests (S-276, S-284),
    with a trace of check_all's flights for the pointers it cannot follow (`--trace`, about ten minutes; rerun it
    when a field is added to `ram_map`). Both analyse each root on its own and file shared code by the entry the game
    uses (S-278): regenerate the call graph first, since the data flow reads its references. The data
-   flow's 178 differences are reviewed, 50 of them reads (S-284, S-289, S-291, S-292, S-295, S-309); one, the EEPROM save timer's start
+   flow's 173 differences are reviewed (S-284, S-289, S-291, S-292, S-295, S-309, S-310); one, the EEPROM save timer's start
    (S-277), is kept on purpose (S-279). Not compared: RAM no field covers (the maze cells, the alpha screen),
    and the order of the branches inside a routine.
 5. **Known differences kept on purpose:**
    - the thief's row-31 table spill (a bug in the original game, which can lock it up: S-303, S-304);
-   - the Slapstic bank pointer `ptr_maze_data`;
    - late frames on crowded levels not modelled (rule 110), so the colour pulse runs a phase apart after long loads;
    - the EEPROM save timer starting at 0, so gauntpy's first save check comes on its first frame, not ten minutes
      after boot (S-277, S-279);

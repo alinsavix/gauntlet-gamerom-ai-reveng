@@ -33,7 +33,7 @@ def test_failed_rom_acquisition_leaves_all_state_unchanged(monkeypatch, reset):
     def unavailable(_number):
         raise maze.MazeError("deliberately unavailable test ROM")
 
-    monkeypatch.setattr(maze, "decode_maze", unavailable)
+    monkeypatch.setattr(maze, "find_maze", unavailable)
     if reset:
         assert maze.reset_and_load_level(state, 18, maze_number=17) is False
     else:
@@ -42,31 +42,25 @@ def test_failed_rom_acquisition_leaves_all_state_unchanged(monkeypatch, reset):
     assert state_dump_payload(state)["state"] == before
 
 
-@pytest.mark.parametrize("number,missing_delimiter", [(0, False), (115, False), (116, True)])
-def test_adapter_retains_the_final_maze_delimiter_exception(
-    monkeypatch, number, missing_delimiter,
-):
-    record = [1, 2, 3]
-    decoded = maze_rom.Maze()
-    calls = []
-    monkeypatch.setattr(maze_rom, "slapstic_read_maze", lambda index: record)
+def test_a_record_runs_to_the_end_of_its_bank(monkeypatch):
+    reads = []
 
-    def decompress(compressed, *, allow_missing_delimiter):
-        calls.append((compressed, allow_missing_delimiter))
-        return decoded
+    def read(address, count):
+        reads.append((address, count))
+        return bytes(count)
 
-    monkeypatch.setattr(maze_rom, "maze_decompress", decompress)
-    assert maze_rom.decode_maze(number) is decoded
-    assert calls == [(record, missing_delimiter)]
+    monkeypatch.setattr(maze_rom, "slapstic_read_bytes", read)
+    assert maze_rom.maze_record_read(maze_rom.MazeLocation(2, 0x39F00)) == bytes(0x100)
+    assert reads == [(0x38000 + 2 * 0x2000 + 0x1F00, 0x100)]
 
 
 def test_adapter_exposes_acquisition_errors_without_game_fallbacks(monkeypatch):
-    def unavailable(_number):
+    def unavailable(_address, _count):
         raise maze_rom.GexError("missing fixture")
 
-    monkeypatch.setattr(maze_rom, "slapstic_read_maze", unavailable)
-    with pytest.raises(maze.MazeError, match="could not decode maze 7") as error:
-        maze_rom.decode_maze(7)
+    monkeypatch.setattr(maze_rom, "slapstic_read_bytes", unavailable)
+    with pytest.raises(maze.MazeError, match="could not find maze 7") as error:
+        maze_rom.find_maze(7)
     assert isinstance(error.value.__cause__, maze_rom.GexError)
 
 
@@ -84,10 +78,10 @@ def test_rom_free_attract_requests_scenery_without_pretending_it_loaded(
         requests.append(number)
         raise maze.MazeError("deliberately unavailable test ROM")
 
-    monkeypatch.setattr(maze, "decode_maze", unavailable)
+    monkeypatch.setattr(maze, "find_maze", unavailable)
     state = GameState(levelnum_current=42, mazenum_current=77)
     start_attract_screen(state, mode)
     assert requests == [requested_maze]
     assert state.levelnum_current == 1
-    assert state.mazenum_current == 0
-    assert state.maze is None
+    assert state.mazenum_current == (0 if mode == GameMode.DEMO else 103)   # 0x4A134
+    assert state.ptr_maze_data is None

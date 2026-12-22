@@ -223,7 +223,7 @@ def _level_page_rows(state: GameState) -> tuple[tuple[str, str], ...]:
         for slot in range(32, len(state.mobs.picture))
         if state.mobs.picture[slot]
     )
-    maze_trick = int(getattr(state.maze, "secret", 0) or 0)
+    maze_trick = state.ptr_maze_data[0] if state.ptr_maze_data else 0
     if state.game_mode == int(GameMode.TREAS_EXIT):
         secret_trick = "n/a during transition"
     elif state.mazenum_current >= 104:

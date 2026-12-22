@@ -1004,7 +1004,7 @@ class TestPlacedHeroPicture:
         player.status = PlayerStatus.REMOVED
         player.mob_slot = 0
         state.player_fighting_dir[1] = 6
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
         state.mobs.create(60, tile=0, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.PLAYERSTART))
         player_lifecycle.player_join(state, 1)
@@ -1234,7 +1234,7 @@ class TestPlayerJoin:
     def test_join_without_maze_does_nothing(self):
         """player_join with maze=None leaves status REMOVED (§4.4)."""
         state = _active_state()
-        assert state.maze is None
+        assert state.ptr_maze_data is None
         player_lifecycle.player_join(state, 0)
         assert state.players[0].status == int(PlayerStatus.REMOVED)
 
@@ -1242,7 +1242,7 @@ class TestPlayerJoin:
         """player_join sets status ALIVE_HERE when a spawn tile exists (§4.4)."""
         state = _active_state()
         # Provide a dummy maze object so player_start_inner doesn't bail early.
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
         # Put a PLAYERSTART in the mob table.
         state.mobs.create(50, tile=0, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.PLAYERSTART))
@@ -1937,18 +1937,13 @@ class TestMazeConvertWallsToExits:
         assert state.mobs.picture[101] == gm.TILE_MARKER_PICTURE
         assert not state.mobs.is_linked(101)
 
-    def test_conversion_updates_the_rendered_descriptor(self):
-        from types import SimpleNamespace
-
+    def test_a_converted_wall_becomes_an_exit(self):
         state = _active_state()
         slot = (8 << 5) | 9
-        state.maze = SimpleNamespace(data={
-            (9, 8): int(MazeObjIds.WALL_REGULAR),
-        })
         self._wall(state, slot, int(MazeObjIds.WALL_REGULAR))
 
         assert player_items.maze_convert_walls_to_exits(state) == 1
-        assert state.maze.data[(9, 8)] == int(MazeObjIds.EXIT)
+        assert state.mobs.obj_type(slot) == int(MazeObjIds.EXIT)
 
     def test_forcefield_hubs_survive(self):
         """0x5E844 excludes object type 0x3F."""
@@ -2401,7 +2396,7 @@ class TestDeathAnimationSeed:
 
     def test_player_start_inner_clears_the_death_damage_counter(self):
         state = _active_state()
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
         state.mobs.create(60, tile=0, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.PLAYERSTART))
         p = state.players[0]
@@ -2430,7 +2425,7 @@ class TestDeathAnimationSeed:
 
     def test_player_start_records_the_victim_index_for_shot_damage(self):
         state = _active_state()
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
         slots = [60, 61, 62, 63]
         for slot in slots:
             state.mobs.create(
@@ -3116,7 +3111,7 @@ class TestTreasureAttribution:
             (int(PlayerStatus.SELECTING), int(GameMode.LEGEND), 0),
         ):
             state = _active_state()
-            state.maze = object()
+            state.ptr_maze_data = bytes(11)
             state.game_mode = mode
             state.mobs.create(90, tile=0, hpos=0, vpos=0,
                               obj_type=int(MazeObjIds.PLAYERSTART))
@@ -3127,7 +3122,7 @@ class TestTreasureAttribution:
     def test_spawning_clears_the_previous_levels_credit(self):
         """0x48E86: player_start_inner's per-player init zeroes the count."""
         state = _active_state()
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
         state.mobs.create(90, tile=0, hpos=0, vpos=0,
                           obj_type=int(MazeObjIds.PLAYERSTART))
         state.player_treascount[0] = 7

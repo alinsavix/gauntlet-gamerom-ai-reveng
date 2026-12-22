@@ -383,7 +383,7 @@ def test_synthetic_build_uses_modeled_maze_mob_and_playfield_memory():
 
     assert state.players[0].active
     assert state.players[0].mob_slot
-    assert state.maze is not None
+    assert state.ptr_maze_data is not None
     assert any(state.playfield_ram)
     assert state.levelnum_current == 16
     assert state.mazenum_current == 15

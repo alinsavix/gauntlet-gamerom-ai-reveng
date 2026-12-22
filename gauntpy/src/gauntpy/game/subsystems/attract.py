@@ -369,16 +369,6 @@ def draw_legend_monsters_page(state: GameState) -> None:
         array[slot] = (array[slot] + delta) & 0xFFFF
 
 
-# ROM: part game:0x438AE | The secret-objective block of maze_new_level_setup, which every attract maze load runs too.
-def _attract_level_setup(state: GameState) -> None:
-    """0x43916-0x4395C for an attract maze: the legend (0x4CD60), the high scores (0x4A146) and the
-    demo (0x44A06) load theirs through 0x438AE, as a game level does, so a trick left from the last
-    game is cleared and the attract maze's own header byte is taken."""
-    from .secret_rooms import secret_new_level_setup
-
-    secret_new_level_setup(state)
-
-
 # ROM: direct game:0x4CD1C | The legend maze, the opaque curtain, the page's palette and the page itself.
 def load_legend_page(state: GameState) -> None:
     """Port load_legend_page 0x4CD1C for page ``attract_legend``."""
@@ -389,12 +379,12 @@ def load_legend_page(state: GameState) -> None:
 
     for row in range(30):                                            # 0x4CD3C-0x4CD5E: the curtain,
         fill_alpha_words(state, row * 64, 29, 0x8000)                # an inline loop, not a call
-    if maze.reset_and_load_level(                                    # 0x4CD28-0x4CD36, 0x4CD60
-        state, state.levelnum_current, maze_number=_LEGEND_MAZE,
-    ):
-        _attract_level_setup(state)
-    if page == 1 and state.maze is not None:                         # 0x4CD66-0x4CD88
-        maze.initialize_maze_color_ram(state, state.maze, floorcolor=7)
+    state.mazenum_current = _LEGEND_MAZE
+    if maze.maze_select_bank(state, _LEGEND_MAZE):                   # 0x4CD28-0x4CD36
+        maze.maze_new_level_setup(state)                             # 0x4CD60
+        if page == 1:                                                # 0x4CD66
+            state.playfield_floorcolor = 7                           # 0x4CD6C
+        maze.initialize_maze_color_ram(state)                        # 0x4CD88
     if page == 0:                                                    # 0x4CD8E
         draw_legend_overview_page(state)
     elif page == 2:                                                  # 0x4CD9C
@@ -691,15 +681,8 @@ def start_attract_screen(state: GameState, mode: int) -> None:
         else:
             state.title_intro_state = (state.title_intro_state - 1) & 0xFFFF
     elif mode == int(GameMode.SCORES):                # 0x44502
-        from .. import maze
         from .score import attract_highscores
 
-        if maze.reset_and_load_level(                        # 0x4A140, 0x4A146
-            state, state.levelnum_current, maze_number=_LEGEND_MAZE,
-        ):
-            _attract_level_setup(state)
-        state.scroll_x = 9
-        state.scroll_y = 5
         attract_highscores(state)              # attract_highscores 0x4450C
     elif mode == int(GameMode.DEMO):                  # 0x44514
         attract_demo_init(state)
@@ -753,12 +736,10 @@ def attract_demo_init(state: GameState) -> None:
     elf.character = _DEMO_ELF_CLASS                # 0x44A26; player_join credits it (0x48A6A)
 
     # Load the demo maze and place the Elf, so the recorded inputs have a world
-    # to move through. Guarded so a ROM-less environment still sets up the demo
-    # state (it just has no maze). maze.reset_and_load_level resets the MOB table.
-    if maze.reset_and_load_level(state, state.levelnum_current, maze_number=_DEMO_MAZE):
-        _attract_level_setup(state)                     # 0x44A06
-        # 0x449FC selects the demo's maze by bank alone: 0x904000 stays at attract's (0x44462).
-        state.mazenum_current = _ATTRACT_MAZE
+    # to move through. Without the ROMs the demo's state is still set up, with no maze.
+    # Only the bank selects the demo's maze: 0x904000 stays at attract's (0x44462).
+    if maze.maze_select_bank(state, _DEMO_MAZE):         # 0x449FC
+        maze.load_selected_level(state)                  # 0x44A06
         player_join(state, _DEMO_ACTIVE_PLAYER)          # 0x44A32
     demo_playback_start(state, _DEMO_ACTIVE_PLAYER)      # 0x44A38-0x44A70
 

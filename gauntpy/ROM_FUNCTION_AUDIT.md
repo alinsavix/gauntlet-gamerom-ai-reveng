@@ -24,9 +24,9 @@ set.
 
 | Classification | Entries |
 |---|---:|
-| Complete Python equivalent, including merged helpers | 273 |
+| Complete Python equivalent, including merged helpers | 277 |
 | Partial Python equivalent | 0 |
-| Intentionally omitted platform/ABI/dead entry | 49 |
+| Intentionally omitted platform/ABI/dead entry | 45 |
 | Missing game behavior | 0 |
 | **Total** | **322** |
 
@@ -91,20 +91,21 @@ These entries do not represent missing live game logic in the Python model.
 | Kind | Count | ROM entries |
 |---|---:|---|
 | Hardware veneers, traps, and reset setup | 17 | `0x40000 game_start_veneer`<br>`0x40006 game_vblank_veneer`<br>`0x4000C game_irq1_watchdog_trap`<br>`0x40012 game_irq3_watchdog_trap`<br>`0x40018 game_irq2_watchdog_trap`<br>`0x4001E game_irq6_sound_veneer`<br>`0x40024 game_exception_veneer`<br>`0x40030 game_playfield_init_veneer`<br>`0x40048 game_options_veneer`<br>`0x40054 game_rom_verify_veneer`<br>`0x400DE scroll_to_slot_veneer`<br>`0x400E4 init_display_veneer`<br>`0x400EA maze_setup_veneer`<br>`0x400F0 pf_replace_veneer`<br>`0x400F6 mob_clear_veneer`<br>`0x40140 game_exception_abort`<br>`0x4014C game_start` |
-| Slapstic paging/verification | 11 | `0x40CC4 maze_select_alt_bank`<br>`0x40CF2 maze_init`<br>`0x40D24 maze_select_bank`<br>`0x40D4E maze_select_bank_special`<br>`0x43826 slapstic_cmd_bitwise`<br>`0x56E58 slapstic_cmd_bank0`<br>`0x56E6E slapstic_cmd_bank3`<br>`0x56E84 slapstic_cmd_bankX`<br>`0x56E90 slapstic_cmd_maze_init`<br>`0x56E98 slapstic_cmd_bankX_special`<br>`0x56EAA slapstic_verify` |
+| Slapstic paging/verification | 7 | `0x43826 slapstic_cmd_bitwise`<br>`0x56E58 slapstic_cmd_bank0`<br>`0x56E6E slapstic_cmd_bank3`<br>`0x56E84 slapstic_cmd_bankX`<br>`0x56E90 slapstic_cmd_maze_init`<br>`0x56E98 slapstic_cmd_bankX_special`<br>`0x56EAA slapstic_verify` |
 | ABI-only register/stack entry variants | 12 | `0x41C30 player_try_move_core`<br>`0x42598 mob_collision_test_preserve_d1_a`<br>`0x425B4 mob_collision_test_preserve_d1_b`<br>`0x5DE44 moblist_remove_and_clear_regs`<br>`0x5DED4 moblist_unlink_regs`<br>`0x5E542 pf_stamp_update_regs`<br>`0x5E5D2 tile_near_screen_d4`<br>`0x5EA26 pf_isblankfloor_stack`<br>`0x5EAC2 pf_wall_draw_stack`<br>`0x5F598 refresh_tile_visual_stack`<br>`0x5F772 pf_isdoor_stack`<br>`0x5FC56 pf_isff_d0` |
 | Unreferenced duplicate/legacy bodies | 3 | `0x5554E name_entry_step_char_copy`<br>`0x555C4 name_entry_draw_char_copy`<br>`0x5F644 refresh_tile_visual_legacy` |
 | Operator/no-op hooks | 2 | `0x449CC attract_noop_hook`<br>`0x5317C game_options_display` |
 | C-runtime primitives | 4 | `0x45BE8 string_length`<br>`0x5FD58 memclear`<br>`0x5FD64 memclear_core`<br>`0x5FD6A copy_longwords` |
 
-The Slapstic rows are platform boundaries because gauntpy obtains decoded maze
-records through gex rather than emulating the bank-switch device. The ABI rows
+The Slapstic rows are platform boundaries because gauntpy reads a maze record by
+its bank number rather than emulating the bank-switch device; the four routines
+that find a maze and select its bank are one function, `maze_select_bank` (S-310). The ABI rows
 share behavior with a separately ported Python body.
 
 ## Complete set
 
-The **complete set is the 273 entries in the source inventory after subtracting
-the 49 addresses in the intentionally omitted table
+The **complete set is the 277 entries in the source inventory after subtracting
+the 45 addresses in the intentionally omitted table
 above**. This definition is machine-checked by
 `tests/test_rom_function_audit.py`, so every inventory entry belongs to exactly
 one category and additions cannot silently inherit “complete” status.

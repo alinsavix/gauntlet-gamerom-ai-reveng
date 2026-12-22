@@ -143,7 +143,7 @@ def test_resume_reconstructs_runtime_without_any_game_initialization(monkeypatch
     for module, name in (
         (boot, "one_time_init"),
         (maze, "load_level"),
-        (maze, "initialize_playfield_ram"),
+        (maze, "maze_new_level_setup"),
         (display, "init_alpha_color_ram"),
         (startup, "build_state"),
         (startup, "spawn_player"),

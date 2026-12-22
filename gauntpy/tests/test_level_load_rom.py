@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from gauntpy.game.maze import reset_and_load_level  # noqa: E402
 from gauntpy.game.constants import GameMode, MazeObjIds
 from gauntpy.game.playfield import pf_replace
 from gauntpy.game.state import GameState
@@ -69,7 +70,7 @@ def test_only_a_level_with_cyclic_walls_writes_the_cyclic_wall_codes(maze):
     rom_state.cyclic_wall_assignments = list(old)
     machine = level_load_check.rom_load(rom_state, maze)
     assert machine.halted
-    assert level_load_check.python_load(state, maze)
+    assert reset_and_load_level(state, 7, maze_number=maze)
     found = level_load_check.differences(machine, state)
     assert not found, {kind: rows[:3] for kind, rows in found.items()}
     codes = list(machine.cpu.mem_read(0x910600, 256))
@@ -208,7 +209,7 @@ def test_the_info_panel_is_the_roms_for_any_party():
 def _loaded(maze: int, level: int = 7, seed: int = 0x1234):
     machine = level_load_check.rom_load(level_load_check.new_state(level, seed), maze)
     state = level_load_check.new_state(level, seed)
-    assert level_load_check.python_load(state, maze)
+    assert reset_and_load_level(state, level, maze_number=maze)
     return machine, state
 
 

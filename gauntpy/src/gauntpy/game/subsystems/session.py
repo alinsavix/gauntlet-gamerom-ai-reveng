@@ -99,9 +99,8 @@ def start_attract_to_game(state: GameState) -> None:
 
     Sets NORMAL and starts a fresh game: score reset and **level 1 (maze 0)
     loaded**, so a player who then commits a character (``main_start_game`` ->
-    ``player_start_inner``, I-08) spawns into a real maze. Guarded via
-    ``reset_and_load_level`` so a ROM-less environment still makes the mode
-    transition (it just has no maze to spawn into).
+    ``player_start_inner``, I-08) spawns into a real maze. Without the ROMs no
+    maze is selected, and only the mode changes.
 
     ``player_resetall`` (0x4341E) runs here only when the cabinet is leaving
     **DEMO** (0x4424A-0x44254): every other attract screen already reset the
@@ -116,10 +115,14 @@ def start_attract_to_game(state: GameState) -> None:
     is parked on its 0xFFFF disabled sentinel at 0x4436C so ``main_attract``
     stops running until a screen loads a timer again.
     """
+    from .. import maze
+    from .level_transitions import show_level_start_screen
     from .player_lifecycle import player_resetall
-    from .score import main_msgbox_countdown
+    from .score import main_msgbox_countdown, maze_hide
     from .sound import sound_play
 
+    state.mazenum_current = 0                             # 0x4420E
+    maze.maze_select_bank(state, state.mazenum_current)   # 0x4421A
     # 0x44220-0x44232: a box still up (a demo tip, say) is retired at once, or
     # its timer would hold the new game's gameplay band still.
     if 0 < state.dialog_timer < 0x8000:
@@ -132,28 +135,20 @@ def start_attract_to_game(state: GameState) -> None:
     sound_play(state, 0x3C)             # 0x4425A theme fade-out
     state.game_mode = GameMode.NORMAL   # 0x44266
     state.levelnum_current = 1          # 0x4426C
-    state.mazenum_current = 0           # 0x4420E
     state.thief_item_carried = 0x7D30   # 0x44274-0x44280
     state.thief_item_nextlevel = 0x7D30
     state.mugger_item_carried = 0       # 0x44286-0x4428E
     state.mugger_item_nextlevel = 0
     sound_play(state, 0x02)             # 0x4429A session-start sting
-    from .level_transitions import show_level_start_screen
-    from .score import maze_hide
-
     maze_hide(state)                    # 0x442A6
     show_level_start_screen(state)      # 0x442AC
+    maze.load_selected_level(state)     # 0x442B2
     state.global_delay_timer = 0               # 0x44366 global_delay_timer
     # The treasure timer (0x9049E8) is not cleared here: a game that ended in a
     # treasure room leaves its count for the next room to reload.
     state.welcome_elapsed_frames = 0       # fresh session setup, 0x48692
     state.attract_timer = 0xFFFF        # 0x4436C: the attract machine stands down
     state.secret_need_hint = 0          # 0x44374: a dragon killed last game hints no more
-    from .. import maze
-    if maze.reset_and_load_level(state, 1):   # level 1 = maze 0 (I-08 spawn target), exits scanned
-        from .secret_rooms import secret_new_level_setup
-
-        secret_new_level_setup(state)         # 0x43916-0x4395C
     _write_character_select_alpha(state)      # 0x442BC-0x44346
 
 
@@ -382,7 +377,7 @@ def _enter_the_level(state: GameState, player_index: int) -> None:
         player_join_finalize(state, player_index)
         return
     placed = player_start_inner(state, player_index)
-    if placed != -1 and state.maze is None:
+    if placed != -1 and state.ptr_maze_data is None:
         state.level_players_active += 1
         placed = -1
     if placed == -1:
@@ -392,14 +387,13 @@ def _enter_the_level(state: GameState, player_index: int) -> None:
 # ROM: part game:0x4800C | The reload both first-hero arms share: 0x4853C-0x48576 and 0x4861E-0x48656.
 def _reload_the_level(state: GameState) -> None:
     from .. import maze
-    from .secret_rooms import secret_new_level_setup
 
+    maze.maze_select_bank(state, state.mazenum_current)      # 0x48518, 0x48618
     if state.level_next_potion == 3:
         state.level_next_potion = 0
-    if maze.reset_and_load_level(
-        state, state.levelnum_current, maze_number=state.mazenum_current,
-    ):
-        secret_new_level_setup(state)                  # 0x43916-0x4395C
+    if state.ptr_maze_data is not None:
+        maze.maze_load_pickup_config(state, state.ptr_maze_data)   # 0x48556, 0x48636
+    maze.load_selected_level(state)
 
 
 # ROM: part game:0x4800C | The first hero of a level with the reload: a continue (0x48512-0x4859C) or free play (0x48612-0x48692).

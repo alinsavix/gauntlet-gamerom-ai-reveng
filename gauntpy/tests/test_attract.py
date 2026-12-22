@@ -315,7 +315,7 @@ class TestStartAttractScreen:
         start_attract_screen(state, int(GameMode.LEGEND))
 
         assert state.mazenum_current == 103
-        assert state.maze is not None
+        assert state.ptr_maze_data is not None
 
     def test_title_builds_its_fixed_playfield_and_mob_display(self):
         from gauntpy.game.playfield_vram import playfield_index
@@ -389,7 +389,7 @@ class TestDemoInit:
         state = GameState()
         start_attract_screen(state, int(GameMode.DEMO))
         assert state.game_mode == int(GameMode.DEMO)
-        assert state.maze is not None
+        assert state.ptr_maze_data is not None
         assert state.mazenum_current == 0, "0x449FC selects maze 102 by bank alone"
         assert state.frame_counter == 0
 
@@ -418,7 +418,7 @@ class TestDemoInit:
         the scripted Elf (player 2) is dropped in at its PLAYERSTART."""
         state = GameState()
         start_attract_screen(state, int(GameMode.DEMO))
-        assert state.maze is not None
+        assert state.ptr_maze_data is not None
         # The maze populated the MOB table (walls/monsters/items).
         assert len(state.mobs) > 0
         elf = state.players[1]

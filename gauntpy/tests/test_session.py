@@ -401,7 +401,7 @@ def test_main_start_game_first_warrior_sets_spawn_bonus_not_multiplier():
     """0x48EF6 writes table[Warrior] to the monster spawn bonus byte."""
     state = GameState()
     state.game_mode = GameMode.NORMAL
-    state.maze = object()
+    state.ptr_maze_data = bytes(11)
     state.maze_player_start_slot = 0x120
     state.attract_timer = 0xFFFF
     state.players[0].status = PlayerStatus.SELECTING
@@ -419,7 +419,7 @@ def test_main_start_game_first_warrior_sets_spawn_bonus_not_multiplier():
 def test_main_start_game_first_wizard_sets_spawn_bonus_not_multiplier():
     state = GameState()
     state.game_mode = GameMode.NORMAL
-    state.maze = object()
+    state.ptr_maze_data = bytes(11)
     state.maze_player_start_slot = 0x120
     state.attract_timer = 0xFFFF
     state.players[0].status = PlayerStatus.SELECTING
@@ -437,7 +437,7 @@ def test_main_start_game_first_wizard_sets_spawn_bonus_not_multiplier():
 def test_main_start_game_later_join_clears_spawn_bonus_not_multiplier():
     state = GameState()
     state.game_mode = GameMode.NORMAL
-    state.maze = object()
+    state.ptr_maze_data = bytes(11)
     state.mobs.create(
         0x120, tile=1, hpos=0, vpos=0,
         obj_type=int(MazeObjIds.PLAYERSTART),

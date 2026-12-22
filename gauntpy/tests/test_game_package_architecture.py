@@ -11,7 +11,7 @@ import pytest
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "gauntpy"
 CORE_MODULES = (
     "alpha_memory", "constants", "coords", "eeprom_device", "mainloop", "maze",
-    "maze_data", "mob", "playfield", "playfield_vram", "rng", "romtext", "state",
+    "mob", "playfield", "playfield_vram", "rng", "romtext", "state",
 )
 COMPATIBILITY_EXPORTS = {
     "players": set("""

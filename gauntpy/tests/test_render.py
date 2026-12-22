@@ -1207,7 +1207,7 @@ class TestPanelGeometryMatchesTheRom:
 
 
 # ---------------------------------------------------------------------------
-# Compositor smoke test (ROM-free: no state.maze, so the playfield layer is
+# Compositor smoke test (ROM-free: no maze selected, so the playfield layer is
 # a no-op, and mobs come from _FakeAssets)
 # ---------------------------------------------------------------------------
 
@@ -1659,8 +1659,7 @@ class TestPlayfieldEdgeRule:
         )
 
     def test_the_renderer_leaves_the_maze_alone(self):
-        """Nothing may write phantom cells back -- maze.place_decoded_objects
-        iterates the same dict."""
+        """Nothing may write phantom cells back into the decoded maze."""
         maze = self._maze({(3, 4): int(MazeObjIds.WALL_REGULAR)})
         before = dict(maze.data)
         from gex.adjacency import checkwalladj8, ff_make_map

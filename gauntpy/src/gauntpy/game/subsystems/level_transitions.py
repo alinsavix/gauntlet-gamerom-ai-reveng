@@ -9,7 +9,7 @@ from ..state import GameState
 from .display import alpha_word, fill_alpha_rect, write_alpha_decimal, write_alpha_large_text, write_alpha_text
 from .sound import sound_play, sound_speech_play
 from .level_data import (
-    _LFLAG3_EXIT_MOVES as _LFLAG3_EXIT_MOVES,
+    LFLAG3_EXIT_MOVES as LFLAG3_EXIT_MOVES,
     _SECRET_MAZE_FIRST as _SECRET_MAZE_FIRST,
     _TREASURE_MAZE_FIRST as _TREASURE_MAZE_FIRST,
 )
@@ -75,7 +75,7 @@ def _write_level_splash_details(state: GameState) -> None:
             sound_speech_play(state, 0xCD)
             speech_used = True
 
-    if state.level_flags_3 & _LFLAG3_EXIT_MOVES:
+    if state.level_flags_3 & LFLAG3_EXIT_MOVES:
         _write_level_flag_hint(state, "exit_moves")
         if not speech_used and state.getrandom(4) == 0:
             sound_speech_play(state, 0xCE)
@@ -278,7 +278,7 @@ def player_exit_sequence(state: GameState, player_index: int,
         state.treasure_timer = 0
 
     sound_play(state, 0x0E + (player_index & 3))    # 0x52EAE, from the table at 0x5B788
-    state.level_flags_3 &= ~_LFLAG3_EXIT_MOVES     # 0x52EB4 clears LFLAG bit 14
+    state.level_flags_3 &= ~LFLAG3_EXIT_MOVES     # 0x52EB4 clears LFLAG bit 14
 
 
 # ROM: part game:0x4A53A | End-of-level availability/potion/treasure countdown tail at 0x4A748-0x4A788, with a Python boolean continuation result and historical-state guard.
@@ -341,9 +341,10 @@ def show_level_start_screen(state: GameState) -> None:
     next (``compute_next_level`` skips its computation from a bonus room).
 
     The level-6 seed of ``level_next_treasure`` belongs to
-    ``maze_new_level_setup`` (0x438E4-0x438FC), so ``_setup_decoded_level`` does it,
+    ``maze_new_level_setup`` (0x438E4-0x438FC), so the level setup does it,
     after the mirror draw at the end of this routine.
     """
+    from ..maze import maze_load_pickup_config, maze_select_bank
     from .level_state import in_bonus_room, in_secret_room, player_activecount
     from .secret_rooms import (
         _enter_secret_room as _enter_secret_room,
@@ -355,6 +356,7 @@ def show_level_start_screen(state: GameState) -> None:
         if not entered_secret and state.level_next_treasure == 0:   # 0x44E92
             state.level_next_treasure = state.getrandom(3) + 3   # 0x44E9C-0x44EAC
             state.mazenum_current = state.treas_mazerand_num     # 0x44EB2-0x44EB8
+            maze_select_bank(state, state.mazenum_current)       # 0x44EC4
 
             state.treas_mazerand_num += state.treas_mazerand_adder + 1   # 0x44ECA
             if state.treas_mazerand_num > _TREASURE_MAZE_LAST:           # 0x44ED8
@@ -392,9 +394,8 @@ def show_level_start_screen(state: GameState) -> None:
             state, 4, 9, romtext.TEXT_LEVEL_SPLASH, 0x8000,
         )
         display_large_decimal_value(state, 16, 9, state.levelnum_current, 3, 0x8000)  # 0x4520C
-    from ..maze import load_start_screen_pickup_config
-
-    load_start_screen_pickup_config(state)           # 0x45216-0x4521C
+    if state.ptr_maze_data is not None:
+        maze_load_pickup_config(state, state.ptr_maze_data)   # 0x45216-0x4521C
     _write_level_splash_details(state)               # 0x45222
 
     # 0x45228-0x45260: normal/reduced-text/secret-room display holds.
@@ -414,23 +415,21 @@ def _finish_level_end(state: GameState, *, after_tally: bool = False) -> bool:
     players until the splash's shared UI timer expires. Returns whether the
     maze loaded; without the ROMs it cannot, and the countdown is not started.
     """
-    from .treasure_rooms import (
-        _exiting_or_here as _exiting_or_here,
-    )
+    from .. import maze
 
     # 0x481F2-0x4820A: the way out of a tally plays neither of the fanfares, and clears the
     # mode first, so the new maze is placed as normal play (the level-12 dragon rule, 0x45E6A).
     if after_tally:
         state.game_mode = GameMode.NORMAL            # 0x481F2
-    else:
+    maze.maze_select_bank(state, state.mazenum_current)   # 0x4810A, 0x481FE
+    if not after_tally:
         sound_play(state, 0x39)                      # 0x4812E-0x48134
     show_level_start_screen(state)                   # 0x4813A
     if state.mazenum_current < _TREASURE_MAZE_FIRST and not after_tally:
         sound_play(state, 0x42)                      # 0x48140-0x4814E
-    loaded = _load_next_level(
-        state, state.levelnum_current, _exiting_or_here(state),
-        spawn_players=False,
-    )
+    # player_treascount is not cleared here: player_start_inner clears each
+    # hero's own count as it spawns (0x48E86), so one who stays out keeps theirs.
+    loaded = maze.load_selected_level(state)         # 0x48156, 0x4820A
     if not loaded:
         state.global_delay_timer = 0
     return loaded
@@ -471,40 +470,6 @@ def update_monster_spawn_bonus_from_score_per_coin(state: GameState) -> None:
     ) & 0xFF                                                   # 0x48BA6
     if in_secret_room(state):
         state.secret_saved_keys = state.monster_spawn_probability_bonus
-
-
-# ROM: adapter game:0x4800C | Python acquisition/failure and optional-spawn bridge for the startup handoff; leaves the old maze on acquisition failure rather than representing a new ROM callable.
-def _load_next_level(
-    state: GameState, level: int, survivors: list[int], *,
-    spawn_players: bool = True,
-) -> bool:
-    """Swap in the committed maze and re-place ``survivors`` at its PLAYERSTARTs.
-
-    A secret room takes the other spawn path (main_start_game 0x48232 ->
-    0x482BC): only the winner goes in, and their inventory is stashed at the
-    door. Every load runs ``secret_new_level_setup`` as part of
-    ``maze_new_level_setup`` (0x438AE, from 0x48156 and 0x4820A), so the level's
-    trick and the winner slot are refreshed through the splash, not at the spawn.
-
-    Reloading needs the ROMs; if the maze cannot be decoded (no ROMs) the old
-    maze is left intact and only the level counters have moved.
-    """
-    from .. import maze                              # bridge module (imports gex)
-    # mazenum_current is already the maze to play -- the rotation's maze_next, or
-    # the bonus room show_level_start_screen substituted for it.
-    if not maze.reset_and_load_level(state, level, maze_number=state.mazenum_current):
-        return False                                  # no ROMs: nothing to respawn into
-
-    from .secret_rooms import secret_new_level_setup
-
-    secret_new_level_setup(state)                    # 0x43916-0x4395C, inside 0x438AE
-    # player_treascount is not cleared here: player_start_inner clears each
-    # hero's own count as it spawns (0x48E86), so one who stays out keeps theirs.
-    if not spawn_players:
-        return True
-
-    _spawn_level_players(state, survivors)
-    return True
 
 
 # ROM: part game:0x4800C | Post-splash survivor/secret spawn and common score/pickup/thief/speech tail; extracted objective setup is delegated rather than counted as another inlined body.

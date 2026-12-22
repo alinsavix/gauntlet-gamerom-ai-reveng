@@ -516,7 +516,7 @@ def _player_fight_collision(
             return 0
 
         if fight_power > state.getrandom(4):
-            from ..maze import placement_picture, set_cell_type
+            from ..maze import placement_picture
 
             # The floor under a generator is already drawn, so neither outcome
             # restamps the playfield or draws a floor variant.
@@ -526,7 +526,6 @@ def _player_fight_collision(
                 dragon_player_proximity(state, slot)           # 0x524F2
                 _fight_effect(state, slot, player_index)       # 0x52348
                 state.mobs.unlink_and_clear(slot)              # 0x52354
-                set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
                 state.player_fighting_dir[player_index] = 0
                 _fight_counts_as_activity(state)
                 return -1
@@ -535,7 +534,6 @@ def _player_fight_collision(
             new_type = obj_type - 1
             state.mobs.set_obj_type(slot, new_type)
             state.mobs.picture[slot] = placement_picture(state, new_type)
-            set_cell_type(state, slot, new_type)
             player_add_score_with_mult(state, player_index, 10)  # 0x52578
             _fight_counts_as_activity(state)
             return 1

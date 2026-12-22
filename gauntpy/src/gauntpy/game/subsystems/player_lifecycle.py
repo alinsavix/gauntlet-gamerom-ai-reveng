@@ -401,8 +401,8 @@ def player_start_inner(state: GameState, player_index: int) -> int:
     """0x48BEC -- find a spawn tile and turn it into the player MOB (§4.4).
 
     Returns -1 on success (a PLAYERSTART was found and claimed), 0 when no
-    usable spawn position exists. Without a loaded maze (``state.maze`` is
-    None) always returns 0.
+    usable spawn position exists. Without a loaded maze (``ptr_maze_data``
+    is None) always returns 0.
 
     The PLAYERSTART marker MOB *becomes* the hero: same slot, same cell, and
     ``maze.py`` already placed it with the hero base picture (0x1e0d). Its
@@ -419,7 +419,7 @@ def player_start_inner(state: GameState, player_index: int) -> int:
     empty cell next to a hero that is already in the maze, and that hero's
     ``mob_slot`` *is* its current cell, so the scan starts from the record.
     """
-    if state.maze is None:
+    if state.ptr_maze_data is None:
         return 0
 
     player = state.players[player_index]

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -30,7 +29,7 @@ def test_payload_contains_complete_modeled_memory_without_mutating_state():
     state.mobs.picture[42] = 0x1E0D
     state.mobs.hpos[42] = 0x222C
     state.players[0].health = 999
-    state.maze = SimpleNamespace(data={(3, 4): 2}, mazenum=16)
+    state.ptr_maze_data = bytes([5, 0xA0])
     before = (
         state.frame_counter,
         state.rng.seed,
@@ -52,13 +51,32 @@ def test_payload_contains_complete_modeled_memory_without_mutating_state():
     assert dumped["mobs"]["picture"][42] == 0x1E0D
     assert dumped["mobs"]["hpos"][42] == 0x222C
     assert dumped["players"][0]["health"] == 999
-    assert dumped["maze"]["data"] == [{"key": [3, 4], "value": 2}]
+    assert dumped["ptr_maze_data"] == {"encoding": "hex", "data": "05a0"}
+    assert game_state_from_payload(payload).ptr_maze_data == bytes([5, 0xA0])
     assert before == (
         state.frame_counter,
         state.rng.seed,
         tuple(state.mobs.picture),
         tuple(state.alpha_ram),
     )
+
+
+def test_a_dump_from_before_the_decoder_keeps_its_mazes_header():
+    """Older dumps hold the decoded maze (S-310): its header is what is still read."""
+    payload = state_dump_payload(GameState())
+    dumped = payload["state"]
+    for name in ("ptr_maze_data", "playfield_floorcolor", "playfield_wallcolor", "playfield_floorpattern"):
+        del dumped[name]
+    dumped["pickup_config_maze"] = -1
+    dumped["maze"] = {
+        "data": [{"key": [3, 4], "value": 2}], "secret": 13, "flags": 0x12345678,
+        "floorpattern": 4, "wallpattern": 6, "floorcolor": 7, "wallcolor": 9,
+    }
+
+    state = game_state_from_payload(payload)
+
+    assert state.ptr_maze_data[:7] == bytes([13, 0x12, 0x34, 0x56, 0x78, 0x46, 0x79])
+    assert (state.playfield_floorpattern, state.playfield_floorcolor, state.playfield_wallcolor) == (4, 7, 9)
 
 
 def test_dump_writes_parseable_unique_json_files(tmp_path):

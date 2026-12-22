@@ -546,9 +546,20 @@ def high_scores(state: GameState) -> list[list[tuple[int, str]]]:
     return state.high_scores
 
 
+#: The maze behind the high scores, which the legend uses too.
+_SCORES_MAZE = 0x67
+
+
 # ROM: direct game:0x4A124 | High-score attract-page drawing boundary; delegates number/string primitives.
 def attract_highscores(state: GameState) -> None:
-    """attract_highscores (0x4A124): populate its complete alpha page."""
+    """attract_highscores (0x4A124): its maze, and its complete alpha page."""
+    from .. import maze
+
+    state.mazenum_current = _SCORES_MAZE                          # 0x4A134
+    if maze.maze_select_bank(state, _SCORES_MAZE):                # 0x4A140
+        maze.load_selected_level(state)                           # 0x4A146-0x4A160
+    state.scroll_x = 9                                            # 0x4A166
+    state.scroll_y = 5                                            # 0x4A16E
     clear_alpha_visible(state)
     column, row = romtext.TEXT_SCORE_PER_COIN_POS
     write_alpha_large_text(state, column, row, romtext.TEXT_SCORE_PER_COIN, 0)

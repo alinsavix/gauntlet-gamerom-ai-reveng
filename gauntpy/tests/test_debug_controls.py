@@ -52,7 +52,7 @@ def test_enable_secret_room_arms_current_maze_through_level_setup():
     state = _active_state()
     state.levelnum_current = 20
     state.mazenum_current = 40
-    state.maze = _Maze(13)
+    state.ptr_maze_data = bytes([13])
     state.secret_possible_counter = 7
 
     assert debug_enable_secret_room(state)
@@ -69,7 +69,7 @@ def test_enabled_secret_trick_enters_room_only_after_exit_check_passes():
     state.levelnum_current = 20
     state.mazenum_current = 40
     state.level_next_treasure = 2
-    state.maze = _Maze(exits.TRICK_DIET)
+    state.ptr_maze_data = bytes([exits.TRICK_DIET])
 
     assert debug_enable_secret_room(state)
     assert state.secret_player == -1
@@ -84,7 +84,7 @@ def test_enabled_secret_trick_enters_room_only_after_exit_check_passes():
 
 def test_enable_secret_room_rejects_maze_without_current_objective():
     state = _active_state()
-    state.maze = _Maze(0)
+    state.ptr_maze_data = bytes([0])
     state.secret_possible_counter = 7
 
     assert not debug_enable_secret_room(state)
@@ -96,7 +96,7 @@ def test_enable_secret_room_applies_normal_solo_party_cancellation():
     state = _active_state()
     state.levelnum_current = 20
     state.mazenum_current = 40
-    state.maze = _Maze(15)
+    state.ptr_maze_data = bytes([15])
     state.secret_possible_counter = 7
 
     assert not debug_enable_secret_room(state)
@@ -162,7 +162,7 @@ def test_force_secret_room_rejects_before_secret_rooms_are_reachable():
 def test_secret_room_shortcuts_reject_bonus_rooms_and_inactive_players():
     state = _active_state()
     state.mazenum_current = 115
-    state.maze = _Maze(13)
+    state.ptr_maze_data = bytes([13])
     assert not debug_enable_secret_room(state)
     assert not debug_force_secret_room(state, 0)
 
@@ -183,7 +183,7 @@ def test_skip_level_uses_rotation_and_preserves_inventory():
     assert state.players[0].status == int(PlayerStatus.ALIVE_NEXT)
     assert state.players[0].keysnum == 2
     assert state.players[0].potionsnum == 3
-    assert state.players[0].mob_slot
+    assert state.players[0].mob_slot == 0          # 0x44B10: nobody is in the new maze yet
     assert state.global_delay_timer == 0xB4
     assert state.level_players_active == 0
     assert any(

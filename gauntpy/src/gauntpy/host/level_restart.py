@@ -55,7 +55,7 @@ class LevelRestart:
         # new MobTable is a finished setup; during a splash no hero is on the level.
         return (
             state.game_mode == int(GameMode.NORMAL)
-            and state.maze is not None
+            and state.ptr_maze_data is not None
             and state.level_players_active > 0
             and any(player.active and player.mob_slot for player in state.players)
         )

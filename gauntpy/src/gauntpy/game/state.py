@@ -16,7 +16,6 @@ from dataclasses import dataclass, field
 
 from .constants import Character, GameMode, PlayerStatus
 from .eeprom_device import EepromStorage, MemoryEepromStorage
-from .maze_data import MazeData
 from .mob import MobTable
 from .rng import GameRandom
 
@@ -169,14 +168,13 @@ class GameState:
     # credits at an exit (0x52C46), even when a moving exit landed on someone else.
     current_player: int = 0
     level_flags: int = 0            # 0x90491C, LFLAG1 byte
-    # The maze whose header flags the start screen has already loaded, so that the
-    # deferred load does not draw them again. Python only: the ROM has one call site.
-    pickup_config_maze: int = -1
     level_flags_2: int = 0          # 0x90491D, LFLAG2 byte
     level_flags_3: int = 0          # 0x90491E, LFLAG3 byte
     level_flags_4: int = 0          # 0x90491F, LFLAG4 byte
     level_players_active: int = 0
-    maze: MazeData | None = None    # decoded layout supplied by the ROM adapter
+    # 0x904B88: the selected maze's compressed record. The ROM keeps a pointer to it; this is
+    # the bytes there. None when no maze has been selected, or the ROMs are missing.
+    ptr_maze_data: bytes | None = None
     wrap_h: bool = False            # 0x90491F bit 5, from LFLAG4_WRAP_H
     wrap_v: bool = False            # 0x90491F bit 4, from LFLAG4_WRAP_V
 
@@ -693,7 +691,7 @@ class GameState:
     treasure_voice_set: int = 0
     # 0x910740 exit_slot_list / 0x904A06 exit_count: every EXIT tile the current
     # maze decoded to, in slot order. The ROM fills this in maze_new_level_setup
-    # (0x43A34-0x43A5A); game-side level setup calls exit_scan_level to populate
+    # (0x43A34-0x43A5A); maze_new_level_setup populates
     # the port's table from live markers before secret-challenge transformation.
     exit_slots: list[int] = field(default_factory=list)
     # 0x904A0A: slot of the exit that is currently open. Zero disables
@@ -834,7 +832,11 @@ class GameState:
         default_factory=dict
     )
     playfield_forcefield_cells: set[int] = field(default_factory=set)
-    playfield_wallpattern: int = 0
+    # The level's art, from bytes 5 and 6 of its record.
+    playfield_floorcolor: int = 0       # 0x904B58
+    playfield_wallcolor: int = 0        # 0x904B5A
+    playfield_floorpattern: int = 0     # 0x904B5C
+    playfield_wallpattern: int = 0      # 0x904B5E
     # 0x910500-0x9105FF: 128 16-bit IRGB playfield color entries.
     playfield_color_ram: list[int] = field(default_factory=lambda: [0] * 128)
     # 0x910400-0x9104FF: the corresponding 128-entry shadow bank.

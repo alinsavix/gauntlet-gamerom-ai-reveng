@@ -178,8 +178,8 @@ hits a target, or defeats a thief.
 The renderer, `gauntpy.render`, then reads that display memory and
 combines it with ROM-derived graphics to make pixels. Asset acquisition
 is separate from game decisions: `gex` decodes artwork, and `maze_rom.py`
-adapts its maze data, while `game/maze.py` chooses placements and consumes
-randomness. The renderer should not decide where a potion belongs merely
+fetches a maze's compressed record, while `game/maze.py` unpacks it, chooses
+placements and consumes randomness. The renderer should not decide where a potion belongs merely
 because it knows how to draw one.
 
 Finally, `gauntpy.host` owns the window, input sampling, pacing, sound
@@ -286,7 +286,7 @@ trying to observe and which host interventions you used. “Before the
 turn” is more useful when paired with the level, frame, and visitor slot.
 
 F4 saves the complete modeled state, including players, MOB arrays and
-links, logical maze, display memory, route grids, timers, inputs, and
+links, maze record, display memory, route grids, timers, inputs, and
 RNG state. It is much more than the compact diagnostic view. Files are
 versioned; incompatible state shapes are rejected rather than silently
 loading only the fields that happen to match.

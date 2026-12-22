@@ -1451,7 +1451,7 @@ leaving its collision occupancy live.
 
 ### 5.3 Maze Decode (`maze_decode`, 0x4C1BC)
 
-Decompresses maze data from the slapstic ROM into playfield RAM. See `05_data_reference.md` §3.19 for the verified bytecode encoding (note: 0xC0–0xDF skip *without* adding a wall; only 0xE0–0xFF add one).
+Decompresses maze data from the slapstic ROM into the MOB tables, one record per occupied cell; `maze_setupnew` draws the playfield from them afterwards. See `05_data_reference.md` §3.19 for the verified bytecode encoding (note: 0xC0–0xDF skip *without* adding a wall; only 0xE0–0xFF add one).
 
 Verified decoder mechanics: header bytes 7/8/9/0xA (HT1/HT2/VT1/VT2) are copied to 0x904866/68/6A/6C; the "last type" register initializes to **HT2**; the tile cursor starts at slot 0x20 (row 0 is not emitted by this function); compressed data begins at maze+0xB and game decoding loops until the cursor reaches 0x400. Immediately after the decoder returns, `maze_setupnew` calls `maze_place_object(0, 2, 0x20)` at 0x44C18, synthesizing row 0 as 32 solid-wall markers. MAME write watches observed all 32 picture/H/V/link records and no row-0 write inside `maze_decode`. The game does not test a terminator byte. The stored ROM records nevertheless end in a zero delimiter after the final consumed byte; offline extraction uses adjacent pointer-table entries for record length and verifies this delimiter. For bytecodes 0x40–0x7F, `(b>>4)&3` selects HT1/VT1/HT2/VT2 via the pointer table at 0x59B54; the run count always comes from the bytecode's low nibble (+1); the H/V type byte contributes the mode (top 2 bits, §3.20) and the element (low 6 bits). Horizontal runs use `maze_tile_write` (consecutive increasing slots, returns next cursor); vertical runs use `maze_tile_write_at`, which writes successive elements at decreasing slots (`-0x20`, or `-0x1F` in the odd-angle case) while advancing the main cursor by 1. **Confidence: Verified.**
 
@@ -1482,6 +1482,10 @@ Besides decoder tokens, `maze_setupnew` uses this counted form to create the
 32-cell wall row described above.
 
 - **Marker types** (walls, traps, forcefields): writes `mob_picture = 0x8000/0x8001/0x8003`. Post-decode scan renders actual playfield tiles.
+  This arm (0x46012–0x46100) writes the four words over whatever is there and does not take an old record out of
+  the depth chain; `maze_tile_write_at` does so first (0x46414, 0x464E6). It shows only at level 9999, on some mazes
+  with the vertical mirror, where a dragon's anchor moves a row down onto a cell a later wall token fills
+  (gauntpy S-310, by running both under Unicorn).
 - **Dragon (type 0x3C):** Special multi-slot handling — occupies 2×2 maze
   cells. After ordinary mirroring, 0x46104–0x46148 moves a horizontally mirrored
   anchor one column left and a vertically mirrored anchor one row down, keeping

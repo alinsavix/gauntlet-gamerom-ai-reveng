@@ -13,9 +13,17 @@ import pytest
 from gauntpy.game import maze as gm
 from gauntpy.game.constants import FIRST_PLAYABLE_SLOT, GameMode, MazeObjIds
 from gauntpy.game.coords import POS_SHIFT, decode_hpos, decode_vpos_at_y, pack_slot
+from gauntpy.game.playfield import pf_replace
 from gauntpy.game.state import GameState
 
 from gex.constants import LFLAG3_EXIT_MOVES, MAX_MAZE_NUM
+from gex.mazedecode import maze_decompress
+from gex.roms import slapstic_read_maze
+
+
+def _gex_maze(number: int):
+    """The maze as gex's own decoder reads it, to hold gauntpy's against."""
+    return maze_decompress(slapstic_read_maze(number), allow_missing_delimiter=number == MAX_MAZE_NUM)
 
 
 # ---------------------------------------------------------------------------
@@ -71,10 +79,7 @@ class _FixedRNG:
 class TestPostDecodeSetup:
     @staticmethod
     def _trap_group_state() -> GameState:
-        from types import SimpleNamespace
-
         state = GameState()
-        state.maze = SimpleNamespace(data={})
         for group in range(3):
             for row, object_type in (
                 (5, int(MazeObjIds.WALL_TRAPCYC1) + group),
@@ -82,7 +87,6 @@ class TestPostDecodeSetup:
             ):
                 slot = pack_slot(row, 5 + group)
                 gm._place_one(state, slot, object_type)
-                state.maze.data[(5 + group, row)] = object_type
         return state
 
     def test_random_trap_flag_rotates_all_three_trap_identities_together(self):
@@ -90,29 +94,21 @@ class TestPostDecodeSetup:
         state.level_flags_4 = 0x08
         state.rng = _FixedRNG(2)
         slots = (pack_slot(5, 5), pack_slot(5, 6), pack_slot(5, 7))
-        state.maze = type("Maze", (), {"data": {}})()
         for slot, object_type in zip(
             slots,
             (MazeObjIds.TILE_TRAP1, MazeObjIds.TILE_TRAP2, MazeObjIds.TILE_TRAP3),
             strict=True,
         ):
             gm._place_one(state, slot, int(object_type))
-            row, col = divmod(slot, 32)
-            state.maze.data[(col, row)] = int(object_type)
 
-        gm._randomize_trap_types(state)
+        gm._scan_level_objects(state)
 
         assert [state.mobs.obj_type(slot) for slot in slots] == [12, 10, 11]
-        assert list(state.maze.data.values()) == [12, 10, 11]
 
     def test_one_authored_food_becomes_the_adaptive_food_above_level_six(self):
         state = GameState(levelnum_current=7, mazenum_current=20)
         state.rng = _FixedRNG(1)
         slots = (pack_slot(5, 5), pack_slot(5, 6))
-        state.maze = type("Maze", (), {"data": {
-            (5, 5): int(MazeObjIds.FOOD_DESTRUCTABLE),
-            (6, 5): int(MazeObjIds.FOOD_INVULN),
-        }})()
         for slot, object_type in zip(
             slots,
             (MazeObjIds.FOOD_DESTRUCTABLE, MazeObjIds.FOOD_INVULN),
@@ -121,12 +117,11 @@ class TestPostDecodeSetup:
             hpos, vpos = gm.placement_geometry(int(object_type), slot)
             state.mobs.create(slot, 0x1234, hpos, vpos, int(object_type), 0)
 
-        gm._mark_adaptive_food(state)
+        gm._mark_adaptive_food(state, gm._scan_level_objects(state))
 
         assert state.mobs.picture[slots[0]] == 0x1234
         assert state.mobs.picture[slots[1]] == 0x277B
         assert state.mobs.obj_type(slots[1]) == int(MazeObjIds.FOOD_DESTRUCTABLE)
-        assert state.maze.data[(6, 5)] == int(MazeObjIds.FOOD_DESTRUCTABLE)
 
     def test_deletable2_removes_two_adjacent_trap_wall_groups(self):
         state = self._trap_group_state()
@@ -423,13 +418,13 @@ class TestMarkerPlacement:
         assert not state.mobs.is_linked(slot)
         assert list(state.mobs.iter_chain()) == []
 
-    def test_a_marker_unlinks_whatever_it_replaces(self):
+    def test_a_marker_put_in_later_unlinks_whatever_it_replaces(self):
         state = GameState()
         slot = pack_slot(9, 9)
         gm.maze_place_object(state, slot, MazeObjIds.MONST_GHOST, 1)
         assert state.mobs.is_linked(slot)
 
-        gm.maze_place_object(state, slot, MazeObjIds.WALL_REGULAR, 1)
+        pf_replace(state, slot, int(MazeObjIds.WALL_REGULAR))
         assert not state.mobs.is_linked(slot)
         assert list(state.mobs.iter_chain()) == []
 
@@ -633,40 +628,9 @@ class TestMazeMirroring:
         assert decode_hpos(state.mobs.hpos[destination])[0] == 9 * 16
         assert decode_vpos_at_y(state.mobs.vpos[destination])[0] == 30 * 16
 
-    def test_mirror_maze_matches_what_placement_did(self):
-        """``state.maze`` feeds the terrain renderer while the MobTable feeds
-        collision -- if the two disagreed you would walk through drawn walls.
-        """
-        from gex.mazedecode import Maze
-
-        state = self._state(flags1=0x0C)
-        source = Maze(data={
-            (7, 5): int(MazeObjIds.KEY),
-            (3, 9): int(MazeObjIds.WALL_REGULAR),
-            (20, 30): int(MazeObjIds.MONST_GHOST),
-        })
-        gm.place_decoded_objects(state, source)
-        mirrored = gm.mirror_maze(state, source)
-
-        assert len(mirrored.data) == len(source.data)
-        for (col, row), object_type in mirrored.data.items():
-            assert state.mobs.obj_type(pack_slot(row, col)) == object_type
-
-    def test_mirror_maze_preserves_the_header_fields(self):
-        from gex.mazedecode import Maze
-
-        state = self._state(flags1=0x04)
-        source = Maze(data={(7, 5): int(MazeObjIds.KEY)}, flags=0x1234_5678,
-                      secret=3, wallpattern=6, floorpattern=2)
-        mirrored = gm.mirror_maze(state, source)
-        assert (mirrored.flags, mirrored.secret, mirrored.wallpattern,
-                mirrored.floorpattern) == (0x1234_5678, 3, 6, 2)
-        assert source.data == {(7, 5): int(MazeObjIds.KEY)}, "the source is not mutated"
-
-
 
 # ---------------------------------------------------------------------------
-# find_maze / decode_maze -- read the Slapstic ROMs
+# find_maze / maze_record_read -- read the Slapstic ROMs
 # ---------------------------------------------------------------------------
 
 class TestFindMaze:
@@ -694,107 +658,59 @@ class TestFindMaze:
             gm.find_maze(MAX_MAZE_NUM + 1)
 
 
-class TestDecodeMaze:
-    def test_all_117_mazes_decode_without_error(self):
+class TestMazeRecord:
+    def test_every_record_starts_with_what_gex_reads(self):
         for n in range(MAX_MAZE_NUM + 1):
-            maze = gm.decode_maze(n)
-            assert maze.data, f"maze {n} decoded with no placed objects"
+            record = bytes(slapstic_read_maze(n))
+            assert gm.maze_record_read(gm.find_maze(n))[:len(record)] == record, f"maze {n}"
 
-    def test_out_of_range_raises_maze_error(self):
-        with pytest.raises(gm.MazeError):
-            gm.decode_maze(MAX_MAZE_NUM + 1)
 
 
 # ---------------------------------------------------------------------------
-# place_decoded_objects -- MobTable must agree with gex's own decoder
+# maze_decode -- against gex's own decoder (test_maze_decode_rom.py has the ROM)
 # ---------------------------------------------------------------------------
 
-class TestPlaceDecodedObjectsMatchesGex:
-    @pytest.mark.parametrize("maze_number", [0, 1, 4, 5, 50, 101, 104, 115, 116])
-    def test_every_decoded_cell_lands_at_its_packed_slot(self, maze_number):
-        """Acceptance: "decoded cell contents match gex's decoder exactly
-        for every maze." Row 0 is placed separately (``maze_place_object``'s
-        row-0 fill, matching maze_setupnew's own two-step order -- see
-        ``place_decoded_objects``'s docstring), so both steps run here to
-        cover every entry in gex's ``Maze.data``, row 0 included. A fresh
-        GameState defaults game_mode to TITLE (not NORMAL), so the
-        dragon-suppression special case in ``_place_decoded`` never fires
-        here -- this checks raw placement fidelity against gex, independent
-        of that gameplay rule.
-        """
-        state = GameState()
-        maze = gm.decode_maze(maze_number)
-        gm.place_decoded_objects(state, maze)
-        gm.maze_place_object(state, 0, MazeObjIds.WALL_REGULAR, FIRST_PLAYABLE_SLOT)
+def _decoded(number: int) -> GameState:
+    """A maze unpacked with no flags: in the title's mode, so no dragon is left out."""
+    state = GameState()
+    gm.maze_decode(state, gm.maze_record_read(gm.find_maze(number)))
+    return state
 
-        assert len(maze.data) > 0
-        for (col, row), object_type in maze.data.items():
-            slot = pack_slot(row, col)
-            assert state.mobs.obj_type(slot) == object_type, (
-                f"maze {maze_number} cell (col={col}, row={row}) slot {slot}: "
-                f"expected type {object_type}, got {state.mobs.obj_type(slot)}"
-            )
 
-    def test_all_117_mazes_place_without_error(self):
-        marker_types = gm._SOLID_WALL_MARKERS | gm._TILE_MARKERS
+class TestMazeDecodeMatchesGex:
+    def test_every_cell_of_every_maze(self):
+        dragon = int(MazeObjIds.MONST_DRAGON)
+        markers = gm._SOLID_WALL_MARKERS | gm._TILE_MARKERS
         for n in range(MAX_MAZE_NUM + 1):
-            state = GameState()
-            maze = gm.decode_maze(n)
-            gm.place_decoded_objects(state, maze)
-            gm.maze_place_object(state, 0, MazeObjIds.WALL_REGULAR, FIRST_PLAYABLE_SLOT)
-
-            # place_decoded_objects skips row 0 (gex bakes it into Maze.data
-            # as a decode convenience -- see its docstring) and the row-0 fill
-            # is all markers, so the chain holds exactly the non-row-0 cells
-            # that are real MOBs: walls and floor markers are stamped into the
-            # arrays without ever being linked (doc/04 §5.4).
-            expected = {
-                pack_slot(row, col)
-                for (col, row), object_type in maze.data.items()
-                if row != 0 and object_type not in marker_types
-            }
-            assert set(state.mobs.iter_chain()) == expected, f"maze {n}"
+            state = _decoded(n)
+            expected = {pack_slot(row, col): int(t) for (col, row), t in _gex_maze(n).data.items() if row}
+            found = {slot: state.mobs.obj_type(slot) for slot in range(FIRST_PLAYABLE_SLOT, 0x400)
+                     if state.mobs.obj_type(slot)}
+            # A dragon also takes the cells above and to its right, which the record leaves empty.
+            body = {slot for slot in found if found[slot] == dragon and slot not in expected}
+            assert {slot: t for slot, t in found.items() if slot not in body} == expected, f"maze {n}"
+            # Walls and floor markers are in the table but not in the chain (doc/04 5.4).
+            chain = set(state.mobs.iter_chain())
+            assert chain - body == {s for s, t in expected.items() if t not in markers}, f"maze {n}"
 
     def test_the_chain_comes_out_in_ascending_slot_order(self):
         """``moblist_insert`` (0x5DCFE) orders by packed slot, so a freshly
         decoded maze walks front-to-back, row by row, column by column."""
-        state = GameState()
-        gm.place_decoded_objects(state, gm.decode_maze(0))
-        chain = list(state.mobs.iter_chain())
+        chain = list(_decoded(0).mobs.iter_chain())
         assert chain == sorted(chain)
 
-    def test_placed_monsters_start_at_full_health(self):
+    def test_placed_monsters_start_at_full_health_facing_down(self):
         """Their health tier *is* the hpos palette nibble (doc/08), and
         ``shots``/``monsters``/``potions`` read it back as remaining health.
         """
         from gex.objparams import hsize_tier
 
-        state = GameState()
-        maze = gm.decode_maze(0)
-        gm.place_decoded_objects(state, maze)
-
-        monsters = [
-            (pack_slot(row, col), t)
-            for (col, row), t in maze.data.items()
-            if row != 0 and 18 <= t <= 27
-        ]
+        state = _decoded(0)
+        monsters = [slot for slot in range(0x400) if 18 <= state.mobs.obj_type(slot) <= 27]
         assert monsters, "maze 0 should contain monsters"
-        for slot, object_type in monsters:
-            slot = gm.mirror_slot(state, slot)
-            assert state.mobs.hpos[slot] & 0x0F == hsize_tier(object_type)
-
-    def test_placed_monsters_start_facing_down(self):
-        state = GameState()
-        maze = gm.decode_maze(0)
-        gm.place_decoded_objects(state, maze)
-
-        monsters = [
-            pack_slot(row, col)
-            for (col, row), object_type in maze.data.items()
-            if row != 0 and 18 <= object_type <= 27
-        ]
-        assert monsters
-        assert all(state.mobs.state(slot) == 4 for slot in monsters)
+        for slot in monsters:
+            assert state.mobs.hpos[slot] & 0x0F == hsize_tier(state.mobs.obj_type(slot))
+            assert state.mobs.state(slot) == 4
 
     def test_super_sorcerer_starts_invisible_during_play(self):
         state = GameState(game_mode=GameMode.NORMAL)
@@ -844,37 +760,18 @@ class TestPlaceDecodedObjectsMatchesGex:
 class TestDragonSuppression:
     """Maze 6 is the earliest rotation maze with a dragon token (doc/04 §5.4)."""
 
-    def test_dragon_suppressed_before_level_12_in_normal_mode(self):
-        state = GameState(game_mode=GameMode.NORMAL, levelnum_current=6)
-        maze = gm.decode_maze(6)
-        gm.place_decoded_objects(state, maze)
-
-        for (col, row), object_type in maze.data.items():
-            if object_type == MazeObjIds.MONST_DRAGON:
-                slot = pack_slot(row, col)
-                assert not state.mobs.is_occupied(slot), "dragon must be suppressed before level 12"
-
-    def test_dragon_not_suppressed_at_or_after_level_12(self):
-        state = GameState(game_mode=GameMode.NORMAL, levelnum_current=12)
-        maze = gm.decode_maze(6)
-        gm.place_decoded_objects(state, maze)
-
-        dragon_slots = [
-            pack_slot(row, col) for (col, row), t in maze.data.items() if t == MazeObjIds.MONST_DRAGON
+    @pytest.mark.parametrize("mode,level,placed", [
+        (GameMode.NORMAL, 6, False), (GameMode.NORMAL, 11, False),
+        (GameMode.NORMAL, 12, True), (GameMode.DEMO, 1, True),
+    ])
+    def test_a_dragon_waits_for_level_12_in_normal_play(self, mode, level, placed):
+        state = GameState(game_mode=mode, levelnum_current=level)
+        gm.maze_decode(state, gm.maze_record_read(gm.find_maze(6)))
+        dragons = [
+            pack_slot(row, col) for (col, row), t in _gex_maze(6).data.items() if t == MazeObjIds.MONST_DRAGON
         ]
-        assert dragon_slots
-        assert any(state.mobs.obj_type(s) == MazeObjIds.MONST_DRAGON for s in dragon_slots)
-
-    def test_dragon_not_suppressed_outside_normal_game_mode(self):
-        """Suppression is specifically gated on game_mode == NORMAL (doc/04 §5.4)."""
-        state = GameState(game_mode=GameMode.DEMO, levelnum_current=1)
-        maze = gm.decode_maze(6)
-        gm.place_decoded_objects(state, maze)
-
-        dragon_slots = [
-            pack_slot(row, col) for (col, row), t in maze.data.items() if t == MazeObjIds.MONST_DRAGON
-        ]
-        assert any(state.mobs.obj_type(s) == MazeObjIds.MONST_DRAGON for s in dragon_slots)
+        assert dragons
+        assert any(state.mobs.obj_type(slot) == MazeObjIds.MONST_DRAGON for slot in dragons) == placed
 
 
 # ---------------------------------------------------------------------------
@@ -888,7 +785,7 @@ class TestLoadLevel:
             gm.load_level(state, level)
             assert state.levelnum_current == level
             assert state.mazenum_current == expected_maze
-            assert state.maze is not None
+            assert state.ptr_maze_data is not None
 
     def test_row_zero_is_wall_markers_after_load(self):
         state = GameState()
@@ -907,15 +804,11 @@ class TestLoadLevel:
                 state.mobs.obj_type(slot) != int(MazeObjIds.PLAYERSTART)
                 for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
             ), maze_number
-            assert all(
-                int(object_type) != int(MazeObjIds.PLAYERSTART)
-                for object_type in state.maze.data.values()
-            ), maze_number
 
     def test_load_initializes_random_wall_cursors_before_the_first_frame(self):
         maze_number = next(
             number for number in range(5, 102)
-            if MazeObjIds.WALL_RANDOM in gm.decode_maze(number).data.values()
+            if MazeObjIds.WALL_RANDOM in _gex_maze(number).data.values()
         )
         state = GameState(game_mode=GameMode.NORMAL)
 
@@ -935,43 +828,6 @@ class TestLoadLevel:
         gm.load_level(state, 1)
 
         assert state.dialog_once_flags == 0xFFFE
-
-    def test_decoded_objects_present_after_load(self):
-        """Every cell of the maze ``load_level`` stored is occupied.
-
-        ``state.maze`` is the *mirrored* view -- the one the terrain renderer
-        draws -- so checking against it also checks that placement and
-        rendering agree about where the level is (see ``mirror_maze``). EXIT
-        cells are skipped: ``exit_scan_level`` may remove the losing ones after
-        placement (see ``test_mob_table_and_stored_maze_agree_cell_for_cell``).
-        """
-        state = GameState()
-        gm.load_level(state, 2)  # maze 1
-        for (col, row), object_type in state.maze.data.items():
-            if object_type == MazeObjIds.EXIT:
-                continue
-            slot = pack_slot(row, col)
-            # A random or cyclic wall that starts out has a type and no picture.
-            assert state.mobs.is_occupied(slot) or state.mobs.obj_type(slot), \
-                f"slot {slot} (col={col}, row={row}) not occupied"
-
-    def test_mob_table_and_stored_maze_agree_cell_for_cell(self):
-        """Placement and the stored (mirrored) maze describe the same level.
-
-        ``exit_scan_level`` now routes losing exits through the shared floor
-        replacement, so logical maze data, MOB state, and playfield VRAM remain
-        synchronized after the Exit1of/ExitMoves pass.
-        """
-        for level in range(1, 6):
-            state = GameState(game_mode=GameMode.NORMAL)
-            gm.load_level(state, level)
-            for (col, row), object_type in state.maze.data.items():
-                if row == 0:
-                    continue
-                slot = pack_slot(row, col)
-                assert state.mobs.obj_type(slot) == object_type, (
-                    f"level {level} cell (col={col}, row={row})"
-                )
 
     def test_a_normal_game_level_actually_gets_mirrored_sometimes(self):
         """The LFLAG1 bits-2-3 XOR is a getrandom(4) draw per level, so over a
@@ -996,7 +852,7 @@ class TestLoadLevel:
         included -- and never re-rolls them."""
         state = GameState(game_mode=GameMode.DEMO)
         gm.load_level(state, 1)
-        assert gm.level_flags_long(state) == gm.decode_maze(0).flags
+        assert gm.level_flags_long(state) == _gex_maze(0).flags
 
 
 class TestLoadLevelExitScan:
@@ -1013,7 +869,7 @@ class TestLoadLevelExitScan:
 
     def _first_maze_with_moving_exits(self) -> int:
         for number in range(MAX_MAZE_NUM + 1):
-            maze = gm.decode_maze(number)
+            maze = _gex_maze(number)
             if not ((maze.flags >> 8) & 0xFF) & self.EXIT_MOVES:
                 continue
             if sum(1 for t in maze.data.values() if t == MazeObjIds.EXIT) > 1:
@@ -1054,8 +910,6 @@ class TestLoadLevelExitScan:
             from gauntpy.game.playfield_vram import EXIT_SETTLED_DESC, read_tile_descriptor
 
             for slot in exits:
-                row, col = divmod(slot, 32)
-                assert state.maze.data[(col, row)] == int(MazeObjIds.EXIT)
                 assert read_tile_descriptor(state, slot) == EXIT_SETTLED_DESC
 
     def test_secret_challenge_replaces_monsters_and_non_target_generators(self):
@@ -1086,16 +940,15 @@ class TestLoadLevelExitScan:
         }
 
     def test_exit_slots_are_the_mirrored_ones(self):
-        """The scan reads the MobTable, so it picks up wherever mirroring put
-        the exits -- a scan against the unmirrored decode would name cells that
-        hold something else entirely."""
+        """The scan reads the MobTable, so it picks up wherever mirroring put the exits."""
         state = GameState(game_mode=GameMode.NORMAL)
         gm.load_level(state, 1)
-        decoded = {
-            pack_slot(row, col)
-            for (col, row), t in state.maze.data.items() if t == MazeObjIds.EXIT
+        mirrored = {
+            gm.mirror_slot(state, pack_slot(row, col))
+            for (col, row), t in _gex_maze(0).data.items() if t == MazeObjIds.EXIT
         }
-        assert set(state.exit_slots) <= decoded
+        assert state.exit_slots
+        assert set(state.exit_slots) <= mirrored
 
     def test_a_moving_exit_level_comes_out_armed(self):
         number = self._first_maze_with_moving_exits()
@@ -1185,10 +1038,10 @@ class TestMazeLoadPickupConfig:
         bits-2-3 XOR randomization.
         """
         state = GameState(mazenum_current=0, levelnum_current=0)
-        maze = gm.decode_maze(0)
-        gm.maze_load_pickup_config(state, maze)
+        record = gm.maze_record_read(gm.find_maze(0))
+        gm.maze_load_pickup_config(state, record)
 
-        b1, b2, b3, b4 = gm._split_flags(maze.flags)
+        b1, b2, b3, b4 = record[1:5]
         assert state.level_flags_2 == b2
         assert state.level_flags_3 == b3
         assert state.level_flags_4 == b4
@@ -1211,17 +1064,16 @@ class TestMazeLoadPickupConfig:
 class TestPickupConfigHazardBranches:
     """The hazard branches that OR only constants (the treasure-maze tiers,
     the mazes-5-101 >103 wrap tier, and the attract/9999 skip guard) never
-    touch the ROM flags table, so a bare ``Maze(flags=...)`` exercises them
+    touch the ROM flags table, so a bare header exercises them
     with no ROMs. All expectations are verified against disassembly at ROM
     0x4374C-0x4381A (capstone, row76.bin); see maze.py's citations.
     """
 
     def _run(self, *, mazenum, levelnum, game_mode=GameMode.NORMAL, flags=0):
-        from gex.mazedecode import Maze
         state = GameState(
             mazenum_current=mazenum, levelnum_current=levelnum, game_mode=game_mode
         )
-        gm.maze_load_pickup_config(state, Maze(flags=flags))
+        gm.maze_load_pickup_config(state, b"\0" + flags.to_bytes(4, "big"))
         return state
 
     # --- attract / level==9999 skip guard (ROM 0x4374C-0x43760) ---

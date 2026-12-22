@@ -24,13 +24,12 @@ def pf_replace(state: GameState, slot: int, obj_type: int) -> None:
     ``mob_place_tile`` (0x5F310) does.
     """
     if obj_type == int(MazeObjIds.TILE_FLOOR):             # 0x5F34C
-        from .maze import clear_cell_descriptor, set_cell_type
+        from .maze import clear_cell_descriptor
         from .subsystems.maze_objects import pf_door_update_surrounding_xy
 
         picture = state.mobs.picture[slot]
         if picture and picture not in (0x8000, 0x8001):    # 0x5F36A-0x5F376: nothing else is redrawn
             state.mobs.unlink_and_clear(slot)
-            set_cell_type(state, slot, int(MazeObjIds.TILE_FLOOR))
             pf_door_update_surrounding_xy(state, slot)
         elif picture:                                      # 0x5F37E-0x5F38C
             state.mobs.clear_marker(slot)

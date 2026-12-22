@@ -1035,11 +1035,6 @@ class TestFloorTriggers:
                 slot, tile=picture, hpos=0, vpos=0,
                 obj_type=int(kind), link_into_chain=False,
             )
-        state.maze = SimpleNamespace(data={
-            (4, 8): int(MazeObjIds.TILE_TRAP1),
-            (5, 8): int(MazeObjIds.WALL_TRAPCYC1),
-            (4, 9): int(MazeObjIds.TILE_TRAP1),
-        })
 
         assert player_items.player_tile_interact(state, trigger, 0) == -1
 
@@ -1047,7 +1042,7 @@ class TestFloorTriggers:
         assert all(state.mobs.picture[slot] == 0 for slot in (
             trigger, wall, other_trigger,
         ))
-        assert set(state.maze.data.values()) == {int(MazeObjIds.TILE_FLOOR)}
+        assert all(state.mobs.obj_type(slot) == 0 for slot in (trigger, wall, other_trigger))
         assert 0x27 in state.sound_log
         assert state.dialog_first_encounter_flags & (1 << 23)
 
@@ -1331,10 +1326,6 @@ class TestCornerSqueezeGeometry:
         player.powers = self._POWER_INVULN
         first = (10 << 5) | 11
         landing = (10 << 5) | 12
-        state.maze = SimpleNamespace(data={
-            (11, 10): int(MazeObjIds.WALL_REGULAR),
-            (12, 10): int(MazeObjIds.WALL_REGULAR),
-        })
         for slot in (first, landing):
             state.mobs.create(
                 slot, tile=_WALL_PICTURE, hpos=(slot & 31) * 16 << 7,
@@ -1351,7 +1342,7 @@ class TestCornerSqueezeGeometry:
 
         assert player.mob_slot == landing
         assert state.mobs.picture[first] == _WALL_PICTURE
-        assert state.maze.data[(12, 10)] == int(MazeObjIds.TILE_FLOOR)
+        assert state.mobs.obj_type(landing) == int(MazeObjIds.TILE_FLOOR)
 
     def test_transport_skips_an_item_instead_of_collecting_it(self):
         state = GameState()
@@ -1548,20 +1539,17 @@ class TestDoorTraversal:
         assert 0x12 in state.sound_log
         assert state.escape_timer == 0
 
-    def test_opened_door_updates_the_rendered_maze_descriptor(self):
+    def test_an_opened_doors_cell_becomes_floor(self):
         from types import SimpleNamespace
 
         door_slot = (4 << 5) | 5
         state = self._state_with_door(door_slot)
-        state.maze = SimpleNamespace(
-            data={(5, 4): int(MazeObjIds.DOOR_HORIZ)}
-        )
         player = _active_player_at(state, 0, (5 << 5) | 5)
         player.keysnum = 1
 
         self._walk_up(state, 7)
 
-        assert state.maze.data[(5, 4)] == int(MazeObjIds.TILE_FLOOR)
+        assert state.mobs.obj_type(door_slot) == int(MazeObjIds.TILE_FLOOR)
 
 
 class TestPlayerScreenWindow:

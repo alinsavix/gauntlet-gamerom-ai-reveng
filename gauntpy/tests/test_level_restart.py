@@ -26,7 +26,7 @@ _SCENARIOS = Path(__file__).parents[1] / "scenarios"
 
 def _ready_state():
     state = GameState(game_mode=GameMode.NORMAL)
-    state.maze = SimpleNamespace(data={(3, 4): 49})
+    state.ptr_maze_data = bytes(11)
     state.players[0].status = int(PlayerStatus.ALIVE_HERE)
     state.players[0].mob_slot = 100
     state.level_players_active = 1
@@ -58,7 +58,7 @@ def test_checkpoint_is_read_only_and_repeated_restores_are_independent():
     for _ in range(3):
         current = session.state
         current.getrandom(100)
-        current.maze.data.clear()
+        current.ptr_maze_data = None
         current.playfield_ram[22] = 0
         current.alpha_ram[42] = 0
         current.mob_color_ram[12] = 0
@@ -77,7 +77,7 @@ def test_checkpoint_is_read_only_and_repeated_restores_are_independent():
 @pytest.mark.parametrize(
     ("name", "value"),
     [
-        ("maze", None), ("game_mode", int(GameMode.DEMO)),
+        ("ptr_maze_data", None), ("game_mode", int(GameMode.DEMO)),
         ("level_players_active", 0),
     ],
 )
@@ -134,7 +134,7 @@ def test_failed_level_acquisition_cannot_replace_the_checkpoint(monkeypatch):
     def unavailable(*_args):
         raise maze.MazeError("no ROMs")
 
-    monkeypatch.setattr(maze, "decode_maze", unavailable)
+    monkeypatch.setattr(maze, "maze_record_read", unavailable)
     assert not maze.reset_and_load_level(state, 2, maze_number=1)
     assert not session.capture_level_start()
     assert _contents(state) == baseline

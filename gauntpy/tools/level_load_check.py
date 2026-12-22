@@ -38,7 +38,7 @@ from jobs import default_jobs  # noqa: E402
 
 from gauntpy.game.constants import MONSTER_TYPES, GameMode, PlayerStatus  # noqa: E402
 from gauntpy.game.coords import native_v  # noqa: E402
-from gauntpy.game.maze import reset_and_load_level  # noqa: E402
+from gauntpy.game.maze import load_selected_level, maze_select_bank, reset_and_load_level  # noqa: E402
 from gauntpy.game.state import GameState  # noqa: E402
 from gauntpy.game.subsystems import attract, score, session, thief  # noqa: E402
 from gauntpy.game.subsystems.eeprom import encode_initials  # noqa: E402
@@ -48,7 +48,6 @@ from gauntpy.game.subsystems.level_transitions import (  # noqa: E402
 )
 from gauntpy.game.subsystems.player_lifecycle import setup_infopanel  # noqa: E402
 from gauntpy.game.subsystems.player_transport import _tport_pos_table  # noqa: E402
-from gauntpy.game.subsystems.secret_rooms import secret_new_level_setup  # noqa: E402
 
 MONSTERS = {int(t) for t in MONSTER_TYPES}
 MAZES = range(117)
@@ -125,8 +124,9 @@ def check_start_screen_state(state: GameState):
     machine = rom_start_screen_load(state)
     if not machine.halted:
         return f"ROM did not return (pc {machine.cpu.reg_read(rom_exec.registers.UC_M68K_REG_PC):#x})", {}
+    maze_select_bank(state, state.mazenum_current)
     show_level_start_screen(state)
-    if not python_load(state, state.mazenum_current):
+    if not load_selected_level(state):
         return "gauntpy could not load it", {}
     found = differences(machine, state)
     # The treasure rotation, which only this stage writes on both sides (0x44ECA-0x44F14).
@@ -195,8 +195,9 @@ def check_party(maze: int, level: int, seed: int, characters: tuple[int, ...],
     machine.cpu.reg_write(regs.UC_M68K_REG_A7, rom_exec.STACK_TOP - 0x40)
     machine.cpu.emu_start(0x48364, 0x483FC, count=2_000_000)
 
+    maze_select_bank(state, state.mazenum_current)
     show_level_start_screen(state)
-    if not reset_and_load_level(state, state.levelnum_current, maze_number=state.mazenum_current):
+    if not load_selected_level(state):
         return "gauntpy could not load it", {}
     heard = len(state.sound_log)
     # The ROM's sounds above were not noted until the speech, so compare only the speech.
@@ -494,7 +495,7 @@ def check_attract_screen(mode: int, seed: int, legend_page: int = 2) -> list[str
         our_record = (state.mobs.picture[slot], state.mobs.hpos[slot], state.mobs.vpos[slot])
         if (rom_record[0] or our_record[0]) and rom_record != our_record:
             out.append(f"record {slot:#x}: ROM {rom_record} PY {our_record}")
-    if state.maze is not None:
+    if state.ptr_maze_data is not None:
         playfield = machine.read_words(0x900000, 64 * 64)
         for index in range(64 * 64):
             if playfield[index] != state.playfield_ram[index]:
@@ -557,13 +558,6 @@ def check_panel(rng: random.Random) -> list[str]:
     ]
 
 
-def python_load(state: GameState, maze: int) -> bool:
-    if not reset_and_load_level(state, state.levelnum_current, maze_number=maze):
-        return False
-    secret_new_level_setup(state)      # gauntpy's half of 0x438AE that runs with the party
-    return True
-
-
 def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, list[str]]:
     """What differs, by kind, in the order a reader should look at it."""
     found: dict[str, list[str]] = collections.defaultdict(list)
@@ -587,9 +581,10 @@ def differences(machine: rom_exec.RomMachine, state: GameState) -> dict[str, lis
     scalar("random_wall_timer", r16(0x9048A6), state.random_wall_timer & 0xFFFF)
     scalar("exit_count", r16(0x904A06), len(state.exit_slots))
     scalar("tport_count", r16(0x904B84), len(_tport_pos_table(state)))
-    if state.maze is not None:
-        scalar("floorpattern", r16(0x904B5C), int(state.maze.floorpattern))
-        scalar("wallpattern", r16(0x904B5E), int(state.maze.wallpattern))
+    scalar("floorcolor", r16(0x904B58), state.playfield_floorcolor)
+    scalar("wallcolor", r16(0x904B5A), state.playfield_wallcolor)
+    scalar("floorpattern", r16(0x904B5C), state.playfield_floorpattern)
+    scalar("wallpattern", r16(0x904B5E), state.playfield_wallpattern)
     for i, slot in enumerate(state.exit_slots):
         scalar(f"exit_slots[{i}]", r16(0x910740 + 2 * i), slot)
     for i, slot in enumerate(_tport_pos_table(state)):
@@ -633,7 +628,7 @@ def check(maze: int, level: int, seed: int, task: int = 0) -> tuple[str, dict[st
     machine = rom_load(rom_state, maze)
     if not machine.halted:
         return f"ROM did not return (pc {machine.cpu.reg_read(rom_exec.registers.UC_M68K_REG_PC):#x})", {}
-    if not python_load(state, maze):
+    if not reset_and_load_level(state, state.levelnum_current, maze_number=maze):
         return "gauntpy could not load it", {}
     return "", differences(machine, state)
 
@@ -646,7 +641,7 @@ def check_armed(maze: int, level: int, seed: int) -> tuple[str, dict[str, list[s
     machine = rom_load(rom_state, maze)
     if not machine.halted:
         return f"ROM did not return (pc {machine.cpu.reg_read(rom_exec.registers.UC_M68K_REG_PC):#x})", {}
-    if not python_load(state, maze):
+    if not reset_and_load_level(state, state.levelnum_current, maze_number=maze):
         return "gauntpy could not load it", {}
     found = differences(machine, state)
     if machine.r8(0x904065) != state.secret_trick_id & 0xFF:

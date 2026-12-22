@@ -31,6 +31,9 @@ _SCHEMA_1_RETIRED_FIELDS = {
     "level_start_pending",
     # The tally's total, gone in S-275: the ROM draws each sum and keeps none.
     "bonus_amount",
+    # The decoded maze and the latch on its flags, gone in S-310: the records and the header words say
+    # the same. An old dump's maze becomes the header it was read from.
+    "maze", "pickup_config_maze",
 }
 DEFAULT_STATE_DUMP_DIR = Path(__file__).resolve().parents[3] / "traces" / "state-dumps"
 _SCHEMA_1_ADDED_FIELDS = {
@@ -40,6 +43,10 @@ _SCHEMA_1_ADDED_FIELDS = {
     "eeprom_persistence_enabled",
     "dialog_once_flags",
     "vblank_hscroll_word",
+    "ptr_maze_data",
+    "playfield_floorcolor",
+    "playfield_wallcolor",
+    "playfield_floorpattern",
 }
 
 
@@ -182,7 +189,7 @@ def _restore_bytearray(value: object) -> bytearray:
                 raise StateDumpError("invalid legacy bytearray state") from exc
             if isinstance(raw, bytes):
                 return bytearray(raw)
-    raise StateDumpError("invalid path_direction_grid")
+    raise StateDumpError("invalid byte array")
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
@@ -237,27 +244,26 @@ def _restore_mobs(payload: object) -> MobTable:
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
-def _restore_maze(payload: object) -> object | None:
-    if payload is None:
-        return None
-    if not isinstance(payload, dict):
-        raise StateDumpError("expected an object for maze")
+def _restore_bytes(value: object) -> bytes | None:
+    return None if value is None else bytes(_restore_bytearray(value))
 
-    try:
-        from gex.mazedecode import Maze
-    except ImportError as exc:
-        raise StateDumpError("loading a maze state requires the local gex package") from exc
 
-    maze = Maze()
-    expected = {field.name for field in fields(maze)}
-    if set(payload) != expected:
-        raise StateDumpError("saved maze shape does not match this gex version")
-    maze.data = _mapping(payload["data"])
-    for name in expected - {"data", "rand"}:
-        setattr(maze, name, payload[name])
-    # Maze.rand is used only while constructing descriptor catalogs. Those
-    # catalogs are already in GameState, and loading a later level replaces it.
-    return maze
+# ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
+def _convert_decoded_maze(serialized: dict, maze: object) -> None:
+    """Fill the maze's header fields from the decoded maze that older dumps held instead."""
+    header = None
+    if maze is not None:
+        if not isinstance(maze, dict):
+            raise StateDumpError("expected an object for maze")
+        header = (
+            bytes([maze["secret"]]) + maze["flags"].to_bytes(4, "big")
+            + bytes([maze["floorpattern"] << 4 | maze["wallpattern"],
+                     maze["floorcolor"] << 4 | maze["wallcolor"], 0, 0, 0, 0])
+        )
+    serialized["ptr_maze_data"] = None if header is None else {"encoding": "hex", "data": header.hex()}
+    serialized["playfield_floorpattern"] = maze["floorpattern"] if maze else 0
+    serialized["playfield_floorcolor"] = maze["floorcolor"] if maze else 0
+    serialized["playfield_wallcolor"] = maze["wallcolor"] if maze else 0
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
@@ -275,6 +281,8 @@ def game_state_from_payload(payload: object) -> GameState:
         raise StateDumpError("saved state has no GameState object")
     state = GameState()
     expected = {field.name for field in fields(state)}
+    if "ptr_maze_data" not in serialized:
+        _convert_decoded_maze(serialized, serialized.get("maze"))
     for name in _SCHEMA_1_RETIRED_FIELDS:
         serialized.pop(name, None)
     missing_fields = expected - set(serialized)
@@ -320,8 +328,8 @@ def game_state_from_payload(payload: object) -> GameState:
             if not isinstance(value, dict) or set(value) != {"seed"}:
                 raise StateDumpError("invalid RNG state")
             state.rng = GameRandom(value["seed"])
-        elif name == "maze":
-            state.maze = _restore_maze(value)
+        elif name == "ptr_maze_data":
+            state.ptr_maze_data = _restore_bytes(value)
         elif name == "players":
             if not isinstance(value, list) or len(value) != len(state.players):
                 raise StateDumpError("invalid players record list")

@@ -422,7 +422,7 @@ class TestShowLevelEndBonusScreenLoadsNextMaze:
 
         assert state.game_mode == int(GameMode.NORMAL)
         assert state.level_players_active == 1
-        assert state.maze is not None
+        assert state.ptr_maze_data is not None
         assert all(
             state.alpha_ram[row * 64 + column] == 0
             for row in range(30)
@@ -487,11 +487,11 @@ def test_the_way_out_of_a_tally_loads_the_next_maze_in_normal_play(monkeypatch):
     state.levelnum_current, state.mazenum_current = 7, 28
     seen = []
 
-    def load(state, *_args, **_kwargs):
+    def load(state):
         seen.append(state.game_mode)
         return True
 
-    monkeypatch.setattr(lt, "_load_next_level", load)
+    monkeypatch.setattr("gauntpy.game.maze.load_selected_level", load)
     lt._finish_level_end(state, after_tally=True)
     assert seen == [int(GameMode.NORMAL)]
 
@@ -510,7 +510,6 @@ class TestTreasureRoomRoundTrip:
         state = GameState()
         state.game_mode = GameMode.NORMAL
         maze.load_level(state, 12, maze_number=40)
-        ex.exit_scan_level(state)
         state.level_next_treasure = 1          # this transition schedules the room
         state.treas_mazerand_num = 104
         state.treas_mazerand_adder = 0
@@ -592,12 +591,12 @@ class TestTreasureRoomRoundTrip:
 class TestPlayerStartInner:
     def test_no_maze_returns_zero(self):
         state = GameState()
-        assert state.maze is None
+        assert state.ptr_maze_data is None
         assert gp.player_start_inner(state, 0) == 0
 
     def test_loaded_maze_with_no_spawn_candidate_plays_unable_to_join(self):
         state = GameState()
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
 
         assert gp.player_start_inner(state, 0) == 0
 
@@ -605,7 +604,7 @@ class TestPlayerStartInner:
 
     def test_spawns_at_playerstart_and_sets_camera_arrays(self):
         state = GameState()
-        state.maze = object()                           # dummy: just not None
+        state.ptr_maze_data = bytes(11)                           # dummy: just not None
         slot = pack_slot(8, 8)
         state.maze_player_start_slot = slot
 
@@ -618,7 +617,7 @@ class TestPlayerStartInner:
 
     def test_second_player_takes_a_distinct_start(self):
         state = GameState()
-        state.maze = object()
+        state.ptr_maze_data = bytes(11)
         slot_a = pack_slot(5, 5)
         expected = pack_slot(5, 4)
         # Player 0 already spawned and active at slot_a.
@@ -698,7 +697,7 @@ class TestFrontEndFlow:
         assert state.game_mode == GameMode.NORMAL
         assert state.levelnum_current == 1
         assert state.mazenum_current == 0
-        assert state.maze is not None
+        assert state.ptr_maze_data is not None
 
     def test_start_attract_to_game_without_roms_still_enters_play(self, monkeypatch, tmp_path):
         """No maze can load, and the mode transition is still made."""
@@ -706,7 +705,7 @@ class TestFrontEndFlow:
         state = GameState()
         sess.start_attract_to_game(state)
         assert state.game_mode == GameMode.NORMAL
-        assert state.maze is None
+        assert state.ptr_maze_data is None
 
     def test_coin_select_start_spawns_hero_in_level_1(self):
         state = GameState()                       # boots into TITLE attract
@@ -717,7 +716,7 @@ class TestFrontEndFlow:
         tick(state)
         assert state.game_mode == GameMode.NORMAL
         assert (state.levelnum_current, state.mazenum_current) == (1, 0)
-        assert state.maze is not None
+        assert state.ptr_maze_data is not None
         assert state.players[0].status == int(PlayerStatus.SELECTING)
 
         # 2. Character select: hold RIGHT (active low) to choose the Elf.
@@ -845,8 +844,6 @@ class TestSecretRoomRoundTrip:
         state.secret_possible_counter = 0       # a trick is due this level
         state.level_next_treasure = 4           # but a treasure room is not
         maze.load_level(state, 12, maze_number=maze_number)
-        ex.exit_scan_level(state)
-        ex.secret_new_level_setup(state)
         assert gp.player_start_inner(state, 0) == -1
         state.secret_tricks_flags[0] = 0       # true next-level survivor path
         p = state.players[0]

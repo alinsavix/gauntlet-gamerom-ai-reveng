@@ -77,7 +77,7 @@ def _slot_is_linked(state: GameState, slot: int) -> bool:
     return state.mobs.is_linked(slot)
 
 
-# ROM: adapter game:0x5DDDA | Door-specialized delegated MOB removal with unlinked-test-tile handling and logical terrain synchronization, deliberately preserving the floor descriptor.
+# ROM: adapter game:0x5DDDA | Door-specialized delegated MOB removal with unlinked-test-tile handling, deliberately preserving the floor descriptor.
 def _remove_door_slot(state: GameState, slot: int) -> None:
     """Remove one door MOB without touching its existing floor descriptor."""
     if _slot_is_linked(state, slot):
@@ -88,10 +88,6 @@ def _remove_door_slot(state: GameState, slot: int) -> None:
         state.mobs.vpos[slot] = 0
         state.mobs.link[slot] = 0
         state.mobs.state_link[slot] = 0
-    data = getattr(state.maze, "data", None)
-    if data is not None:
-        row, col = divmod(slot, 32)
-        data[(col, row)] = int(MazeObjIds.TILE_FLOOR)
 
 
 # ROM: part game:0x44AC2 | Level-indexed delay-pointer selection belongs to maze_setupnew at 0x44C00/0x44C06 per generated consumers. game_start only installs profile zero, so legacy 0x4014C ownership is not exact.
@@ -117,7 +113,7 @@ def _update_forcefield_color(state: GameState) -> None:
 
 # ROM: part game:0x44AC2 | Palette-offset tables are consumed by maze_setupnew at 0x44BBE/0x44BDA; this port resolves their indices on demand instead of retaining hardware pointers.
 def _palette_color_indices(state: GameState) -> tuple[int, int, int]:
-    floorpattern = int(getattr(state.maze, "floorpattern", 0) or 0)
+    floorpattern = state.playfield_floorpattern
     floorpattern %= len(SPECIAL_COLOR_INDEX_1)
     return (
         0,
@@ -443,10 +439,6 @@ def consume_forcefield_code(state: GameState, marker_slot: int) -> int:
         state.mobs.vpos[marker_slot] = 0
         state.mobs.link[marker_slot] = 0
         state.mobs.state_link[marker_slot] = 0
-    data = getattr(state.maze, "data", None)
-    if data is not None:
-        row, col = divmod(marker_slot, 32)
-        data[(col, row)] = int(MazeObjIds.TILE_FLOOR)
     return object_type - int(MazeObjIds.WALL_TRAPCYC1) + 1
 
 
@@ -512,10 +504,6 @@ def main_walls_cyclic_move(state: GameState) -> None:
             state.mobs.vpos[tile] = 0
             state.mobs.link[tile] = 0
             state.mobs.state_link[tile] = 0
-            data = getattr(state.maze, "data", None)
-            if data is not None:
-                row, col = divmod(tile, 32)
-                data[(col, row)] = int(MazeObjIds.TILE_FLOOR)
             removed.append(tile)
         elif (
             assignment == new_phase
@@ -544,27 +532,6 @@ def main_walls_cyclic_move(state: GameState) -> None:
 # ---------------------------------------------------------------------------
 # Random walls
 # ---------------------------------------------------------------------------
-
-# ROM: part game:0x438AE | Random-wall cursor initialization extracted from maze_new_level_setup; generated RAM consumers identify the setup writes, while ready flags are Python state.
-def setup_random_walls(state: GameState) -> None:
-    """Initialize the 0x9048A0--A6 cursor state from type-6 maze objects."""
-    slots = [
-        slot
-        for slot in range(FIRST_PLAYABLE_SLOT, NUM_MOB_SLOTS)
-        if state.mobs.obj_type(slot) == int(MazeObjIds.WALL_RANDOM)
-    ]
-    if not slots:
-        # 0x439CC-0x439DC; the cursor is set only when a wall exists (0x43ADE).
-        state.random_wall_timer = -1
-        state.random_wall_low_mark = 0
-        state.random_wall_target = 0
-        return
-
-    state.random_wall_low_mark = slots[0]
-    state.random_wall_target = slots[-1]
-    state.random_wall_current = slots[0] - 1
-    state.random_wall_timer = 0
-
 
 # ROM: part game:0x5E41A | Extracted ordinary/demo timer reload and low-water cursor reset.
 def _restart_random_wall_cycle(state: GameState) -> None:

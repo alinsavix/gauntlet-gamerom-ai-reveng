@@ -203,7 +203,7 @@ def test_audio_page_uses_packaged_command_names_without_audio_playback():
 
 def test_level_page_names_the_current_maze_secret_trick():
     state = _diagnostic_state()
-    state.maze = type("Maze", (), {"secret": 13})()
+    state.ptr_maze_data = bytes([13])
 
     rows = dict(debug_page_lines(
         capture_debug_snapshot(state), DEBUG_PAGES.index("LEVEL"),
@@ -304,7 +304,7 @@ def test_level_page_distinguishes_reused_secret_hint_text():
     page = DEBUG_PAGES.index("LEVEL")
 
     for trick, detail in enumerate(expected, start=1):
-        state.maze = type("Maze", (), {"secret": trick})()
+        state.ptr_maze_data = bytes([trick])
         rows = dict(debug_page_lines(capture_debug_snapshot(state), page))
         assert rows["SECRET TRICK"] == f"{trick:02X} {detail}"
 
@@ -312,7 +312,7 @@ def test_level_page_distinguishes_reused_secret_hint_text():
 def test_level_page_does_not_present_bonus_header_byte_as_entry_trick():
     state = _diagnostic_state()
     state.mazenum_current = 104
-    state.maze = type("Maze", (), {"secret": 14})()
+    state.ptr_maze_data = bytes([14])
 
     rows = dict(debug_page_lines(
         capture_debug_snapshot(state), DEBUG_PAGES.index("LEVEL"),
@@ -325,7 +325,7 @@ def test_level_page_suppresses_stale_bonus_header_during_tally_transition():
     state = _diagnostic_state()
     state.game_mode = GameMode.TREAS_EXIT
     state.mazenum_current = 40
-    state.maze = type("Maze", (), {"secret": 14})()
+    state.ptr_maze_data = bytes([14])
 
     rows = dict(debug_page_lines(
         capture_debug_snapshot(state), DEBUG_PAGES.index("LEVEL"),

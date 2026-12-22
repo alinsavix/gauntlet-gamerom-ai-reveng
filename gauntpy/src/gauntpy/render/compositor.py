@@ -124,7 +124,7 @@ def render_frame(
     )
 
     shadow_src = None
-    if state.maze is not None or state.playfield_generation:
+    if state.ptr_maze_data is not None or state.playfield_generation:
         cache.playfield = playfield_cache_for_state(state, cache.playfield)
         draw_playfield(fb, cache.playfield, scroll_x, scroll_y, _HARDWARE_VIEWPORT)
         # Exact MOB shadows: the shadow-palette twin of the playfield the MOB
@@ -189,7 +189,7 @@ def render_full_playfield_frame(
     if framebuffer is not None:
         fb.clear()
 
-    if state.maze is not None or state.playfield_generation:
+    if state.ptr_maze_data is not None or state.playfield_generation:
         cache.playfield = playfield_cache_for_state(state, cache.playfield)
         draw_playfield(fb, cache.playfield, 0, 0, FULL_PLAYFIELD_VIEWPORT)
         shadow_src = shadow_source_for(

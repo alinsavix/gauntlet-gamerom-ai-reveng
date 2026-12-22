@@ -535,8 +535,8 @@ def _shot_case(obj_type: int, shooter: int, powers: int, health: int, seed: int,
         state.player_shot_last_wall_pos[shooter] = target - 1
     machine = rom_exec.RomMachine.from_state(state, reuse=True)
     machine.install_slapstic()
-    for address, value in ((0x904000, 20), (0x904004, 8), (0x904B5C, int(state.maze.floorpattern)),
-                           (0x904B5E, int(state.maze.wallpattern))):
+    for address, value in ((0x904000, 20), (0x904004, 8), (0x904B5C, state.playfield_floorpattern),
+                           (0x904B5E, state.playfield_wallpattern)):
         machine.w16(address, value)
     machine.write_words(0x900000, state.playfield_ram)
     # The machine's state copy leaves out the progress bytes and the charges.

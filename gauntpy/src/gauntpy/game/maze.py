@@ -1,17 +1,19 @@
-"""Maze and level system -- WP-3.
+"""Mazes and levels: finding a maze's record, unpacking it, and building the level from it.
 
-The public entry point is ``load_level(state, level_number)``, called at
-level transitions: WP-20's boot/front-end path (``session.main_start_game``
-via ``reset_and_load_level``), WP-15's exit sequence, WP-17's attract demo,
-and the ``gauntpy-play`` runner all reach the maze through it.
+The routines follow the ROM's own, in the order a level load runs them:
 
-ROM acquisition and decoder/stamp access belong to ``maze_rom``. This module
-owns the game-side setup sequence, level-flag randomization, maze mirroring,
-row-0 wall fill, and native MOB and playfield writes. In particular, random
-stamp selection stays at the original game-side write point.
+  1. ``maze_select_bank`` finds the maze's record and points ``ptr_maze_data`` at it;
+  2. ``maze_load_pickup_config`` takes the level's flags from it and changes some at random;
+  3. ``maze_new_level_setup`` builds the level. It calls ``maze_setupnew``, which clears the MOB
+     table, unpacks the record into it (``maze_decode``), and draws the floors, walls and doors;
+     then it picks the start and the exits and sets up the traps, food and random walls.
+
+``load_level`` runs all three at once, for the command line, the tools and the tests. ``maze_rom``
+reads the ROM bytes; everything that happens to them happens here. The random draws fall in the
+ROM's order, since each one shares the game's single stream.
 
 Reference: ``doc/04_game_subsystems.md`` section 5; ``doc/06_maze_catalog.md``;
-``book/09_mazes_and_slapstic.md``; ``../python-gex/src/gex/{roms,mazedecode}.py``.
+``book/09_mazes_and_slapstic.md``.
 
 Scope note -- find_maze vs. level selection
 --------------------------------------------
@@ -39,19 +41,18 @@ silently porting a level->maze formula the doc says does not exist.
 from __future__ import annotations
 
 import struct
-from dataclasses import replace
 
 from . import coords, low_ram
 from .constants import FIRST_PLAYABLE_SLOT, FRAME_OVERFLOW_SET, GameMode, MazeObjIds
 from ..maze_rom import (
     FLOOR_PALETTES, GexError, LFLAG4_TRAPS_LOCAL, LFLAG4_WRAP_H, LFLAG4_WRAP_V,
     PICTURE_MARKER, SHRUB_FLOOR_COLOR_NUMS, SHRUB_PALETTE_DEFAULT, WALL_PALETTES,
-    Maze, MazeError, MazeLocation, SeededRandom, base_picture, checkffadj4,
-    coderom_get_bytes, decode_maze, ff_get_stamp, ff_make_map, find_maze,
-    floor_get_stamp, food_invuln_pictures_read as _food_invuln_pictures_read,
+    MazeError, MazeLocation, SeededRandom, base_picture,
+    coderom_get_bytes, ff_get_stamp, find_maze, floor_get_stamp, food_invuln_pictures_read as _food_invuln_pictures_read,
     hpos_correction, hsize_tier,
+    maze_record_read,
     random_maze_flags_table_read as _random_maze_flags_table_read,
-    vpos_offset, wall_get_destructable_stamp, wall_get_stamp, whatis,
+    vpos_offset, wall_get_destructable_stamp, wall_get_stamp,
 )
 from .mob import MobTable
 from .playfield_vram import (
@@ -68,22 +69,28 @@ __all__ = [
     "MazeError",
     "MazeLocation",
     "find_maze",
-    "decode_maze",
+    "maze_record_read",
     "maze_for_level",
     "level_flags_long",
     "mirror_slot",
-    "mirror_maze",
     "maze_place_object",
-    "place_decoded_objects",
+    "maze_tile_write_at",
+    "maze_decode",
+    "maze_scan_objects",
     "get_random_maze_flags",
     "maze_load_pickup_config",
+    "maze_select_bank",
+    "maze_setupnew",
+    "maze_new_level_setup",
+    "load_selected_level",
     "load_level",
     "reset_and_load_level",
     "set_cell_descriptor",
     "clear_cell_descriptor",
     "write_floor_descriptor",
-    "postdecode_level_setup",
-    "initialize_playfield_ram",
+    "prepare_playfield_stamps",
+    "maze_floor_decor",
+    "maze_init_walls",
     "initialize_maze_color_ram",
     "load_attract_display_tilemap",
 ]
@@ -142,15 +149,13 @@ def load_attract_fixed_palette() -> tuple[int, ...] | None:
 
 
 
-# ROM: direct game:0x5F5A0 | Refresh dispatcher with extracted descriptor selection and shared neighbor-redraw epilogue; also synchronizes Python logical cells. Not a separate implementation of the unreferenced legacy entry.
+# ROM: direct game:0x5F5A0 | Refresh dispatcher with extracted descriptor selection and shared neighbor-redraw epilogue. Not a separate implementation of the unreferenced legacy entry.
 # ROM: adapter game:0x5F598 | The normal-stack refresh veneer reaches the same dispatcher; Python has no separate stack/register entry.
 def set_cell_descriptor(state: GameState, slot: int, object_type: int) -> None:
-    """Update a logical cell and perform the ROM-equivalent local restamps."""
+    """Restamp a cell and the neighbours whose art depends on it."""
     slot &= 0x3FF
-    set_cell_type(state, slot, object_type)
-    data = getattr(state.maze, "data", None)
 
-    if state.playfield_floor_catalog and data is not None:
+    if state.playfield_floor_catalog:
         row, col = coords.unpack_slot(slot)
         write_tile_descriptor(
             state, slot, _descriptor_for_cell(state, slot, int(object_type)),
@@ -175,11 +180,9 @@ def set_cell_descriptor(state: GameState, slot: int, object_type: int) -> None:
             # moved or been taken is the type its cell holds now. Row 0 is all wall to 0x5EA32.
             neighbour_type = (
                 state.mobs.obj_type(neighbour) if neighbour >> 5
-                else _logical_cell_type(state, col + dx, row + dy)
+                else int(MazeObjIds.WALL_REGULAR)
             )
-            wall_refreshed = _wall_needs_refresh(
-                state, neighbour, neighbour_type,
-            )
+            wall_refreshed = _wall_needs_refresh(state, neighbour)
             if wall_refreshed:
                 # 0x5EAB8 paints a whole wall, and a destructible wall keeps its
                 # damage in its palette: a neighbour's change heals it (0x5312E).
@@ -208,15 +211,6 @@ def set_cell_descriptor(state: GameState, slot: int, object_type: int) -> None:
     write_tile_descriptor(
         state, slot, _descriptor_for_cell(state, slot, int(object_type)),
     )
-
-
-# ROM: helper | Python's logical maze dictionary, which the ROM keeps in the MOB records themselves.
-def set_cell_type(state: GameState, slot: int, object_type: int) -> None:
-    """Note a cell's new type without touching the playfield."""
-    data = getattr(state.maze, "data", None)
-    if data is not None and slot >= FIRST_PLAYABLE_SLOT:
-        row, col = coords.unpack_slot(slot)
-        data[(col, row)] = int(object_type)
 
 
 # ROM: adapter game:0x5F5A0 | Fixed-floor specialization delegating to set_cell_descriptor; not a new ROM callable or the complete MOB replacement operation.
@@ -261,21 +255,11 @@ _WALL_ADJ8 = (
 _FLOOR_ADJ3 = ((-1, 0, 4), (0, 1, 16), (-1, 1, 8))
 
 
-# ROM: helper | Python logical-maze dictionary lookup with wrapping and missing-maze default; no independently identified ROM callable.
-def _logical_cell_type(state: GameState, col: int, row: int) -> int:
-    data = getattr(state.maze, "data", None)
-    if data is None:
-        return int(MazeObjIds.TILE_FLOOR)
-    return int(data.get((col & 0x1F, row & 0x1F), MazeObjIds.TILE_FLOOR))
-
-
-# ROM: part game:0x5F5A0 | Extracted neighbor-wall refresh decision, expressed using logical types and Python destructible-stage state rather than a standalone ROM predicate.
-def _wall_needs_refresh(
-    state: GameState, slot: int, object_type: int,
-) -> bool:
+# ROM: part game:0x5F5A0 | Extracted neighbor-wall refresh decision, the picture and type test at 0x5EA2E.
+def _wall_needs_refresh(state: GameState, slot: int) -> bool:
     """0x5EA2E -- refresh_tile_visual's wall probe, asked of the live record."""
     if not slot >> 5:                                       # 0x5EA32: the top row always is
-        return object_type in _WALL_TYPES
+        return True
     return (
         state.mobs.picture[slot] == 0x8000
         and state.mobs.obj_type(slot) != 0x3F
@@ -294,7 +278,7 @@ def _wall_is_visible(state: GameState, object_type: int) -> bool:
     )
 
 
-# ROM: part game:0x5EAB8 | Eight-neighbor connectivity-mask portion of the wall renderer; consumes the Python logical/live-MOB views.
+# ROM: part game:0x5EAB8 | Eight-neighbor connectivity-mask portion of the wall renderer; row 0 counts as wall.
 def _wall_adjacency(state: GameState, slot: int) -> int:
     row, col = coords.unpack_slot(slot)
     return sum(
@@ -305,7 +289,7 @@ def _wall_adjacency(state: GameState, slot: int) -> int:
             )) < FIRST_PLAYABLE_SLOT
             or (
                 state.mobs.picture[neighbor] == 0x8000
-                and _logical_cell_type(state, col + dx, row + dy) in _WALL_TYPES
+                and state.mobs.obj_type(neighbor) in _WALL_TYPES
             )
         )
     )
@@ -322,8 +306,8 @@ def _floor_adjacency(state: GameState, slot: int) -> int:
         bit for dx, dy, bit in _FLOOR_ADJ3
         if not (row + dy) & 0x1F                     # 0x5EA6A: row zero is always joined
         or (
-            (object_type := _logical_cell_type(
-                state, col + dx, row + dy,
+            (object_type := state.mobs.obj_type(
+                coords.pack_slot((row + dy) & 0x1F, (col + dx) & 0x1F)
             )) in _WALL_TYPES
             and _wall_is_visible(state, object_type)
             and not (
@@ -340,16 +324,12 @@ def _floor_adjacency(state: GameState, slot: int) -> int:
     )
 
 
-# ROM: direct game:0x5F024 | Center-only cyclic-wall connectivity, descriptor selection and stamp; uses gex descriptors and a logical shadow, with missing-data exits.
+# ROM: direct game:0x5F024 | Center-only cyclic-wall connectivity, descriptor selection and stamp; uses gex descriptors, and draws nothing with no maze loaded.
 def write_cyclic_wall_descriptor(
     state: GameState, slot: int, object_type: int,
 ) -> None:
     """Center-only wall_place_playfield_update for cyclic wall types 7-9."""
     row, col = coords.unpack_slot(slot)
-    maze = state.maze
-    data = getattr(maze, "data", None)
-    if data is not None:
-        data[(col, row)] = int(object_type)
     if not _wall_is_visible(state, object_type):
         return
     adjacency = sum(
@@ -362,12 +342,12 @@ def write_cyclic_wall_descriptor(
             and state.mobs.obj_type(neighbor) in _TRAP_WALL_TYPES
         )
     )
-    if maze is None:
+    if state.ptr_maze_data is None:
         return
     try:
         stamp = wall_get_stamp(
-            int(getattr(maze, "wallpattern", 0)), adjacency,
-            int(getattr(maze, "wallcolor", 0)), _StateRandom(state),
+            state.playfield_wallpattern, adjacency,
+            0, _StateRandom(state),
         )
     except GexError:
         return
@@ -408,20 +388,16 @@ def _descriptor_for_cell(
         )
         if descriptor is not None:
             return descriptor
-        maze = state.maze
-        if maze is None or not hasattr(maze, "wallpattern"):
+        if state.ptr_maze_data is None:
             return read_tile_descriptor(state, slot)
-        if maze is not None:
-            try:
-                stamp = wall_get_destructable_stamp(
-                    int(getattr(maze, "wallpattern", 0)),
-                    _wall_adjacency(state, slot),
-                    int(getattr(maze, "wallcolor", 0)),
-                    _StateRandom(state),
-                )
-            except GexError:
-                return read_tile_descriptor(state, slot)
-            return _descriptor_words(stamp, 7)
+        try:
+            stamp = wall_get_destructable_stamp(
+                state.playfield_wallpattern, _wall_adjacency(state, slot),
+                0, _StateRandom(state),
+            )
+        except GexError:
+            return read_tile_descriptor(state, slot)
+        return _descriptor_words(stamp, 7)
     if object_type in _WALL_TYPES:
         if not _wall_is_visible(state, object_type):
             return read_tile_descriptor(state, slot)
@@ -430,20 +406,16 @@ def _descriptor_for_cell(
         )
         if descriptor is not None:
             return descriptor
-        maze = state.maze
-        if maze is None or not hasattr(maze, "wallpattern"):
+        if state.ptr_maze_data is None:
             return read_tile_descriptor(state, slot)
-        if maze is not None:
-            try:
-                stamp = wall_get_stamp(
-                    int(getattr(maze, "wallpattern", 0)),
-                    _wall_adjacency(state, slot),
-                    int(getattr(maze, "wallcolor", 0)),
-                    _StateRandom(state),
-                )
-            except GexError:
-                return read_tile_descriptor(state, slot)
-            return _descriptor_words(stamp, 7)
+        try:
+            stamp = wall_get_stamp(
+                state.playfield_wallpattern, _wall_adjacency(state, slot),
+                0, _StateRandom(state),
+            )
+        except GexError:
+            return read_tile_descriptor(state, slot)
+        return _descriptor_words(stamp, 7)
     if object_type == int(MazeObjIds.FORCEFIELDHUB):
         adjacency = _forcefield_adjacency(state, slot)
         descriptor = state.playfield_forcefield_catalog.get(
@@ -481,19 +453,6 @@ def _initial_floor_descriptor(
     return _fresh_floor_descriptor(state, slot)
 
 
-# ROM: helper | Reconciles live MOB types with decoded Python terrain and consumed cyclic markers for initialization.
-def _initial_object_type(
-    state: GameState, maze: Maze, slot: int, col: int, row: int,
-) -> int:
-    """Read the post-setup MOB type, falling back to decoded floor-only data."""
-    if state.mobs.picture[slot] or state.mobs.link[slot]:      # a wall that is out keeps its type
-        return state.mobs.obj_type(slot)
-    decoded = int(whatis(maze, col, row))
-    if state.level_flags_3 & 0x08 and decoded in _TRAP_WALL_TYPES:   # maze_forcefield_setup took them (0x44C32)
-        return int(MazeObjIds.TILE_FLOOR)
-    return decoded
-
-
 class _StateRandom:
     """gex stamp-provider adapter over the game's single live RNG stream."""
 
@@ -515,21 +474,15 @@ def _fresh_floor_descriptor(
     adjacency = _floor_adjacency(state, slot)
     descriptor = state.playfield_floor_catalog.get((adjacency, variation))
     if descriptor is None:
-        if not state.playfield_floor_catalog:
+        if not state.playfield_floor_catalog or state.ptr_maze_data is None:
             descriptor = state.playfield_floor_descriptors[slot]
         else:
-            maze = state.maze
-            if maze is None:
-                descriptor = state.playfield_floor_descriptors[slot]
-            else:
-                descriptor = _descriptor_words(
-                    floor_get_stamp(
-                        int(getattr(maze, "floorpattern", 0)),
-                        adjacency + variation,
-                        int(getattr(maze, "floorcolor", 0)),
-                    ),
-                    0,
-                )
+            descriptor = _descriptor_words(
+                floor_get_stamp(
+                    state.playfield_floorpattern, adjacency + variation, 0,
+                ),
+                0,
+            )
     if palette is None:
         palette = 3 if slot in state.playfield_forcefield_cells else 0
     descriptor = tuple(
@@ -552,53 +505,44 @@ def _palette_words(palette) -> list[int]:  # noqa: ANN001
     return [int(color.irgb) & 0xFFFF for color in palette]
 
 
-# ROM: part game:0x43486 | Decoded-maze palette selection and shrub substitutions for the init_display palette path; the live color writer is delegated and the full display initializer is elsewhere.
-def initialize_maze_color_ram(
-    state: GameState, maze: Maze, *, floorcolor: int | None = None,
-) -> None:
-    """Run the palette half of init_display for a decoded maze."""
+# ROM: part game:0x43486 | The level palettes and shrub substitutions of init_display, which a level load's callers run after it (0x48224, 0x48576, 0x48656); the live color writer is delegated and the full display initializer is elsewhere.
+def initialize_maze_color_ram(state: GameState) -> None:
+    """Run the palette half of init_display on the loaded maze's patterns and colours."""
     from .subsystems.display import init_playfield_color_ram
 
-    selected_floorcolor = maze.floorcolor if floorcolor is None else floorcolor
+    floorcolor = state.playfield_floorcolor
+    wallcolor = state.playfield_wallcolor
     palette7_substitutions: tuple[tuple[int, int], ...] = ()
-    if maze.wallpattern >= 6:
-        raw_special = (
-            WALL_PALETTES[maze.wallcolor - 1]
-            if maze.wallcolor else SHRUB_PALETTE_DEFAULT
-        )
-        first = 3 if maze.wallpattern >= 11 else 0
-        floor_indices = SHRUB_FLOOR_COLOR_NUMS[maze.floorpattern][first:first + 3]
+    if state.playfield_wallpattern >= 6:                               # 0x434FA, 0x43616
+        raw_special = WALL_PALETTES[wallcolor - 1] if wallcolor else SHRUB_PALETTE_DEFAULT
+        first = 3 if state.playfield_wallpattern >= 11 else 0          # 0x43628
+        floor_indices = SHRUB_FLOOR_COLOR_NUMS[state.playfield_floorpattern][first:first + 3]
         palette7_substitutions = tuple(
-            (13 + offset, FLOOR_PALETTES[selected_floorcolor][source].irgb)
+            (13 + offset, FLOOR_PALETTES[floorcolor][source].irgb)
             for offset, source in enumerate(floor_indices)
         )
     else:
-        raw_special = WALL_PALETTES[maze.wallcolor]
+        raw_special = WALL_PALETTES[wallcolor]
     init_playfield_color_ram(
         state,
-        _palette_words(FLOOR_PALETTES[selected_floorcolor]),
+        _palette_words(FLOOR_PALETTES[floorcolor]),
         _palette_words(raw_special),
         palette7_substitutions=palette7_substitutions,
     )
 
 
-# ROM: merged game:0x5EA00,game:0x5F2C0 | Contains the separate full floor and wall initialization sweeps, plus Python catalog/cache construction; ordinary called palette/render helpers are not additional merged entries.
-def initialize_playfield_ram(state: GameState, maze: Maze) -> None:
-    """Commit one level's randomly selected 64x64 descriptor table.
+# ROM: helper | Works out the level's floor, wall and forcefield stamps ahead of the drawing passes; the ROM looks each one up in its tables as it draws.
+def prepare_playfield_stamps(state: GameState) -> None:
+    """Fill the stamp tables the drawing below reads, from the level's patterns.
 
-    This is the gex-using level bridge corresponding to ``maze_floor_decor`` and
-    the initial ``refresh_tile_visual`` sweep. Every random descriptor choice is
-    drawn from ``state.getrandom`` at the point where its four words are written.
+    gex's stamp functions take a colour too, but it changes no tile number, and the numbers are
+    all a playfield word holds: the colours go to colour RAM. So they are given 0.
     """
-    initialize_maze_color_ram(state, maze)
-
-    state.playfield_ram[:] = [0] * len(state.playfield_ram)
     state.playfield_floor_descriptors[:] = [(0, 0, 0, 0)] * 1024
     state.playfield_floor_catalog.clear()
     state.playfield_wall_catalog.clear()
     state.playfield_destruct_catalog.clear()
     state.playfield_forcefield_catalog.clear()
-    state.playfield_wallpattern = int(maze.wallpattern)
     state.playfield_forcefield_cells = set()
     for segment in state.forcefield_segment_table:
         hub = segment & 0x3FF
@@ -616,18 +560,17 @@ def initialize_playfield_ram(state: GameState, maze: Maze) -> None:
             state.playfield_floor_catalog[(adjacency, variation)] = (
                 _descriptor_words(
                     floor_get_stamp(
-                        maze.floorpattern, adjacency + variation,
-                        maze.floorcolor,
+                        state.playfield_floorpattern, adjacency + variation, 0,
                     ),
                     0,
                 )
             )
 
-    if maze.wallpattern in (0, 1, 2, 3, 4, 5, 6, 11):
+    if state.playfield_wallpattern in (0, 1, 2, 3, 4, 5, 6, 11):
         for adjacency in range(256):
             state.playfield_wall_catalog[adjacency] = _descriptor_words(
                 wall_get_stamp(
-                    maze.wallpattern, adjacency, maze.wallcolor,
+                    state.playfield_wallpattern, adjacency, 0,
                     SeededRandom(5),
                 ),
                 7,
@@ -635,7 +578,7 @@ def initialize_playfield_ram(state: GameState, maze: Maze) -> None:
     for adjacency in range(256):
         state.playfield_destruct_catalog[adjacency] = _descriptor_words(
             wall_get_destructable_stamp(
-                maze.wallpattern, adjacency, maze.wallcolor, SeededRandom(5),
+                state.playfield_wallpattern, adjacency, 0, SeededRandom(5),
             ),
             7,
         )
@@ -644,25 +587,29 @@ def initialize_playfield_ram(state: GameState, maze: Maze) -> None:
             ff_get_stamp(adjacency), 4,
         )
 
-    # maze_floor_decor calls pf_floor_update once per cell. Fixed descriptor
-    # types return before the RNG branch; ordinary floors and object underlays
-    # draw exactly one variation. Wall graphics are a later, separate pass.
+
+# ROM: direct game:0x5EA00 | The floor pass over every cell, column by column; the per-cell work of pf_floor_update is in _initial_floor_descriptor.
+def maze_floor_decor(state: GameState) -> None:
+    """0x5EA00 -- draw a floor in every cell, walls included, each with its own draw of the dice."""
     for col in range(32):
         for row in range(32):
             slot = coords.pack_slot(row, col)
-            obj = _initial_object_type(state, maze, slot, col, row)
-            descriptor = _initial_floor_descriptor(state, slot, obj)
-            write_tile_descriptor(state, slot, descriptor)
+            write_tile_descriptor(
+                state, slot, _initial_floor_descriptor(state, slot, state.mobs.obj_type(slot)),
+            )
 
-    # maze_init_walls owns wall descriptor selection and its pattern-specific
-    # random draws. No floor decision is repeated in this pass.
-    for row in range(32):
-        for col in range(32):
-            slot = coords.pack_slot(row, col)
-            obj = _initial_object_type(state, maze, slot, col, row)
-            if obj in _WALL_TYPES and _wall_is_visible(state, obj):
-                descriptor = _descriptor_for_cell(state, slot, obj)
-                write_tile_descriptor(state, slot, descriptor)
+
+# ROM: direct game:0x5F2C0 | The wall pass over every cell, row by row; the per-cell work of pf_wall_draw (0x5EAB8) is in _descriptor_for_cell.
+def maze_init_walls(state: GameState) -> None:
+    """0x5F2C0 -- draw the walls over the floors, unless the level hides them all."""
+    if state.level_flags_2 & 0x80 and state.levelnum_current != LEVEL_SENTINEL:   # 0x5F2C0-0x5F2D4
+        return
+    for slot, picture in enumerate(state.mobs.picture):
+        if picture not in (WALL_MARKER_PICTURE, LATE_WALL_MARKER_PICTURE):        # 0x5F2E4-0x5F2F0
+            continue
+        object_type = state.mobs.obj_type(slot)
+        if object_type in _WALL_TYPES and _wall_is_visible(state, object_type):   # 0x5EAB8
+            write_tile_descriptor(state, slot, _descriptor_for_cell(state, slot, object_type))
 
 
 # ---------------------------------------------------------------------------
@@ -768,29 +715,6 @@ def _placement_slot(state: GameState, slot: int, object_type: int) -> int:
     return slot
 
 
-# ROM: adapter game:0x4631C | Mirrored Python terrain view substitutes for mirrored decode-time tile writes; does not implement maze_tile_write_at's upward span walk or complete marker/MOB behavior.
-def mirror_maze(state: GameState, maze: Maze) -> Maze:
-    """A copy of ``maze`` with ``data`` moved through ``mirror_slot``.
-
-    ``maze_place_object`` mirrors each cell as it places it, so the MobTable
-    is already correct without this. The *terrain* is a second consumer:
-    ``render/playfield.py`` builds its tile image straight from
-    ``state.maze.data``, and the original mirrors that too (the same flags are
-    applied by ``maze_tile_write``/``maze_tile_write_at`` inside
-    ``maze_decode``, ``doc/07_function_index.md`` 0x4631C). Storing the
-    mirrored view keeps the drawn walls and the walls you collide with the
-    same walls.
-    """
-    mirrored = {}
-    for (col, row), object_type in maze.data.items():
-        slot = _placement_slot(
-            state, coords.pack_slot(row, col), int(object_type),
-        )
-        new_row, new_col = coords.unpack_slot(slot)
-        mirrored[(new_col, new_row)] = object_type
-    return replace(maze, data=mirrored)
-
-
 # ---------------------------------------------------------------------------
 # maze_place_object (0x45E40) and MobTable population
 # ---------------------------------------------------------------------------
@@ -872,7 +796,11 @@ _LFLAG3_WALLS_DELETABLE1 = 0x10
 _LFLAG3_WALLS_DELETABLE2 = 0x20
 _TRAP_TYPE_FIRST = int(MazeObjIds.TILE_TRAP1)
 _TRAP_TYPE_COUNT = 3
+_TRAP_TYPE_LAST = int(MazeObjIds.TILE_TRAP3)
+_FOOD_TYPES = (int(MazeObjIds.FOOD_DESTRUCTABLE), int(MazeObjIds.FOOD_INVULN))
 _ADAPTIVE_FOOD_PICTURE = 0x277B
+#: A super sorcerer waits out of sight until it attacks (0x46200, 0x465F6).
+_SUPERSORC_HIDDEN_PICTURE = 0x1709
 
 
 # ROM: part game:0x45E40 | Extracted early-level dragon suppression gate at 0x45E6A-0x45E8A.
@@ -894,26 +822,14 @@ def _dragon_suppressed(state: GameState, object_type: int) -> bool:
 
 # ROM: direct game:0x45E40 | Consecutive-placement boundary and unmirrored cursor return; mirror, marker, geometry and generic-construction bodies are split into helpers.
 def maze_place_object(state: GameState, start_slot: int, object_type: int, count: int) -> int:
-    """``maze_place_object`` (0x45E40): create ``count`` MOBs of
-    ``object_type`` at consecutive slots starting at ``start_slot``,
-    returning the next slot (doc/04 section 5.4;
-    ``doc/generated/maze_contracts.csv`` row for 0x45E40: "uint16 next slot
-    in D0.l"). The original returns this in D0.l; here it is a normal
-    Python return.
+    """``maze_place_object`` (0x45E40): place ``count`` objects side by side from ``start_slot``.
 
-    Two whole-call escapes come first (ROM 0x45E64-0x45E96): ``TILE_FLOOR``
-    places nothing, and a suppressed dragon places nothing -- both still
-    return ``start_slot + count``, so a decoder run keeps its cursor.
+    Returns the cell after the last, which is where the decoder goes on. That cursor is never
+    mirrored, though each object is placed through ``mirror_slot``, so a caller need not know the
+    level is flipped.
 
-    Each slot is then run through ``mirror_slot`` before anything is written.
-    The returned cursor is always the *unmirrored* one, which is what makes
-    the mirror invisible to callers.
-
-    Used both for individual decoded tokens (``count`` always 1 -- gex's
-    decoder has already expanded runs into individual cells, see
-    ``place_decoded_objects``) and, critically, for ``maze_setupnew``'s
-    row-0 fill (``load_level`` below calls this with
-    ``count=FIRST_PLAYABLE_SLOT`` to stamp slots 0-31 as solid walls).
+    Floor places nothing, and neither does a dragon too early in the game: both still move the
+    cursor on (0x45E64-0x45E96). ``maze_setupnew`` also calls this to fill row 0 with wall.
     """
     object_type = int(object_type)
     if object_type == MazeObjIds.TILE_FLOOR or _dragon_suppressed(state, object_type):
@@ -925,20 +841,156 @@ def maze_place_object(state: GameState, start_slot: int, object_type: int, count
     first = start_slot
     if low_ram.rom_object_type(state, _mirror_by_flags(state, start_slot)) == int(MazeObjIds.MONST_DRAGON):
         first += 1
-    for slot in range(first, start_slot + count):
-        _place_one(state, _placement_slot(state, slot, object_type), object_type)
+    for cursor in range(first, start_slot + count):
+        slot = _placement_slot(state, cursor, object_type)
+        if object_type in _SOLID_WALL_MARKERS:                            # 0x45FD2-0x4600E
+            _write_marker(state, slot, object_type, _wall_marker_picture(state, object_type))
+        elif object_type in _TILE_MARKERS:                                # 0x460B8-0x46100
+            _write_marker(state, slot, object_type, TILE_MARKER_PICTURE)
+        else:
+            _create_generic(state, slot, object_type)
     return start_slot + count
+
+
+# ROM: part game:0x45E40,game:0x4631C | Which wall marker a decoded wall gets, the test both placement routines make (0x46012-0x4604E, 0x4641A-0x46448).
+def _wall_marker_picture(state: GameState, object_type: int) -> int:
+    """Patterns 6 and 11 give destructible walls a marker of their own while the level is drawn.
+
+    Floors and walls connect only to picture 0x8000, so while these hold 0x8003 nothing
+    draws as joined to them, though the wall pass still draws them. ``maze_special_floor``
+    makes them ordinary walls afterwards.
+    """
+    if object_type == int(MazeObjIds.WALL_DESTRUCTABLE) and state.playfield_wallpattern in _LATE_WALL_PATTERNS:
+        return LATE_WALL_MARKER_PICTURE
+    return WALL_MARKER_PICTURE
+
+
+# ROM: direct game:0x4631C | The upward span; the marker writes, picture and geometry are the helpers maze_place_object uses.
+def maze_tile_write_at(state: GameState, start_slot: int, object_type: int, count: int) -> int:
+    """``maze_tile_write_at`` (0x4631C): place ``count`` objects upward from ``start_slot``.
+
+    The decoder's cursor moves on by one cell only, since the rest of the column lies above it, on
+    rows already decoded. So this can cover what is there: a wall or floor marker takes the old
+    record out first, but any other object is created over it (0x46552).
+    """
+    object_type = int(object_type)
+    if object_type == MazeObjIds.TILE_FLOOR:                              # 0x4633E
+        return start_slot + 1
+    cursor = start_slot
+    for _ in range(count):
+        # 0x463C2: at level 9999 the ROM puts every one of the span in the first cell.
+        slot = (
+            start_slot if state.levelnum_current == LEVEL_SENTINEL
+            else _mirror_by_flags(state, cursor)
+        )
+        if object_type in _SOLID_WALL_MARKERS:
+            state.mobs.unlink_and_clear(slot)                             # 0x46414
+            _write_marker(state, slot, object_type, _wall_marker_picture(state, object_type))
+        elif object_type in _TILE_MARKERS:
+            state.mobs.unlink_and_clear(slot)                             # 0x464E6
+            _write_marker(state, slot, object_type, TILE_MARKER_PICTURE)
+        else:
+            picture, hpos, vpos, mob_state = _new_object(state, slot, object_type)
+            if (object_type == int(MazeObjIds.MONST_SUPERSORC)
+                    and state.levelnum_current != LEVEL_SENTINEL):        # 0x465E2-0x465F6
+                hpos |= 0x10
+                picture = _SUPERSORC_HIDDEN_PICTURE
+            state.mobs.create(slot, picture, hpos, vpos, object_type, mob_state)   # 0x4661E
+        cursor -= 0x20                                                    # 0x46628
+    return start_slot + 1
+
+
+# ROM: part game:0x45E40,game:0x4631C | A sprite's picture, H, V and first state word, which both placement routines work out alike (0x4614A-0x461E0, 0x46552-0x465E0).
+def _new_object(state: GameState, slot: int, object_type: int) -> tuple[int, int, int, int]:
+    """The words a decoded object is created with; a monster starts out facing down (4)."""
+    picture = placement_picture(state, object_type)
+    hpos, vpos = placement_geometry(object_type, slot)
+    monster = int(MazeObjIds.MONST_GHOST) <= object_type <= int(MazeObjIds.MONST_IT)
+    return picture, hpos, vpos, 4 if monster else 0
+
+
+# ROM: direct game:0x4C1BC | The whole token walk. Its jump table and shared call tails are written out as branches.
+def maze_decode(state: GameState, data: bytes) -> None:
+    """``maze_decode`` (0x4C1BC): unpack a maze's record straight into the MOB table.
+
+    The cells of rows 1-31 are described in order by a stream of one-byte tokens. A token's top two
+    bits say what it does and the rest hold an object type or a count:
+
+      * ``00tttttt``  one object of type ``t``, which becomes the last type;
+      * ``01kknnnn``  the maze's own type ``k``, one of four in its header, becomes the last type,
+        and that type's own top bits say what to do with it: ``00`` place ``n`` of it (upward if
+        ``k`` is odd), ``01`` ``n`` floors and then it, ``10`` it and then ``n`` floors, ``11``
+        ``n`` walls and then it;
+      * ``100nnnnn``  ``n`` more of the last type;
+      * ``101vnnnn``  ``n`` walls, upward if ``v`` is set;
+      * ``11wnnnnn``  ``n`` floors, and then a wall if ``w`` is set.
+
+    Counts are stored one less than they are. There is no end mark: the walk stops once the cursor
+    has passed the last cell.
+    """
+    # 0x904866, 0x904868, 0x90486A, 0x90486C, in the order the table at 0x59B54 names them.
+    maze_types = (data[7], data[9], data[8], data[10])
+    last_type = data[8]                                                   # 0x4C1FA
+    floor, wall = int(MazeObjIds.TILE_FLOOR), int(MazeObjIds.WALL_REGULAR)
+    cursor = FIRST_PLAYABLE_SLOT                                          # 0x4C202: row 0 is not in the record
+    position = 11
+    while cursor < 0x400:                                                 # 0x4C208
+        token = data[position]
+        position += 1
+        action = token & 0xC0
+        upward = token & 0x10
+        count = (token & 0x0F) + 1
+        long_count = (token & 0x1F) + 1
+
+        if action == 0x00:                                                # 0x4C254
+            last_type = token
+            cursor = maze_place_object(state, cursor, last_type & 0x3F, 1)
+
+        elif action == 0x40:                                              # 0x4C274
+            last_type = maze_types[(token & 0x30) >> 4]
+            object_type = last_type & 0x3F
+            pattern = last_type & 0xC0
+            if pattern == 0x00:                                           # 0x4C2C8
+                if upward:
+                    cursor = maze_tile_write_at(state, cursor, object_type, count)
+                else:
+                    cursor = maze_place_object(state, cursor, object_type, count)
+            elif pattern == 0x40:                                         # 0x4C316
+                cursor = maze_place_object(state, cursor, floor, count)
+                cursor = maze_place_object(state, cursor, object_type, 1)
+            elif pattern == 0x80:                                         # 0x4C326
+                cursor = maze_place_object(state, cursor, object_type, 1)
+                cursor = maze_place_object(state, cursor, floor, count)
+            else:                                                         # 0x4C34C
+                cursor = maze_place_object(state, cursor, wall, count)
+                cursor = maze_place_object(state, cursor, object_type, 1)
+
+        elif action == 0x80:                                              # 0x4C382
+            if not token & 0x20:                                          # 0x4C3C8
+                cursor = maze_place_object(state, cursor, last_type & 0x3F, long_count)
+            elif upward:                                                  # 0x4C38E
+                cursor = maze_tile_write_at(state, cursor, wall, count)
+            else:                                                         # 0x4C3AA
+                cursor = maze_place_object(state, cursor, wall, count)
+
+        else:                                                             # 0x4C3E8
+            cursor = maze_place_object(state, cursor, floor, long_count)
+            if token & 0x20:
+                cursor = maze_place_object(state, cursor, wall, 1)
 
 
 # ROM: part game:0x45E40 | Single-cell marker-versus-sprite dispatcher after mirroring; reused by replacement callers, not a separate mob_place_tile implementation.
 def _place_one(state: GameState, slot: int, object_type: int) -> None:
     """Write one object at an already-mirrored slot."""
-    if object_type in _SOLID_WALL_MARKERS:
-        _write_marker(state, slot, object_type, WALL_MARKER_PICTURE)
-    elif object_type in _TILE_MARKERS:
-        _write_marker(state, slot, object_type, TILE_MARKER_PICTURE)
-    else:
+    if object_type not in _ROM_MARKER_TYPES:
         _create_generic(state, slot, object_type)
+        return
+    state.mobs.unlink(slot)
+    state.mobs.set_state(slot, 0)
+    _write_marker(
+        state, slot, object_type,
+        WALL_MARKER_PICTURE if object_type in _SOLID_WALL_MARKERS else TILE_MARKER_PICTURE,
+    )
 
 
 # ROM: direct game:0x42E9A | Random starting cell, deterministic empty-cell walk and pickup creation, including the hidden-potion picture draw.
@@ -956,6 +1008,69 @@ def maze_randomplace(state: GameState, object_type: int) -> int:
     return slot
 
 
+#: What maze_scan_objects is asked for, when it is not a number of foods.
+SCAN_PLAYER_START = -1
+SCAN_EXITS = 0
+
+
+# ROM: direct game:0x43D8C | All three scans: the player start (-1), the exits (0) and a count of foods to take away.
+def maze_scan_objects(state: GameState, mode: int) -> None:
+    """``maze_scan_objects`` (0x43D8C): pick at random among the maze's starts, exits or foods.
+
+    * ``SCAN_PLAYER_START`` picks the start the camera goes to, and clears its cell;
+    * ``SCAN_EXITS`` picks the exit that is real. A lone exit is left alone, and does not move;
+    * any other number takes away that many foods, or all there are.
+
+    The starts and exits not picked are cleared too, unless the level has fake exits: then they
+    stay, marked by a bit in their H word that the exit collision looks at.
+    """
+    if mode > 0:                                                       # 0x43DA0, 0x43E20-0x43E24
+        _remove_foods(state, mode)
+        return
+
+    wanted_type = int(MazeObjIds.EXIT if mode == SCAN_EXITS else MazeObjIds.PLAYERSTART)
+    found = [
+        slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
+        if state.mobs.obj_type(slot) == wanted_type
+    ]
+    if not found:                                                      # 0x43DFA
+        return
+
+    from .playfield import pf_replace
+    from .subsystems.exits import EXIT_FAKE_MARK, LFLAG4_EXIT_FAKE
+    from .subsystems.level_data import LFLAG3_EXIT_MOVES
+
+    if mode == SCAN_EXITS and len(found) == 1:                         # 0x43ED4-0x43EDE
+        state.level_flags_3 &= ~LFLAG3_EXIT_MOVES                      # a lone exit does not move
+        return
+
+    chosen = found[state.getrandom(len(found))]                        # 0x43E2E
+    for slot in found:
+        if slot == chosen and mode == SCAN_EXITS:
+            state.exit_open_id = slot                                  # 0x43E8C
+        elif slot == chosen:
+            state.maze_player_start_slot = slot                        # 0x43E70
+            pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))        # 0x43E7E
+        elif state.level_flags_4 & LFLAG4_EXIT_FAKE:                   # 0x43E98
+            state.mobs.hpos[slot] |= EXIT_FAKE_MARK                    # 0x43EAC
+        else:
+            pf_replace(state, slot, int(MazeObjIds.TILE_FLOOR))        # 0x43EBC
+
+
+# ROM: part game:0x43D8C | The food arm, 0x43EEC-0x43F5C.
+def _remove_foods(state: GameState, count: int) -> None:
+    """Take away ``count`` foods picked at random, or all there are."""
+    foods = [
+        slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
+        if state.mobs.obj_type(slot) in _FOOD_TYPES
+    ]
+    ahead = 0                       # the scan never goes back to a food it has passed
+    for wanted in range(min(count, len(foods)), 0, -1):             # 0x43E02-0x43E0A
+        ahead += state.getrandom((len(foods) - ahead) // wanted)   # 0x43EF8-0x43F06
+        state.mobs.unlink_and_clear(foods[ahead])                  # 0x43F52
+        ahead += 1
+
+
 # ROM: part game:0x43F68 | Deferred thief/mugger loot arm at 0x44166-0x441A6; returned slot list is a Python diagnostic addition.
 def place_deferred_thief_pickups(state: GameState) -> list[int]:
     """0x44166-0x441A6 -- restore loot carried off on the previous level."""
@@ -971,36 +1086,6 @@ def place_deferred_thief_pickups(state: GameState) -> list[int]:
             state, state.thief_item_nextlevel & 0x3F,
         ))
     return placed
-
-
-# ROM: part game:0x43D8C | Positive-count food-removal mode only, retaining the monotonic selection cursor; the exit and player-start modes have different Python owners.
-def _remove_random_food(state: GameState, count: int) -> list[int]:
-    """maze_scan_objects(count), 0x43D8C -- remove up to count food MOBs."""
-    removed: list[int] = []
-    food_types = {
-        int(MazeObjIds.FOOD_DESTRUCTABLE),
-        int(MazeObjIds.FOOD_INVULN),
-    }
-    foods = [
-        slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.picture))
-        if state.mobs.obj_type(slot) in food_types
-    ]
-    count = min(max(0, count), len(foods))
-    remaining_ahead = len(foods)
-    cursor = 0
-    while count:
-        choice_window = remaining_ahead // count
-        choice = state.getrandom(choice_window)
-        selected = cursor + choice
-        slot = foods[selected]
-        state.mobs.unlink_and_clear(slot)
-        removed.append(slot)
-        # maze_scan_objects keeps its A2 sweep pointer after the selected food.
-        # Foods passed over cannot be selected by a later iteration.
-        remaining_ahead -= choice + 1
-        cursor = selected + 1
-        count -= 1
-    return removed
 
 
 # ROM: direct game:0x43F68 | Random pickup orchestration, difficulty and spawn-bonus adjustments; deferred loot is an extracted arm and the returned list is a Python addition.
@@ -1071,7 +1156,7 @@ def maze_addrandompickups(
                 pickup_delta -= 1
 
     if pickup_delta < 0:
-        _remove_random_food(state, -pickup_delta)
+        maze_scan_objects(state, -pickup_delta)               # 0x4414C
     else:
         for _ in range(pickup_delta):
             placed.append(maze_randomplace(state, MazeObjIds.FOOD_DESTRUCTABLE))
@@ -1099,17 +1184,17 @@ def _write_marker(state: GameState, slot: int, object_type: int, picture: int) -
     No ``mob_create``, so no depth-chain membership: walls and floor markers
     are drawn by the playfield layer, and a maze's several hundred of them
     would otherwise swamp the one list every per-frame chain walk traverses.
-    Any previous occupant is unlinked first, exactly as
-    ``mob_place_tile`` (0x5F310) does.
+
+    What stood in the cell is not unlinked: where the decoder can write over a record,
+    ``maze_tile_write_at`` takes it out first. The link word is written whole, so its pointer
+    goes, and the state word is left alone.
     """
     mobs = state.mobs
-    mobs.unlink(slot)
     x, y = coords.slot_to_pixels(slot)
     mobs.picture[slot] = picture
     mobs.hpos[slot] = coords.encode_hpos(x)
     mobs.vpos[slot] = coords.encode_vpos_at_y(y)
-    mobs.set_obj_type(slot, object_type)
-    mobs.set_state(slot, 0)
+    mobs.link[slot] = object_type << 10
 
 
 # ROM: part game:0x45E40 | Object picture selection, including the invulnerable-food draw at 0x46150; table addresses are data and missing-ROM fallback is Python policy.
@@ -1204,19 +1289,12 @@ def _create_generic(state: GameState, slot: int, object_type: int) -> None:
     Dragons also reserve the other three cells of their 2x2 footprint exactly
     as 0x46206-0x4625C does before creating the primary record.
     """
-    hpos, vpos = placement_geometry(object_type, slot)
-    picture = placement_picture(state, object_type)
-    # objects.c seeds ordinary monsters with direction 4 (down).
-    mob_state = 4 if (
-        int(MazeObjIds.MONST_GHOST)
-        <= object_type
-        <= int(MazeObjIds.MONST_IT)
-    ) else 0
+    picture, hpos, vpos, mob_state = _new_object(state, slot, object_type)
     if (object_type == int(MazeObjIds.MONST_SUPERSORC)
             and state.levelnum_current != LEVEL_SENTINEL
             and state.game_mode != int(GameMode.LEGEND)):
         hpos |= 0x10
-        picture = 0x1709
+        picture = _SUPERSORC_HIDDEN_PICTURE
     if object_type == int(MazeObjIds.MONST_DRAGON):
         row = slot & 0x3E0
         right = row | ((slot + 1) & 0x1F)
@@ -1266,9 +1344,7 @@ def _prepare_secret_challenge(state: GameState) -> None:
             state.mobs.create(
                 slot, picture, hpos, vpos, int(MazeObjIds.HIDDENPOT), 0,
             )
-            # 0x43CDA is only mob_create: the floor under the record stays as drawn.
-            set_cell_type(state, slot, int(MazeObjIds.HIDDENPOT))
-            continue
+            continue                # 0x43CDA is only mob_create: the floor under it stays as drawn
         if not _CHALLENGE_GENERATOR_FIRST <= object_type <= _CHALLENGE_GENERATOR_LAST:
             continue
 
@@ -1278,50 +1354,6 @@ def _prepare_secret_challenge(state: GameState) -> None:
             state, slot,
             int(MazeObjIds.EXIT) if object_type == target_type else int(MazeObjIds.TILE_FLOOR),
         )
-
-
-# ROM: part game:0x438AE | Trap-identity rotation block at 0x439B0-0x43A8E, with Python logical-maze synchronization.
-def _randomize_trap_types(state: GameState) -> None:
-    """0x439B0-0x43A8E -- rotate type-10/11/12 trap identities together."""
-    if not state.level_flags_4 & _LFLAG4_TRAPS_RANDOM:
-        return
-    rotation = state.getrandom(_TRAP_TYPE_COUNT)
-    for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link)):
-        object_type = state.mobs.obj_type(slot)
-        if not _TRAP_TYPE_FIRST <= object_type < _TRAP_TYPE_FIRST + _TRAP_TYPE_COUNT:
-            continue
-        randomized = _TRAP_TYPE_FIRST + (
-            object_type - _TRAP_TYPE_FIRST + rotation
-        ) % _TRAP_TYPE_COUNT
-        state.mobs.set_obj_type(slot, randomized)
-        data = getattr(state.maze, "data", None)
-        if data is not None:
-            row, col = coords.unpack_slot(slot)
-            data[(col, row)] = randomized
-
-
-# ROM: part game:0x438AE | Authored-food selection and adaptive-food conversion at 0x43AF0-0x43B5A.
-def _mark_adaptive_food(state: GameState) -> None:
-    """0x43AF0-0x43B5A -- choose one authored food for adaptive healing."""
-    if state.mazenum_current >= _SECRET_MAZE_FIRST or state.levelnum_current <= 6:
-        return
-    food_types = {
-        int(MazeObjIds.FOOD_DESTRUCTABLE),
-        int(MazeObjIds.FOOD_INVULN),
-    }
-    foods = [
-        slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
-        if state.mobs.obj_type(slot) in food_types
-    ]
-    if not foods:
-        return
-    slot = foods[state.getrandom(len(foods))]
-    state.mobs.picture[slot] = _ADAPTIVE_FOOD_PICTURE
-    state.mobs.set_obj_type(slot, int(MazeObjIds.FOOD_DESTRUCTABLE))
-    data = getattr(state.maze, "data", None)
-    if data is not None:
-        row, col = coords.unpack_slot(slot)
-        data[(col, row)] = int(MazeObjIds.FOOD_DESTRUCTABLE)
 
 
 # ROM: direct game:0x5E7A6 | Trap-trigger and matching wall-family removal with TrapsLocal visibility gate; Python bool corresponds to the wall-family result.
@@ -1363,92 +1395,6 @@ def _remove_deletable_trap_walls(state: GameState) -> None:
         maze_place_object_types(
             state, _TRAP_TYPE_FIRST + ((group + 1) % _TRAP_TYPE_COUNT),
         )
-
-
-# ROM: part game:0x438AE | Orchestrates extracted trap, random-wall and adaptive-food setup; only the shared post-playfield portion of maze_new_level_setup.
-def postdecode_level_setup(state: GameState) -> None:
-    """Apply the shared post-playfield portion of maze_new_level_setup."""
-    _randomize_trap_types(state)
-    from .subsystems.maze_objects import setup_random_walls
-
-    setup_random_walls(state)
-    _mark_adaptive_food(state)
-
-
-# ROM: adapter game:0x4C1BC | Replays an already-decoded Python cell dictionary in slot order and excludes row zero; it is the decoder-to-placement bridge, not the ROM compressed-token decoder.
-def place_decoded_objects(state: GameState, maze: Maze) -> None:
-    """Populate ``MobTable`` from gex's decoded ``Maze.data``: slot number
-    is the packed cell address, so placement is arithmetic, not a search
-    (task brief; doc/04 sections 5.3-5.4).
-
-    gex keys ``Maze.data`` by ``(x, y)`` = ``(col, row)`` -- see
-    ``gex.mazedecode.index2xy``. gex's own linear decode cursor is already
-    ``row * 32 + col``, which is exactly ``coords.pack_slot(row, col)``, so
-    no coordinate translation beyond a swap is needed. Cells are placed in
-    ascending slot order so that the depth chain is built the way the
-    original's decoder builds it, front to back.
-
-    Row 0 (``row == 0``, i.e. slots 0-31) is skipped: gex's
-    ``maze_decompress`` bakes a row-0 wall border directly into
-    ``Maze.data`` as a decode-completeness convenience
-    (``mazedecode.py``: ``maze.data.update({(i, 0): WALL_REGULAR ...})``
-    before its token loop even starts), but the *real* ``maze_decode``
-    (0x4C1BC) never emits row 0 at all -- "the tile cursor starts at slot
-    0x20 (row 0 is not emitted by this function)", doc/04 section 5.3. That
-    row is instead filled by a separate, later call
-    (``maze_place_object(0, 2, 0x20)``, doc/04 sections 5.2-5.3), which
-    ``load_level`` issues itself below. Placing it here too would
-    double-create slots 0-31 -- and row 0 has no mirror image, so it must not
-    go through the mirroring path either.
-    """
-    writes = getattr(maze, "write_order", None)
-    if writes is None:                         # a maze built by a scenario or a test
-        cells = sorted(
-            ((coords.pack_slot(row, col), object_type)
-             for (col, row), object_type in maze.data.items()
-             if row != 0),
-        )
-        for slot, object_type in cells:
-            maze_place_object(state, slot, object_type, 1)
-        return
-
-    # A vertical run writes upward over cells already placed. Only the last write to a
-    # cell survives, but a food the run covers still spent its picture draw (0x46154).
-    last_write = {slot: index for index, (slot, _) in enumerate(writes)}
-    for index, (slot, object_type) in enumerate(writes):
-        if slot < FIRST_PLAYABLE_SLOT:
-            continue
-        if last_write[slot] == index:
-            maze_place_object(state, slot, object_type, 1)
-        elif object_type == int(MazeObjIds.FOOD_INVULN):
-            state.getrandom(_FOOD_INVULN_PICTURES_COUNT)
-
-
-# ROM: part game:0x43D8C | Scan mode -1 only: choose a player start and process losing starts; not the full multi-mode scanner.
-def select_player_start_slot(state: GameState) -> None:
-    """Port maze_scan_objects(-1): select a start and process every loser."""
-    starts = [
-        slot for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link))
-        if state.mobs.obj_type(slot) == int(MazeObjIds.PLAYERSTART)
-    ]
-    state.maze_player_start_slot = 0
-    if not starts:
-        return
-    selected = starts[state.getrandom(len(starts))]
-    state.maze_player_start_slot = selected
-    data = getattr(state.maze, "data", None)
-    for slot in starts:
-        if slot != selected and state.level_flags_4 & 0x40:
-            state.mobs.hpos[slot] |= 0x10
-            continue
-        # 0x43E7E: pf_replace with floor, which leaves a marker its H, V and state words.
-        if state.mobs.picture[slot] in (0x8000, 0x8001):
-            state.mobs.clear_marker(slot)
-        else:
-            state.mobs.unlink_and_clear(slot)
-        if data is not None:
-            row, col = coords.unpack_slot(slot)
-            data.pop((col, row), None)
 
 
 # ---------------------------------------------------------------------------
@@ -1497,22 +1443,12 @@ def get_random_maze_flags(state: GameState) -> int:
     return result
 
 
-# ROM: direct game:0x436FE | Header flag load and documented ordinary/treasure randomization tiers, using a decoded header instead of a ROM pointer; structural correspondence only.
-def maze_load_pickup_config(state: GameState, maze: Maze) -> None:
-    """``maze_load_pickup_config`` (0x436FE): assemble the maze header's
-    four level-flags bytes into the level-flags longword, then randomize
-    (doc/04 sec 5.5; doc/06 sec 4/8).
-
-    gex has already assembled header bytes 1-4 into ``maze.flags``
-    (``mazedecode.maze_decompress``: ``struct.unpack(">I", compressed[1:5])``)
-    -- this function stores that (as 4 separate bytes, matching the RAM
-    layout at 0x90491C-0x90491F: ``wrap_h``/``wrap_v`` below read
-    ``level_flags_4`` as a standalone byte exactly like the pre-existing
-    field comments in state.py do) and applies the documented
-    randomization on top.
+# ROM: direct game:0x436FE | Header flag load and documented ordinary/treasure randomization tiers.
+def maze_load_pickup_config(state: GameState, data: bytes) -> None:
+    """``maze_load_pickup_config`` (0x436FE): the level flags, from bytes 1-4 of the maze's
+    record, and then the level's own random changes to them (doc/04 sec 5.5; doc/06 sec 4/8).
     """
-    b1, b2, b3, b4 = _split_flags(maze.flags)
-    state.level_flags, state.level_flags_2, state.level_flags_3, state.level_flags_4 = b1, b2, b3, b4
+    state.level_flags, state.level_flags_2, state.level_flags_3, state.level_flags_4 = data[1:5]   # 0x4371C-0x4374A
 
     # The whole randomization block is skipped on the level==9999 sentinel and
     # in attract mode (game_mode < 0). ROM 0x4374C-0x43760: cmpi.w #0x270F on
@@ -1574,17 +1510,6 @@ def maze_load_pickup_config(state: GameState, maze: Maze) -> None:
     state.wrap_v = bool(state.level_flags_4 & LFLAG4_WRAP_V)
 
 
-# ROM: part game:0x44DB4 | The start screen's 0x45216-0x4521C: the next maze's header flags and their draws, before the splash's.
-def load_start_screen_pickup_config(state: GameState) -> None:
-    """The level's flags are drawn before the splash, which reads them and draws too."""
-    try:
-        decoded = decode_maze(state.mazenum_current)
-    except MazeError:
-        return
-    maze_load_pickup_config(state, decoded)
-    state.pickup_config_maze = state.mazenum_current
-
-
 # ---------------------------------------------------------------------------
 # load_level -- the public entry point
 # ---------------------------------------------------------------------------
@@ -1599,99 +1524,181 @@ def _level_maze_number(
     return state.mazenum_current if opening_maze is None else opening_maze
 
 
-# ROM: adapter game:0x438AE,game:0x44AC2 | Acquisition-first Python entry delegating setup to _setup_decoded_level; consolidates original call phases and is not itself either complete ROM body.
-def load_level(state: GameState, level_number: int, maze_number: int | None = None) -> None:
-    """Load and set up the maze for ``level_number`` (PLAN.md sec 6 WP-3).
+# ROM: adapter game:0x40CC4,game:0x40CF2,game:0x40D24,game:0x40D4E | The four routines that find a maze and select its bank differ only in how they command the Slapstic; without the ROMs this answers False and changes nothing.
+def maze_select_bank(state: GameState, maze_number: int) -> bool:
+    """Point ``ptr_maze_data`` (0x904B88) at a maze's record, ready for the routines below."""
+    try:
+        state.ptr_maze_data = maze_record_read(find_maze(maze_number))
+    except MazeError:
+        return False
+    return True
 
-    Owns no main-loop call; it is called at level transitions -- WP-20 boot
-    and the front end (``session.main_start_game``), WP-15's exit sequence,
-    WP-17's attract demo, and the ``gauntpy-play`` runner all arrive here,
-    usually through ``reset_and_load_level`` below.
 
-    Consolidates ``maze_new_level_setup``'s (0x438AE) game-side setup:
-    decode and mirrored placement, row-zero fill, start selection, camera snap,
-    playfield construction, trap/random-wall/food post-processing, exit-table
-    scan, and the secret-challenge transformation.
+# ROM: direct game:0x438AE | The per-object scan, the exit choice, the trap walls and the secret room's changes are its own blocks, extracted in the order it runs them; the overrun it causes is modelled at the end.
+def maze_new_level_setup(state: GameState) -> None:
+    """``maze_new_level_setup`` (0x438AE): build the level from the selected maze.
 
-    (The original calls ``maze_load_pickup_config`` from ``maze_setupnew``
-    only for the 9999 sentinel and attract -- ROM 0x44B30-0x44B4E -- and from
-    the game-start and level-splash paths otherwise, 0x4521C/0x48556/0x48636.
-    Calling it unconditionally here is the same net effect for a single
-    consolidated entry point, and it is the only way the flags are set at all
-    in normal play.)
-
-    The common post-spawn tail in ``level_transitions._spawn_level_players`` owns thief
-    scheduling and party-dependent random pickups. Transporter position-table
-    reads are represented by ordered live-MOB scans because packed slot is
-    already the stored table value.
+    The caller has set ``levelnum_current`` and ``mazenum_current``, selected the maze
+    (``maze_select_bank``) and, in a game, loaded its flags (``maze_load_pickup_config``).
     """
-    mazenum = _level_maze_number(state, level_number, maze_number)
-    decoded = decode_maze(mazenum)
-    _setup_decoded_level(state, level_number, mazenum, decoded)
-
-
-# ROM: merged game:0x438AE,game:0x44AC2 | Combines new-level resets/postprocessing with setupnew placement, row-zero fill and display setup; decoding is delegated, pickup-config scheduling is consolidated, and secret objective/countdown pieces live elsewhere.
-def _setup_decoded_level(
-    state: GameState, level_number: int, mazenum: int, maze: Maze,
-) -> None:
-    """Run the game-owned setup writes after ROM acquisition succeeds."""
-    state.dragon_seg_mob_ids[0] = 0                        # 0x44ADA: until this maze places one
-    state.levelnum_current = level_number
     state.monster_slowmo_timer = 0                         # 0x438C2
     state.thief_enter_time = -1                            # 0x438CA
     state.thief_victim = -1                                # 0x438D0
     state.thief_current_pos = 0                            # 0x438D6
     state.thief_mob_slot = 0       # Python alias of the deployed visitor identity
-    state.dialog_once_flags &= ~1                       # 0x438DC
-    from .subsystems.maze_objects import select_forcefield_delay_profile
-    select_forcefield_delay_profile(state)
-
-    state.mazenum_current = mazenum
-
-    if state.pickup_config_maze == mazenum:
-        state.pickup_config_maze = -1        # the start screen already ran it, 0x4521C
-    else:
-        maze_load_pickup_config(state, maze)
-    # 0x438E4: the countdown is armed the first time the cabinet reaches level 6.
-    if level_number == 6:
+    state.dialog_once_flags &= ~1                          # 0x438DC
+    if state.levelnum_current == 6:                        # 0x438E4: the first treasure room is due after this
         state.level_next_treasure = state.getrandom(3) + 3
 
-    # Decode cursor never emits row 0 (doc/04 sec 5.3) -- populate the
-    # decoded tokens first, then stamp the reserved row separately, exactly
-    # as the original orders it ("Immediately after the decoder returns,
-    # maze_setupnew calls maze_place_object(0, 2, 0x20)").
-    place_decoded_objects(state, maze)
-    maze_place_object(state, 0, MazeObjIds.WALL_REGULAR, FIRST_PLAYABLE_SLOT)
-    _mark_late_destructible_walls(state, int(maze.wallpattern))
-    # Logical maze data remains useful to gameplay/catalog code. The display
-    # bridge commits its random texture decisions once into hardware-shaped
-    # descriptor RAM; rendering never treats this dictionary as pixels.
-    state.maze = mirror_maze(state, maze)
-    from .subsystems.maze_objects import (
-        forcefield_segments_setup, maze_forcefield_setup,
-    )
-    forcefield_segments_setup(state)
-    if state.level_flags_3 & 0x08:
-        maze_forcefield_setup(state)
-    initialize_playfield_ram(state, state.maze)
-    maze_special_floor(state)
-    from .subsystems.maze_objects import maze_doors_setup
-    maze_doors_setup(state)
-    # The start cell's draw comes after every floor and wall draw of maze_setupnew,
-    # so taking it earlier gives each cell the art of the one before.
-    select_player_start_slot(state)              # maze_scan_objects(-1), 0x4395E
+    maze_setupnew(state, state.ptr_maze_data)              # 0x43910
+
+    from .subsystems.secret_rooms import secret_new_level_setup
+    secret_new_level_setup(state)                          # 0x43916-0x43958
+    maze_scan_objects(state, SCAN_PLAYER_START)            # 0x4395E
     from .subsystems.camera import scroll_to_slot
-    scroll_to_slot(state, state.maze_player_start_slot)  # 0x43974
-    postdecode_level_setup(state)                        # 0x439B0-0x43B5A
-    # The ROM scans existing exits before its secret-maze transformation, so
-    # generated challenge exits are deliberately absent from the position table.
-    # Player collision still sees their live marker records.
-    from .subsystems.exits import exit_scan_level
-    exit_scan_level(state)
-    _remove_deletable_trap_walls(state)                 # 0x43BA0-0x43C1A
-    _prepare_secret_challenge(state)
-    _clear_managed_slot_pictures(state)                 # 0x43D16-0x43D7E
+    scroll_to_slot(state, state.maze_player_start_slot)    # 0x43974
+
+    foods = _scan_level_objects(state)                     # 0x4397A-0x43ADE
+    if state.mazenum_current < _SECRET_MAZE_FIRST:         # 0x43AE4
+        _mark_adaptive_food(state, foods)                  # 0x43AF0-0x43B5C
+        _choose_level_exits(state)                         # 0x43B62-0x43B9A
+        _remove_deletable_trap_walls(state)                # 0x43BA0-0x43C1A
+    else:
+        _prepare_secret_challenge(state)                   # 0x43C20-0x43D12
+    # 0x43D16-0x43D7E: row 0's records belong to shots and effects from here on. Only their
+    # pictures go, and slots 0, 30 and 31 keep the wall's.
+    for slot in range(1, 30):
+        state.mobs.picture[slot] = 0
     _mark_level_setup_overrun(state)
+
+
+# ROM: direct game:0x44AC2 | The transporter and forcefield colour pointers it stores (0x44B9A-0x44BEC) are worked out from the floor pattern where they are used.
+def maze_setupnew(state: GameState, data: bytes) -> None:
+    """``maze_setupnew`` (0x44AC2): clear the MOB table, unpack the maze into it and draw it."""
+    state.maze_player_start_slot = 0                       # 0x44AD4
+    state.dragon_seg_mob_ids[0] = 0                        # 0x44ADA: until this maze places one
+    # 0x44AE0-0x44B2A clear the five record tables, the band entries, the heroes' slots and the
+    # tail word, but not the 32 depth keys (0x904940): a shot in flight as the level ends leaves
+    # its key, and a record put in that slot by hand is later removed by it (0x5E0CA).
+    depth_key = state.mobs.depth_key
+    state.mobs = MobTable()
+    state.mobs.depth_key[:] = depth_key
+    for player in state.players:
+        player.mob_slot = 0                                # 0x44B10-0x44B28
+
+    # 0x44B30-0x44B48: in a game the start screen or the reload has loaded the flags already.
+    if state.levelnum_current == LEVEL_SENTINEL or state.game_mode < 0:
+        maze_load_pickup_config(state, data)
+    state.playfield_floorcolor, state.playfield_wallcolor = data[6] >> 4, data[6] & 0x0F         # 0x44B4E-0x44B6C
+    state.playfield_floorpattern, state.playfield_wallpattern = data[5] >> 4, data[5] & 0x0F     # 0x44B72-0x44B8C
+    maze_decode(state, data)                               # 0x44B94
+
+    from .subsystems.maze_objects import (
+        forcefield_segments_setup, maze_doors_setup, maze_forcefield_setup,
+        select_forcefield_delay_profile,
+    )
+    select_forcefield_delay_profile(state)                 # 0x44BF2-0x44C06
+    maze_place_object(state, 0, MazeObjIds.WALL_REGULAR, FIRST_PLAYABLE_SLOT)   # 0x44C18
+    forcefield_segments_setup(state)                       # 0x44C1E
+    if state.levelnum_current != LEVEL_SENTINEL and state.level_flags_3 & 0x08:   # 0x44C24-0x44C3E
+        maze_forcefield_setup(state)
+    prepare_playfield_stamps(state)
+    maze_floor_decor(state)                                # 0x44C46
+    maze_init_walls(state)                                 # 0x44C4C
+    if state.playfield_wallpattern in _LATE_WALL_PATTERNS:   # 0x44C52-0x44C66
+        maze_special_floor(state)
+    maze_doors_setup(state)                                # 0x44C6E
+
+
+# ROM: part game:0x438AE | The one pass over the new maze's objects, 0x4397A-0x43ADE: traps, transporters, exits, random walls and food.
+def _scan_level_objects(state: GameState) -> int:
+    """Note where things are, and shuffle the trap kinds. Returns how much food there is.
+
+    The transporters go in a table too (0x910700, 0x43A08-0x43A2C), which gauntpy reads off the
+    records when it needs it (``player_transport._tport_pos_table``).
+    """
+    from .subsystems.exits import MAX_EXIT_SLOTS
+
+    state.exit_slots = []                                  # 0x439A4
+    state.exit_anim_frame = 0
+    rotation = state.getrandom(3) if state.level_flags_4 & _LFLAG4_TRAPS_RANDOM else 0   # 0x439B0-0x439CA
+    state.random_wall_timer = -1                           # 0x439CC
+    state.random_wall_target = 0
+    state.random_wall_low_mark = 0
+    foods = 0
+    for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link)):
+        object_type = state.mobs.obj_type(slot)
+        if object_type == int(MazeObjIds.EXIT):            # 0x43A34
+            if len(state.exit_slots) < MAX_EXIT_SLOTS:
+                state.exit_slots.append(slot)
+        elif rotation and _TRAP_TYPE_FIRST <= object_type <= _TRAP_TYPE_LAST:   # 0x43A5C-0x43A8A
+            object_type += rotation
+            if object_type > _TRAP_TYPE_LAST:
+                object_type -= _TRAP_TYPE_COUNT
+            state.mobs.set_obj_type(slot, object_type)
+        elif object_type == int(MazeObjIds.WALL_RANDOM):   # 0x43A90
+            if not state.random_wall_low_mark:
+                state.random_wall_low_mark = slot
+            state.random_wall_target = slot
+        elif object_type in _FOOD_TYPES:                   # 0x43AAC
+            foods += 1
+    if state.random_wall_low_mark:                         # 0x43AC6
+        state.random_wall_timer = 0
+        state.random_wall_current = state.random_wall_low_mark - 1
+    return foods
+
+
+# ROM: part game:0x438AE | Authored-food selection and adaptive-food conversion at 0x43AF0-0x43B5C.
+def _mark_adaptive_food(state: GameState, foods: int) -> None:
+    """Past level 6, one of the maze's foods becomes the kind that heals by need."""
+    if state.levelnum_current <= 6 or not foods:
+        return
+    chosen = state.getrandom(foods)                        # 0x43B08
+    for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link)):
+        if state.mobs.obj_type(slot) not in _FOOD_TYPES:
+            continue
+        if chosen == 0:                                    # 0x43B38
+            state.mobs.picture[slot] = _ADAPTIVE_FOOD_PICTURE
+            state.mobs.set_obj_type(slot, int(MazeObjIds.FOOD_DESTRUCTABLE))
+            return
+        chosen -= 1
+
+
+# ROM: part game:0x438AE | The ExitMoves/Exit1of gate on the exit scan and the moving exit's timer, 0x43B62-0x43B9A.
+def _choose_level_exits(state: GameState) -> None:
+    """Pick the real exit on a level that has only one, and start a moving exit's clock."""
+    from .subsystems.exits import EXIT_MOVE_TIMER_RELOAD, LFLAG3_EXIT_CHOOSEONE
+    from .subsystems.level_data import LFLAG3_EXIT_MOVES
+
+    if state.level_flags_3 & (LFLAG3_EXIT_MOVES | LFLAG3_EXIT_CHOOSEONE):       # 0x43B62-0x43B72
+        maze_scan_objects(state, SCAN_EXITS)
+    if state.level_flags_3 & LFLAG3_EXIT_MOVES:            # 0x43B7E: the scan clears it for a lone exit
+        state.exit_move_timer = EXIT_MOVE_TIMER_RELOAD     # 0x43B90
+    else:
+        state.exit_open_id = 0                             # 0x43B9A
+
+
+# ROM: infrastructure | The level setup and the palettes its callers load after it, with a boolean for a state that has no maze selected because the ROMs are missing.
+def load_selected_level(state: GameState) -> bool:
+    """Build the level from the maze last selected, if there is one."""
+    if state.ptr_maze_data is None:
+        return False
+    maze_new_level_setup(state)
+    initialize_maze_color_ram(state)
+    return True
+
+
+# ROM: infrastructure | Loads any level at once, for the command line, the tools and the tests; the game's own paths select the maze, load its flags and build it at the ROM's call sites.
+def load_level(state: GameState, level_number: int, maze_number: int | None = None) -> None:
+    """Select a maze, load its flags and build it. ``MazeError`` if it cannot be read,
+    with the state as it was."""
+    mazenum = _level_maze_number(state, level_number, maze_number)
+    state.ptr_maze_data = maze_record_read(find_maze(mazenum))
+    state.levelnum_current = level_number
+    state.mazenum_current = mazenum
+    if state.game_mode >= 0 and level_number != LEVEL_SENTINEL:
+        maze_load_pickup_config(state, state.ptr_maze_data)
+    load_selected_level(state)
 
 
 # ROM: part game:0x42A66 | Models the overrun level setup causes: a field arrives after its last semaphore clear, so the check after call 28 loads frame_overflow.
@@ -1709,21 +1716,6 @@ def _mark_level_setup_overrun(state: GameState) -> None:
     state.frame_overflow = FRAME_OVERFLOW_SET
 
 
-# ROM: part game:0x45E40 | The 0x8003 arm of the wall markers at 0x46012-0x4603A; the mirrored decode write 0x4643C is the same rule.
-def _mark_late_destructible_walls(state: GameState, wallpattern: int) -> None:
-    """Patterns 6 and 11 give destructible walls a marker the drawing passes skip.
-
-    Floors and walls connect only to picture 0x8000, so while these hold 0x8003 nothing
-    draws as joined to them, though the wall pass still draws them. ``maze_special_floor``
-    makes them ordinary walls afterwards.
-    """
-    if wallpattern not in _LATE_WALL_PATTERNS:
-        return
-    for slot in range(FIRST_PLAYABLE_SLOT, len(state.mobs.link)):
-        if state.mobs.obj_type(slot) == int(MazeObjIds.WALL_DESTRUCTABLE):
-            state.mobs.picture[slot] = LATE_WALL_MARKER_PICTURE
-
-
 # ROM: direct game:0x5E868 | Turns the 0x8003 markers back into 0x8000 once floors and walls are drawn; its caller's pattern gate is 0x44C52-0x44C66, and no other pattern has a marker to change.
 def maze_special_floor(state: GameState) -> None:
     """0x5E868 -- the destructible walls of patterns 6 and 11 become plain markers."""
@@ -1733,43 +1725,14 @@ def maze_special_floor(state: GameState) -> None:
             pictures[slot] = WALL_MARKER_PICTURE
 
 
-# ROM: part game:0x438AE | Final managed-slot picture clear at 0x43D16-0x43D7E.
-def _clear_managed_slot_pictures(state: GameState) -> None:
-    """Clear the pictures of managed MOB slots 1-29 on every level load.
-
-    The row-zero fill leaves picture 0x8000 in all 32 reserved records; the
-    ROM then zeroes only the picture words (A3 = 0x902000) of the seven
-    four-slot channel groups 1-28 and slot 29 (``clr.w $3A(a3)``). Links,
-    positions and slots 0/30/31 keep the fill's wall marker.
-    """
-    for slot in range(1, 30):
-        state.mobs.picture[slot] = 0
-
-# ROM: adapter game:0x438AE,game:0x44AC2 | Atomic acquisition-before-reset bridge with fresh MobTable and boolean failure result; preserves old Python state on missing ROMs rather than adding a ROM callable.
+# ROM: infrastructure | load_level with nobody in the level and a boolean for missing ROMs.
 def reset_and_load_level(
     state: GameState, level_number: int, maze_number: int | None = None
 ) -> bool:
-    """Start a fresh level: drop the old maze's MOBs, reset the active-player
-    count, and load ``level_number`` (the ``maze_new_level_setup`` framing --
-    the ROM rebuilds the whole MOB table on a level change). Pass
-    ``maze_number`` to pin a specific maze (attract demo/legend, treasure rooms)
-    instead of the level's fixed maze.
-
-    Returns ``True`` on success. A decode failure returns ``False`` without
-    changing state, retaining the explicit ROM-free harness path without a
-    partially initialized level. Other setup errors propagate. Players are
-    re-placed by the caller after a successful load.
-    """
-    mazenum = _level_maze_number(state, level_number, maze_number)
+    """``load_level`` for a level no hero has entered. ``False``, and no change, without the ROMs."""
     try:
-        decoded = decode_maze(mazenum)
+        load_level(state, level_number, maze_number)
     except MazeError:
         return False
-    # No level load clears the 32 depth keys (0x904940): a shot in flight as the level ends leaves
-    # its key, and a record put in that slot by hand is later removed by it (0x5E0CA).
-    depth_key = state.mobs.depth_key
-    state.mobs = MobTable()
-    state.mobs.depth_key[:] = depth_key
     state.level_players_active = 0
-    _setup_decoded_level(state, level_number, mazenum, decoded)
     return True

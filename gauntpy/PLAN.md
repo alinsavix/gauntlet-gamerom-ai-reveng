@@ -130,7 +130,7 @@ gauntpy/
     __main__.py        headless demonstration entry
     play.py            graphical CLI entry
     assets.py          gex bridge                      WP-1
-    maze_rom.py        gex ROM/decoder/stamp boundary
+    maze_rom.py        maze ROM reads, gex stamp tables
     custom_scenario.py synthetic maze fixtures and events
     scenarios.py       headless scenario runner
     performance.py     host timing reports
@@ -146,8 +146,7 @@ gauntpy/
       mob.py           slot table + depth chain        DONE
       state.py         GameState / Player              DONE
       mainloop.py      g2mainloop / game_frame / tick  DONE
-      maze.py          game-side maze/level setup      WP-3
-      maze_data.py     pure decoded-data contract
+      maze.py          maze decoder and level setup    WP-3
       playfield.py     shared pf_replace game writer
       playfield_vram.py  native descriptor/color writers
       alpha_memory.py  alpha-word / route-byte alias
@@ -359,7 +358,8 @@ level transitions.
 
 - `find_maze` (0x40C78): level → maze number → Slapstic bank + pointer. The
   EEPROM-backed selection algorithm and the full 117-maze table are in
-  `doc/06_maze_catalog.md`; **reuse gex's decoder** rather than porting it.
+  `doc/06_maze_catalog.md`; the decoder began as gex's and is now a port of
+  the ROM's own (`maze_decode`, 0x4C1BC; S-310).
 - `maze_new_level_setup` (0x438AE): the full setup order.
 - `maze_place_object(start_slot, object_type, count)` → next slot in D0.
 - **Row 0 fill.** Decode starts at slot 0x20; setup then calls

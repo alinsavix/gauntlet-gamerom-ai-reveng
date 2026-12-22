@@ -5,10 +5,11 @@ from __future__ import annotations
 import ast
 import inspect
 import time
-from types import SimpleNamespace
 
 from gauntpy.game.constants import MazeObjIds
-from gauntpy.game.maze import initialize_playfield_ram, set_cell_descriptor
+from gauntpy.game.maze import (
+    maze_floor_decor, maze_init_walls, maze_place_object, prepare_playfield_stamps, set_cell_descriptor,
+)
 from gauntpy.game.playfield_vram import (
     EXIT_SETTLED_DESC,
     EXITTO6_SETTLED_DESC,
@@ -20,6 +21,13 @@ from gauntpy.game.playfield_vram import (
 )
 from gauntpy.render.playfield import playfield_cache_for_state
 from gauntpy.game.state import GameState
+
+
+def initialize_playfield_ram(state: GameState) -> None:
+    """The drawing half of maze_setupnew, 0x44C46-0x44C4C."""
+    prepare_playfield_stamps(state)
+    maze_floor_decor(state)
+    maze_init_walls(state)
 
 
 def test_playfield_ram_is_the_exact_column_first_hardware_table():
@@ -42,7 +50,6 @@ def test_lflag1_invisible_trap_walls_preserve_floor_descriptors():
 
     state = GameState(level_flags=0x80)
     slot = (5 << 5) | 5
-    state.maze = SimpleNamespace(data={(5, 5): int(MazeObjIds.WALL_TRAPCYC1)})
     floor = (1, 2, 3, 4)
     write_tile_descriptor(state, slot, floor)
     state.playfield_wall_catalog[0] = (9, 9, 9, 9)
@@ -63,7 +70,6 @@ def test_lflag2_invisible_all_walls_preserves_floor_descriptors():
 
     state = GameState(level_flags_2=0x80)
     slot = (5 << 5) | 5
-    state.maze = SimpleNamespace(data={(5, 5): int(MazeObjIds.WALL_REGULAR)})
     floor = (1, 2, 3, 4)
     write_tile_descriptor(state, slot, floor)
     state.playfield_wall_catalog[0] = (9, 9, 9, 9)
@@ -132,16 +138,15 @@ def _fake_tile_decode(monkeypatch):
 
 def _renderable_state() -> GameState:
     state = GameState()
-    state.maze = SimpleNamespace(data={(8, 8): int(MazeObjIds.TILE_FLOOR)})
     for index in range(16):
         write_playfield_color(state, index, 0xF000 | index * 0x111)
     return state
 
 
-def test_renderer_changes_from_vram_with_unchanged_maze_data(monkeypatch):
+def test_renderer_changes_from_vram_with_unchanged_records(monkeypatch):
     _fake_tile_decode(monkeypatch)
     state = _renderable_state()
-    logical_before = dict(state.maze.data)
+    records_before = list(state.mobs.link)
     first = playfield_cache_for_state(state, None)
 
     slot = (8 << 5) | 8
@@ -151,24 +156,9 @@ def test_renderer_changes_from_vram_with_unchanged_maze_data(monkeypatch):
     )
     second = playfield_cache_for_state(state, first)
 
-    assert state.maze.data == logical_before
+    assert state.mobs.link == records_before
     assert second is not first
     assert second.image.tobytes() != first.image.tobytes()
-
-
-def test_live_renderer_cache_does_not_read_maze_data(monkeypatch):
-    _fake_tile_decode(monkeypatch)
-    state = _renderable_state()
-
-    class UnreadableData(dict):
-        def __getattribute__(self, name):
-            if name not in {"__class__", "__getattribute__"}:
-                raise AssertionError("renderer read maze.data")
-            return super().__getattribute__(name)
-
-    state.maze.data = UnreadableData()
-    cache = playfield_cache_for_state(state, None)
-    assert cache.vram_generation == state.playfield_generation
 
 
 def test_color_ram_write_rebuilds_pixels_without_descriptor_change(monkeypatch):
@@ -283,11 +273,6 @@ def test_descriptor_stays_committed_until_a_real_restamp_then_rerolls():
     committed = (0x1121, 0x1122, 0x1123, 0x1124)
     damaged = (0x57A7, 0x57A8, 0x57A9, 0x57AA)
     state = GameState()
-    state.maze = SimpleNamespace(data={
-        (3, 3): int(MazeObjIds.TILE_TRAP2),
-        (4, 3): int(MazeObjIds.WALL_DESTRUCTABLE),
-        (3, 4): int(MazeObjIds.WALL_REGULAR),
-    })
     for variation in range(4):
         state.playfield_floor_catalog[(0, variation)] = (
             0x20 + variation,
@@ -325,11 +310,8 @@ def test_live_random_wall_draw_uses_state_rng_at_the_write(monkeypatch):
 
     state = GameState()
     state.rng = RecordingRng()
-    state.maze = SimpleNamespace(
-        data={(5, 5): int(MazeObjIds.WALL_RANDOM)},
-        wallpattern=7,
-        wallcolor=0,
-    )
+    state.ptr_maze_data = bytes(11)
+    state.playfield_wallpattern = 7
     monkeypatch.setattr(
         maze_module, "wall_get_stamp",
         lambda _pattern, _adjacency, _color, rand: (
@@ -362,23 +344,9 @@ def test_initial_floor_and_random_wall_writes_use_state_rng(monkeypatch):
         numbers = (0x101, 0x102, 0x103, 0x104)
 
     wall_slot = (5 << 5) | 5
-    maze = SimpleNamespace(
-        data={(5, 5): int(MazeObjIds.WALL_RANDOM)},
-        floorpattern=0,
-        floorcolor=0,
-        wallpattern=7,
-        wallcolor=0,
-    )
-    state = GameState()
-    state.maze = maze
+    state = GameState(ptr_maze_data=bytes(11), playfield_wallpattern=7)
+    maze_place_object(state, wall_slot, MazeObjIds.WALL_RANDOM, 1)
     state.rng = RecordingRng()
-    monkeypatch.setattr(maze_module, "ff_make_map", lambda _maze: set())
-    monkeypatch.setattr(
-        maze_module, "whatis",
-        lambda current, col, row: current.data.get(
-            (col, row), int(MazeObjIds.TILE_FLOOR),
-        ),
-    )
     monkeypatch.setattr(
         maze_module, "floor_get_stamp",
         lambda *_args, **_kwargs: Stamp(),
@@ -399,7 +367,7 @@ def test_initial_floor_and_random_wall_writes_use_state_rng(monkeypatch):
         lambda *_args, **_kwargs: Stamp(),
     )
 
-    initialize_playfield_ram(state, maze)
+    initialize_playfield_ram(state)
 
     assert state.rng.bounds == [4] * 1024 + [6]
     assert read_tile_descriptor(state, wall_slot) == (
@@ -431,19 +399,10 @@ def test_initial_descriptor_decision_is_object_aware_and_draws_once(monkeypatch)
         (7, 5): int(MazeObjIds.PLAYERSTART),
         (8, 5): int(MazeObjIds.WALL_RANDOM),
     }
-    maze = SimpleNamespace(
-        data=objects, floorpattern=0, floorcolor=0, wallpattern=7, wallcolor=0,
-    )
-    state = GameState()
-    state.maze = maze
+    state = GameState(ptr_maze_data=bytes(11), playfield_wallpattern=7)
+    for (col, row), object_type in objects.items():
+        maze_place_object(state, (row << 5) | col, object_type, 1)
     state.rng = RecordingRng()
-    monkeypatch.setattr(maze_module, "ff_make_map", lambda _maze: set())
-    monkeypatch.setattr(
-        maze_module, "whatis",
-        lambda current, col, row: current.data.get(
-            (col, row), int(MazeObjIds.TILE_FLOOR),
-        ),
-    )
     monkeypatch.setattr(maze_module, "floor_get_stamp", lambda *_args: Stamp())
     monkeypatch.setattr(
         maze_module, "wall_get_stamp",
@@ -456,7 +415,7 @@ def test_initial_descriptor_decision_is_object_aware_and_draws_once(monkeypatch)
     )
     monkeypatch.setattr(maze_module, "ff_get_stamp", lambda *_args: Stamp())
 
-    initialize_playfield_ram(state, maze)
+    initialize_playfield_ram(state)
 
     assert state.rng.bounds == [4] * (1024 - 4) + [6]
     descriptor = lambda col: read_tile_descriptor(state, (5 << 5) | col)
@@ -474,10 +433,6 @@ def test_live_wall_refresh_updates_the_wrapped_adjacency_ring():
     state = GameState()
     wall = (5 << 5) | 31
     wrapped_floor = (5 << 5) | 0
-    state.maze = SimpleNamespace(data={
-        (31, 5): int(MazeObjIds.WALL_REGULAR),
-        (0, 5): int(MazeObjIds.TILE_FLOOR),
-    })
     for variation in range(4):
         state.playfield_floor_catalog[(4, variation)] = (1, 1, 1, 1)
         state.playfield_floor_catalog[(0, variation)] = (2, 2, 2, 2)
@@ -492,7 +447,6 @@ def test_reserved_boundary_row_connects_as_one_continuous_wall():
     import gauntpy.game.maze as maze_module
 
     state = GameState()
-    state.maze = SimpleNamespace(data={})
     for slot in range(32):
         state.mobs.picture[slot] = 0x8000
         state.mobs.set_obj_type(slot, int(MazeObjIds.WALL_REGULAR))
@@ -513,7 +467,6 @@ def test_all_floor_live_refresh_draws_center_then_exact_three_neighbors():
 
     state = GameState()
     state.rng = SequencedRng()
-    state.maze = SimpleNamespace(data={})
     for variation in range(4):
         state.playfield_floor_catalog[(0, variation)] = (
             variation + 1,
@@ -549,12 +502,8 @@ def test_live_refresh_visits_walls_and_door_routines_in_rom_order(monkeypatch):
         (6 << 5) | 4, (6 << 5) | 5, (6 << 5) | 6,
     )
     state = GameState()
-    state.maze = SimpleNamespace(data={
-        (slot & 0x1F, slot >> 5): int(MazeObjIds.WALL_REGULAR)
-        for slot in neighbors
-    })
     for slot in neighbors:
-        state.mobs.picture[slot] = 0x8000      # what 0x5EA44 looks for
+        maze_place_object(state, slot, MazeObjIds.WALL_REGULAR, 1)
     for adjacency in (0, 4, 8, 12, 16, 20, 24, 28):
         for variation in range(4):
             state.playfield_floor_catalog[(adjacency, variation)] = (
@@ -602,14 +551,8 @@ def test_initial_floor_rng_mapping_is_column_outer_row_inner(monkeypatch):
         def __init__(self, value=0):
             self.numbers = (value,) * 4
 
-    maze = SimpleNamespace(
-        data={}, floorpattern=0, floorcolor=0, wallpattern=0, wallcolor=0,
-    )
-    state = GameState()
-    state.maze = maze
+    state = GameState(ptr_maze_data=bytes(11))
     state.rng = SequencedRng()
-    monkeypatch.setattr(maze_module, "ff_make_map", lambda _maze: set())
-    monkeypatch.setattr(maze_module, "whatis", lambda *_args: int(MazeObjIds.TILE_FLOOR))
     monkeypatch.setattr(
         maze_module, "floor_get_stamp",
         lambda _pattern, variant, _color: Stamp(variant),
@@ -620,7 +563,7 @@ def test_initial_floor_rng_mapping_is_column_outer_row_inner(monkeypatch):
     )
     monkeypatch.setattr(maze_module, "ff_get_stamp", lambda *_args: Stamp())
 
-    initialize_playfield_ram(state, maze)
+    initialize_playfield_ram(state)
 
     assert state.rng.calls == 1024
     # Row zero joins every neighbour (0x5EA6A), and its cells are walls drawn over anyway.

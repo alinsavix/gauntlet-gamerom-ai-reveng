@@ -42,22 +42,22 @@ from gauntpy.game.playfield_vram import (
     write_tile_descriptor,
 )
 from gauntpy.game.rng import GameRandom
-from gauntpy.game.maze import reset_and_load_level
+from gauntpy.game.maze import (
+    SCAN_EXITS, _choose_level_exits, _scan_level_objects, maze_scan_objects, reset_and_load_level,
+)
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.exits import (
     _EXIT_ANIM_SETTLE,
-    _EXIT_FAKE_MARK,
-    _EXIT_MOVE_TIMER_RELOAD,
-    _LFLAG3_EXIT_CHOOSEONE,
-    _LFLAG4_EXIT_FAKE,
+    EXIT_FAKE_MARK,
+    EXIT_MOVE_TIMER_RELOAD,
+    LFLAG3_EXIT_CHOOSEONE,
+    LFLAG4_EXIT_FAKE,
     TRICK_NO_FOOD,
     TRICK_TRANSPORT1,
     exit_get_id,
-    exit_scan_level,
     main_exit_move,
-    maze_pick_one_exit,
 )
-from gauntpy.game.subsystems.level_data import _LFLAG3_EXIT_MOVES
+from gauntpy.game.subsystems.level_data import LFLAG3_EXIT_MOVES
 from gauntpy.game.subsystems.secret_rooms import (
     _SECRET_ROOM_BONUS,
     _SECRET_START_MAX,
@@ -168,18 +168,24 @@ def _exit_at(state: GameState, slot: int) -> None:
                       obj_type=int(MazeObjIds.EXIT))
 
 
-def _exit_moves_state(*, timer: int = _EXIT_MOVE_TIMER_RELOAD,
+def exit_scan_level(state: GameState) -> None:
+    """The two blocks of maze_new_level_setup that deal with exits."""
+    _scan_level_objects(state)
+    _choose_level_exits(state)
+
+
+def _exit_moves_state(*, timer: int = EXIT_MOVE_TIMER_RELOAD,
                       exits: tuple[int, ...] = (100, 200)) -> GameState:
     """GameState with the ExitMoves flag set and a scanned exit list.
 
-    ``maze_pick_one_exit`` picks the real exit with ``getrandom(count)`` and
+    ``maze_scan_objects`` picks the real exit with ``getrandom(count)`` and
     removes the losers, so the fixture seeds the RNG to pick index 0 and sets the
     FakeExit flag, which keeps the other exit tiles in the maze (0x43EAC) for the
     relocation tests to land on.
     """
     state = GameState()
-    state.level_flags_3 = _LFLAG3_EXIT_MOVES
-    state.level_flags_4 = _LFLAG4_EXIT_FAKE
+    state.level_flags_3 = LFLAG3_EXIT_MOVES
+    state.level_flags_4 = LFLAG4_EXIT_FAKE
     state.rng = GameRandom(seed=_seed_where_first_draw_is_zero(max(1, len(exits))))
     for slot in exits:
         _exit_at(state, slot)
@@ -576,20 +582,20 @@ class TestExitScan:
 
     def test_scan_collects_every_exit_tile(self):
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
-        state.level_flags_4 = _LFLAG4_EXIT_FAKE          # keep the losers alive
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
+        state.level_flags_4 = LFLAG4_EXIT_FAKE          # keep the losers alive
         state.rng = GameRandom(seed=_seed_where_first_draw_is_zero(3))
         for slot in (64, 300, 700):
             _exit_at(state, slot)
         exit_scan_level(state)
         assert state.exit_slots == [64, 300, 700]
         assert state.exit_open_id == 64                  # getrandom(3) -> 0
-        assert state.exit_move_timer == _EXIT_MOVE_TIMER_RELOAD
+        assert state.exit_move_timer == EXIT_MOVE_TIMER_RELOAD
 
     def test_scan_ignores_the_reserved_row(self):
         """The ROM's own scan starts at slot 0x20 (moveq #$20,d3 at 0x43DA6)."""
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
         _exit_at(state, 4)                               # inside the row-0 fill
         _exit_at(state, 64)
         _exit_at(state, 300)
@@ -620,7 +626,7 @@ class TestExitScan:
 
     def test_exit1of_alone_also_picks(self):
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_CHOOSEONE
+        state.level_flags_3 = LFLAG3_EXIT_CHOOSEONE
         state.rng = GameRandom(seed=_seed_where_first_draw_is_zero(2))
         for slot in (64, 300):
             _exit_at(state, slot)
@@ -632,7 +638,7 @@ class TestExitScan:
         """S-260: a level that reloads the maze before has the same exits, and the
         ROM picks among them again, with a fresh draw, and removes the losers."""
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
         state.rng = GameRandom(seed=_seed_where_first_draw_is_zero(3))
         for slot in (64, 300, 700):
             _exit_at(state, slot)
@@ -646,12 +652,12 @@ class TestExitScan:
         seed = state.rng.seed
         exit_scan_level(state)
         assert state.rng.seed != seed, "the pick draws again"
-        assert state.exit_move_timer == _EXIT_MOVE_TIMER_RELOAD
+        assert state.exit_move_timer == EXIT_MOVE_TIMER_RELOAD
         assert sum(state.mobs.obj_type(s) == int(MazeObjIds.EXIT) for s in (64, 300, 700)) == 1
 
     def test_a_new_maze_is_rescanned(self):
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
         state.rng = GameRandom(seed=_seed_where_first_draw_is_zero(2))
         for slot in (64, 300):
             _exit_at(state, slot)
@@ -674,13 +680,13 @@ class TestExitScan:
 
 
 class TestExitOneOf:
-    """maze_pick_one_exit (0x43D8C called with 0) -- which exit is real."""
+    """maze_scan_objects (0x43D8C) called with 0 -- which exit is real."""
 
     def _three_exits(self, *, fake: bool, seed_bound: int = 3) -> GameState:
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
         if fake:
-            state.level_flags_4 = _LFLAG4_EXIT_FAKE
+            state.level_flags_4 = LFLAG4_EXIT_FAKE
         state.rng = GameRandom(seed=_seed_where_first_draw_is_zero(seed_bound))
         for slot in (64, 300, 700):
             _exit_at(state, slot)
@@ -691,13 +697,13 @@ class TestExitOneOf:
         """0x43E2E: ``getrandom(exit_count)`` chooses; 0x43E8C stores its slot."""
         state = self._three_exits(fake=True)
         state.rng = GameRandom(seed=_seed_where_draw_is(3, 2))
-        maze_pick_one_exit(state)
+        maze_scan_objects(state, SCAN_EXITS)
         assert state.exit_open_id == 700, "the third exit was drawn, not the first"
 
     def test_losing_exits_are_removed_without_the_fake_flag(self):
         """Exit1of: only one of several exits is real (0x43EBC mob_remove)."""
         state = self._three_exits(fake=False)
-        maze_pick_one_exit(state)
+        maze_scan_objects(state, SCAN_EXITS)
         assert state.exit_open_id == 64
         assert state.mobs.obj_type(64) == int(MazeObjIds.EXIT)
         assert not state.mobs.is_occupied(300)
@@ -708,28 +714,28 @@ class TestExitOneOf:
     def test_losing_exits_are_marked_fake_with_the_flag(self):
         """FakeExit (LFLAG4 bit 6): the decoys stay, marked at 0x43EAC."""
         state = self._three_exits(fake=True)
-        maze_pick_one_exit(state)
+        maze_scan_objects(state, SCAN_EXITS)
         assert state.mobs.obj_type(300) == int(MazeObjIds.EXIT)
-        assert state.mobs.hpos[300] & _EXIT_FAKE_MARK
-        assert state.mobs.hpos[700] & _EXIT_FAKE_MARK
-        assert not state.mobs.hpos[64] & _EXIT_FAKE_MARK
+        assert state.mobs.hpos[300] & EXIT_FAKE_MARK
+        assert state.mobs.hpos[700] & EXIT_FAKE_MARK
+        assert not state.mobs.hpos[64] & EXIT_FAKE_MARK
 
     def test_single_exit_clears_the_exitmoves_flag(self):
         """0x43ED4-0x43EE8: one exit means the level cannot have a moving exit."""
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
         _exit_at(state, 64)
         exit_scan_level(state)
-        assert not state.level_flags_3 & _LFLAG3_EXIT_MOVES
+        assert not state.level_flags_3 & LFLAG3_EXIT_MOVES
         assert state.exit_open_id == 0
 
     def test_no_exits_is_a_noop(self):
         state = GameState()
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
         exit_scan_level(state)
         assert state.exit_slots == []
         assert state.exit_open_id == 0
-        assert state.level_flags_3 & _LFLAG3_EXIT_MOVES
+        assert state.level_flags_3 & LFLAG3_EXIT_MOVES
 
 
 class TestExitMove:
@@ -758,7 +764,7 @@ class TestExitMove:
 
     def test_timer_reloads_value_is_300_frames(self):
         """The reload constant is 0x12C == 300 frames (0x52A74)."""
-        assert _EXIT_MOVE_TIMER_RELOAD == 0x12C
+        assert EXIT_MOVE_TIMER_RELOAD == 0x12C
 
     def test_only_one_sound_per_expiry(self):
         state = _exit_moves_state(timer=1)
@@ -787,7 +793,7 @@ class TestExitMove:
     def test_single_exit_maze_does_not_lose_its_exit(self):
         state = _exit_moves_state(timer=1, exits=(100,))
         state.exit_open_id = 100                 # 0x43EDE would have disarmed it
-        state.level_flags_3 = _LFLAG3_EXIT_MOVES
+        state.level_flags_3 = LFLAG3_EXIT_MOVES
         main_exit_move(state)
         assert state.exit_open_id == 100
         assert state.mobs.obj_type(100) == int(MazeObjIds.EXIT)
@@ -875,7 +881,7 @@ class TestExitMoveAnimation:
         main_exit_move(state)                    # swap
         for _ in range(-_EXIT_ANIM_SETTLE):
             main_exit_move(state)
-        assert state.exit_move_timer == _EXIT_MOVE_TIMER_RELOAD
+        assert state.exit_move_timer == EXIT_MOVE_TIMER_RELOAD
         assert state.exit_anim_frame == 0
         # 0x52A90-0x52AA4 repaint the vacated cell but leave its id behind.
         assert state.exit_close_id != 0
@@ -889,7 +895,7 @@ class TestExitMoveAnimation:
             main_exit_move(state)
             frames += 1
             assert frames < 1000, "the exit never moved again"
-        assert frames == _EXIT_MOVE_TIMER_RELOAD - _EXIT_ANIM_SETTLE   # 332
+        assert frames == EXIT_MOVE_TIMER_RELOAD - _EXIT_ANIM_SETTLE   # 332
 
     def test_animation_finishes_even_after_the_flag_is_cleared(self):
         """player_exit_sequence drops ExitMoves mid-animation (0x52EB4); the
@@ -899,7 +905,7 @@ class TestExitMoveAnimation:
         state.level_flags_3 = 0
         for _ in range(-_EXIT_ANIM_SETTLE):
             main_exit_move(state)
-        assert state.exit_move_timer == _EXIT_MOVE_TIMER_RELOAD
+        assert state.exit_move_timer == EXIT_MOVE_TIMER_RELOAD
 
     def test_relocation_only_writes_centres_and_settlement_draws_one_floor(self):
         class RecordingRng:
@@ -912,14 +918,7 @@ class TestExitMoveAnimation:
 
         old_slot, new_slot = 100, 200
         state = _exit_moves_state(timer=1, exits=(old_slot, new_slot))
-        state.maze = type("Maze", (), {
-            "data": {
-                (old_slot & 31, old_slot >> 5): int(MazeObjIds.EXIT),
-                (new_slot & 31, new_slot >> 5): int(MazeObjIds.EXIT),
-            },
-            "floorpattern": 0,
-            "wallpattern": 0,
-        })()
+        state.ptr_maze_data = bytes(11)
         state.rng = RecordingRng()
         for variation in range(4):
             state.playfield_floor_catalog[(0, variation)] = (
@@ -946,12 +945,8 @@ class TestExitMoveAnimation:
             read_tile_descriptor(state, slot) == descriptor
             for slot, descriptor in neighbours.items()
         )
-        assert state.maze.data[(old_slot & 31, old_slot >> 5)] == int(
-            MazeObjIds.TILE_FLOOR
-        )
-        assert state.maze.data[(new_slot & 31, new_slot >> 5)] == int(
-            MazeObjIds.EXIT
-        )
+        assert state.mobs.obj_type(old_slot) == int(MazeObjIds.TILE_FLOOR)
+        assert state.mobs.obj_type(new_slot) == int(MazeObjIds.EXIT)
 
         for _ in range(-_EXIT_ANIM_SETTLE):
             main_exit_move(state)
@@ -1100,9 +1095,8 @@ class TestLevelEndHold:
             state, (29 - len(second)) // 2, 16, len(second),
         ) == second
 
-    def test_level_flag_notices_share_the_rom_speech_latch(self, monkeypatch):
-        # These flags are the point of the test, so keep the header's off them.
-        monkeypatch.setattr("gauntpy.game.maze.load_start_screen_pickup_config", lambda state: None)
+    def test_level_flag_notices_share_the_rom_speech_latch(self):
+        # No maze is selected, so the flags here stay as they are.
         state = GameState(
             levelnum_current=7,
             mazenum_current=26,
@@ -1110,7 +1104,7 @@ class TestLevelEndHold:
             level_next_treasure=2,
             level_flags=0x80,
             level_flags_2=0x80,
-            level_flags_3=_LFLAG3_EXIT_MOVES,
+            level_flags_3=LFLAG3_EXIT_MOVES,
             level_flags_4=0x83,
         )
         state.rng = _SequenceRandom(1, 0)
@@ -1131,9 +1125,8 @@ class TestLevelEndHold:
         assert state.sound_log == [0xD7, 0x8C]
         assert state.rng.bounds == [4, 9]
 
-    def test_trap_wall_notice_has_its_quarter_chance_speech(self, monkeypatch):
-        # These flags are the point of the test, so keep the header's off them.
-        monkeypatch.setattr("gauntpy.game.maze.load_start_screen_pickup_config", lambda state: None)
+    def test_trap_wall_notice_has_its_quarter_chance_speech(self):
+        # No maze is selected, so the flags here stay as they are.
         state = GameState(
             levelnum_current=2,
             mazenum_current=1,
@@ -1151,18 +1144,14 @@ class TestLevelEndHold:
         assert state.sound_log == [0xD7, 0xCD]
         assert state.rng.bounds == [4, 9]
 
-    def test_secret_hint_uses_the_armed_next_maze_objective(self, monkeypatch):
-        from gauntpy.game.subsystems import secret_rooms
-
+    def test_secret_hint_uses_the_armed_next_maze_objective(self):
         state = GameState()
         state.levelnum_current = 12
         state.mazenum_current = 41
         state.level_next_treasure = 2
         state.secret_need_hint = 1
         state.secret_possible_counter = 0
-        monkeypatch.setattr(
-            secret_rooms, "_maze_secret_for_hint", lambda _state: TRICK_NOGETHIT,
-        )
+        state.ptr_maze_data = bytes([TRICK_NOGETHIT, 0, 0, 0, 0])
 
         show_level_start_screen(state)
 
@@ -1300,16 +1289,12 @@ def _trick_state(trick: int, *, level: int = 12) -> GameState:
 class TestSecretNewLevelSetup:
     """maze_new_level_setup's objective block (0x43916-0x4395C)."""
 
-    class _Maze:
-        def __init__(self, secret):
-            self.secret = secret
-
     def test_counter_expired_takes_the_maze_header_trick(self):
         state = GameState()
         state.levelnum_current = 20
         state.mazenum_current = 40
         state.secret_possible_counter = 0
-        state.maze = self._Maze(TRICK_NOGREEDY2)
+        state.ptr_maze_data = bytes([TRICK_NOGREEDY2])
         secret_new_level_setup(state)
         assert state.secret_trick_id == TRICK_NOGREEDY2
         assert state.secret_player == -1
@@ -1318,7 +1303,7 @@ class TestSecretNewLevelSetup:
         state = GameState()
         state.mazenum_current = 40
         state.secret_possible_counter = 3
-        state.maze = self._Maze(TRICK_NOGREEDY2)
+        state.ptr_maze_data = bytes([TRICK_NOGREEDY2])
         secret_new_level_setup(state)
         assert state.secret_trick_id == TRICK_NONE
 
@@ -1327,7 +1312,7 @@ class TestSecretNewLevelSetup:
         state = GameState()
         state.mazenum_current = 40
         state.secret_possible_counter = 0
-        state.maze = self._Maze(TRICK_NOGETHIT)
+        state.ptr_maze_data = bytes([TRICK_NOGETHIT])
         state.levelnum_current = 11
         secret_new_level_setup(state)
         assert state.secret_trick_id == TRICK_NONE

@@ -19,7 +19,7 @@ No unresolved one-to-one naming discrepancy remains.
 | Policy/disassembly-selected routine names below | 3 |
 | Other prior direct-routine alignments retained | 33 |
 | Prior literal-table changes retained | 40 |
-| Callable rows classified complete / intentionally omitted | 272 / 50 |
+| Callable rows classified complete / intentionally omitted | 277 / 45 |
 | Unclassified one-to-one discrepancies | 0 |
 
 ## Method
@@ -111,11 +111,11 @@ These are representation differences, not unresolved naming drift.
 | Player-record fields | Fields on a `Player` omit a redundant `player_` prefix that is necessary for global ROM arrays. |
 | `player_in_maze` | This is a polarity-normalized Python view of `player_tport_phase`, not a second one-to-one word. |
 | Sound queue indices | Python list operations replace the ROM ring's separate byte buffer and head/tail words. |
-| Host/container state | Diagnostics, snapshots, decoded maze objects, and renderer caches have no one-to-one arcade RAM identity. |
-| Slapstic and ABI veneers | gauntpy consumes decoded maze data and does not emulate bank-switch command leaves, CPU traps, stack veneers, or register-entry aliases. |
+| Host/container state | Diagnostics, snapshots, and renderer caches have no one-to-one arcade RAM identity. |
+| Slapstic and ABI veneers | gauntpy reads a maze record by its bank number and does not emulate bank-switch command leaves, CPU traps, stack veneers, or register-entry aliases. |
 
 The 50 intentionally omitted callable entries are counted by category in
-[`ROM_FUNCTION_AUDIT.md`](ROM_FUNCTION_AUDIT.md). All other 272 callable rows
+[`ROM_FUNCTION_AUDIT.md`](ROM_FUNCTION_AUDIT.md). All other 277 callable rows
 have complete caller-visible Python equivalents, including explicitly recorded
 merged boundaries.
 

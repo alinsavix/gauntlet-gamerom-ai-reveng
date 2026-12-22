@@ -885,7 +885,7 @@ def test_a_hero_starting_while_its_hurt_flash_runs_keeps_it_as_the_rom_does():
     joining = state.players[2]
     joining.status, joining.health, joining.hurt_cooldown = int(PlayerStatus.ALIVE_NEXT), 750, 12
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
-    state.maze = object()                        # gauntpy places a hero only in a loaded maze
+    state.ptr_maze_data = bytes(11)                        # gauntpy places a hero only in a loaded maze
     machine.w16(0x905F30 + 2 * 2, 12)
     machine.install_slapstic()
     machine.call(0x48BEC, 2)
@@ -1171,11 +1171,9 @@ def test_a_floor_trigger_in_a_real_level_matches_the_rom(maze, trigger):
             != (state.mobs.hpos[s], state.mobs.vpos[s])] == []
 
 
-@pytest.mark.parametrize("stale", [MazeObjIds.EXIT, MazeObjIds.TRANSPORTER])
 @pytest.mark.parametrize("maze,trigger", [(13, MazeObjIds.TILE_STUN), (6, MazeObjIds.TILE_TRAP1)])
-def test_a_floor_trigger_beside_a_cell_whose_exit_has_gone_matches_the_rom(maze, trigger, stale):
-    """0x5F5A0 redraws the neighbours by the type their records hold (0x5E8BC), not by what the maze
-    once had there: an exit that moved or was taken leaves its cell plain floor."""
+def test_a_floor_trigger_beside_an_empty_cell_redraws_it_as_the_rom_does(maze, trigger):
+    """0x5F5A0 redraws the neighbours by the type their records hold (0x5E8BC)."""
     import struct
 
     probe = GameState(game_mode=GameMode.NORMAL)
@@ -1184,9 +1182,6 @@ def test_a_floor_trigger_beside_a_cell_whose_exit_has_gone_matches_the_rom(maze,
                 if probe.mobs.obj_type(s) == int(trigger) and probe.mobs.picture[s]
                 and any(not probe.mobs.picture[s + d] and not probe.mobs.link[s + d] for d in (-32, -31, 1)))
     state = _real_level(maze, avoid=(slot,))
-    for neighbour in (slot - 32, slot - 31, slot + 1, slot - 33, slot - 1, slot + 31, slot + 32, slot + 33):
-        if not state.mobs.picture[neighbour] and not state.mobs.link[neighbour]:
-            state.maze.data[(neighbour & 0x1F, neighbour >> 5)] = int(stale)
     machine = rom_exec.RomMachine.from_state(copy.deepcopy(state))
     machine.call(0x511AC, slot, 0)
     assert machine.halted

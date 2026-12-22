@@ -203,5 +203,5 @@ def test_maze39_downward_contact_matches_rom_partial_spiral(seed, mirror, remain
     assert sum(state.mobs.obj_type(slot) in (13, 14) for slot in doors) == remaining
     for slot in doors:
         if state.mobs.picture[slot] == 0:
-            assert state.maze.data[(slot & 31, slot >> 5)] == MazeObjIds.TILE_FLOOR
+            assert state.mobs.obj_type(slot) == MazeObjIds.TILE_FLOOR
     assert state.playfield_ram == floor

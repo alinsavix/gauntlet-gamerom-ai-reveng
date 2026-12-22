@@ -59,8 +59,6 @@ None of these is a known difference in play the harness can see; each is a limit
   ROM locks up soon after in 815, 11647, 15233, 17606, 17821, 17822 and 17944 (S-303, S-304). This is a bug in the original game, left unmodelled on purpose: reproducing it would
   mean letting gauntpy's tables spill into unrelated state. The book's appendix of bugs
   (`book/appendix_bugs.md`) describes it, so the entry stays open as a known divergence, not as work to do.
-* **`ptr_maze_data` (0x904B88) is 0x3E4B7 in the harness and 0x384B7 on MAME**, the same offset in another
-  Slapstic bank (S-226). Nothing has followed from it.
 * **Crowded passes that overrun on the arcade are not modelled** (rule 110, decided in S-244), so gauntpy played on
   its own never throttles generators or sound for lateness. On MAME that is most of a crowded deep level: the
   generators were held off on 87% of 1,265 passes at level 64, and 17% of 1,469 at level 81 (S-242). gauntpy's
@@ -68,12 +66,14 @@ None of these is a known difference in play the harness can see; each is a limit
   not worth it. A long pass also runs VBLANK more than once: level 1's load spans 28 fields on MAME, and the 27 extra
   VBLANKs step the playfield colour pulse (0x403C4) about 13 times with the frame counter standing still, so the
   pulsing colours run a phase apart from the harness's for the rest of the level (S-263). Only the pulse reads them.
-* **Calls still in another order than the ROM's** (S-273, S-274, S-278, S-285). `tools/rom_callgraph.py --order` lists
-  two routines, `mob_collision_test` (3) and `player_tile_interact` (2). Both make their calls in the ROM's order
+* **Calls still in another order than the ROM's** (S-273, S-274, S-278, S-285, S-310). `tools/rom_callgraph.py --order` lists
+  three routines, `mob_collision_test` (3), `player_tile_interact` (2) and `show_level_start_screen` (1). All make their calls in the ROM's order
   when they run; what is left is how the tool sees them. It takes the ROM's calls by address, and a fight's killing
   blow runs after the damage roll (0x523F6) but at a lower address, in the ghost arm's tail (0x5232C). And the ROM's
   first random draw in `player_tile_interact` is the poisoned potion's hurt line (0x51696), which gauntpy draws
-  through `_play_random_character_voice`, filed under another routine, so the tool first sees the food arm's draw.
+  through `_play_random_character_voice`, filed under another routine, so the tool first sees the food arm's draw. The start screen selects a secret room's
+  bank and a treasure room's through two routines of the ROM, which are one in gauntpy (`maze_select_bank`), and the
+  tool takes that one for the wrong ROM name.
 * **What the screen comparison does not reach** (S-271, S-282, S-283): most of any crowded level, where MAME soon
   runs late and plays another game. Each screen flight starts MAME just before what it is there to show.
 
@@ -86,6 +86,39 @@ None of these is a known difference in play the harness can see; each is a limit
   divergence, not as work to do.
 
 ## Resolved issues
+
+### S-310 · The maze decoder and level setup, in the ROM's own shape
+
+gauntpy unpacked a maze with gex's decoder into a dictionary of cells, then mirrored it, placed its objects, and patched
+up what the order of writing had changed. The results matched, but the code could not be read as the ROM's. It is now a
+port of the ROM's routines, one function each, in `game/maze.py`:
+
+* `maze_decode` (0x4C1BC) walks the record's tokens and writes each object straight into the MOB table, through
+  `maze_place_object` (0x45E40) and `maze_tile_write_at` (0x4631C). There is no decoded copy: `state.maze` and
+  `game/maze_data.py` are gone, and what read them reads the records, as the ROM does.
+* `maze_new_level_setup` (0x438AE) and `maze_setupnew` (0x44AC2) are two routines again, and `maze_scan_objects`
+  (0x43D8C) does all three of its jobs: the start, the exits and the foods to take away. `maze_floor_decor` (0x5EA00) and
+  `maze_init_walls` (0x5F2C0) are the drawing passes.
+* `find_maze` (0x40C78) reads the ROM's bank and pointer tables, and `ptr_maze_data` holds the maze's record. The callers
+  (the start of a game, the level end, the secret rooms, the attract screens) select the bank, load the flags and set up
+  the level in the ROM's order. The floor and wall colours and the floor pattern are kept as the ROM keeps them
+  (0x904B58-0x904B5C).
+
+**Four small things came of it.**
+
+* `maze_place_object` writes a wall over a sprite without taking the sprite out of the depth chain; gauntpy took it out.
+  It shows only at level 9999, on some mazes with the vertical mirror, where a dragon's anchor moves onto a cell a wall
+  then fills. None of the 14,663 loads below shows it.
+* The debug level skip leaned on the old loader to zero the count of active heroes; it does so itself now.
+* State dumps written before this still load: the reader turns their decoded maze back into a record.
+* The open entry on `ptr_maze_data` is explained and closed: 0x3E4B7 in the harness and 0x384B7 on MAME are maze 93's
+  pointer in two copies of the ROM. The combined `row10.bin` adds 0x2000 for each bank to its table; the split chips MAME
+  loads do not. The Slapstic's window repeats every 0x2000, so both read the same byte.
+
+**Checked** against the ROM one routine at a time in the new `test_maze_decode_rom.py`: `find_maze`, and `maze_decode` for
+all 117 mazes under each mirror and wrap, `maze_tile_write_at`, and `maze_scan_objects`. `level_load_check.py` finds no
+difference in 14,663 loads and 3,000 panels. All 50 flights and the 24 checks pass, and 4,570 tests. The call graph is
+down from 87 reviewed differences to 70, and the data flow from 178 to 173, with the three new fields traced.
 
 ### S-309 · The RAM words nothing compared, and four differences they hid
 

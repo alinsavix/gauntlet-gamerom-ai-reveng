@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 
 from gauntpy.game.constants import GameMode, MazeObjIds
+from gauntpy.game.maze import _scan_level_objects
 from gauntpy.game.coords import encode_hpos, encode_vpos_at_y, pack_slot
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.maze_objects import (
@@ -19,7 +19,6 @@ from gauntpy.game.subsystems.maze_objects import (
     open_timed_doors,
     select_forcefield_delay_profile,
     maze_doors_setup,
-    setup_random_walls,
 )
 
 
@@ -86,7 +85,7 @@ class TestTransporterAndForcefieldCycle:
         from gauntpy.game.subsystems.maze_objects import playfield_palette_vblank
 
         state = GameState(frame_counter=2, game_mode=GameMode.NORMAL)
-        state.maze = SimpleNamespace(floorpattern=5)
+        state.playfield_floorpattern = 5
         state.playfield_color_ram[2 * 16] = 0xDDD0
         state.playfield_color_ram[1 * 16] = 0xA0AA
 
@@ -115,7 +114,7 @@ class TestTransporterAndForcefieldCycle:
         from gauntpy.game.subsystems.maze_objects import playfield_palette_vblank
 
         state = GameState(game_mode=GameMode.NORMAL, frame_counter=3)
-        state.maze = SimpleNamespace(floorpattern=0)
+        state.playfield_floorpattern = 0
         state.forcefield_color = 0xF00F
         state.playfield_color_ram[16] = 0x5555
         state.playfield_color_ram[32] = 0x6666
@@ -277,7 +276,6 @@ class TestDoorOpening:
         state = GameState()
         slot = pack_slot(0, 5)
         _place(state, slot, MazeObjIds.WALL_REGULAR, picture=0x8000)
-        state.maze = SimpleNamespace(data={(5, 0): int(MazeObjIds.WALL_REGULAR)})
 
         assert pf_isblankfloor(state, slot)
 
@@ -288,11 +286,6 @@ class TestDoorOpening:
         above = pack_slot(4, 5)
         for slot in (center, left, above):
             _place(state, slot, MazeObjIds.DOOR_HORIZ, picture=0x9D3C)
-        state.maze = SimpleNamespace(data={
-            (5, 5): int(MazeObjIds.DOOR_HORIZ),
-            (4, 5): int(MazeObjIds.DOOR_HORIZ),
-            (5, 4): int(MazeObjIds.DOOR_HORIZ),
-        })
 
         maze_doors_setup(state)
 
@@ -305,7 +298,6 @@ class TestDoorOpening:
         state = GameState()
         slot = pack_slot(5, 5)
         _place(state, slot, MazeObjIds.DOOR_HORIZ, picture=0x9D3C)
-        state.maze = SimpleNamespace(data={(5, 5): int(MazeObjIds.DOOR_HORIZ)})
 
         maze_doors_setup(state)
 
@@ -376,15 +368,11 @@ class TestCyclicWalls:
         state = GameState()
         slot = pack_slot(5, 5)
         _place(state, slot, MazeObjIds.WALL_TRAPCYC1)
-        state.maze = SimpleNamespace(data={
-            (5, 5): int(MazeObjIds.WALL_TRAPCYC1),
-        })
 
         main_walls_cyclic_move(state)
 
         assert state.mobs.picture[slot] == 0x8000
         assert state.mobs.obj_type(slot) == int(MazeObjIds.WALL_TRAPCYC1)
-        assert state.maze.data[(5, 5)] == int(MazeObjIds.WALL_TRAPCYC1)
 
     def test_predecrement_delays_transition_until_the_following_frame(self):
         state = self._armed_state()
@@ -407,18 +395,13 @@ class TestCyclicWalls:
         state.cyclic_wall_assignments[old_slot >> 2] |= 1 << ((old_slot & 3) * 2)
         state.cyclic_wall_assignments[new_slot >> 2] |= 2 << ((new_slot & 3) * 2)
         _place(state, old_slot, MazeObjIds.WALL_TRAPCYC1)
-        state.maze = SimpleNamespace(data={
-            (5, 5): int(MazeObjIds.WALL_TRAPCYC1),
-            (6, 5): int(MazeObjIds.TILE_FLOOR),
-        })
 
         main_walls_cyclic_move(state)
 
         assert state.mobs.picture[old_slot] == 0
         assert state.mobs.picture[new_slot] == 0x8000
         assert state.mobs.obj_type(new_slot) == int(MazeObjIds.WALL_TRAPCYC2)
-        assert state.maze.data[(5, 5)] == int(MazeObjIds.TILE_FLOOR)
-        assert state.maze.data[(6, 5)] == int(MazeObjIds.WALL_TRAPCYC2)
+        assert state.mobs.obj_type(old_slot) == int(MazeObjIds.TILE_FLOOR)
         assert state.sound_log == [0x2B]
 
     def test_transition_never_places_on_the_thief_cell(self):
@@ -448,7 +431,7 @@ class TestRandomWalls:
         slots = (pack_slot(3, 4), pack_slot(3, 8))
         for slot in slots:
             _place(state, slot, MazeObjIds.WALL_RANDOM)
-        setup_random_walls(state)
+        _scan_level_objects(state)
         return state, slots
 
     def test_setup_records_exact_low_target_and_cursor(self):
@@ -460,18 +443,12 @@ class TestRandomWalls:
 
     def test_processes_one_wall_per_frame_then_reloads(self):
         state, slots = self._state_with_walls()
-        state.maze = SimpleNamespace(data={
-            (4, 3): int(MazeObjIds.WALL_RANDOM),
-            (8, 3): int(MazeObjIds.WALL_RANDOM),
-        })
         # Each actual floor restamp draws getrandom(4) from the shared stream.
         state.rng = _FixedRNG(16, 0, 15)
 
         main_walls_random_move(state)
         assert state.mobs.picture[slots[0]] == 0
         assert state.mobs.picture[slots[1]] == 0x8000
-        assert state.maze.data[(4, 3)] == int(MazeObjIds.TILE_FLOOR)
-        assert state.maze.data[(8, 3)] == int(MazeObjIds.WALL_RANDOM)
         assert state.random_wall_current == slots[0]
 
         main_walls_random_move(state)

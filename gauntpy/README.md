@@ -250,7 +250,7 @@ chronologically, one per line with hexadecimal command number and its packaged
 sound-command catalog description. These names remain available when playback
 is disabled and do not depend on the local WAV filenames.
 **F4** atomically saves every modeled `GameState` field, including players,
-MOB tables and links, logical maze data, playfield/alpha/color RAM, path grids,
+MOB tables and links, the maze record, playfield/alpha/color RAM, path grids,
 timers, inputs, and the RNG seed. Files are written under
 `traces/state-dumps/`, which Git ignores; the exact path is printed to the
 terminal. Resume one of those files without rerunning boot or level setup:
