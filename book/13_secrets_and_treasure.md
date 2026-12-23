@@ -209,6 +209,50 @@ player-shot contact before the damage and stun gates; even a harmless
 contact or reflected self-hit can spoil it. The hidden rules concern
 particular events and values, not an English judgment of good behavior.
 
+## All seventeen, in plain words
+
+The hints were never enough to go on, and a list handed down among
+players has some of these wrong. This is what the program itself tests.
+
+| Hint | What you have to do |
+|------|---------------------|
+| TRY TRANSPORTABILITY | Land on an acid puddle, or touching one |
+| TRY TRANSPORTABILITY | Land on Death, or touching it |
+| TRY TRANSPORTABILITY | Land in an exit |
+| TRY TRANSPORTABILITY | Pass through a secret wall by landing on it |
+| WATCH WHAT YOU SHOOT | Destroy at least two foods by shooting them |
+| WATCH WHAT YOU SHOOT | Shoot at least two secret walls |
+| SAVE SUPER SHOTS | Leave with at least eleven super shots |
+| DON'T USE INVULNERABILITY | Pick it up, then let no monster or shot touch you while it lasts |
+| DON'T GET HIT | Stay out of the dragon's fire, and do not be the one who kills it |
+| TRY PUSHING A WALL | Push a movable wall into an exit |
+| DON'T BE FOOLED | Never step into a fake exit |
+| DON'T BE GREEDY | Take no keys and no potions |
+| GO ON A DIET | Eat no food; poisoned food is not counted |
+| DON'T BE GREEDY | Take no treasure |
+| BE PUSHY | Be shoved into the exit by another hero |
+| IT COULD BE NICE | Be IT, and be the first hero to leave |
+| DON'T HURT FRIENDS | Let no shot of yours touch any hero, yourself included |
+
+The first four count a ride on an ordinary transporter as well as the
+Transportability power, except that only the power can put you on a
+secret wall. An exit marked for level six does not count for the exit
+trick or the wall-pushing one. Poisoned food does not count as food to
+shoot, and the tough food that ordinary shots cannot break counts only
+when a super shot breaks it. The last three are switched off when a
+level begins with a single hero.
+
+Each hero is judged alone, and must still leave by an exit. If several
+qualify, the last of them to leave gets the room, because each winner
+replaces the one before; IT is the exception, and goes to the first. A
+hero who joins or continues partway through a level cannot win most of
+the “don't” tricks there by simply behaving, since such a hero starts
+with the count already spoiled. The next level clears it.
+
+Four of the tests are looser than the table, and accept some counts
+that are not zero. The appendix of
+[bugs in the original game](appendix_bugs.md) has those.
+
 ## From the exit to the invitation
 
 Recording a winner is not yet entering the challenge. The Elf still goes
@@ -271,6 +315,28 @@ With six and an exit, the Elf earns `5,000 × recorded coins`: 15,000
 points for our three-coin player. There is no party-size or treasure-count
 multiplier in that award. The six treasures establish qualification,
 not a factor of six in the payout.
+
+## The fourteen trials
+
+The room draws one of fourteen trials, all equally likely. Eight of
+them are told to the player. The other six show no condition on the
+invitation, and for all but one of those there is none: leaving in time
+is the whole task.
+
+| Shown on the invitation | What pays | Time allowed, seconds |
+|-------------------------|-----------|-----------------------|
+| AFTER COLLECTING 6 TREASURES | Exactly six treasures | 20–25 |
+| AFTER COLLECTING ALL POTIONS | Exactly six hidden potions (two of the fourteen) | 19–22 or 21–25 |
+| AFTER SHOOTING 3 SECRET WALLS | At least three secret walls (two of the fourteen) | 20–25 or 19–27 |
+| AFTER USING 5 TRANSPORTERS | All five transporters used | 17–22 |
+| AFTER REMOVING ALL TREASURE | All nineteen treasures collected, or shot with super shots | 18–22 |
+| WHILE YOU ARE IT | Having been tagged IT at least once | 16–19 |
+| nothing | **No monster or generator left alive** | 18–21 |
+| nothing | Leaving in time (five of the fourteen) | 11–27 |
+
+The silent exception is worth knowing. If the invitation names no
+condition, it is safest to clear the room before leaving, because one
+time in six that is what the game is waiting for and it never says so.
 
 ## Six symbols to take home
 
@@ -379,6 +445,12 @@ what made the six symbols an achievement for the player.
   `0x51B86–0x51D06`, and exit predicate `0x52BE0–0x52BFC`.
   Challenge setup and reward are at `0x44DD6`, `0x43C20`, `0x4D1A4`,
   and `0x4D720`. Hint names are not substitutes for these predicates.
+- The seventeen conditions: every place the program reads the live task
+  byte (`0x904065`), and the exit test at `0x52B60–0x52C4E` run on every
+  progress value in the original code; the addresses are listed one by
+  one in the [data reference](../doc/05_data_reference.md), §3.17. The
+  fourteen trials: qualifiers at `0x573D4`, base times at `0x57360`,
+  random seconds at `0x5737C`, and the test at `0x4D1C0–0x4D29C`.
 - The dragon objective: dragon fire adds to the victim's byte at
   `0x4B2A2`; the kill writes 2 to the shooter's byte at
   `0x54420–0x54444` unless it is 1; the exit tests the low two bits at

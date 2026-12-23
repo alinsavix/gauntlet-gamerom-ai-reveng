@@ -6,9 +6,11 @@ import importlib.util
 from pathlib import Path
 import sys
 
-from gauntpy.game.constants import MazeObjIds
+from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus
 from gauntpy.game.mainloop import tick
+from gauntpy.game.maze import reset_and_load_level
 from gauntpy.game.state import GameState
+from gauntpy.game.subsystems.player_lifecycle import main_health_countdown, player_join
 
 _TOOL = Path(__file__).resolve().parents[1] / "tools" / "demo_compare.py"
 _SPEC = importlib.util.spec_from_file_location("gauntpy_demo_compare", _TOOL)
@@ -60,8 +62,8 @@ def test_the_families_poke_moves_monsters_and_their_generators():
 
 def _run_demo(poke: str):
     """Yield (iteration, state) through the poked demo, poking as the capture did."""
-    state = demo_compare.new_demo()
-    poke_at, poke_fn = demo_compare.POKES[poke]
+    state = demo_compare.new_demo(poke)
+    poke_at, poke_fn = demo_compare.POKES[poke] or (None, None)
     iteration = 0
     while True:
         tick(state)
@@ -148,3 +150,43 @@ def test_a_poked_lobber_run_matches_mame():
                 0x6D00, 0x248, 0x3F0D, 0x6812,
             )
             break
+
+
+#: MAME 0.289 with ``demo_compare.py capture --poke throw``.  iteration: (seed, the Elf's cell, H, V, shot picture).
+_THROW_MILESTONES = {
+    152: (0xFCCA, 0x21, 0x060D, 0xF012, 0), 153: (0xA8EF, 0x21, 0x060D, 0xF012, 0x1C84),
+    154: (0xC8E1, 0x21, 0x060D, 0xEF12, 0), 400: (0xA2B2, 0xC1, 0x060D, 0xCA12, 0),
+    3000: (0xF668, 0x141, 0x068D, 0xA812, 0),
+}
+
+
+def test_a_throw_left_by_the_last_game_spoils_one_demo_as_on_mame():
+    """S-318.  The Elf finishes the throw, starts late, and never leaves; the next hero there is free of it."""
+    for iteration, state in _run_demo("throw"):
+        if iteration == 1:
+            assert state.player_shooting[1] == -1, "neither the demo's setup nor joining clears it"
+        elf = state.players[1]
+        if iteration in _THROW_MILESTONES:
+            slot = elf.mob_slot
+            assert (state.rng.seed, slot, state.mobs.hpos[slot] & 0xFFFF, state.mobs.vpos[slot] & 0xFFFF,
+                    state.mobs.picture[2]) == _THROW_MILESTONES[iteration], iteration
+        assert elf.status == PlayerStatus.ALIVEHERE, iteration
+        if iteration == 7200:
+            break
+    assert state.player_shooting[1] == 0
+    for iteration, state in _run_demo("none"):
+        assert not state.mobs.picture[2] or iteration > 1000, "the recording's own first shot comes far later"
+        if state.players[1].status != PlayerStatus.ALIVEHERE:
+            break
+    assert iteration < 7200, "the unspoiled Elf leaves by the exit"
+
+
+def test_dying_in_a_throw_leaves_it_for_the_next_hero():
+    """S-318.  0x467AC-0x46A1C clears the hero's slot but not 0x9049B4 or 0x9049BC."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    reset_and_load_level(state, 7, maze_number=6)
+    player_join(state, 1)
+    state.player_shooting[1], state.players[1].anim_counter, state.players[1].health = -1, 2, 0
+    main_health_countdown(state)
+    assert state.players[1].mob_slot == 0
+    assert (state.player_shooting[1], state.players[1].anim_counter) == (-1, 2)

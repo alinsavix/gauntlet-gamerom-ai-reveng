@@ -10,6 +10,8 @@ are then free to play out, and any difference is a real one. Modes:
               sorcerers, and their generators follow
     lobbers   at iteration 1, every ghost, grunt and aux grunt generator makes lobbers
     death     at iteration 1500, the Elf's health becomes zero
+    throw     before the demo starts, the second hero is left at the start of a throw, as
+              one who dies there leaves it (S-318)
 
 To add one, change POKES below and the matching block in mame_demo_trace.lua.
 
@@ -88,12 +90,19 @@ def _poke_death(state: GameState) -> None:
     state.players[1].health = 0
 
 
-#: mode -> (iteration after which it applies, poke). Mirrors mame_demo_trace.lua.
+def _poke_throw(state: GameState) -> None:
+    """What the second hero leaves by dying on the first frame of a throw (0x9049B6, 0x9049BE)."""
+    state.player_shooting[1] = -1
+    state.players[1].anim_counter = 0
+
+
+#: mode -> (iteration after which it applies, 0 for before the demo starts, poke). Mirrors mame_demo_trace.lua.
 POKES = {
     "none": None,
     "families": (1, _poke_families),
     "lobbers": (1, _poke_lobbers),
     "death": (1500, _poke_death),
+    "throw": (0, _poke_throw),
 }
 
 
@@ -152,12 +161,15 @@ def load_trace(path: Path) -> dict[int, tuple[dict[str, int], dict[int, tuple[in
 
 # --- comparing -------------------------------------------------------------------
 
-def new_demo() -> GameState:
+def new_demo(poke: str = "none") -> GameState:
     """The demo with the RAM it inherits from attract on the arcade (FIDELITY rule 102)."""
     state = GameState(rng=GameRandom(0xBFE6))
     state.eeprom_save_path = os.devnull
     state.tport_cycle_pos, state.tport_cycle_dir, state.tport_cycle_divider = 4, 1, 2
     state.forcefield_step_timer, state.forcefield_step = 5, 6
+    poke_at, poke_fn = POKES[poke] or (None, None)
+    if poke_at == 0:
+        poke_fn(state)
     start_attract_screen(state, int(GameMode.DEMO))
     return state
 
@@ -201,7 +213,7 @@ def compare(path: Path, poke: str, show: int = 8) -> int | None:
     """Print a report; returns the iteration of the first state difference, or None."""
     iterations = load_trace(path)
     print(f"capture: {len(iterations)} iterations, last {max(iterations)}")
-    state = new_demo()
+    state = new_demo(poke)
     poke_at, poke_fn = POKES[poke] or (None, None)
     seen: collections.Counter[str] = collections.Counter()
     pictures: collections.Counter[str] = collections.Counter()

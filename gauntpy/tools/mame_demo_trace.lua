@@ -2,7 +2,7 @@
 -- optional RAM pokes. Run through tools/demo_compare.py, which also applies the
 -- same pokes to gauntpy; keep POKES in that file in step with this one.
 --
--- POKE_MODE (environment): none (default), families, lobbers, death.
+-- POKE_MODE (environment): none (default), families, lobbers, death, throw.
 local machine = manager.machine
 local cpu = machine.devices[":maincpu"]
 local program = cpu.spaces["program"]
@@ -74,6 +74,11 @@ emu.register_frame_done(function()
     end
     if mode ~= 0xfffd then
         out:write(string.format("PRE,%04x,%04x,%04x\n", mode, r16(0x904BFC), r16(0x904006)))
+        if POKE_MODE == "throw" then
+            -- Before the demo starts: a throw the second hero never finished.
+            program:write_u16(0x9049B6, 0xFFFF)
+            program:write_u16(0x9049BE, 0)
+        end
         if demo_frame > 0 then done = true; out:close(); machine:exit() end
         return
     end

@@ -89,6 +89,32 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-318 · The secret tricks spelled out, and the throw that spoils the demo
+
+Two things players remember, checked against the ROM.
+
+**The seventeen secret tricks** were documented in four places and in full nowhere. Every read of the live trick
+(0x904065) and the exit test (0x52B40) were gone through, and `doc/05` §3.17 now has one table with each condition and
+its address; chapter 13 has the same in plain words, with the fourteen trials inside the room. Four things we had written
+were wrong:
+
+* The book said the food trick needs super shots. Ordinary food broken by any shot counts (0x4B904); only the tough kind
+  needs one, and poisoned food never counts.
+* `doc/06` named the wrong trick for eighteen mazes: diet and treasure were swapped, and four secret-wall mazes read "into
+  exit". `test_secret_tricks.py` now holds the column to the maze headers.
+* `doc/04` §10.6 had tricks 1 and 2 tested on the pad's neighbours before the jump. They are tested on the landing cell,
+  and on whatever the hero overlaps once landed, as §7.2 already said.
+* One trial shows no condition and has one: 0x53 pays only if no monster or generator is left. Nothing said so plainly.
+
+**A throw left over from the last game.** A hero who dies winding up a throw leaves `player_shooting` (0x9049B4) set, and
+no reset touches it. The next hero in that position finishes the throw. When that is the demo's Elf, position 1, the shot
+comes as soon as the opening message clears, the first steps are partly lost, and the Elf never reaches the exit; the
+showing after that is normal. The red and green heroes who join the demo late can spoil its end the same way. gauntpy
+already did all this. It was played from the coin to the second demo on the ROM and in gauntpy together with no difference,
+and `demo_compare.py --poke throw` matched MAME 0.289 for all 7,200 frames. Now in `doc/04` §6.3 and the appendix of bugs.
+
+No game code changed.
+
 ### S-317 · Why the Warrior cannot shoot through a diagonal gap
 
 Asked whether this was written down: it was not. `doc/05` listed the shot sizes, and nothing said what they mean in play.

@@ -764,6 +764,44 @@ set when the last hero dies, and in the next game's treasure room the
 sound board is sent these numbers, one a second. It made gauntpy stop
 with an error, until it was taught to read past the list as well.
 
+## The demonstration that goes wrong
+
+Between games the cabinet plays a recorded demonstration (Chapter 15).
+Nothing about it is filmed. The game reads a list of joystick moves and
+plays them through an ordinary Elf in an ordinary maze, so the Elf has
+to start from the same place in the same condition every time.
+
+Throwing a weapon takes a moment. The hero winds up for four frames,
+standing still, and then the shot leaves. The game keeps a note that a
+throw is under way and how far it has got, and only finishing the throw
+clears the note. If a hero dies during the wind-up, the note stays. It
+stays through the game over, through the title and the high scores, and
+into the demonstration, because nothing that sets those up looks at it.
+
+The demonstration's Elf takes the second position, the blue one. If the
+last blue hero died winding up, that Elf begins by finishing a throw
+that belongs to somebody else. A shot goes off as soon as the opening
+message clears, where normally the Elf does not fire for some
+twenty-four seconds. The Elf cannot walk until it has gone, and loses
+the first step or two of the recording. From then on every recorded
+move is made from slightly the wrong place. The Elf strays from the
+route and never reaches the exit, and the demonstration goes on until
+its time runs out. Finishing the throw clears
+the note, so the next showing is normal again.
+
+The red and green positions can do it as well. Their heroes join the
+demonstration late, and if one arrives still holding a throw, the last
+part goes astray instead. The yellow position has no hero in the
+demonstration, so a throw left there does nothing to it.
+
+The moment is easy to miss: the hero has to die in the first few frames
+of a throw, a twentieth of a second or so. But a hero in trouble is
+usually one holding Fire. The same leftover shows in play, too. A hero
+who dies this way and joins again throws one shot on arriving, without
+Fire being pressed.
+
+gauntpy reproduces it.
+
 ## The IT label that disappears
 
 When the IT monster touches a hero, the curse passes to that hero and
@@ -802,7 +840,7 @@ test does not match what the hint says.
 | DON'T HURT FRIENDS | No hero's shot having touched any hero. Harmless hits count, and so does a hero's own reflected shot: the test is made before the game checks the damage or who fired. |
 | DON'T USE INVULNERABILITY | A hero who picked up an invulnerability power and was not touched by a monster while it lasted. A hero who never picked one up fails. |
 | BE PUSHY | A hero who reached the exit while being shoved into it by another hero. The one doing the shoving does not qualify. |
-| WATCH WHAT YOU SHOOT | Two pieces of the food ordinary shots cannot break, each shot with a super shot charge in hand; the other trick with this hint wants two secret walls shot. The hint reads as a warning, but the tricks ask for the shooting. |
+| WATCH WHAT YOU SHOOT | At least two foods destroyed by shooting them. Any shot will do for ordinary food, and a super shot for the tough kind; poisoned food does not count. The other trick with this hint wants two secret walls shot. The hint reads as a warning, but the tricks ask for the shooting. |
 | TRY PUSHING A WALL | A movable wall pushed into an exit, but not into an exit to level six. |
 
 The dragon's trick deserves the detail. Each hero's count starts at 0
@@ -1110,6 +1148,15 @@ and a fourth can happen but would never show.
   flight under `mame_replay.py --follow`, frames 9,850–10,120 and
   25,430–26,560, with the writes to the sound latch (`0x803170`)
   logged; the picture is frame 25,785. Issue log S-297 and S-299.
+- The demonstration: the throw's flag is `player_shooting` (`0x9049B4`)
+  and its count `player_anim_counter` (`0x9049BC`). The program writes the
+  flag in two places only, where Fire starts a throw (`0x47BE0`) and where
+  the throw ends (`0x4AC04`). The hero is held at `0x4A9C0–0x4A9DA` and the
+  shot leaves at `0x4ABE0`. Seen in whole games run on the original code
+  beside gauntpy, from the coin to the demonstration after the next, and
+  on MAME with the leftover written in before the demonstration
+  (`demo_compare.py --poke throw`), which matched gauntpy for all 7,200
+  frames. Issue log S-318; game subsystems §6.3.
 - The IT label: `0x4967A–0x496C2`, with `player_it_label_set`
   returning early at `0x45872–0x4587A`. `game_run.py --pilot 4 --it
   --seed 1603` runs both against the ROM in lockstep, on the mazes with

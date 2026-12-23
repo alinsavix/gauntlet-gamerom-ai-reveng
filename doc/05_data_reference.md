@@ -151,7 +151,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x9049A0 | 1 B × 4 | `player_status` | Per-player status: 0x01=alive here, 0x02=alive next, 0x04=initials dwell for a hero whose score ranks (`highscore_check` 0x49DA6), 0x08=exit animation (`player_exit_sequence` 0x52C66 is its only writer), 0x10=selecting character, 0x20=secret-winner name entry |
 | 0x9049A4 | 2 B × 4 | `player_facing_dir` | Per-player facing direction (0=up, 1=up-right, 2=right, 3=down-right, 4=down, 5=down-left, 6=left, 7=up-left) |
 | 0x9049AC | 2 B × 4 | `player_fighting_dir` | Per-player fighting direction (1=up, 2=up-right, ..., 8=up-left) |
-| 0x9049B4 | 2 B × 4 | `player_shooting` | Per-player: 0xFFFF if shooting, 0 otherwise |
+| 0x9049B4 | 2 B × 4 | `player_shooting` | Per-player: 0xFFFF while a throw is running, 0 otherwise. Only the throw itself clears it (0x4AC0A): dying, a new game and the demo do not, so a hero who dies mid-throw leaves one for the next hero in that position (`04_game_subsystems.md` §6.3) |
 | 0x9049BC | 2 B × 4 | `player_anim_counter` | Per-player free-running animation frame counter (incremented every active frame). Divided and masked to index walking/fighting/idle animation tables. Counter ÷4 &3 = walking frame; ÷2 &7 = fighting frame. |
 | 0x9049C4 | 2 B × 12 | `shot_direction` | Direction/state word for each of 12 projectile channels. Values 0–7 are compass directions; reflection and special-shot paths also retain flag bits in the same word. |
 | 0x9049DC | 2 B | `player_it` | Player who is IT (0–3) or 0xFFFF (-1) if nobody |
@@ -817,26 +817,40 @@ references to `player_status` (0x9049A0).
 
 ### 3.17 Secret Tricks
 
-| Name | Value | Description |
-|------|-------|-------------|
-| TRICK_NONE | 0 | No trick |
-| TRICK_TRANSPORT1 | 1 | Try Transportability (land beside Acid) |
-| TRICK_TRANSPORT2 | 2 | Try Transportability (onto death) |
-| TRICK_TRANSPORT3 | 3 | Try Transportability (into exit) |
-| TRICK_TRANSPORT4 | 4 | Try Transportability (corner-transport through a secret wall) |
-| TRICK_WATCHSHOOT1 | 5 | Watch What You Shoot (shoot two food items) |
-| TRICK_WATCHSHOOT2 | 6 | Watch What You Shoot (shoot two secret walls) |
-| TRICK_SAVESUPERSHOTS | 7 | Save Super Shots (exit with at least 11) |
-| TRICK_NOUSEINVUL | 8 | Don't Use Invulnerability (collect it, then avoid monster contact/fire while protected) |
-| TRICK_NOGETHIT | 9 | Don't Get Hit (literal exit predicate: progress low two bits are zero; dragon fire increments progress, while killing the dragon writes 2 unless it was already 1) |
-| TRICK_PUSHWALL | 10 | Try Pushing a Wall (push a movable wall into an exit) |
-| TRICK_NOFOOLED | 11 | Don't Be Fooled (avoid fake exits) |
-| TRICK_NOGREEDY1 | 12 | Don't Be Greedy (no keys or potions) |
-| TRICK_DIET | 13 | Go On a Diet (no food) |
-| TRICK_NOGREEDY2 | 14 | Don't Be Greedy (no treasure) |
-| TRICK_BEPUSHY | 15 | Be Pushy (enter the exit on a recursive collision-response move) |
-| TRICK_IT | 16 | IT Could Be Nice (exit while IT) |
-| TRICK_NOHURTFRIENDS | 17 | Don't Hurt Friends (hit no player with a shot, including the shooter after reflection, even when damage/stun is suppressed) |
+| Name | Value | Hint shown | What wins | ROM |
+|------|-------|------------|-----------|-----|
+| TRICK_NONE | 0 | — | No trick | — |
+| TRICK_TRANSPORT1 | 1 | `TRY TRANSPORTABILITY` | Land on an acid puddle, or touching one, by transporter or Transportability | 0x508FA, 0x50C30 |
+| TRICK_TRANSPORT2 | 2 | `TRY TRANSPORTABILITY` | Land on Death, or touching it, the same way | 0x50908, 0x50C42 |
+| TRICK_TRANSPORT3 | 3 | `TRY TRANSPORTABILITY` | Land in an exit, but not an exit to level 6 (type 0x11) | 0x50916 |
+| TRICK_TRANSPORT4 | 4 | `TRY TRANSPORTABILITY` | Use Transportability to land on a secret wall, which it erases | 0x507B8 |
+| TRICK_WATCHSHOOT1 | 5 | `WATCH WHAT YOU SHOOT` | Destroy two or more foods by shooting them. Ordinary food counts with any shot; food only a super shot can break counts when one does. Poisoned food does not count | 0x4B840, 0x4B904; exit 0x52BC2 |
+| TRICK_WATCHSHOOT2 | 6 | `WATCH WHAT YOU SHOOT` | Shoot two or more secret walls | 0x4B672; exit 0x52BC2 |
+| TRICK_SAVESUPERSHOTS | 7 | `SAVE SUPER SHOTS` | Exit holding 11 or more super shots | exit 0x52BAA |
+| TRICK_NOUSEINVUL | 8 | `DON'T USE INVULNERABILITY` | Pick up invulnerability, and let no monster or monster's shot touch the hero while it lasts. Progress must be exactly 1: the pickup sets it and a touch clears it | 0x518C8, 0x49892, 0x4B306; exit 0x52BD6 |
+| TRICK_NOGETHIT | 9 | `DON'T GET HIT` | Low two bits of progress clear: dragon fire adds 1 to the victim's, and killing the dragon writes 2 to the killer's unless it is 1. So: avoid the fire, and let nobody who wants the room kill the dragon. Level 12 and up only | 0x4B2A2, 0x54420; exit 0x52BF0 |
+| TRICK_PUSHWALL | 10 | `TRY PUSHING A WALL` | Push a movable wall into an exit, but not an exit to level 6 | 0x42846 and its three copies |
+| TRICK_NOFOOLED | 11 | `DON'T BE FOOLED` | Leave without having stepped into a fake exit | 0x5140A; exit 0x52C10 |
+| TRICK_NOGREEDY1 | 12 | `DON'T BE GREEDY` | Take no keys and no potions (low three bits of the count clear, so 8 also passes) | 0x514D4, 0x5179C; exit 0x52C28 |
+| TRICK_DIET | 13 | `GO ON A DIET` | Eat no food (low two bits of the count clear, so 4 also passes). Poisoned food is not counted | 0x51C0C, 0x51CEE; exit 0x52BF0 |
+| TRICK_NOGREEDY2 | 14 | `DON'T BE GREEDY` | Take no treasure (low three bits of the count clear, so 8 also passes) | 0x519C2; exit 0x52C28 |
+| TRICK_BEPUSHY | 15 | `BE PUSHY` | Be shoved into the exit by another hero: the hero pushed wins, not the one pushing. Two heroes or more | exit 0x52C38 |
+| TRICK_IT | 16 | `IT COULD BE NICE` | Be IT, and be the first hero out. The first exit marks every hero, so nobody after it can win. Two heroes or more | exit 0x52B60 |
+| TRICK_NOHURTFRIENDS | 17 | `DON'T HURT FRIENDS` | Let no shot of the hero's touch any hero, the shooter included after a bounce, even if it does no harm. Two heroes or more | 0x4B046; exit 0x52C10 |
+
+**Confidence: Verified** from every ROM reference to `secret_trick_id` (0x904065),
+and by running the exit test (0x52B40) on every progress value beside gauntpy.
+Three rules apply to them all:
+
+- **The hero must still leave by an exit.** Tricks 1-4 and 10 name the winner
+  (`secret_player`, 0x904063) when they happen, and the rest when a hero exits. The
+  room opens only if that hero has left the level alive (0x44DD6-0x44E00).
+- **There is one winner.** Each new one replaces the last (0x52C46), so when several
+  heroes qualify, the last to leave goes. Only trick 16 keeps the first.
+- **A hero who joins or continues during a level starts at 0xFF, not 0** (0x48EDC).
+  That fails 9, 11-14 and 17 for that level, though one counted event wraps the byte
+  back to 0 for 9 and 12-14. Tricks 5 and 6 treat it as no shots yet (0x4B694, 0x4B852,
+  0x4B90E).
 
 After a player earns the secret challenge, `show_level_start_screen` (0x44DB4) replaces the maze trick ID with `0x50 + getrandom(14)`. These **challenge task codes** occupy 0x50–0x5D and are evaluated against `secret_tricks_flags`; they are distinct from the maze-header enum above. The optional qualifier-display records are at 0x573D4 (14 records × 8 bytes). Verified examples include 0x50 “AFTER COLLECTING 6 TREASURES,” 0x51/0x5D “AFTER COLLECTING ALL POTIONS,” 0x52/0x5B “AFTER SHOOTING 3 SECRET WALLS,” 0x56 “AFTER USING 5 TRANSPORTERS,” 0x5A “AFTER REMOVING ALL TREASURE,” and 0x5C “WHILE YOU ARE IT.” The `resolve_shot_hit` check at 0x4B826 is the 0x5A task hook: a player's supershot hitting ordinary treasure (object type 0x2E) increments that player's progress byte.
 

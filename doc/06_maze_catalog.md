@@ -318,8 +318,8 @@ The raw pointer/header/boundary fields are also checked into `generated/maze_cat
 | 3 | 4 | 0 | 0x037E | *(none)* | 2 | FastGhost, FastDeath, ExitMoves |
 | 4 | 5 | 0 | 0x0404 | *(none)* | 0 | CyclicWalls |
 | 5 | 6+ | 0 | 0x04CC | WatchShoot2 (walls) | 0 | InvisWalls |
-| 6 | 6+ | 0 | 0x0555 | No Greedy (treasure) | 0 | WrapH |
-| 7 | 6+ | 0 | 0x0631 | No Greedy (treasure) | 4 | Exit1of, TrapLocal |
+| 6 | 6+ | 0 | 0x0555 | Diet (no food) | 0 | WrapH |
+| 7 | 6+ | 0 | 0x0631 | Diet (no food) | 4 | Exit1of, TrapLocal |
 | 8 | 6+ | 0 | 0x07AB | Be Pushy | 0 | DelWalls1 |
 | 9 | 6+ | 0 | 0x0858 | Transport3 (into exit) | 0 | (none) |
 | 10 | 6+ | 0 | 0x08D5 | Transport3 (into exit) | 4 | OddGhost, FastGrunt, CyclicWalls, Exit1of |
@@ -329,9 +329,9 @@ The raw pointer/header/boundary fields are also checked into `generated/maze_cat
 | 14 | 6+ | 0 | 0x0CA0 | No Invulnerability | 2 | OddGrunt, OddAuxGrunt, FastGrunt, CyclicWalls |
 | 15 | 6+ | 0 | 0x0D6F | Don't Be Fooled | 0 | OddGhost, FastGrunt, Exit1of, TrapLocal, WrapH, FakeExit |
 | 16 | 6+ | 0 | 0x0EB8 | Transport2 (onto death) | 2 | ExitMoves, ShotStun, TrapLocal, WrapH |
-| 17 | 6+ | 0 | 0x1011 | Transport4 (into exit) | 3 | WrapH |
+| 17 | 6+ | 0 | 0x1011 | Transport4 (through secret wall) | 3 | WrapH |
 | 18 | 6+ | 0 | 0x10D0 | No Greedy (keys/pots) | 6 | CyclicWalls, ExitMoves |
-| 19 | 6+ | 0 | 0x11A0 | Diet (no food) | 0 | (none) |
+| 19 | 6+ | 0 | 0x11A0 | No Greedy (treasure) | 0 | (none) |
 | 20 | 6+ | 0 | 0x12B3 | Save Super Shots | 5 | CyclicWalls |
 | 21 | 6+ | 0 | 0x13A6 | No Hurt Friends | 2 | Exit1of |
 | 22 | 6+ | 0 | 0x14FC | Transport2 (onto death) | 1 | InvisWalls, Exit1of |
@@ -355,47 +355,47 @@ The raw pointer/header/boundary fields are also checked into `generated/maze_cat
 | 40 | 6+ | 1 | 0x2706 | Push a Wall | 0 | Exit1of, WrapH |
 | 41 | 6+ | 1 | 0x282D | No Hit (dragon) | 4 | (none) |
 | 42 | 6+ | 1 | 0x2906 | No Hurt Friends | 0 | DelWalls1, Exit1of, WrapV, WrapH |
-| 43 | 6+ | 1 | 0x2A90 | Transport4 (into exit) | 0 | OddAuxGrunt, WrapH |
-| 44 | 6+ | 1 | 0x2C0D | No Greedy (treasure) | 0 | WrapH |
-| 45 | 6+ | 1 | 0x2D6C | Diet (no food) | 2 | ShotHurt, WrapH |
+| 43 | 6+ | 1 | 0x2A90 | Transport4 (through secret wall) | 0 | OddAuxGrunt, WrapH |
+| 44 | 6+ | 1 | 0x2C0D | Diet (no food) | 0 | WrapH |
+| 45 | 6+ | 1 | 0x2D6C | No Greedy (treasure) | 2 | ShotHurt, WrapH |
 | 46 | 6+ | 1 | 0x2E39 | IT Could Be Nice | 0 | OddGhost, OddGrunt, OddDeath, FastGhost, FastSorc |
 | 47 | 6+ | 1 | 0x2F57 | No Hurt Friends | 1 | OddAuxGrunt, DelWalls1, Exit1of |
 | 48 | 6+ | 1 | 0x30A9 | WatchShoot1 (food) | 0 | (none) |
 | 49 | 6+ | 1 | 0x31DA | Save Super Shots | 0 | OddGrunt, OddAuxGrunt, Exit1of, ShotStun |
 | 50 | 6+ | 1 | 0x328B | IT Could Be Nice | 0 | WrapH |
 | 51 | 6+ | 1 | 0x337F | Push a Wall | 0 | FastGhost, FastGrunt, Exit1of |
-| 52 | 6+ | 1 | 0x342D | Diet (no food) | 0 | Exit1of, WrapH, FakeExit |
+| 52 | 6+ | 1 | 0x342D | No Greedy (treasure) | 0 | Exit1of, WrapH, FakeExit |
 | 53 | 6+ | 1 | 0x3530 | No Hurt Friends | 0 | OddAuxGrunt |
 | 54 | 6+ | 1 | 0x361B | No Invulnerability | 5 | (none) |
 | 55 | 6+ | 1 | 0x37F3 | Be Pushy | 1 | FastGrunt, FastDemon |
-| 56 | 6+ | 1 | 0x388C | Transport1 (beside Acid) | 0 | (none) |
+| 56 | 6+ | 1 | 0x388C | Transport1 (onto Acid) | 0 | (none) |
 | 57 | 6+ | 1 | 0x3966 | No Hurt Friends | 0 | Exit1of, ShotHurt |
-| 58 | 6+ | 1 | 0x3A55 | Transport1 (beside Acid) | 0 | DelWalls1 |
-| 59 | 6+ | 1 | 0x3B4F | Transport1 (beside Acid) | 0 | OddGrunt |
+| 58 | 6+ | 1 | 0x3A55 | Transport1 (onto Acid) | 0 | DelWalls1 |
+| 59 | 6+ | 1 | 0x3B4F | Transport1 (onto Acid) | 0 | OddGrunt |
 | 60 | 6+ | 1 | 0x3C63 | Don't Be Fooled | 0 | FastSorc, Exit1of, FakeExit |
 | 61 | 6+ | 1 | 0x3D90 | No Greedy (keys/pots) | 0 | Exit1of, WrapH |
 | 62 | 6+ | 1 | 0x3EB9 | Push a Wall | 0 | WrapH |
 | 63 | 6+ | 2 | 0x4000 | No Greedy (keys/pots) | 0 | (none) |
-| 64 | 6+ | 2 | 0x417C | Transport4 (into exit) | 0 | FastAuxGrunt, FastDeath, CyclicWalls, Exit1of |
+| 64 | 6+ | 2 | 0x417C | Transport4 (through secret wall) | 0 | FastAuxGrunt, FastDeath, CyclicWalls, Exit1of |
 | 65 | 6+ | 2 | 0x4294 | Transport2 (onto death) | 0 | (none) |
-| 66 | 6+ | 2 | 0x4382 | No Greedy (treasure) | 0 | ShotHurt, TrapLocal |
+| 66 | 6+ | 2 | 0x4382 | Diet (no food) | 0 | ShotHurt, TrapLocal |
 | 67 | 6+ | 2 | 0x44DB | No Hit (dragon) | 0 | FastAuxGrunt |
 | 68 | 6+ | 2 | 0x45B9 | Transport3 (into exit) | 0 | WrapH |
 | 69 | 6+ | 2 | 0x46E1 | Don't Be Fooled | 0 | Exit1of, TrapRand, WrapV, WrapH, FakeExit |
 | 70 | 6+ | 2 | 0x47CB | WatchShoot2 (walls) | 0 | WrapH |
 | 71 | 6+ | 2 | 0x4932 | WatchShoot2 (walls) | 0 | Exit1of, FakeExit |
-| 72 | 6+ | 2 | 0x4A45 | Transport1 (beside Acid) | 0 | FastAuxGrunt |
+| 72 | 6+ | 2 | 0x4A45 | Transport1 (onto Acid) | 0 | FastAuxGrunt |
 | 73 | 6+ | 2 | 0x4B68 | Transport4 (through secret wall) | 0 | TrapLocal |
 | 74 | 6+ | 2 | 0x4D14 | Save Super Shots | 0 | ExitMoves, WrapV, WrapH |
-| 75 | 6+ | 2 | 0x4EB5 | Transport1 (beside Acid) | 0 | WrapV, WrapH |
-| 76 | 6+ | 2 | 0x4FDD | No Greedy (treasure) | 0 | TrapRand, WrapH |
+| 75 | 6+ | 2 | 0x4EB5 | Transport1 (onto Acid) | 0 | WrapV, WrapH |
+| 76 | 6+ | 2 | 0x4FDD | Diet (no food) | 0 | TrapRand, WrapH |
 | 77 | 6+ | 2 | 0x50F7 | Don't Be Fooled | 3 | FastGhost–FastDeath (all), CyclicWalls, Exit1of, FakeExit |
 | 78 | 6+ | 2 | 0x5254 | No Hit (dragon) | 0 | OddGhost, FastGrunt, FastLobber, FastSorc, TrapLocal |
 | 79 | 6+ | 2 | 0x535B | Push a Wall | 0 | TrapRand, WrapH |
 | 80 | 6+ | 2 | 0x546C | Transport2 (onto death) | 0 | ShotHurt, TrapLocal, WrapH |
 | 81 | 6+ | 2 | 0x55F7 | No Greedy (keys/pots) | 0 | WrapH |
 | 82 | 6+ | 2 | 0x5789 | Save Super Shots | 0 | WrapH |
-| 83 | 6+ | 2 | 0x5917 | Transport1 (beside Acid) | 0 | FastGrunt, FastSorc |
+| 83 | 6+ | 2 | 0x5917 | Transport1 (onto Acid) | 0 | FastGrunt, FastSorc |
 | 84 | 6+ | 2 | 0x5A2F | No Invulnerability | 0 | FastGhost, TrapRand |
 | 85 | 6+ | 2 | 0x5B41 | Save Super Shots | 0 | FastGrunt |
 | 86 | 6+ | 2 | 0x5C36 | Transport3 (into exit) | 0 | (none) |
@@ -408,27 +408,27 @@ The raw pointer/header/boundary fields are also checked into `generated/maze_cat
 | 93 | 6+ | 3 | 0x64B7 | Push a Wall | 0 | InvisTrap, WrapV, WrapH |
 | 94 | 6+ | 3 | 0x65A6 | IT Could Be Nice | 4 | DelWalls1, ExitMoves |
 | 95 | 6+ | 3 | 0x669B | Transport2 (onto death) | 0 | ShotStun, TrapRand, WrapH |
-| 96 | 6+ | 3 | 0x6786 | No Greedy (treasure) | 4 | InvisTrap, ShotStun, TrapLocal |
+| 96 | 6+ | 3 | 0x6786 | Diet (no food) | 4 | InvisTrap, ShotStun, TrapLocal |
 | 97 | 6+ | 3 | 0x68A3 | No Greedy (keys/pots) | 0 | ShotHurt |
-| 98 | 6+ | 3 | 0x69F4 | Diet (no food) | 0 | WrapH |
+| 98 | 6+ | 3 | 0x69F4 | No Greedy (treasure) | 0 | WrapH |
 | 99 | 6+ | 3 | 0x6B16 | No Hit (dragon) | 0 | OddGhost, WrapH |
 | 100 | 6+ | 3 | 0x6C3F | WatchShoot1 (food) | 0 | InvisTrap, InvisWalls |
-| 101 | 6+ | 3 | 0x6D35 | Transport4 (into exit) | 4 | Exit1of |
+| 101 | 6+ | 3 | 0x6D35 | Transport4 (through secret wall) | 4 | Exit1of |
 | | | | | | | |
 | 102 | — | 3 | 0x6DF2 | **Demo Level** | 0 | OddGrunt, OddAuxGrunt, FastAuxGrunt |
 | 103 | — | 3 | 0x6E6C | **Legend/Scores** | 0 | (none) |
 | | | | | | | |
-| 104 | T1 | 3 | 0x6ED1 | Diet (no food) | 0 | CyclicWalls, Exit1of, WrapH |
+| 104 | T1 | 3 | 0x6ED1 | No Greedy (treasure) | 0 | CyclicWalls, Exit1of, WrapH |
 | 105 | T2 | 3 | 0x6FAA | Be Pushy | 0 | CyclicWalls, Exit1of |
 | 106 | T3 | 3 | 0x7081 | WatchShoot2 (walls) | 0 | ExitMoves |
-| 107 | T4 | 3 | 0x715B | Diet (no food) | 0 | DelWalls1, Exit1of |
+| 107 | T4 | 3 | 0x715B | No Greedy (treasure) | 0 | DelWalls1, Exit1of |
 | 108 | T5 | 3 | 0x7231 | Be Pushy | 1 | Exit1of, TrapLocal, WrapH |
-| 109 | T6 | 3 | 0x7424 | Diet (no food) | 0 | DelWalls2, Exit1of |
+| 109 | T6 | 3 | 0x7424 | No Greedy (treasure) | 0 | DelWalls2, Exit1of |
 | 110 | T7 | 3 | 0x7590 | WatchShoot2 (walls) | 0 | Exit1of, WrapH |
 | 111 | T8 | 3 | 0x7715 | Be Pushy | 0 | Exit1of, WrapH |
 | 112 | T9 | 3 | 0x7886 | WatchShoot2 (walls) | 0 | CyclicWalls, Exit1of |
 | 113 | T10 | 3 | 0x79EF | WatchShoot2 (walls) | 0 | Exit1of |
-| 114 | T11 | 3 | 0x7BC9 | Diet (no food) | 0 | InvisTrap, Exit1of, TrapLocal |
+| 114 | T11 | 3 | 0x7BC9 | No Greedy (treasure) | 0 | InvisTrap, Exit1of, TrapLocal |
 | | | | | | | |
 | 115 | — | 3 | 0x7D29 | **Secret Room 1 (tasks 0x50–0x56)** | 0 | (none) |
 | 116 | — | 3 | 0x7E48 | **Secret Room 2 (tasks 0x57–0x5D)** | 0 | CyclicWalls |
@@ -447,7 +447,8 @@ potions.
 
 **Confidence: Verified** from the first header byte of all 117 records.
 
-Every rotation maze has exactly one secret trick. Distribution across the 97
+What each asks for is in `05_data_reference.md` §3.17. Every rotation maze has exactly one
+secret trick. Distribution across the 97
 rotation mazes (5–101); mazes 0–4 store trick ID 0 and are excluded:
 
 | Secret Trick | Count | Description |
@@ -455,20 +456,20 @@ rotation mazes (5–101); mazes 0–4 store trick ID 0 and are excluded:
 | Push a Wall | 7 | Push a movable wall into an exit |
 | No Greedy (keys/pots) | 7 | Complete without collecting keys or potions |
 | No Hurt Friends | 7 | Hit no player with a shot, including reflected self-hits |
-| Transport1 (beside Acid) | 6 | Use Transportability to land beside Acid |
+| Transport1 (onto Acid) | 6 | Transport onto Acid, or touching it |
 | Transport2 (onto death) | 6 | Teleport onto Death |
 | Transport3 (into exit) | 6 | Teleport into the exit |
 | WatchShoot1 (food) | 6 | Shoot two food items |
+| Diet (no food) | 6 | Complete without eating food |
 | Save Super Shots | 6 | Exit with at least 11 super shots |
 | No Invulnerability | 6 | Collect invulnerability, then avoid hits while protected |
 | No Hit (dragon) | 6 | Exit with the dragon-progress byte's low two bits clear |
 | Don't Be Fooled | 6 | Avoid fake exits |
-| No Greedy (treasure) | 6 | Complete without collecting treasure |
-| IT Could Be Nice | 6 | Exit while IT |
+| IT Could Be Nice | 6 | Be the first to exit, while IT |
 | Transport4 (through secret wall) | 5 | Corner-transport through a secret wall |
 | WatchShoot2 (walls) | 3 | Shoot two secret walls |
-| Diet (no food) | 4 | Complete without eating food |
-| Be Pushy | 4 | Enter the exit on a recursive collision-response move |
+| No Greedy (treasure) | 4 | Complete without collecting treasure |
+| Be Pushy | 4 | Be shoved into the exit by another hero |
 
 ---
 

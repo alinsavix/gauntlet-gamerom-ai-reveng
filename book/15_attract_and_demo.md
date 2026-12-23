@@ -257,6 +257,11 @@ the Elf's first recorded step. Every later draw, from wall toggles to the
 roll that decides whether eating food earns a spoken line, continues
 from wherever those left the stream.
 
+One leftover does more than vary the details. A hero who dies in the
+middle of a throw leaves it for the next hero in the same position, and
+when that is the demo's Elf the whole recording goes astray: see
+[Bugs in the original game](appendix_bugs.md).
+
 This is why “the demo always does exactly this” needs a starting-state
 qualification. The prepared route is real, and a trace can establish
 what occurred in one execution. Neither establishes frame-perfect
