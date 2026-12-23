@@ -1,7 +1,7 @@
 """What `doc/02_os_rom.md` says the OS does, run on the OS ROM itself (S-321).
 
 Only the claims that would surprise a reader: which high scores survive the power switch, and three
-small bugs. Nothing here is gauntpy's; it keeps the chapter honest.
+small bugs. The first is also asked of gauntpy (S-322); the rest only keep the chapter honest.
 """
 
 from __future__ import annotations
@@ -12,6 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import rom_exec  # noqa: E402
+
+from gauntpy.game.state import GameState  # noqa: E402
+from gauntpy.game.subsystems import eeprom, score  # noqa: E402
 
 _EEPROM_PART = 0x802000
 _WORK = 0x10E000                     # spare RAM for a caller's own buffers
@@ -50,8 +53,8 @@ def test_only_the_top_four_high_scores_survive_the_power_switch():
     machine = _boot(b"\xff" * 0x400)
     machine.call(0x3CF6, 12, machine.call(0x38C0, 12) & 0x7FFF)     # no factory reset waiting
     scores = [90000 - 100 * rank for rank in range(10)]
-    for rank, score in enumerate(scores):
-        machine.cpu.mem_write(_WORK, struct.pack(">I", score) + b"ABC")
+    for rank, value in enumerate(scores):
+        machine.cpu.mem_write(_WORK, struct.pack(">I", value) + b"ABC")
         machine.call(0x3A7E, 1, rank, _WORK)
     _finish_writes(machine)
     assert _scores(machine, 1) == scores
@@ -61,6 +64,17 @@ def test_only_the_top_four_high_scores_survive_the_power_switch():
     machine.call(0x49BD0)                                           # the game's highscore_table_init
     factory = [machine.r32(0x57EBA + 80 + 8 * rank) for rank in range(10)]
     assert _scores(machine, 1) == scores[:4] + factory[4:]
+
+    before, after = GameState(game_settings=0x6090), GameState()
+    score.high_scores(before)
+    for rank, value in enumerate(scores):
+        score.write_high_score_entry(before, 1, rank, value, "ABC")
+    eeprom.eeprom_write(before)
+    after.eeprom_storage = before.eeprom_storage
+    eeprom.eeprom_load_config(after)
+    score.highscore_table_init(after)
+    assert [[value for value, _ in ladder] for ladder in after.high_scores] == [
+        _scores(machine, character) for character in range(4)]
 
 
 def test_a_spoiled_coin_setting_counts_as_zero_not_as_free_play():

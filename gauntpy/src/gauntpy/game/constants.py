@@ -272,6 +272,8 @@ FRAME_OVERFLOW_SET = 8          # ``frame_overflow`` reload value
 
 #: Records per class ladder: the OS's score calls refuse a rank above 9.
 HIGHSCORE_RANKS = 10
+#: The ranks the EEPROM has room for (OS 0x45FE, 0x3BA0): the other six come back from the factory list.
+HIGHSCORE_SAVED_RANKS = 4
 #: Character classes with their own ladder.
 HIGHSCORE_CLASSES = 4
 

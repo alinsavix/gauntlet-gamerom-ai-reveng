@@ -18,6 +18,7 @@ chooses its storage; this module never selects a path or performs file I/O.
 High-score tables also live in the real EEPROM image (``doc/02_os_rom.md``
 §8.11, ``read_high_score_entry`` 0x39B0 / ``write_high_score_entry`` 0x3A7E),
 and this module persists ``GameState.high_scores`` too -- see ``encode_initials`` for the storage format it reproduces.
+Only the top four of each character's ten are kept, because the part has room for no more (S-322).
 
 The cabinet's maze rotation is the third block: doc/06 §3.2 is explicit that
 "the level -> maze mapping is cabinet state", and ``eeprom_load_config``
@@ -43,7 +44,7 @@ from __future__ import annotations
 from ..eeprom_device import EepromImage, EepromRotation
 from ..state import GameState
 from ..constants import (
-    HIGHSCORE_CLASSES, HIGHSCORE_RANKS, GSETTING_COINTOSTART_MASK, GSETTING_COINTOSTART_SHIFT,
+    HIGHSCORE_CLASSES, HIGHSCORE_SAVED_RANKS, GSETTING_COINTOSTART_MASK, GSETTING_COINTOSTART_SHIFT,
     GSETTING_RESET_FLAG, MAZENUM_FIRST, MAZENUM_SECRET_2, MAZENUM_TREASURE_FIRST,
     MAZENUM_TREASURE_LAST,
 )
@@ -165,7 +166,10 @@ def _factory_records() -> tuple:
 
 # ROM: helper | Normalizes Python ladders into a persistable comparison image; factory fallback and codec calls are reused, not separate ROM bodies.
 def _high_score_image(ladders) -> list:
-    """The persistable form of the four ladders.
+    """The persistable form of the four ladders: ranks 0-3 of each.
+
+    ``write_high_score_entry`` queues no EEPROM region for rank 4 or below (OS 0x3BA0), so a new
+    fifth-to-tenth place is never a reason to save.
 
     An empty bank is the ROM's own "high-score banks are empty" condition
     (``highscore_table_init`` 0x49BD0), and a factory-fresh EEPROM reads back
@@ -179,7 +183,7 @@ def _high_score_image(ladders) -> list:
         ladder = list(ladders[character]) if character < len(ladders) else []
         if not ladder:
             ladder = list(factory[character])
-        image.append([_stored_record(*entry) for entry in ladder[:HIGHSCORE_RANKS]])
+        image.append([_stored_record(*entry) for entry in ladder[:HIGHSCORE_SAVED_RANKS]])
     return image
 
 
@@ -327,7 +331,8 @@ def eeprom_load_config(state: GameState) -> None:
     ``state.high_scores`` empty, which is exactly the ROM's "high-score banks
     are empty" condition that ``score.highscore_table_init`` (0x49BD0) fills
     from the factory table -- so the two halves of the boot handshake compose
-    without either knowing about the other. ``boot.one_time_init`` calls this
+    without either knowing about the other. Ranks 0-3 are all that load (OS ``eeprom_init``
+    0x45FE-0x4620), whatever an older save file holds; that same call fills in the rest. ``boot.one_time_init`` calls this
     at §5 step 6, before anything reads a ladder.
 
     The maze rotation follows the same rule, then goes through
@@ -351,7 +356,7 @@ def eeprom_load_config(state: GameState) -> None:
 
     if image.high_scores is not None:
         state.high_scores = [
-            [tuple(_stored_record(score, initials)) for score, initials in ladder]
+            [tuple(_stored_record(score, initials)) for score, initials in ladder[:HIGHSCORE_SAVED_RANKS]]
             for ladder in image.high_scores
         ]
 
@@ -425,7 +430,7 @@ def _stored_image(state: GameState) -> tuple[int | None, int | None, list, dict]
 
     pricing = None if image.two_player_mode is None else image.two_player_mode & 0xFFFF
     ladders = empty_ladders if image.high_scores is None else [
-        [_stored_record(score, initials) for score, initials in ladder]
+        [_stored_record(score, initials) for score, initials in ladder[:HIGHSCORE_SAVED_RANKS]]
         for ladder in image.high_scores
     ]
     rotation = _factory_rotation() if image.rotation is None else {

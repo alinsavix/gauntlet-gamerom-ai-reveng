@@ -476,12 +476,14 @@ def test_the_stored_maze_rotation_and_game_count_are_checked_as_on_the_rom():
 @pytest.mark.parametrize("settings", [0x6090, 0xE090, 0x1000, 0x7ABC])
 @pytest.mark.parametrize("pricing", [0, 1, 2])
 def test_the_settings_and_scores_loaded_at_boot_match_the_rom(settings, pricing):
-    """0x4329E-0x43300: bit 12 asks for the factory word, which is saved without it; the scores come from the OS."""
+    """0x4329E-0x43300: bit 12 asks for the factory word, which is saved without it; the scores come from the OS.
+
+    The save file holds ten places, as gauntpy's did before S-322; the OS has only the first four to give."""
     state = GameState()
     machine = _os_machine(state)
     kept = [[(80000 - 7 * rank - character, "A1 ") for rank in range(10)] for character in range(4)]
     for character, ladder in enumerate(kept):
-        for value, initials in reversed(ladder):
+        for value, initials in reversed(ladder[:4]):
             _os_write(machine, character, 0, value, initials.encode())
     for entry in (0x42DC8, 0x43486, 0x1C0):                         # the hardware, the title and the EEPROM write
         machine.cpu.mem_write(entry, b"\x4e\x75")
@@ -493,7 +495,9 @@ def test_the_settings_and_scores_loaded_at_boot_match_the_rom(settings, pricing)
     state.eeprom_storage.write(EepromImage(game_settings=settings, two_player_mode=pricing, high_scores=kept))
     eeprom.eeprom_load_config(state)
     assert (state.game_settings, state.two_player_mode) == (machine.r16(0x904A24), machine.r16(0x9049E2))
-    assert [[_os_entry(machine, character, rank) for rank in range(10)] for character in range(4)] == state.high_scores
+    for character, ladder in enumerate(state.high_scores):
+        stored = [_os_entry(machine, character, rank) for rank in range(10)]
+        assert stored == ladder + [(0, "   ")] * 6
 
 
 # --- shots, corners and the dragon's death ------------------------------------------------

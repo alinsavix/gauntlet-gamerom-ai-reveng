@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from gauntpy.game.constants import GameMode
+from gauntpy.game.constants import GameMode, HIGHSCORE_RANKS, HIGHSCORE_SAVED_RANKS
 from gauntpy.host.eeprom import bind_eeprom_storage
 from gauntpy.game.mainloop import tick
 from gauntpy.game.state import GameState
@@ -276,7 +276,8 @@ def test_loading_syncs_the_change_detection_cache(tmp_path):
 
 class TestInitialsCodec:
     def test_record_geometry_matches_the_os_api(self):
-        assert ee.HIGHSCORE_RANKS == 10          # both APIs reject rank > 9
+        assert HIGHSCORE_RANKS == 10             # both APIs reject rank > 9
+        assert HIGHSCORE_SAVED_RANKS == 4        # blocks 4-11, two records to a block
         assert ee.HIGHSCORE_CLASSES == 4
         assert ee.HIGHSCORE_MAX_SCORE == 0xFFFFFF  # three stored bytes
         assert ee.HIGHSCORE_ALPHABET_BASE ** ee.HIGHSCORE_INITIALS <= 0x10000
@@ -349,8 +350,22 @@ class TestHighScorePersistence:
         ee.eeprom_load_config(reader)
 
         assert high_scores(reader)[2][0] == (123456, "ZZZ")
-        assert len(high_scores(reader)[2]) == ee.HIGHSCORE_RANKS
+        assert len(high_scores(reader)[2]) == HIGHSCORE_RANKS
         assert high_scores(reader)[0] == high_scores(writer)[0]
+
+    def test_a_new_fifth_place_is_not_saved(self, tmp_path):
+        """The OS queues no write below the fourth place (0x3BA0), so it is no reason to save either."""
+        save_path = tmp_path / "eeprom.json"
+        state = self._played_state(tmp_path, eeprom_write_timer=1)
+        state.eeprom_settings_cache = state.game_settings
+        write_high_score_entry(state, 2, 4, 6500, "FIV")
+        ee.eeprom_periodic_write(state)
+        assert not save_path.exists()
+
+        write_high_score_entry(state, 2, 3, 7000, "FOR")
+        state.eeprom_write_timer = 1
+        ee.eeprom_periodic_write(state)
+        assert [len(ladder) for ladder in state.eeprom_storage.read().high_scores] == [4] * 4
 
     def test_a_reloaded_ladder_is_not_re_seeded_from_the_factory_table(self, tmp_path):
         """``highscore_table_init`` (0x49BD0) only fills *empty* banks, which

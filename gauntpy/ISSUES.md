@@ -87,12 +87,26 @@ None of these is a known difference in play the harness can see; each is a limit
   making it load the saved settings to compare one timer was judged not worth it, so the entry stays open as a known
   divergence, not as work to do.
 
-* **gauntpy keeps ten high scores per character through a restart; the cabinet keeps four** (S-321). The OS saves
-  ranks 0-3 only, and `highscore_table_init` refills ranks 4-9 from the factory list at every power-on. gauntpy's save
-  file holds all ten, so a fifth to tenth place outlasts a restart here and not on the arcade. Nothing differs until
-  then. Matching it would drop saved scores on the next start, so it waits for the owner's word.
-
 ## Resolved issues
+
+### S-322 · Four high scores per character are saved, as on the cabinet
+
+gauntpy's save file held all ten places of each character's table, so a fifth to tenth place outlasted a restart. The
+OS keeps ranks 0-3 only (S-321).
+
+* `eeprom.py` saves and loads `HIGHSCORE_SAVED_RANKS` (4) places. A new fifth-to-tenth place no longer causes a save,
+  as `write_high_score_entry` queues nothing for one (OS 0x3BA0).
+* `_fill_ladders` in `score.py` puts the factory list back from rank 4 when that rank is missing as well as when it is
+  blank (0x49C44).
+* A save file from before this still loads. Its fifth to tenth places are ignored, and go from the file at its next
+  save.
+
+`tests/test_os_rom.py` takes the same scores through a power cycle in gauntpy and on both ROMs and compares all four
+tables. The boot test in `tests/test_rom_unplayed_code.py` loads a ten-place file beside the OS's four.
+
+The full run also turned up a break from S-319: the demo comparison had come to expect a score column that captures
+made before it lack, so its four checks stopped on an error. `demo_compare.py` now compares the score only where the
+capture has it.
 
 ### S-321 · The OS ROM chapter, line by line
 
@@ -102,7 +116,7 @@ only skimmed. The claims most likely to surprise were run on the ROM. No game co
 
 * **Only the top four high scores per character are saved.** The part has room for four. `highscore_table_init` tests
   the fifth place (0x49C44) and refills the rest from the factory list at power-on. A power cycle run on both ROMs
-  shows it. gauntpy keeps all ten: see Open issues.
+  shows it. gauntpy kept all ten until S-322.
 * **Header byte 0x4006F is not a difficulty.** It shapes the play-time histograms: four rows, one a player, 15-second
   bins, starting one up. It is now `game_histogram_config`; the "difficulty rows" are the players' rows.
 * **Header byte 0x40073 has a reader**: it tells the Sound Test there is a speech chip.

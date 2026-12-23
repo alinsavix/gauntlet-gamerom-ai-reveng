@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from .. import romtext
 from ..constants import (
-    GameMode, PlayerStatus, HIGHSCORE_RANKS, GSETTING_COINHEALTH, GSETTING_COINTOSTART_MASK,
+    GameMode, PlayerStatus, HIGHSCORE_RANKS, HIGHSCORE_SAVED_RANKS, GSETTING_COINHEALTH, GSETTING_COINTOSTART_MASK,
     GSETTING_COINTOSTART_SHIFT, GSETTING_SCORE_RESET_FLAG, GSETTING_TEXT_REDUCE,
 )
 from ..coords import hpos_x, vpos_y
@@ -470,17 +470,14 @@ FACTORY_HIGHSCORE_RECORDS: tuple[tuple[tuple[int, str], ...], ...] = (
 def highscore_table_init(state: GameState) -> None:
     """0x49BD0 -- seed the high-score banks from the ROM factory lists.
 
-    The original reads the EEPROM through the OS high-score APIs and, "when the
-    high-score banks are empty, copies the four class-specific ten-entry
-    factory lists from ROM 0x57EBA" (doc/07_function_index.md). An empty
-    ``state.high_scores[c]`` is that "bank is empty" condition, so this fills
-    exactly the banks the EEPROM did not supply and leaves any restored ladder
-    alone -- which is what lets an EEPROM load run before this call.
+    The original reads the tables through the OS high-score APIs and, for each character, copies
+    the factory list at ROM 0x57EBA from rank 0 when rank 0 is empty, or from rank 4 when rank 4
+    is (0x49C44). The second is every power-on's: the EEPROM keeps ranks 0-3 only. A ladder with
+    fewer entries is one the EEPROM did not supply in full, and its missing ranks count as empty.
 
     ``GSETTING_SCORE_RESET_FLAG`` is what asks for a reset: set by ``_player_dies`` after
     2000 games, and carried by the factory word. 0x49BEE-0x49C1C blanks each
     ladder's top entry, so the fill below replaces all ten, and 0x49CC0 clears the bit.
-    A ladder whose fifth entry is blank is refilled from there (0x49C5E).
     """
 
     reset = state.game_settings & GSETTING_SCORE_RESET_FLAG
@@ -497,16 +494,17 @@ def highscore_table_init(state: GameState) -> None:
 
 # ROM: part game:0x49BD0 | Factory-fill loop at 0x49C24-0x49CB0, shared with Python's lazy ladder accessor.
 def _fill_ladders(state: GameState, *, reset: bool = False) -> None:
-    """0x49C24-0x49CB0 -- fill each ladder from its first blank entry."""
+    """0x49C24-0x49CB0 -- fill each ladder from rank 0 or rank 4, whichever it finds blank."""
     for character, records in enumerate(FACTORY_HIGHSCORE_RECORDS):
         ladder = state.high_scores[character]
         if reset or not ladder or not ladder[0][0]:
             first = 0
-        elif len(ladder) > 4 and not ladder[4][0]:
-            first = 4
+        elif len(ladder) <= HIGHSCORE_SAVED_RANKS or not ladder[HIGHSCORE_SAVED_RANKS][0]:
+            first = HIGHSCORE_SAVED_RANKS                         # 0x49C44-0x49C5E
         else:
             continue
-        state.high_scores[character] = ladder[:first] + [
+        kept = (ladder + [(0, "   ")] * first)[:first]            # a blank record reads as 0 and spaces
+        state.high_scores[character] = kept + [
             (value, initials) for value, initials in records[first:]
         ]
 
@@ -518,7 +516,7 @@ def high_scores(state: GameState) -> list[list[tuple[int, str]]]:
     ``high_scores(state)[character][rank]`` is ``(score, initials)``, ranks 0-9
     best first -- the shape ``read_high_score_entry`` (OS 0x1AE) exposes.
     """
-    if any(not ladder for ladder in state.high_scores):
+    if any(len(ladder) < HIGHSCORE_RANKS for ladder in state.high_scores):
         _fill_ladders(state)
     return state.high_scores
 

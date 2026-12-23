@@ -168,8 +168,10 @@ def load_trace(path: Path) -> dict[int, tuple[dict[str, int], dict[int, tuple[in
                     "overflow": int(fields[3], 16), "seed": int(fields[4], 16),
                     "elf_slot": int(fields[9], 16), "elf_h": int(fields[10], 16),
                     "elf_v": int(fields[11], 16), "it": int(fields[14], 16),
-                    "potions": int(fields[15], 16), "score": int(fields[17], 16),
+                    "potions": int(fields[15], 16),
                 }
+                if len(fields) > 17:                       # captures from before S-319 have no score
+                    current["score"] = int(fields[17], 16)
             elif fields[0] == "M" and current is not None:
                 mobs[int(fields[1])] = tuple(int(x, 16) for x in fields[2:7])
     finish()
@@ -247,7 +249,7 @@ def compare(path: Path, poke: str, show: int = 8) -> int | None:
         last = iteration
         sampled, mame = iterations[iteration]
         ours = _globals(state)
-        global_diffs = {k: (hex(ours[k]), hex(sampled[k])) for k in ours if ours[k] != sampled[k]}
+        global_diffs = {k: (hex(ours[k]), hex(sampled[k])) for k in ours if k in sampled and ours[k] != sampled[k]}
         # A pass that overran its frame on MAME (FIDELITY rule 110). If it changed anything, the records show it.
         if global_diffs.pop("overflow", None):
             late.append(iteration)
