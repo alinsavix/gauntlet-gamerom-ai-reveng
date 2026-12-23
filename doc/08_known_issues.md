@@ -6,6 +6,17 @@ This is the authoritative prioritized backlog. A bare § below is a section of `
 |---|---|---|---|
 | — | — | No active prioritized issue remains in this backlog. | — |
 
+## Found in the 2026-12-22 reading of the OS ROM
+
+- **Only four high scores per class survive a power-off:** the OS image holds ten, but
+  only ranks 0–3 have EEPROM blocks, and the game refills the rest from its factory
+  list (`02_os_rom.md` §8.9). **Confidence: Verified.**
+- **Contradicted and corrected:** header byte 0x4006F shapes the play-time histograms
+  and is not a difficulty; 0x40073 is not reserved but says a speech chip is fitted;
+  the boot step called "validate EEPROM" is the game-ROM check at 0x21A0; and an
+  invalid coin setting gives a multiplier of 1, not free play (`02_os_rom.md` §4,
+  §5.4, §8.10). **Confidence: Verified.**
+
 ## Found in the 2026-12-03 screen comparison with MAME
 
 - **The screen is scrolled one pass behind:** a pass moves only the scroll shadows, and

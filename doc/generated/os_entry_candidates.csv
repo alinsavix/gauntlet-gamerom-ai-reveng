@@ -144,7 +144,7 @@ address,name,legacy_loader,evidence,analysis_size,terminators,confidence
 0x4784,eeprom_clear_configuration,no,direct_call@0x45C6;direct_call@0x476A;project_loader,44,rts,Verified
 0x47A8,eeprom_request_write,yes,api_0x196;direct_call@0x3BB2;direct_call@0x3BCA;direct_call@0x3CD6;direct_call@0x3CE0;direct_call@0x4116;direct_call@0x412A;direct_call@0x416C;indirect_call_target@0x3D28;legacy_loader;project_loader,16,rts,Verified
 0x47AC,eeprom_request_write_register,no,direct_call@0x4590;direct_call@0x45D8;direct_call@0x4610;direct_call@0x4652;direct_call@0x4664;project_loader,12,rts,Verified
-0x47B8,eeprom_clear_difficulty_rows,no,direct_call@0x4646;direct_call@0x4768;project_loader,52,rts,Verified
+0x47B8,eeprom_clear_histogram_rows,no,direct_call@0x4646;direct_call@0x4768;project_loader,52,rts,Verified
 0x4802,eeprom_check_busy,yes,api_0x184;direct_call@0x0E96;direct_call@0x465A;direct_call@0x47FA;direct_call@0x4840;legacy_loader;project_loader,32,rts,Verified
 0x4822,eeprom_read_block,yes,api_0x24E;legacy_loader;project_loader,116,rts,Verified
 0x4896,wait_vblank_counter_ticks,no,direct_call@0x4F86;direct_call@0x5218;direct_call@0x5362;direct_call@0x536E;direct_call@0x55DA;project_loader,34,rts,Verified

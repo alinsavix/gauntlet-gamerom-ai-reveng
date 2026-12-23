@@ -980,7 +980,9 @@ See `doc/04_game_subsystems.md` §13.2 for the correction note.
 
 **Confidence: Verified.** Each class owns ten consecutive five-byte records
 at OS configuration-image offset `0x1E + class * 50`. The three initials are packed
-together into one 16-bit base-40 integer.
+together into one 16-bit base-40 integer. The part itself keeps only the first four
+records of each class; `highscore_table_init` (0x49BD0) refills the other six from the
+factory list at every power-on (`02_os_rom.md` §8.9).
 
 | Offset | Size | Description |
 |--------|------|-------------|

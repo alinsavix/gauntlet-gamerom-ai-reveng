@@ -533,7 +533,7 @@ os,0x4770,eeprom_clear_statistics,implementation,rom-only,,os_all_function_contr
 os,0x4784,eeprom_clear_configuration,implementation,rom-only,,os_all_function_contracts.csv,,,"Clear configuration bytes 0-9, 16-18, and 20-29 and queue EEPROM regions 0-2",,
 os,0x47A8,eeprom_request_write,implementation,rom-only,,os_all_function_contracts.csv,,,Queue one logical EEPROM region by setting its request-bitmap bit,,
 os,0x47AC,eeprom_request_write_register,implementation,rom-only,,os_all_function_contracts.csv,,,Queue one logical EEPROM region already selected in D0,,
-os,0x47B8,eeprom_clear_difficulty_rows,implementation,rom-only,,os_all_function_contracts.csv,,,Clear all allocated difficulty histogram rows and queue their logical EEPROM regions,,
+os,0x47B8,eeprom_clear_histogram_rows,implementation,rom-only,,os_all_function_contracts.csv,,,Clear every player's play-time histogram row and queue their logical EEPROM regions,,
 os,0x4802,eeprom_check_busy,implementation,rom-only,,os_all_function_contracts.csv,,,"Test the request bitmap, write ring, and active byte-write pointer",,
 os,0x4822,eeprom_read_block,implementation,rom-only,,os_all_function_contracts.csv,,,"Read and verify a logical EEPROM block synchronously, or queue one to be written",,
 os,0x4896,wait_vblank_counter_ticks,implementation,rom-only,,os_all_function_contracts.csv,,,Wait for a requested number of changes to the EEPROM/VBLANK long counter,,

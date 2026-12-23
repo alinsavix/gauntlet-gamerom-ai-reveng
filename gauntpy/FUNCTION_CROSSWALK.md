@@ -1431,7 +1431,7 @@ previously called `complete`; do not count that subset twice.
 | `os:0x4784` | `eeprom_clear_configuration` | implementation | Clear configuration bytes 0-9, 16-18, and 20-29 and queue EEPROM regions 0-2 |
 | `os:0x47A8` | `eeprom_request_write` | implementation | Queue one logical EEPROM region by setting its request-bitmap bit |
 | `os:0x47AC` | `eeprom_request_write_register` | implementation | Queue one logical EEPROM region already selected in D0 |
-| `os:0x47B8` | `eeprom_clear_difficulty_rows` | implementation | Clear all allocated difficulty histogram rows and queue their logical EEPROM regions |
+| `os:0x47B8` | `eeprom_clear_histogram_rows` | implementation | Clear every player's play-time histogram row and queue their logical EEPROM regions |
 | `os:0x4802` | `eeprom_check_busy` | implementation | Test the request bitmap, write ring, and active byte-write pointer |
 | `os:0x4822` | `eeprom_read_block` | implementation | Read and verify a logical EEPROM block synchronously, or queue one to be written |
 | `os:0x4896` | `wait_vblank_counter_ticks` | implementation | Wait for a requested number of changes to the EEPROM/VBLANK long counter |

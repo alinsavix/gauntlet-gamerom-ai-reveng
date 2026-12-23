@@ -281,7 +281,13 @@ other players can still have their own business in the current game.
 One person's high-score opportunity does not require the entire
 party to share the same ending state.
 
-The tables do not last for ever, by design. The game counts a game
+Only the top four places in each table are safe from the power switch.
+The settings chip has room for four scores per character, not ten. At
+every power-on the game puts its factory names back in places five to
+ten, so a sixth-best score stands until the cabinet is turned off, and
+no longer.
+
+Even the top four do not last for ever, by design. The game counts a game
 each time every hero's health has run out, and after 2,000 of them it
 sets the same flag as the operator's "Reset High Score Tables" option
 and saves it. At the next power-on the tables go back to their factory
@@ -451,6 +457,10 @@ the stored state that makes the dungeon remember more than one party.
   of `game_settings` (`0x904A24`), clears itself and forces a save, and
   `highscore_table_init` acts on the bit at the next boot (`0x49BEE`)
   and clears it (`0x49CC0`). Reconstruction issue log S-204.
+- The four saved places: `write_high_score_entry` (`0x3A7E`) queues no
+  EEPROM write below the fourth (`0x3BA0`), `eeprom_init` loads four
+  (`0x45FE`), and `highscore_table_init` refills from the fifth
+  (`0x49C44`). [OS ROM](../doc/02_os_rom.md), §8.9.
 - The histogram example follows OS `record_player_session_histogram`
   (`0x4038`) and `run_statistics_histograms` (`0x4C66`) directly.
   Header byte `0x4006F = 0x2C` selects four rows, factor 15 from

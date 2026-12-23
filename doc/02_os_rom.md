@@ -10,7 +10,7 @@
 service categories directly exercised by the game ROM.
 
 The OS ROM provides:
-- Complete hardware bootstrap (memory tests, ROM checksum validation)
+- Complete hardware bootstrap (memory tests, ROM checksums)
 - Diagnostic/self-test mode
 - OS services via a fixed API jump table (interrupt dispatch, video, input, EEPROM, sound, coin handling)
 - Persistent high-score/statistics/configuration services and operator UI
@@ -157,28 +157,28 @@ Verified, and no meaning is inferred from their values.
 | `0x40018` | 6 B | `game_irq2_watchdog_trap` | Self-JMP trap; leaves the watchdog unserviced |
 | `0x4001E` | 6 B | `game_irq6_sound_veneer` | JMP through OS API 0x17E to the sound receive IRQ body |
 | `0x40024` | 6 B | `game_exception_veneer` | JMP to `game_exception_abort` at 0x40140 |
-| `0x4002A` | 6 B | `game_startup_hook2_slot` | Optional post coin/text-display initialization hook tested by the OS. All six bytes are zero in Gauntlet II, so the OS skips it. |
-| `0x40030` | 6 B | `game_playfield_init_veneer` | Optional game playfield-initialization hook. `os_selftest_loop` verifies the slot begins with JMP, then calls it indirectly through A0; Gauntlet II targets 0x44A82. If absent, the OS clears 0x1000 playfield words itself. |
-| `0x40036` | 6 B | `game_startup_hook1_slot` | Optional post-attract-display initialization hook; zero-filled and therefore skipped in Gauntlet II. |
-| `0x4003C` | 6 B | `game_startup_hook3_slot` | Optional post-palette initialization hook; zero-filled and therefore skipped in Gauntlet II. |
+| `0x4002A` | 6 B | `game_startup_hook2_slot` | Optional extra test screen: `os_selftest_loop` calls it after the Alpha Test (0x143E). Zero in Gauntlet II, so skipped. |
+| `0x40030` | 6 B | `game_playfield_init_veneer` | Optional hook that fills the playfield for the Playfield Test (0x131A); Gauntlet II targets 0x44A82. If absent, the OS writes the words 0 to 0xFFF, every tile number in turn. |
+| `0x40036` | 6 B | `game_startup_hook1_slot` | Optional extra test screen, called after the Motion Object Test (0x1426). Zero in Gauntlet II, so skipped. |
+| `0x4003C` | 6 B | `game_startup_hook3_slot` | Optional extra test screen, called after the Color Test (0x1456). Zero in Gauntlet II, so skipped. |
 | `0x40042` | 6 B | `game_vblank_hook_slot` | Optional supplemental VBLANK hook. The OS calls it only when its first word is JMP opcode 0x4EF9; Gauntlet II ships six zero bytes here, so input remains handled by the ordinary OS/game VBL paths. |
 | `0x40048` | 6 B | `game_options_veneer` | JMP to the game-specific options/configuration display at 0x5317C; the former `game_attract` name was **Contradicted** by the target body and descriptor strings. |
-| `0x4004E` | 6 B | `game_post_attract_hook_slot` | Optional post-attract hook tested by the OS; zero-filled and skipped in Gauntlet II. |
+| `0x4004E` | 6 B | `game_post_attract_hook_slot` | Optional replacement for the OS statistics screens (0x12F4). Zero in Gauntlet II, so the OS shows its own. |
 | `0x40054` | 6 B | `game_rom_verify_veneer` | Optional JMP to the game-ROM/Slapstic verifier. Returns D0 with bit 16 set on success and two packed lane/bank check bytes in bits 15–8 and 7–0; Gauntlet II tail-jumps to `slapstic_verify` at 0x56EAA and returns 0x0001FFFE on success. |
 | `0x4005A` | 6 B | `game_header_ff_pad_4005a` | Solid 0xFF padding between the final hook and scalar header values. |
-| `0x40060` | 2 B | `game_mob_fill_value` | Default fill value for MOB RAM during display init. In Gauntlet: `0x0000`. |
-| `0x40062` | 2 B | `game_pf_fill_value` | Playfield RAM fill value during startup. In Gauntlet: `0x0010` (background tile). |
+| `0x40060` | 2 B | `game_mob_fill_value` | Playfield fill word for `display_init_clear` (0x1664), which blanks the screen between self-tests. In Gauntlet: `0x0000`. **Contradicted and corrected:** despite the name it is not written to MOB RAM. |
+| `0x40062` | 2 B | `game_pf_fill_value` | Playfield fill word for the Convergence Test (0x154C). In Gauntlet: `0x0010` (background tile). |
 | `0x40064` | 9 B | `game_reserved_header_40064` | Bytes `00 01 00 02 00 03 00 00 00`; no OS/game runtime consumer found. |
-| `0x4006D` | 1 B | `game_eeprom_start` | EEPROM game-section start index. In Gauntlet: `0x01`. |
+| `0x4006D` | 1 B | `game_eeprom_start` | Number of ten-byte EEPROM blocks kept for the game at the top of the part (§8.9). In Gauntlet: `0x01`. |
 | `0x4006E` | 1 B | `game_reserved_header_4006e` | Zero reserved byte; no runtime consumer found. |
-| `0x4006F` | 1 B | `game_difficulty` | Difficulty/config byte (masked to 0-7). In Gauntlet: `0x2C` (effective difficulty 4). |
+| `0x4006F` | 1 B | `game_histogram_config` | Shape of the play-time histograms (§8.12): bits 0–2 the number of rows, one per player; bits 3–4 the bin width, 10, 15, 20 or 30 seconds; bits 5–7 where the first bin starts, in bins. In Gauntlet: `0x2C`: four rows, 15 seconds, starting one bin up. **Contradicted and corrected:** the former name `game_difficulty` was wrong; the difficulty setting is in the settings word (0x904A24). |
 | `0x40070` | 2 B | `game_default_settings` | Default 16-bit game-settings value copied into EEPROM configuration item 12 and used by the operator editor. In Gauntlet: `0xE090`. The former `game_screen_mode` identity is **Contradicted**. |
 | `0x40072` | 1 B | `game_rom_type` | ROM type flag; non-zero selects the OS rotated column-major alpha mode. In Gauntlet II: `0x00`, so the standard mode is used. |
-| `0x40073` | 1 B | `game_reserved_header_40073` | Value 1; no runtime consumer found. |
+| `0x40073` | 1 B | `game_has_speech_chip` | Nonzero makes the Sound Test include its Speech Chip Test (0x253E, 0x275E). In Gauntlet II: 1. **Contradicted and corrected:** it was listed as reserved with no reader. |
 | `0x40074` | 4 B | `game_button0_label_ptr` | Pointer to button 0 label string for self-test. |
 | `0x40078` | 4 B | `game_button1_label_ptr` | Pointer to button 1 label string for self-test. |
 | `0x4007C` | 4 B | `game_joystick_label_ptr` | Pointer to joystick label string for self-test. |
-| `0x40080` | 24 B | `game_checksum_tbl` | One 16-byte descriptor `{start=0x40000, end=0x5FFFF, chunk_count=0x8000, enabled=1}`, followed by the 8-byte zero terminator. The OS reads start/end first and stops when the terminator's end is zero. |
+| `0x40080` | 24 B | `game_checksum_tbl` | One 16-byte descriptor `{start=0x40000, end=0x5FFFF, pairs=0x8000, is_rom=1}`, followed by the 8-byte zero terminator. Each checksum covers `pairs` even/odd byte pairs, and the sums repeat until `end`. A descriptor whose last longword is zero names RAM, which gets the short memory test instead (0x0842). The OS stops when the terminator's end is zero. |
 | `0x40098` | 4 B | `game_header_zero_pad_40098` | Four zero bytes after the checksum-table terminator; no OS/game runtime consumer found. |
 | `0x4009C` | 9 B | `game_copyright_morse_signature` | Bytes `AE D6 8C 17 FB 90 6A 33 80`. Reading the first 69 bits MSB-first with `0` as Morse dot and `1` as Morse dash decodes to `COPYRIGHT 1986 ATARI GAMES`; the low three bits of the final byte are zero padding. No runtime consumer exists. The decoded copyright statement is Verified; use as a deliberate anti-copy/code-trap signature is Strong inference from Atari's documented practice. |
 | `0x400A5` | 57 B | `game_header_ff_pad` | Solid 0xFF fill ending at 0x400DD. |
@@ -201,7 +201,7 @@ checksum comparisons. Higher-level intent labels such as “enable board” are
 **Strong inference** from the write sequence and hardware reference.
 
 The two boot paths differ mainly in the destructive RAM-test suite they use.
-They rejoin at `main_init_cont`, which validates the ROMs and EEPROM before
+They rejoin at `main_init_cont`, which validates the ROMs and loads the EEPROM before
 selecting the game or OS-controlled diagnostic/attract path.
 
 **Contradicted and corrected:** the self-test switch is **active low**. Bit 3
@@ -226,7 +226,8 @@ flowchart TD
     oscheck --> header{"Valid game-start JMP<br/>into 0x40000–0x7FFFF?"}
     header -- "No" --> nogame["Display NO GAME PROGRAM<br/>and wait"]
     header -- "Yes" --> gamecheck["Validate game checksum descriptors<br/>beginning at 0x40080"]
-    gamecheck --> eeprom["Validate EEPROM; clear OS work RAM;<br/>call eeprom_init (0x44E8)"]
+    gamecheck --> eeprom["validate_game_rom (0x21A0);<br/>clear OS work RAM;<br/>call eeprom_init (0x44E8)"]
+    nogame -- "Magic pressed: D5 = 1" --> eeprom
     eeprom --> dispatch{"Switch bit 3 and<br/>accumulated error state D5"}
     dispatch -- "bit 3 = 0: switch engaged" --> diag["Enter OS VBLANK mode<br/>and diagnostic loop"]
     dispatch -- "bit 3 = 1, D5 = 0" --> gamestart["JMP game_start_veneer<br/>0x40000"]
@@ -242,7 +243,7 @@ The 68010 loads SSP from `0x000000` (= `0x904F00`) and PC from `0x000004` (= `0x
 1. Set SR = 0x2700 (supervisor mode, all interrupts masked)
 2. Write 0x0001 to hardware latch (0x803120) — enable board
 3. Write 0x0000 to hardware latch — reset pulse
-4. Delay loop (0xFA0 iterations) petting watchdog
+4. Delay loop (0xFA1 iterations) petting watchdog
 5. Write 0x0001 to hardware latch — re-enable
 6. Read self-test switch (bit 3 of 0x803009; active low)
 7. If bit 3 is set (normal play):     JMP normal_boot (0x61E)
@@ -258,10 +259,10 @@ all-ones fill, and a per-word inversion test. Test order:
 
 ```
 1. Test Video RAM Spare     (0x904000–0x904FFE) → error: display "Working RAM error"
-2. Test Color RAM           (0x910000–0x9107FE) → error: display "COLOR RAM error"
-3. Test Playfield RAM       (0x900000–0x901FFE) → error: display "PLAYFIELD RAM error"
-4. Test Alpha RAM           (0x905000–0x905FFE) → error: display "ALPHA RAM error"
-5. Test MOB RAM             (0x902000–0x903FFE) → error: display "MOTION OBJ RAM error"
+2. Test Color RAM           (0x910000–0x9107FE) → error: display "COLOR RAM error at:"
+3. Test Playfield RAM       (0x900000–0x901FFE) → error: display "PLAYFIELD RAM error at:"
+4. Test Alpha RAM           (0x905000–0x905FFE) → error: display "ALPHA RAM error at:"
+5. Test MOB RAM             (0x902000–0x903FFE) → error: display "MOTION OBJ RAM error at:"
 6. On success: JMP main_init_cont (0x70C)
 ```
 
@@ -298,7 +299,7 @@ and is independently verified here from the `row9.bin` instruction bytes and
 ```
 1.  Clear d5 (error flag)
 2.  Clear ram.os_flag (0x904000)
-3.  Clear all Color RAM (0x910000–0x9107FE); set alpha colors 1–3 to 0xF00F
+3.  Clear Color RAM (0x910000–0x9107FD; the loop stops one word short); set alpha colors 1–3 to 0xF00F
     (full-intensity blue: I=F, R=0, G=0, B=F)
 4.  Enable hardware latch
 5.  Reset stack to 0x904F00
@@ -317,7 +318,9 @@ and is independently verified here from the `row9.bin` instruction bytes and
     - If invalid: set D5.w = 1, display "NO GAME PROGRAM", and repeat the
       display until Magic is pressed (this wait is not switch-gated)
 9.  If valid game ROM: validate checksums from table at 0x40080
-10. Validate EEPROM
+10. Call validate_game_rom (0x21A0), which runs the game's own ROM/Slapstic
+    check through 0x40054 and shows any failure. It does not change D5. With
+    the switch engaged a failure repeats until Magic is pressed
 11. Clear Video RAM Spare (0x904000–0x904FFB, 4092 bytes)
 12. Call eeprom_init (0x44E8)
 13. Dispatch on the switch (bit 3 of 0x803009) and D5 (0x9D8):
@@ -353,9 +356,9 @@ register state.
 | `0x06A6` | `normal_boot_playfield_test_done` | inherited `D4.w` test status | no ordinary return | reports playfield failure and starts the short alpha test |
 | `0x06D0` | `normal_boot_alpha_test_done` | inherited `D4.w` test status | no ordinary return | reports alpha failure and starts the short MOB test |
 | `0x06FC` | `normal_boot_mob_test_done` | inherited `D4.w` test status | no ordinary return | reports MOB failure and falls into `main_init_cont` |
-| `0x08EC` | `boot_postcheck_dispatch` | `D5.w` boot/error mode | no return | shared branch target; performs the sound/EEPROM readiness handshakes, clears OS work RAM, initializes EEPROM, and tail-dispatches to the game, OS VBLANK mode, or game exception hook |
+| `0x08EC` | `boot_postcheck_dispatch` | `D5.w` boot/error mode | no return | shared branch target; with the switch engaged, holds a checksum or `validate_game_rom` failure until Magic is pressed; then clears OS work RAM, initializes EEPROM, and tail-dispatches to the game, OS VBLANK mode, or game exception hook |
 | `0x0D26` | `game_descriptor_ram_test` | `A0=start`, `A1=end` | returns through 0x0D3A | saves all registers, converts descriptor bounds to A1/A2, installs A4 continuation, and tail-enters `mem_test_short` |
-| `0x0D3A` | `game_descriptor_ram_test_done` | inherited `D4.w` test status and saved frame in A5 | returns to 0x0D26 caller; sets `D5.w=1` at 0x0D6E on failure | A4 continuation; restores the saved register set and displays the failing address when nonzero |
+| `0x0D3A` | `game_descriptor_ram_test_done` | inherited `D4.w` test status and saved frame in A5 | returns to 0x0D26 caller; sets `D5.w=1` at 0x0D6E on failure | A4 continuation; restores the saved register set and, on failure, displays an error. It restores before it reads A0, D0 and D1, so what it shows is the range's start and end and the old D1, not the failing address and data. Gauntlet II has no RAM descriptor, so this never runs |
 | `0x0D7A` | `game_rom_checksum_error` | `D0.b`/`D1.b` checksum accumulators, `A0` current range end, inherited descriptor frame in A6 | sets `D5.w=2`; otherwise void | register/inherited-frame helper; identifies the failing ROM slice and displays the even/odd checksum errors |
 | `0x0F04` | `playfield_add_word_test_range` | one normal longword slot, low word = signed/additive tile delta | void | frameless normal entry; adds the word to each of 4,095 tested playfield words |
 | `0x11FC` | `color_test_palette_init` | void | void | writes the six fixed alpha color words 0x0000, 0x1FFF, 0x7FFF, 0xBFFF, 0x0000, 0x0000 — black plus a three-step white intensity ramp |
@@ -378,14 +381,14 @@ stage use unaffected loops and still traverse the complete range.
 | Address | Entry | Stage |
 |---:|---|---|
 | `0x0A2C` | `mem_test_short` | Clear status and fill the range with zero, then attempt the two bug-limited high-bit-first passes |
-| `0x0A42` | `mem_test_short_walk_ones` | Schedule walking ones over zero base; only A1 is tested because 0x0B1E clears C |
-| `0x0A52` | `mem_test_short_walk_zeroes` | Schedule walking zeroes over 0xFFFF base; only A1 is tested because 0x0B1E clears C |
+| `0x0A42` | `mem_test_short_walk_ones` | Turn 0 into 0xFFFF one bit at a time from the top, checking before each step; only A1 is tested because 0x0B1E clears C |
+| `0x0A52` | `mem_test_short_walk_zeroes` | The same from 0xFFFF back to 0; only A1 is tested because 0x0B1E clears C |
 | `0x0A62` | `mem_test_short_done` | Return D4 status through A4 |
 | `0x0A6A` | `mem_test_full` | Start the full extended destructive suite used by the self-test-switch boot |
-| `0x0A7A` | `mem_test_full_walk_ones_highbit` | High-bit-first walking ones; bug-limited to A1 |
-| `0x0A84` | `mem_test_full_walk_zeroes_highbit` | High-bit-first walking zeroes; bug-limited to A1 |
-| `0x0A8E` | `mem_test_full_walk_ones_lowbit` | Low-bit-first walking ones |
-| `0x0A98` | `mem_test_full_walk_zeroes_lowbit` | Low-bit-first walking zeroes |
+| `0x0A7A` | `mem_test_full_walk_ones_highbit` | 0 to 0xFFFF one bit at a time, high bit first; bug-limited to A1 |
+| `0x0A84` | `mem_test_full_walk_zeroes_highbit` | 0xFFFF back to 0, high bit first; bug-limited to A1 |
+| `0x0A8E` | `mem_test_full_walk_ones_lowbit` | 0 to 0xFFFF one bit at a time, low bit first |
+| `0x0A98` | `mem_test_full_walk_zeroes_lowbit` | 0xFFFF back to 0, low bit first |
 | `0x0AA2` | `mem_test_full_restore_ones_highbit` | High-bit walking-one restore pass; bug-limited to A1 by the analogous watchdog write at 0x0BA8 |
 | `0x0AAC` | `mem_test_full_restore_ones_lowbit` | Low-bit walking-one pass that restores the zero base |
 | `0x0AB6` | `mem_test_full_fill_ones` | Fill the full range with 0xFFFF |
@@ -627,7 +630,7 @@ boot register continuations and therefore are not ordinary C calls.
 | `0x03A0` | `selftest_boot` | void | reached when switch bit 3 is clear; installs A4 and tail-enters the full RAM test; no return |
 | `0x05E2` | `reset_entry` | reset-vector CPU state | tail-selects `normal_boot` when switch bit 3 is set, `selftest_boot` when clear; no return |
 | `0x061E` | `normal_boot` | void | reached when switch bit 3 is set; seeds color RAM, installs A4, and tail-enters the short RAM test |
-| `0x070C` | `main_init_cont` | void | validates ROM/EEPROM, clears OS RAM, and tail-dispatches; no return |
+| `0x070C` | `main_init_cont` | void | validates the OS and game ROMs, clears OS RAM, loads the EEPROM, and tail-dispatches; no return |
 | `0x0C52` | `display_working_ram_error` | A4 continuation | writes the fixed “Working RAM error” text, then JMP (A4) |
 | `0x0C98` | `error_display_ram` | D4 error class, A0 address, D0 expected, D1 actual | register wrapper; displays details and returns void |
 | `0x0CC0` | `rom_checksum_display` | D0.b even and D1.b odd accumulators | sets D5.w=2 and clobbers D2/D3/D5 before RTS |
@@ -674,7 +677,9 @@ frame.
 ### 8.1 Number Formatting
 
 #### `format_decimal` (`0x2ABE`, API `0x106`)
-Converts a 32-bit unsigned integer to decimal ASCII string.
+Converts an integer from 0 to 0x7FFFFFFF to decimal ASCII string. Larger values
+come out wrong: the range test at 0x2AE0 is signed, so they skip the split
+division and overflow the short one.
 
 **Arguments:** `(value, buffer pointer, field width, padding mode)`. Padding
 mode zero emits leading zeroes; nonzero emits leading spaces. Divides by 10
@@ -686,16 +691,21 @@ Converts a 32-bit value to hexadecimal ASCII string.
 
 **Arguments:** `(value, buffer pointer, field width, padding mode)`. Output is
 always uppercase hexadecimal; padding mode zero emits zeroes and nonzero emits
-spaces. **Contradicted and corrected:** the fourth argument is not an
+spaces. Zero padding is good for eight digits; a wider field shows a stray `8`
+above them, the marker bit that keeps the zeroes coming (0x2A90).
+**Contradicted and corrected:** the fourth argument is not an
 uppercase selector.
 
 #### `format_number` (`0x2918`, API `0x112`)
 General-purpose formatter with `(value, destination buffer, format byte,
 format mode, field width)`. Format bytes `'d'` and `'s'` select unsigned and
-signed decimal; `'X'` selects uppercase and `'x'`/`'h'` lowercase hexadecimal
+signed decimal (always with a `+` or `-`); `'X'` selects uppercase and `'x'`/`'h'` lowercase hexadecimal
 (the >9 digit adjustment is 7 for `'X'` and `0x27` for `'x'`/`'h'`); `'o'`
-selects octal; other values take the binary path. The mode controls zero/space and
-separator post-processing.
+selects octal; other values take the binary path. The mode lays the number out:
+0 right-aligned with commas, 1 zero-filled, 2 left-aligned with commas, 3
+right-aligned without commas, 4 left-aligned without. With `'s'` only modes 0
+and 1 keep the sign: 2 and 4 drop it and 3 puts a copy of the first digit in its
+place. Nothing in the OS or the game calls this routine.
 
 ### 8.2 Text Display
 
@@ -708,7 +718,7 @@ Text descriptor struct:
 ```c
 struct text_desc {          // 12 bytes
     uint8_t  col;         // byte 0 — X/column; advances with the string
-    uint8_t  row;         // byte 1 — Y/row; 0-29 standard, 0-41 scrolled
+    uint8_t  row;         // byte 1 — Y/row; 0-29 standard, 0-41 rotated
     uint32_t string_ptr;  // bytes 2-5 — pointer to null-terminated ASCII string
     uint8_t  repeat;      // byte 6 — continuation count
     uint8_t  pad;         // byte 7 — unused
@@ -729,14 +739,14 @@ every one of them through a port of this routine with the lockstep comparing the
 `row` then `col`. `display_text_register` reads byte 0 into the term added last
 and byte 1 into the term scaled by 64 cells, and the descriptor chain at 0x5B58
 advances byte 0 from 2 to 9 across the seven-character string `" Press "` while
-holding byte 1 at rows 28 and 29. In scrolled mode the *row* byte is inverted as
+holding byte 1 at rows 28 and 29. In rotated mode the *row* byte is inverted as
 `41 - row` and the *column* byte is the one scaled by 64 cells (128 bytes) for
 column-major addressing.
 
 #### `draw_string` (`0x2F04`, API `0x25A`)
 Draws ASCII string directly to alpha RAM at row/column.
 
-**Stack:** `+0x07`: column (byte); `+0x0B`: row (byte); `+0x0C`: string pointer; `+0x12`: color/style word (bits 0–1 select character style: 0=normal, 1=uppercase-shifted, 2=lowercase-shifted).
+**Stack:** `+0x07`: column (byte); `+0x0B`: row (byte); `+0x0C`: string pointer; `+0x12`: color/style word (bits 0–1 pick a character set for the letters A–Z only: 0 as they are, 1 adds 0x40 to the tile number, 2 and 3 subtract 0x40; rotated mode ignores them).
 **Returns:** D0 = source bytes consumed, including the terminating NUL. Thus
 an empty string returns 1 and an N-character string returns N+1.
 
@@ -762,8 +772,10 @@ Calculates the linear address in alpha RAM for row/column.
 
 #### `init_alpha_display` (`0x3522`, API `0x14E`)
 Initializes the alpha overlay. Sets `ram.display_mode` to 1 only when the game
-header byte `0x40072` is non-zero **and** `0x40000` holds a JMP, otherwise 0, then
-clears all alpha RAM. Mode 1 is the rotated column-major mode used by other
+header byte `0x40072` is non-zero **and** `0x40000` holds a JMP, otherwise 0, stops
+all text effects, then clears the visible 42 columns of each of the 30 rows. The other
+22 words of each row, where the game keeps variables, are left alone
+(0x3540–0x3558). Mode 1 is the rotated column-major mode used by other
 titles sharing this OS; Gauntlet II ships `0x40072 = 0x00` and therefore always
 runs in mode 0.
 
@@ -790,7 +802,7 @@ All six computed cases inherit `A2 = 0x904F00`, `D2 = slot 0-3` and
 | 4 | `0x2C82` | `text_effect_case_progressive_clear` | Same stepping, clearing the indexed character through `0x3020`. |
 | 5 | `0x2CC4` | `text_effect_case_rotate_forward` | Loads the descriptor and calls `rotate_text_line_forward_register` (`0x2D18`). |
 | 6 | `0x2CD0` | `text_effect_case_rotate_reverse` | Loads the descriptor and calls `rotate_text_line_reverse_register` (`0x2D78`). |
-| 7 | separate path at `0x2B54` | — | Shift the complete visible alpha surface and advance the global scroll offset. |
+| 7 | separate path at `0x2B54` | — | Shift the complete visible alpha surface, advance the global scroll offset, and redraw the type-7 text. While it is active the other slots are not stepped (0x2B50). |
 
 Types 3 and 4 share the tail at `0x2C9A`: a zero return means the character
 index reached NUL, so it adds `text_repeat_bias` to descriptor byte 6,
@@ -816,7 +828,8 @@ takes `(descriptor pointer, interval word)`, forces the stored color to zero,
 and allocates type 4 with the same 1/0 result.
 
 #### `stop_text_effect` (`0x30F4`, API `0x118`)
-Stops and clears a text effect slot by descriptor pointer.
+Frees the slot holding this descriptor pointer, if there is one, and erases the
+descriptor chain's text either way.
 
 #### `process_text_effects` (`0x2B3C`, API `0x148`)
 **Called every VBLANK.** Processes all 4 text effect slots. Each slot has type, speed counter, phase counter, and text descriptor pointer.
@@ -833,7 +846,7 @@ The newly bounded internal helpers have these checked contracts:
 | `0x2D14` | `rotate_text_line_forward` | descriptor pointer | Normal stack veneer; loads A0 and falls into `0x2D18`. |
 | `0x2D18` | `rotate_text_line_forward_register` | `A0` = descriptor | Rotates one alpha line by one cell toward lower addresses, wrapping. Standard mode takes the row from descriptor byte 1, scales by 128 bytes and shifts 41 cells left; rotated mode takes the column as `0x29 - byte 1`, scales by 2 bytes and shifts 30 cells up in 128-byte steps. Void. |
 | `0x2D74` | `rotate_text_line_reverse` | descriptor pointer | Normal stack veneer; loads A0 and falls into `0x2D78`. |
-| `0x2D78` | `rotate_text_line_reverse_register` | `A0` = descriptor | The opposite-direction twin of `0x2D18`; biases the base by `+0x0E80` (rotated) or `+0x52` (standard) to start at the far end and steps the other way. Void. |
+| `0x2D78` | `rotate_text_line_reverse_register` | `A0` = descriptor | The opposite-direction twin of `0x2D18`; biases the base by `+0x0E80` (rotated) or `+0x52` (standard) to start at the far end and steps the other way. In standard mode it has a bug: the `subq.w #2` at 0x2DC2 steps past column 0, so the wrapped character lands one cell left of the row, off screen, and column 0 keeps its old character. Void. |
 | `0x2DDE` | `scroll_alpha_surface_one_step` | void | Shifts the visible alpha surface one cell and clears the newly exposed edge. |
 | `0x2E3E` | `display_text_register` | `A0` = descriptor; `D1.w` = color/style | Draws a chained descriptor at the current full-screen scroll offset, bounds-checking the row byte against 30 rows (standard) or 42 (rotated). |
 | `0x2F3C` | `draw_string_register` | `D0.w` = alpha byte offset; `D1.w` = color/style; `A0` = string | Draws one NUL-terminated string from a precomputed alpha offset; returns `D0.l` = source bytes consumed including the NUL. |
@@ -864,7 +877,7 @@ The address is the resolved effective address of `LEA 0x2C6(PC),A4`, not the
 address after that instruction. Useful alignment checks are space → 0x25,
 `'0'` → 0x00, `':'` → 0x2A, and `A`/`a` → 0x0A.
 
-**Returns:** D0 = total alpha-cell advance. Each mapped glyph contributes one
+**Returns:** D0 = alpha-cell advance of the last descriptor in the chain. Each mapped glyph contributes one
 or two cells; this is not a pixel count.
 
 `render_large_glyph_register` always writes the left two tile bytes, then tests
@@ -895,8 +908,10 @@ map instead selects index zero and displays the zero-shaped quad.
 as `display_decimal_value`, renders through the mapped large font, and returns
 the total alpha-cell advance in D0.l.
 
-`display_large_hex_value` (0x3310, API 0x278) has the same six-slot ABI and
-return, calls `format_hex`, then shares the decimal wrapper's display tail at
+`display_large_hex_value` (0x3310, API 0x278) has the same six slots and
+return, but always pads with zeroes: it pushes its padding argument from
+`0x16(A6)`, two bytes low (its decimal twin uses `0x18(A6)`), so `format_hex`
+reads the high half of the slot. It calls `format_hex`, then shares the decimal wrapper's display tail at
 0x32F2. `display_large_text_at` (0x332A, API 0x26C) takes
 `(coordinate0, coordinate1, string pointer, color/style)`, overlays those
 slots as a temporary descriptor, and returns the total alpha-cell advance.
@@ -941,7 +956,7 @@ Sends a sound command to the sound processor.
 **Arguments:** `(sound command word, response destination pointer, response
 byte count word)`.
 
-1. Save SR, set interrupt level to 5 (mask sound IRQ)
+1. Save SR and set the interrupt level to 5, which holds off VBLANK (level 4) but not the sound interrupt (level 6)
 2. Check if sound I/O is full (bit 5 of `0x803009`)
 3. Require that no direct response destination is already active
 4. If available, write the command to `0x803170` and store destination/count
@@ -958,8 +973,9 @@ calls `eeprom_process`, and submits command 3 with a one-byte response directed
 to the status byte at 0x904F8E whenever the direct-response channel is free.
 It has no arguments or scalar return.
 
-**This is the coin path.** When the pending flag at 0x904F90 is negative (a
-fresh reply is marked) and the reply byte at 0x904F8E differs from the saved
+**This is the coin path.** The byte at 0x904F90 is 0 until the first request is
+sent, 1 until its reply arrives, and 0xFF from then on. That first reply only sets
+the starting point. After it, whenever the reply byte at 0x904F8E differs from the saved
 previous byte at 0x904F8F, the routine calls `process_coins`
 (0x35C4) with `(current, previous)` and then latches the new value as previous.
 The coin switches are read by the sound board, which packs four two-bit
@@ -1028,7 +1044,7 @@ services and every promoted register/shared helper with zero failures.
 **Confidence: Verified.** Validates that the game start slot at `0x40000` holds
 a JMP whose target is even and lies in `0x10000–0x8FFFE` — a wider window than
 `main_init_cont`'s own `0x40000–0x7FFFF` check — then reserves `0xE6 + 20 *
-(game_difficulty & 7)` bytes on the caller's stack and publishes that persistent
+(game_histogram_config & 7)` bytes on the caller's stack and publishes that persistent
 configuration image through `ram.eeprom_config_ptr`. This is an intentional
 nonstandard allocation: it removes the return address, moves SP down by the
 image size, stores the new SP, and pushes the return address again.
@@ -1036,18 +1052,22 @@ image size, stores the new SP, and pushes the return address again.
 It decodes redundant EEPROM records, copies the usable redundant copy when
 only one copy fails, corrects single-bit syndromes in the RAM image, resets
 unrecoverable configuration/statistics groups, and queues every repaired
-logical region. It returns `D0.l = 0` after successful initialization,
-`D0.l = 1` when the game-start header is invalid, and `D0.l = -1` on its
-terminal initialization/error-state exit.
+logical region. It then runs `eeprom_process` itself until the writes are done. It returns `D0.l = 0` after successful initialization,
+`D0.l = 1` when the game-start header is invalid, and `D0.l = -1` when that took 256
+passes or more, or 128 block copies have failed. Otherwise it loads and checks
+everything once more.
 
 #### `eeprom_process` (`0x432E`, API `0x18A`)
 
 **Confidence: Verified.** Called every VBLANK. It increments
 `ram.vblank_counter`, then advances at most one active write/verify step or
-dequeues one queued write. The logical ten-byte source is expanded into
+dequeues one queued write, taking the highest set bit of the region bitmap once
+the ring is empty. The logical ten-byte source is expanded into
 the thirty-byte physical layout, including its five XOR check bytes. Each
-byte is verified and retried up to four times; exhausted mismatches increment
-the saturating EEPROM error counter at `0x904FC0`.
+byte is read back and rewritten if wrong. The four retries are shared by the whole
+fifteen-byte copy; when they run out the rest of that copy is abandoned and the
+saturating EEPROM error counter at `0x904FC0` goes up. Blocks 0 and 1 are then
+written again as blocks 2 and 3.
 
 EEPROM write sequence:
 ```c
@@ -1080,8 +1100,28 @@ The initialization-only register helpers are also now bounded:
   `+0x1E..+0xE5` and queues regions 4–11.
 - `eeprom_clear_configuration` (`0x4784`) clears bytes `+0..+9`,
   `+0x10..+0x12`, and `+0x14..+0x1D`, then queues regions 0–2.
-- `eeprom_clear_difficulty_rows` (`0x47B8`) clears all allocated 20-byte
-  difficulty rows and queues their regions; difficulty zero is a no-op.
+- `eeprom_clear_histogram_rows` (`0x47B8`) clears all allocated 20-byte
+  histogram rows and queues their regions; with no rows it is a no-op.
+
+**What the part holds. Confidence: Verified** from the loader (0x453C–0x4656), the
+region arithmetic (0x4464–0x4494) and the `33 − index` of `eeprom_read_block`
+(0x4832). It has 34 blocks of thirty CPU addresses:
+
+| Physical block | Region bit | Contents |
+|---|---|---|
+| 0, 1 | 0, 1 | Image bytes `+0x00..+0x13`: play-time totals, coin counts, both settings words |
+| 2, 3 | — | Second copies of blocks 0 and 1 |
+| 4–11 | 4–11 | High scores, two blocks per class: ranks 0–1 and 2–3 only |
+| 12–19 | 12–19 | The four players' histogram rows, two blocks each |
+| 20–32 | 2 | Image bytes `+0x14..+0x1D`, the fast-changing low bytes of the counters. Only one of these blocks is in use, named by image byte `+0x13`, which moves on with each game counted so the wear is spread |
+| 33 | — | The game's own block, `eeprom_read_block` index 0 |
+
+**Only the top four high scores in each class are saved.** The image holds ten, but
+`eeprom_init` loads blocks 4–11 into ranks 0–3 (0x45FE–0x4620) and
+`write_high_score_entry` queues nothing for rank 4 or below (0x3BA0). Ranks 4–9
+start empty at every power-on, and the game knows it: `highscore_table_init` looks
+at rank 4 (0x49C44) and refills ranks 4–9 from its factory list. **Verified** also by
+running both ROMs through a power cycle.
 
 All four clear/decode helpers use register-only internal conventions recorded
 in `generated/os_eeprom_contracts.csv`.
@@ -1089,7 +1129,8 @@ in `generated/os_eeprom_contracts.csv`.
 #### `eeprom_read_block` (`0x4822`, API `0x24E`)
 
 **Confidence: Verified.** Takes `(buffer pointer, logical block index
-word, mode long)`. Mode zero requires the subsystem to be idle and performs a
+word, mode long)`. Indexes 0–33 count down from the top of the part: the physical
+block is `33 − index`. Mode zero requires the subsystem to be idle and performs a
 synchronous verified decode into the buffer; nonzero mode queues the buffer to
 be written, as a four-byte source / block descriptor in the write ring
 (0x4858–0x4888). **Contradicted and corrected:** that mode was described here as
@@ -1116,8 +1157,10 @@ data/check staging block at `+25..+39`, current physical EEPROM word offset at
 low bytes, each packing four two-bit coin-counter samples. For each channel it
 computes `(current + 4 - previous) & 3`, rejects impossible deltas above one,
 scales the surviving count by the unit multiplier `((cfg[+0x0A] & 0x1C) >> 2) + 1`,
-and converts accumulated coins into pending credits through the bonus
-thresholds at `0x6986` indexed by `cfg[+0x0A] >> 5`. Note that this unit
+and adds the result to the player's credits (0x904FEC) and bonus progress
+(0x904FF0). Each time the progress reaches the threshold at `0x6986` indexed by
+`cfg[+0x0A] >> 5`, it is reduced by it and pending bonus credits (0x904FF4) are added. Each
+coin is also counted in a 16-bit total per channel (image bytes `+0x14` and `+0x00`). Note that this unit
 multiplier is a different field from `get_coin_multiplier`'s `(cfg[+0x0A] & 3) + 1`.
 The complementary byte `+0x0B` must equal `~cfg[+0x0A]` or the setting is
 treated as zero, and values at or above `0xE0` select free play. The former claims that this routine directly drives LEDs and
@@ -1128,14 +1171,16 @@ current and previous replies to sound command 3. See §8.7.
 
 #### `get_coin_multiplier` (`0x3706`, API `0x236`)
 
-**Confidence: Verified.** Validates the complementary bytes at configuration
-offsets `+0x0A/+0x0B`; returns `(setting & 3) + 1` (1–4), or 0 for free play,
-an invalid complement, or the high free-play setting range.
+**Confidence: Verified.** Returns `(setting & 3) + 1` (1–4) from configuration byte
+`+0x0A`, or 0 for free play (`0xE0` and up). When `+0x0B` is not its complement the
+setting counts as zero, so the result is 1. **Contradicted and corrected:** an
+invalid complement was said to return 0.
 
 #### `calc_health_per_coin` (`0x3740`, API `0x160`)
 
 **Confidence: Verified.** Takes a player-index long. It moves pending credit
-units into that player's accumulated byte in complete multiplier groups,
+units into that player's accumulated byte, first just enough to complete a part-paid
+group, then in complete multiplier groups,
 caps the accumulator at 25, and returns `12 * accumulator / multiplier`.
 Free play returns 24. This is stateful accounting, not a pure configuration
 lookup.
@@ -1159,10 +1204,10 @@ units second, returning 1; free play also returns 1. The former non-mutating
 
 #### `read_eeprom_setting` (`0x3860`, API `0x1A2`)
 
-**Confidence: Verified.** Takes `(difficulty threshold/row long, bin index
+**Confidence: Verified.** Reads one histogram bin. Takes `(player row long, bin index
 long)` and addresses the 20-byte rows at configuration offset `+0xE6`. It
-returns the unsigned byte only when the current difficulty is greater than
-the requested row, -1 when the bin index exceeds 19, and -2 otherwise. The
+returns the unsigned byte only when the row is below the number of rows in
+`game_histogram_config`, -1 when the bin index exceeds 19, and -2 otherwise. The
 former unsigned `0xFE/0xFF` and index-19 interpretation is **Contradicted**.
 
 #### `read_game_config` (`0x38C0`, API `0x1A8`)
@@ -1170,7 +1215,8 @@ former unsigned `0xFE/0xFF` and index-19 interpretation is **Contradicted**.
 **Confidence: Verified.** Takes a configuration-index long. Indexes 0–12 use
 the descriptor pairs at `0x698E` to extract byte, word, and packed-nibble
 fields, optionally combining a modifier byte from configuration offset
-`+0x14`. Index 13 returns the sign-extended game difficulty byte at `0x4006F`;
+`+0x14`. Index 11 returns only the high byte of its word, without the complement. Index 13
+returns the sign-extended `game_histogram_config` byte at `0x4006F`;
 larger indexes return -1.
 
 #### `read_high_score_entry` (`0x39B0`, API `0x1AE`)
@@ -1187,7 +1233,7 @@ caller precondition and is not checked.
 **Confidence: Verified.** Takes `(class word, rank word, expanded-entry
 pointer)`, shifts the class's five-byte records, encodes three ASCII initials
 as one 16-bit base-40 value (space=0, A–Z=1–26, 0–9=27–36), inserts the
-record, and queues every affected EEPROM region. Returns 0 on success, -1 for
+record, and queues its EEPROM regions, which hold only ranks 0–3 (§8.9). Returns 0 on success, -1 for
 rank above 9, and -2 when the score exceeds 24 bits. Oversize scores are
 stored with the 24-bit maximum marker before -2 is returned.
 
@@ -1197,8 +1243,9 @@ stored with the 24-bit maximum marker before -2 is returned.
 elapsed `ram.vblank_counter` delta into each previously active player's
 32-bit counter and an aggregate counter, stores the new mask, and returns
 `0x904F50`, the first per-player counter. At the `0x3840`-tick threshold it
-folds complete `0x0E10`-tick units into configuration counters and queues
-regions 0 and 1. The former `get_eeprom_base` label is **Contradicted**.
+folds complete `0x0E10`-tick units (one minute) into configuration items 4–8 and queues
+regions 0 and 1. When the last active player leaves it also adds one to item 9, the
+total of games, and folds at once. The former `get_eeprom_base` label is **Contradicted**.
 
 #### `write_eeprom_setting` (`0x3CF6`, API `0x1C0`)
 
@@ -1207,7 +1254,7 @@ Indexes below 11 are forcibly written as zero; indexes 11–13 pass their value
 to `write_game_config` (`0x3D18`). Indexes above 13 return -1 through the
 delegate. The internal writer packs the descriptor-defined field, queues
 region 0 or 1 when it changes, and treats index 13 as a request to clear and
-queue the allocated difficulty rows. A changed ordinary value returns the
+queue the histogram rows. A changed ordinary value returns the
 queued region index; unchanged paths have no stable scalar result beyond the
 explicit -1 invalid-index sentinel.
 
@@ -1234,10 +1281,12 @@ pointer `0x904F50`. The former no-argument `write_eeprom_config` identity is
 **Confidence: Verified.** Takes a player-index word and coin-count/divisor
 word in two long stack slots. It removes the player from active-time tracking,
 retrieves and clears that player's elapsed counter, caps the divisor at 128,
-normalizes elapsed time through the difficulty factor table at `0x69A8`, and
+works out the time per coin in bins of 10, 15, 20 or 30 seconds (the table at `0x69A8`,
+chosen by `game_histogram_config`), and
 increments one of the player's twenty histogram bytes at configuration offset
-`+0xE6`. When a byte saturates it halves the entire current-difficulty row and
-sets the selected bin to `0x80`; all affected regions are queued. The divisor
+`+0xE6`. When a byte wraps it halves every bin of every player's row and
+sets the selected bin to `0x80`; all affected regions are queued. The halving loop
+(0x4134) runs one byte past the rows, onto the high byte of 0x904F00, which is zero. The divisor
 is expected nonzero. The former generic `process_coin_stats` label is
 **Contradicted**.
 
@@ -1256,10 +1305,10 @@ all 168 roots in the current OS control closure.
 #### `run_statistics_screens` (`0x5454`, API `0x1D2`)
 
 Takes one long Boolean that permits clearing stored statistics. It initializes
-the operator-screen MOB template, runs `run_statistics_summary` (`0x5098`),
+the operator-screen colours, runs `run_statistics_summary` (`0x5098`),
 then `run_statistics_histograms` (`0x4C66`). The summary displays packed
 configuration/statistics items 0–10 plus total play-time ratios; the histogram
-viewer navigates the player/difficulty rows exposed by
+viewer steps through the players' rows exposed by
 `read_eeprom_setting`. Both screens use debounced controls and only expose
 their clear operation when the argument is nonzero. This routine returns
 void. The former whole-suite `run_self_test` name is **Contradicted**.
@@ -1271,7 +1320,9 @@ alpha/operator display and edits configuration item 12. With a non-null
 stream it passes the current and `game_default_settings` words to
 `run_option_descriptor_editor` (`0x5476`); with null it uses
 `run_game_settings_bit_editor` (`0x522A`) to expose the raw sixteen bits. It
-then delegates storage to `write_eeprom_setting`. Its observable D0 is that
+then delegates storage to `write_eeprom_setting`. With null that second store is a bug:
+the bit editor has already saved the word (0x5384) and returns the region number, which
+is then saved over it (0x592A). Gauntlet II always passes a stream. Its observable D0 is that
 writer's result, not the edited settings word. The former
 `display_attract_screen` identity is **Contradicted** by its callers,
 descriptor strings, and configuration writes.
@@ -1340,8 +1391,8 @@ the VBLANK-handler half of that behaviour. It keeps four previous-raw words at
 two consecutive raw samples disagree and adopts the raw value once they
 agree. Its edge term is `(new_stable ^ old_stable) & old_stable`, which
 reports the 1-to-0 transition of an active-low switch. It ORs in
-`(raw & 0xF0) ^ 0xF0`, allowing the upper-nibble service/coin-class inputs to
-remain asserted rather than edge-only.
+`(raw & 0xF0) ^ 0xF0`, so the four joystick directions stay asserted while held
+rather than reporting only their press.
 
 #### High-level diagnostic screens and loop
 
@@ -1351,7 +1402,7 @@ remain asserted rather than edge-only.
 | Address | Entry | Arguments | Result / behavior |
 |---:|---|---|---|
 | `0x0FCA` | `run_color_test` | void | builds color-test palettes and alpha patterns, displays Color Test, waits for advance, returns void |
-| `0x129A` | `os_selftest_loop` | one caller-supplied mode long, unused | cycles Switch, Playfield, Motion Object, Alpha, Color, convergence, and Sound tests plus optional game hooks; never returns |
+| `0x129A` | `os_selftest_loop` | one caller-supplied mode long, unused | shows the Switch Test, coin options, game options and statistics, then the Playfield, Motion Object, Alpha and Color tests, solid colour screens, and the Convergence and Sound tests, with the optional game hooks between them, and starts again; never returns |
 | `0x1632` | `display_init_clear` | void | clears alpha/playfield RAM, resets the first MOB list words, and initializes diagnostic colors |
 | `0x17D4` | `run_alpha_test` | void | fills alpha RAM with raw word and both-orientation large-glyph patterns, then waits for advance |
 | `0x1B20` | `run_motion_object_test` | void | creates 1,024 link/picture/position entries and interactively edits object, picture, position, size, and palette fields |
@@ -1387,7 +1438,7 @@ inference** semantics where several OS paths reuse the storage.
 | `0x90400C` | word | `timer_countdown` | Countdown timer (decremented each VBLANK) |
 | `0x90400E` | word | `sound_data_recv` | Last byte received from sound CPU |
 | `0x904010` | word | `sound_data_flag` | Cleared when sound data received |
-| `0x904012` | word | `sound_test_status_value` | Sound-test command-6 response normalized from -1 to 0, displayed and compared by later sound-test stages |
+| `0x904012` | word | `sound_test_status_value` | The reply to sound command 6, shown as "Number of Sounds" and used as the limit when choosing one; no reply counts as 0 |
 | `0x904014` | word | `game_hook_flag` | 0 = game ROM hooks active; 1 = OS-only mode |
 | `0x90403E` | 26 B | `selftest_button0_label` | Writable copy of the game/default first-button label used by self-test screens |
 | `0x904058` | 26 B | `selftest_button1_label` | Writable copy of the game/default second-button label used by self-test screens |
@@ -1422,8 +1473,8 @@ inference** semantics where several OS paths reuse the storage.
 | `0x904F8A` | long | `input_source_ptr` | Pointer to four input words; either hardware 0x803000 or the pointer returned by the game VBLANK hook |
 | `0x904F8E` | struct | `sound_status_block` | Sound reply and receive state: status bytes, ring indices and direct-reply pointer, laid out below. Not the game's outgoing `sound_queue` at 0x90404B |
 | `0x904FA8` | 46 B | `eeprom_work` | EEPROM request bitmap, four-entry write ring, retry state, generated 15-byte data/check block, physical offset, and active source pointer; exact offsets are in §8.9 |
-| `0x904FC0` | byte | `eeprom_error_count` | Saturating cumulative EEPROM write/decode error count (`eeprom_work+24`) |
-| `0x904FEB` | byte | `sound_status_poll_busy_count` | Cleared on a sound-status transition; saturating count of command-3 status polls rejected because the latch/direct-response path is busy |
+| `0x904FC0` | byte | `eeprom_error_count` | Saturating count of EEPROM block copies abandoned after repeated write failures (`eeprom_work+24`). Errors found while loading are counted in the image instead, at `+0x0E` |
+| `0x904FEB` | byte | `sound_status_poll_busy_count` | Cleared when a status reply arrives; saturating count of command-3 status polls rejected because the latch/direct-response path is busy |
 | `0x904FEC` | 4 B | `coin_counters` | Per-player coin counter accumulators |
 | `0x904FF0` | 4 B | `coin_bonus_progress` | Per-channel bonus-progress accumulator; incremented by delta × unit multiplier (0x3696) and decremented by the bonus threshold (0x36D6). Its only OS reference is 0x35D6, and the game clears a player's byte on death (0x469A2); the persistent totals are EEPROM-image bytes `cfg+0x14+ch` with carry into `cfg+0+ch` |
 | `0x904FF4` | 4 B | `coin_pending` | Per-player pending coin credits |
@@ -1607,28 +1658,29 @@ The separate active data image is also completely partitioned:
 | Range | Name | Format / use |
 |---|---|---|
 | `0x599A–0x5A19` | `motion_test_lookup_tables` | Palette, position/delta, and 8x8 multiplication tables |
-| `0x5A1A–0x5A49` | `diagnostic_pointer_and_addend_tables` | `0x5A1C` is a display-descriptor pointer; the longwords at `0x5A3A`, `0x5A3E`, `0x5A42` and `0x5A46` are addends and base addresses consumed directly by `adda.l`/`add.l` |
+| `0x5A1A–0x5A49` | `diagnostic_pointer_and_addend_tables` | The string `x` for the size display, five descriptor pointers for the RAM-error classes 0–4 (0x5A1C–0x5A2F), a word 0xFFFF, and six base addresses (0x5A32–0x5A49): the four MOB arrays, the bucket heads at 0x905F80, and the inputs at 0x803000 |
 | `0x5A4A–0x6113` | `selftest_descriptor_and_string_stream` | Chained display descriptors and strings for all hardware tests |
-| `0x6114–0x6133` | `color_name_descriptor_pointers` | Eight non-zero longword pointers to eight-byte inline-string display records `{column,row,string_ptr,repeat,pad}` (Red, Green, Blue, White, Grey, White, Violet, Green); no terminator, and the color test cycles only indices 0–5 |
-| `0x6134–0x6173` | `display_test_selection_tables` | Signed word selection/enable matrices |
+| `0x6114–0x6133` | `color_name_descriptor_pointers` | Eight non-zero longword pointers to eight-byte inline-string display records `{column,row,string_ptr,repeat,pad}` (Red, Green, Blue, White, Grey, White, Violet, Green); no terminator. The solid colour screens cycle indices 0–4 and the Convergence Test indices 5–7 |
+| `0x6134–0x6173` | `display_test_selection_tables` | Scroll steps by joystick reading: sixteen signed words for vertical, then sixteen for horizontal |
 | `0x6174–0x6183` | `display_test_palette_words` | Eight palette words |
 | `0x6184–0x6623` | `color_test_palette_source_prefix` | Prefix of the three-bank, 768-word color-test source view |
 | `0x6624–0x6783` | `palette_and_rom_error_descriptor_overlap` | Both the palette-source tail and structured error descriptors/strings |
 | `0x6784–0x6985` | `rom_error_descriptor_stream` | Remaining socket/lane error descriptors and strings |
 | `0x6986–0x698D` | `coin_bonus_threshold_table` | Eight bonus-adder coin thresholds indexed by bits 7–5 of coin-config byte `+0x0A`; index 3 awards two credits, other non-zero entries one, and `0x00` disables the bonus |
 | `0x698E–0x69A7` | `game_config_descriptor_table` | Thirteen two-byte packed configuration descriptors |
-| `0x69A8–0x69AB` | `session_difficulty_factors` | Four histogram weighting bytes |
+| `0x69A8–0x69AB` | `histogram_bin_seconds` | Histogram bin widths in seconds: 10, 15, 20, 30 |
 | `0x69AC–0x6A45` | `statistics_prompt_strings` | Histogram/navigation text fragments |
 | `0x6A46–0x6B17` | `statistics_summary_table` | Title, eleven longword pointers, and summary labels |
 | `0x6B18–0x6B65` | `statistics_error_and_navigation_descriptors` | EEPROM-error and navigation descriptors/strings |
 | `0x6B66–0x6B89` | `operator_more_marker_variants` | Three decorated MORE marker strings |
 | `0x6B8A–0x6B99` | `operator_alpha_palette` | Eight alphanumeric palette words loaded into 0x910000–0x91000E by 0x4C38 |
-| `0x6B9A–0x6D39` | `operator_option_descriptor_stream` | Save/cancel, raw-bit, game, and coin editor descriptors |
+| `0x6B9A–0x6D39` | `operator_option_descriptor_stream` | The four bin widths again, for the histogram display (0x4CEE), then save/cancel, raw-bit, game, and coin editor descriptors |
 | `0x6D3A–0x6DA7` | `built_in_coin_option_stream` | Tagged multiplier/bonus prompts and NUL-terminated choices |
 
-The copy beginning at 0x6184 deliberately treats 0x6624–0x6783 as palette
-words even though the same bytes encode error descriptors and text. This is
-an intentional overlapping view, not an undecoded gap. The complete
+The copy beginning at 0x6184 treats 0x6624–0x6783 as palette
+words even though the same bytes encode error descriptors and text, so the end of
+the third bank is loaded with text. Whether anyone meant that is not known; it is an
+overlapping view, not an undecoded gap. The complete
 machine-readable 42-row active/retained catalog is
 `generated/os_rom_data_catalog.csv`.
 
@@ -1673,7 +1725,7 @@ entries are:
 
 | Address | Entry | Purpose | Arguments | Return / special convention |
 |---:|---|---|---|---|
-| `0x8000` | `legacy_monster_object_update` | Per-frame update for one legacy object list: installs the five array bases, aborts unless 0x904022 equals 0x904024, then walks the selected list through the motion tables at 0x860C and the gameplay tables at 0xA020/0xC3D0, dispatching the direction, probe and move workers | object-list selector word | void |
+| `0x8000` | `legacy_monster_object_update` | Per-frame update for one legacy object list: installs the five array bases and compares 0x904022 with 0x904024. Unequal, it takes a separate pass at 0x846E that weakens or removes every object of types 9 to 0x27 on screen for the player in 0x904026. Equal, it walks the selected list through the motion tables at 0x860C and the gameplay tables at 0xA020/0xC3D0, dispatching the direction, probe and move workers | object-list selector word | void |
 | `0x8702` | `legacy_monster_choose_direction` | Chooses a movement direction: reads the object X/Y from (A3,D2)/(A4,D2), scans the actor list at 0x904864 and flags at 0x904AF8, rejects candidates through the bounds and occupancy tests, and classifies the surviving link word against the terrain constants 0xD400/0xE800/0xEC00/0x1800/0xB800 | D2.w object byte offset; inherited A2-A5 VRAM/state bases; one caller word at +0x04 | updates object direction/path state; condition codes |
 | `0x89AA` | `legacy_four_cell_occupied_test` | Tests four consecutive word cells against the primary array in A2 and the alternate at 0x90487A, stopping at the first cell clear in both | D4.w first cell byte offset; inherited A2 and the alternate occupancy base 0x90487A | condition codes from the stopping tst.w; D4 advanced by up to six |
 | `0x89E6` | `legacy_position_in_active_bounds` | Window-bounds predicate: subtracts the scroll origins 0x904A82/0x904A84 and requires 6 < D4 < 0x79 and 8 < D5 < 0x7F | D4.b horizontal; D5.b vertical | D4.l=-1 inside the active window, 0 outside; D5 clobbered by the origin subtraction |
@@ -1694,16 +1746,16 @@ entries are:
 | `0x8DC8` | `legacy_moblist_link_slot_base1` | Loads the slot index into D7, adds one, and falls through into the shared slot-index link body | sort key word; slot index word | void |
 | `0x8DD2` | `legacy_moblist_link_by_slot_index` | Splices slot D7 into the depth chain sorted by D6: derives the 0x905F80 bucket index ((D6>>5)+1)*4 capped at 0x7E, rewrites the neighbours' low ten-bit link fields, replaces stale bucket heads and the 0x90493A global head, then stores the neighbour indices and key to (A5/A6/A0, 2*D7) | D6 = sort key; D7 = biased slot index | void |
 | `0x8E90` | `legacy_moblist_remove_by_slot_index` | Removes a slot addressed by index: increments and doubles it, repairs both neighbours' link fields through an 0xFC00 mask, rewrites any 0x905F80 bucket entry that referenced it, then zeroes the key and both link words | slot index word | void |
-| `0x8F38` | `legacy_probe_up` | Probes the cell one row up (D2 − 0x40), rejecting D2 < 0x80; accepts an empty A2 word, defers negative words to the wrap path, and otherwise requires both coordinate distances to fall below the radius in D3 | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or 0/-1 sentinel; condition codes |
-| `0x9006` | `legacy_probe_down` | Probes the cell one row down (D2 + 0x40), bounded by D2 >= 0x7C0 and a positive D5 | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or 0/-1 sentinel; condition codes |
-| `0x90D2` | `legacy_probe_left` | Probes one cell left; the column is recomputed as `((D1 - 2) & 0x3E) \| (D2 & 0x7C0)`, so the search wraps within the row instead of bailing at the edge | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or -1 sentinel; condition codes |
-| `0x9192` | `legacy_probe_right` | Probes one cell right, wrapping via `((D1 + 2) & 0x3E) \| (D2 & 0x7C0)` | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or -1 sentinel; condition codes |
+| `0x8F38` | `legacy_probe_up` | Looks in the cell one row up (D2 − 0x40) and then its left and right neighbours, rejecting D2 < 0x80; returns the first object whose two coordinate distances are both below the radius in D3, or -1 when none is. A negative A2 word has 0x200 taken off its H first | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or 0/-1 sentinel; condition codes |
+| `0x9006` | `legacy_probe_down` | The same for the row below (D2 + 0x40), bounded by D2 >= 0x7C0 | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or 0/-1 sentinel; condition codes |
+| `0x90D2` | `legacy_probe_left` | Looks one cell left, then above and below that; the column is recomputed as `((D1 - 2) & 0x3E) \| (D2 & 0x7C0)`, so the search wraps within the row instead of bailing at the edge | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or -1 sentinel; condition codes |
+| `0x9192` | `legacy_probe_right` | Looks one cell right, then above and below that, wrapping via `((D1 + 2) & 0x3E) \| (D2 & 0x7C0)` | D2.w cell offset; D3.w radius; D4/D5 coordinates; A2-A4 arrays | D1.w candidate or -1 sentinel; condition codes |
 | `0x9252` | `legacy_recursive_path_move_entry` | Stack entry for the recursive path mover: doubles the actor index into D0, loads the step into D6 and the mode into D7, installs A2–A4, decrements the pending-move counter at 0x904ADC, and calls the worker | actor-list index word; step word; mode word | D0 propagated from legacy_recursive_path_move |
 | `0x9284` | `legacy_recursive_path_move` | Recursive path search: resolves the object offset through 0x904864, branches on the mode bits in D7 with D6 as the step, applies the triplet probes, rejects cells against the scroll limits 0x904A6C/0x904A6E, treats an A2 word of 0x8000 as a special cell, and recurses | D0.w legacy actor-list index; inherited D6/D7 mode and A2-A4 arrays | D0.w status/move result |
 | `0x9864` | `legacy_test_actor_contact_a` | Halves both offsets and invokes the legacy actor-contact predicate at 0x49572, which is not a callable root in this build | D1.w cell offset; D5.w actor-list offset | D0 predicate and condition codes |
 | `0x9880` | `legacy_test_actor_contact_b` | Byte-identical 28-byte copy of 0x9864 with the same stale call to 0x49572 | D1.w cell offset; D5.w actor-list offset | D0 predicate and condition codes |
 | `0x989C` | `legacy_probe_vertical_triplet_up` | Probes the three cells in the row above — centre D2 − 0x40 then its wrapped left and right neighbours — returning on the first that passes the proximity test | D2.w cell; D3/D4 coordinates; A2-A4 arrays | condition codes; D1 candidate |
-| `0x98D8` | `legacy_probe_vertical_triplet_down` | The downward mirror of 0x989C, rejecting D2 >= 0x7BE | D2.w cell; D3/D4 coordinates; A2-A4 arrays | condition codes; D1 candidate |
+| `0x98D8` | `legacy_probe_vertical_triplet_down` | The downward mirror of 0x989C, rejecting D2 > 0x7BE | D2.w cell; D3/D4 coordinates; A2-A4 arrays | condition codes; D1 candidate |
 | `0x9914` | `legacy_test_cell_proximity` | Proximity test for one candidate: returns at once for an empty A2 word, takes a wrap-normalising path for a negative word, and otherwise stores signed ΔX at 0x90403C, absolute ΔX at 0x904038, signed ΔY at 0x90403E and absolute ΔY at 0x90403A, setting carry when both stay below 0x7C0 | D1.w candidate; D3/D4 coordinates; A2-A4 arrays | carry set iff both wrapped coordinate distances are below 0x07C0 |
 | `0x99A0` | `legacy_probe_horizontal_triplet_left` | Probes the three cells in the column to the left through the same proximity test | D2.w cell; D3/D4 coordinates; A2-A4 arrays | condition codes; D1 candidate |
 | `0x99D8` | `legacy_probe_horizontal_triplet_right` | The rightward mirror of 0x99A0 | D2.w cell; D3/D4 coordinates; A2-A4 arrays | condition codes; D1 candidate |
@@ -1774,17 +1826,15 @@ flowchart TB
 1. **Fixed API entry points** (jump table at 0x100) — game code never calls OS internals directly
 2. **Hook-based interrupt dispatch** — each IRQ handler checks for a JMP instruction at the corresponding game ROM vector
 3. **VBLANK ownership flag** (`ram.os_vblank_active`) — cleanly switches between OS-managed and game-managed VBLANK
-4. **Callback-based design** — the OS self-test loop calls game hooks through vectors at 0x40042, 0x40048, and optionally 0x4004E
+4. **Callback-based design** — the OS self-test loop calls the game through 0x40030, 0x40042 and 0x40048, and would through 0x4002A, 0x40036, 0x4003C and 0x4004E if they held a JMP
 
 ### Watchdog Pattern
 
-Throughout the boot sequence, `move.w d0, hw.watchdog` appears hundreds of times. During error display, code waits for VBLANK toggles while petting the watchdog:
+The OS writes the watchdog (0x803100) from 73 places, nearly all in the boot code. On an error screen it waits on bit 6 of 0x803009, writing the watchdog as it waits:
 ```
-loop:
-    pet watchdog
-    wait for VBLANK=1 → pet watchdog → wait for VBLANK=0 → pet watchdog → wait for VBLANK=1
-    check button
-    loop if not pressed
+wait for bit 6 clear, then set, then clear
+if Magic is up: run the failed test again
+wait for Magic to be released, then go on
 ```
 
 ---
@@ -1801,8 +1851,8 @@ streams.
 The OS ROM data section contains extensive game text:
 
 ### 12.1 Error Messages
-- `"Working RAM error"`, `"COLOR RAM error at:"`, `"PLAYFIELD RAM error at:"`
-- `"ALPHA RAM error at:"`, `"MOTION OBJ RAM error at:"`, `"GAME RAM error at:"`
+- `"Working RAM error"`, and `"RAM error at:"` after `COLOR`, `PLAYFIELD`, `ALPHA`,
+  `MOTION OBJ` or `GAME`, padded to ten columns
 - `"Main ROM error"`, `"Game board RAM error"`, `"NO GAME PROGRAM"`
 - `"ROM at XXXXX error"` (for addresses 10000–88000), `"EEPROM ERROR"`
 
@@ -1815,7 +1865,7 @@ The OS ROM data section contains extensive game text:
 - `"Testing Sound CPU"`, `"Wait 3 Seconds"`
 - `"Sound Processor Not Responding"`, `"Speech Chip Time Out"`, `"Music Chip Time Out"`
 - `"Sound CPU Interrupt Error"`, `"Sound CPU RAM 1/2 Error"`, `"Sound CPU ROM 1/2/3 Error"`
-- `"Sound CPU Status  : Good"`, `"Sound # :"`, `"Number of Sounds  :"`
+- `"Sound CPU Status  :"` with `"Good"`, `"Sound # :"`, `"Number of Sounds  :"`
 
 ### 12.4 Retained-module game messages
 - `"PRESS START"`, `"ADD   COIN"`, `"ADD   COINS"`, `"INSERT COIN"`
@@ -1833,7 +1883,7 @@ The active OS owns the built-in coin-editor choices beginning at 0x6D3A:
 at 0x9A10; live Gauntlet II supplies its option stream from main ROM 0x5318C.
 - `"Game Difficulty"`: `"0 - Easiest"` through `"7 - Hardest"`
 - `"Health Per Coin"`: `"1000"` through `"2000"` (100-unit increments)
-- `"Coins to Start"`: `"1234"`
+- `"Coins to Start"`: `"1"` to `"4"`
 - `"Sounds in Attract Mode?"`, `"Disable Speech?"`, `"Reduce Text?"`
 - `"Automatic Reset of High Score Tables?"`, `"Restore Factory Default Settings?"`
 - `"Reset High Score Tables?"`

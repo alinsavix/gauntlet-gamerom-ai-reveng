@@ -167,7 +167,7 @@ af+ 0x467c eeprom_decode_block_to
 af+ 0x4770 eeprom_clear_statistics
 af+ 0x4784 eeprom_clear_configuration
 af+ 0x47ac eeprom_request_write_register
-af+ 0x47b8 eeprom_clear_difficulty_rows
+af+ 0x47b8 eeprom_clear_histogram_rows
 af+ 0x4896 wait_vblank_counter_ticks
 af+ 0x48b8 display_text_set_cursor
 af+ 0x4912 display_text_at_cursor
@@ -642,7 +642,7 @@ f game.pf_fill_value 2 0x00040062
 f game.reserved_header_40064 9 0x00040064
 f game.eeprom_start 1 0x0004006d
 f game.reserved_header_4006e 1 0x0004006e
-f game.difficulty_byte 1 0x0004006f
+f game.histogram_config 1 0x0004006f
 f game.default_settings 2 0x00040070
 f game.rom_type_flag 1 0x00040072
 f game.reserved_header_40073 1 0x00040073
@@ -1558,7 +1558,7 @@ f ram.os_vblank_active 1 0x00904f0c
 f ram.display_mode 1 0x00904f0e
 f ram.text_effect_slots 1 0x00904f18
 f ram.input_source_ptr 1 0x00904f8a
-f ram.sound_queue 1 0x00904f8e
+f ram.sound_status_block 1 0x00904f8e
 f ram.eeprom_work 1 0x00904fa8
 f ram.eeprom_error_count 1 0x00904fc0
 f ram.coin_counters 1 0x00904fec
@@ -1613,7 +1613,7 @@ f osdata.palette_and_rom_error_descriptor_overlap 352 0x00006624
 f osdata.rom_error_descriptor_stream 514 0x00006784
 f osdata.coin_bonus_threshold_table 8 0x00006986
 f osdata.game_config_descriptor_table 26 0x0000698e
-f osdata.session_difficulty_factors 4 0x000069a8
+f osdata.histogram_bin_seconds 4 0x000069a8
 f osdata.statistics_prompt_strings 154 0x000069ac
 f osdata.statistics_summary_table 210 0x00006a46
 f osdata.statistics_error_and_navigation_descriptors 78 0x00006b18

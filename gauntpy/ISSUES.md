@@ -87,7 +87,37 @@ None of these is a known difference in play the harness can see; each is a limit
   making it load the saved settings to compare one timer was judged not worth it, so the entry stays open as a known
   divergence, not as work to do.
 
+* **gauntpy keeps ten high scores per character through a restart; the cabinet keeps four** (S-321). The OS saves
+  ranks 0-3 only, and `highscore_table_init` refills ranks 4-9 from the factory list at every power-on. gauntpy's save
+  file holds all ten, so a fifth to tenth place outlasts a restart here and not on the arcade. Nothing differs until
+  then. Matching it would drop saved scores on the next start, so it waits for the owner's word.
+
 ## Resolved issues
+
+### S-321 · The OS ROM chapter, line by line
+
+S-320 only spot-checked `doc/02_os_rom.md`. This read all the code from 0x0300 to 0x5999, with its data, beside every
+statement in the chapter, and the leftover module's routines beside their table; its 1,400-byte path mover (0x9284) was
+only skimmed. The claims most likely to surprise were run on the ROM. No game code changed.
+
+* **Only the top four high scores per character are saved.** The part has room for four. `highscore_table_init` tests
+  the fifth place (0x49C44) and refills the rest from the factory list at power-on. A power cycle run on both ROMs
+  shows it. gauntpy keeps all ten: see Open issues.
+* **Header byte 0x4006F is not a difficulty.** It shapes the play-time histograms: four rows, one a player, 15-second
+  bins, starting one up. It is now `game_histogram_config`; the "difficulty rows" are the players' rows.
+* **Header byte 0x40073 has a reader**: it tells the Sound Test there is a speech chip.
+* **Boot does not validate the EEPROM**; that step is `validate_game_rom` (0x21A0). The four startup hooks are extra
+  self-test screens, and 0x40060, named for MOB RAM, fills the playfield.
+* A spoiled coin setting counts as zero, giving a multiplier of 1, not free play. The four EEPROM write retries are
+  for a whole block copy, not each byte. A sound command holds off VBLANK, not the sound interrupt.
+  `init_alpha_display` clears the 42 visible columns, not all of alpha RAM. The "service inputs" of the self-test
+  reader are the joystick.
+* **Shipped bugs, none reached by Gauntlet II**: turning a text line backwards loses the character that wraps
+  (0x2DC2); large hex numbers ignore their padding argument (0x3316); the game options editor, given no option list,
+  saves a region number over the settings (0x592A); zero-filled hex wider than eight digits shows a stray 8.
+* New in the chapter: what each EEPROM block holds, the formatter's layout modes, and when each hook runs.
+
+`tests/test_os_rom.py` runs five of these on the OS ROM.
 
 ### S-320 · Every document read beside the ROM
 
