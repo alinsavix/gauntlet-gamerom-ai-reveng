@@ -451,25 +451,25 @@ What each asks for is in `05_data_reference.md` §3.17. Every rotation maze has 
 secret trick. Distribution across the 97
 rotation mazes (5–101); mazes 0–4 store trick ID 0 and are excluded:
 
-| Secret Trick | Count | Description |
-|:-------------|------:|:------------|
-| Push a Wall | 7 | Push a movable wall into an exit |
-| No Greedy (keys/pots) | 7 | Complete without collecting keys or potions |
-| No Hurt Friends | 7 | Hit no player with a shot, including reflected self-hits |
-| Transport1 (onto Acid) | 6 | Transport onto Acid, or touching it |
-| Transport2 (onto death) | 6 | Teleport onto Death |
-| Transport3 (into exit) | 6 | Teleport into the exit |
-| WatchShoot1 (food) | 6 | Shoot two food items |
-| Diet (no food) | 6 | Complete without eating food |
-| Save Super Shots | 6 | Exit with at least 11 super shots |
-| No Invulnerability | 6 | Collect invulnerability, then avoid hits while protected |
-| No Hit (dragon) | 6 | Exit with the dragon-progress byte's low two bits clear |
-| Don't Be Fooled | 6 | Avoid fake exits |
-| IT Could Be Nice | 6 | Be the first to exit, while IT |
-| Transport4 (through secret wall) | 5 | Corner-transport through a secret wall |
-| WatchShoot2 (walls) | 3 | Shoot two secret walls |
-| No Greedy (treasure) | 4 | Complete without collecting treasure |
-| Be Pushy | 4 | Be shoved into the exit by another hero |
+| Number | Secret Trick | Count | Description |
+|-------:|:-------------|------:|:------------|
+| 1 (0x01) | Transport1 (onto Acid) | 6 | Transport onto Acid, or touching it |
+| 2 (0x02) | Transport2 (onto death) | 6 | Teleport onto Death |
+| 3 (0x03) | Transport3 (into exit) | 6 | Teleport into the exit |
+| 4 (0x04) | Transport4 (through secret wall) | 5 | Corner-transport through a secret wall |
+| 5 (0x05) | WatchShoot1 (food) | 6 | Shoot two food items |
+| 6 (0x06) | WatchShoot2 (walls) | 3 | Shoot two secret walls |
+| 7 (0x07) | Save Super Shots | 6 | Exit with at least 11 super shots |
+| 8 (0x08) | No Invulnerability | 6 | Collect invulnerability, then avoid hits while protected |
+| 9 (0x09) | No Hit (dragon) | 6 | Exit with the dragon-progress byte's low two bits clear |
+| 10 (0x0A) | Push a Wall | 7 | Push a movable wall into an exit |
+| 11 (0x0B) | Don't Be Fooled | 6 | Avoid fake exits |
+| 12 (0x0C) | No Greedy (keys/pots) | 7 | Complete without collecting keys or potions |
+| 13 (0x0D) | Diet (no food) | 6 | Complete without eating food |
+| 14 (0x0E) | No Greedy (treasure) | 4 | Complete without collecting treasure |
+| 15 (0x0F) | Be Pushy | 4 | Be shoved into the exit by another hero |
+| 16 (0x10) | IT Could Be Nice | 6 | Be the first to exit, while IT |
+| 17 (0x11) | No Hurt Friends | 7 | Hit no player with a shot, including reflected self-hits |
 
 ---
 

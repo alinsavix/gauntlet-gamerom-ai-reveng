@@ -213,26 +213,30 @@ particular events and values, not an English judgment of good behavior.
 
 The hints were never enough to go on, and a list handed down among
 players has some of these wrong. This is what the program itself tests.
+The number is the one a maze carries in the first byte of its header,
+where zero means no trick. The [maze catalog](../doc/06_maze_catalog.md)
+names each maze's trick, and the
+[table of headers](../doc/generated/maze_catalog.csv) gives its number.
 
-| Hint | What you have to do |
-|------|---------------------|
-| TRY TRANSPORTABILITY | Land on an acid puddle, or touching one |
-| TRY TRANSPORTABILITY | Land on Death, or touching it |
-| TRY TRANSPORTABILITY | Land in an exit |
-| TRY TRANSPORTABILITY | Pass through a secret wall by landing on it |
-| WATCH WHAT YOU SHOOT | Destroy at least two foods by shooting them |
-| WATCH WHAT YOU SHOOT | Shoot at least two secret walls |
-| SAVE SUPER SHOTS | Leave with at least eleven super shots |
-| DON'T USE INVULNERABILITY | Pick it up, then let no monster or shot touch you while it lasts |
-| DON'T GET HIT | Stay out of the dragon's fire, and do not be the one who kills it |
-| TRY PUSHING A WALL | Push a movable wall into an exit |
-| DON'T BE FOOLED | Never step into a fake exit |
-| DON'T BE GREEDY | Take no keys and no potions |
-| GO ON A DIET | Eat no food; poisoned food is not counted |
-| DON'T BE GREEDY | Take no treasure |
-| BE PUSHY | Be shoved into the exit by another hero |
-| IT COULD BE NICE | Be IT, and be the first hero to leave |
-| DON'T HURT FRIENDS | Let no shot of yours touch any hero, yourself included |
+| Number | Hint | What you have to do |
+|--------|------|---------------------|
+| 1 (`0x01`) | TRY TRANSPORTABILITY | Land on an acid puddle, or touching one |
+| 2 (`0x02`) | TRY TRANSPORTABILITY | Land on Death, or touching it |
+| 3 (`0x03`) | TRY TRANSPORTABILITY | Land in an exit |
+| 4 (`0x04`) | TRY TRANSPORTABILITY | Pass through a secret wall by landing on it |
+| 5 (`0x05`) | WATCH WHAT YOU SHOOT | Destroy at least two foods by shooting them |
+| 6 (`0x06`) | WATCH WHAT YOU SHOOT | Shoot at least two secret walls |
+| 7 (`0x07`) | SAVE SUPER SHOTS | Leave with at least eleven super shots |
+| 8 (`0x08`) | DON'T USE INVULNERABILITY | Pick it up, then let no monster or shot touch you while it lasts |
+| 9 (`0x09`) | DON'T GET HIT | Stay out of the dragon's fire, and do not be the one who kills it |
+| 10 (`0x0A`) | TRY PUSHING A WALL | Push a movable wall into an exit |
+| 11 (`0x0B`) | DON'T BE FOOLED | Never step into a fake exit |
+| 12 (`0x0C`) | DON'T BE GREEDY | Take no keys and no potions |
+| 13 (`0x0D`) | GO ON A DIET | Eat no food; poisoned food is not counted |
+| 14 (`0x0E`) | DON'T BE GREEDY | Take no treasure |
+| 15 (`0x0F`) | BE PUSHY | Be shoved into the exit by another hero |
+| 16 (`0x10`) | IT COULD BE NICE | Be IT, and be the first hero to leave |
+| 17 (`0x11`) | DON'T HURT FRIENDS | Let no shot of yours touch any hero, yourself included |
 
 The first four count a ride on an ordinary transporter as well as the
 Transportability power, except that only the power can put you on a
