@@ -59,10 +59,10 @@ no entry-stack argument access in the five frameless entries. Thus all 29
 have the semantic contract `void f(void)` at every identified direct caller.
 They use the normal convention unless listed as an exception below.
 
-Five of the 28 frame services are indexed in other sections rather than the
+Four of the 28 frame services are indexed in other sections rather than the
 table below: `input_debounce` (0x40644), `sound_response` (0x42D0A),
-`character_select_input_update` (0x42DF4), `eeprom_periodic_write` (0x431EE),
-and the one-shot `one_time_init` (0x4327A).
+`character_select_input_update` (0x42DF4) and `eeprom_periodic_write` (0x431EE).
+So is the one-shot `one_time_init` (0x4327A).
 
 The non-normal control-transfer cases in this group are:
 
@@ -82,7 +82,7 @@ The non-normal control-transfer cases in this group are:
 | 0x40528 | `main_cycle_tport_and_ffield` | Runs two independent palette cycles. Every fourth frame (`tport_cycle_divider` 0x904034 incremented and masked with 3) it adds `tport_cycle_dir` (0x904032) to `tport_cycle_pos` (0x904030) and bounces the direction to +1 at 0 or -1 once the position reaches 5. Independently it decrements `forcefield_step_timer` (0x904048) and, on zero, advances `forcefield_step` (0x904049) modulo 8 and reloads the timer with `random_word(8)` plus the profile byte from `ptr_ff_cycle_delay` (0x904042); on even indices `forcefield_color` (0x904046) is taken from the ROM table at 0x405C0 selected by bits 2–3 of `frame_counter` (0x904006, the word the OS calls `pf_vscroll_hi`), and on odd indices it is cleared. Nothing reinitializes 0x904030–0x904034 or 0x904048/0x904049, so they and the timer's RNG draw carry over between attract screens and levels |
 | 0x42B6A | `coincheck` | Per-frame coin/start input and player-credit handling |
 | 0x44562 | `main_attract` | Attract mode state machine (SCORES→TITLE→DEMO→LEGEND); in NORMAL with no live player it also writes the continue seconds field at alpha (13,14) once per second |
-| 0x457C0 | `main_score_display` | Updates one player's score, health, bonus-multiplier, low-health/acid palette effect, and IT-label HUD state each frame |
+| 0x457C0 | `main_score_display` | Services one player a frame, `frame_counter & 3`, except on the TITLE and SCORES screens and for an empty or initials-entry slot: on alternate rounds (`frame_counter` bit 2) it redraws the score if `player_redraw` bit 0 is set, and otherwise the health and bonus multiplier if bit 1 is set or health is below 200 |
 | 0x45C00 | `main_open_doors` | Advances up to 8 live `door_endpoint_pos` fronts, dispatching directions 0–3 through 0x45C46. One next-cell probe per channel: up/down accept 0x9D7C–0x9DAC; left/right accept 0x9D3C–0x9D6E. Junction pictures 0x9D18–0x9D38 always turn left (0→3, 1→0, 2→1, 3→2), not according to connectivity. Removes through `moblist_remove_and_clear` without restamping neighbors; mismatches park the front. Horizontal steps wrap within a row; Up rejects row zero, Down rejects ≥0x400. |
 | 0x4664C | `main_handle_death` | Advances the per-player forcefield-hurt and Death-touch looping-sound timers, issuing their start and silencer commands |
 | 0x466F6 | `main_health_countdown` | Automatic per-frame health drain; advances the low-health heartbeat/HUD-pulse timer and schedules heartbeat sounds using mask table 0x576A8 |
@@ -585,7 +585,7 @@ collision, route, and transport contracts.
 |---------|------|-------------------|
 | 0x4DFF6 | `thief_target_calc` | Scores each player 0–3 into a stack array from the inventory bits at `player_powers + 1` (0x9048E0) — bit 4 adds 1000, bit 0 adds 700, bit 3 adds 500, bit 5 adds 300, bit 1 adds 200, bit 2 adds 100 — plus `player_potionsnum` × 3, `player_bonusmult` and `player_keysnum` × 2, skipping players failing the `player_status`, `player_health` or `active_mob_ids` tests, then stores the highest-scoring index into `thief_victim` (0x904B9A, initialised to -1) |
 | 0x4E432 | `thief_setup` | Per-level thief reset: clears `thief_current_pos`, 0x904BB0 and `thief_mode`, sets `thief_enter_time` to -1 and the reload at 0x904BB4 to 0x7D30; then, only when `game_mode` is non-negative, the maze number is below 0x73, the level is at least 6, and `getrandom(8)` is below `level >> 3`, it runs `thief_target_calc` and, if a victim exists, caches that player's MOB id from `active_mob_ids` into 0x904BBA/0x904B98 and calls `thief_timer_set` |
-| 0x4E4D8 | `thief_timer_set` | For the chosen `thief_victim` it clears `thief_current_pos` and defaults `thief_enter_time` to -1, aborting when the victim is invalid or `thief_mode & 0x30` is already 0x30; otherwise it rewrites `thief_mode` (0x904BA0) and picks `thief_speed` 0x180 or 0x200 via `getrandom(0x20)`, computes `base = (player_score >> 13) / player_coincount`, and stores `(0xA - base + random) × 60` frames into `thief_enter_time` |
+| 0x4E4D8 | `thief_timer_set` | For the chosen `thief_victim` it clears `thief_current_pos` and defaults `thief_enter_time` to -1, aborting when the victim is invalid or `thief_mode & 0x30` is already 0x30; otherwise it rewrites `thief_mode` (0x904BA0) and picks `thief_speed` 0x180 or 0x200 via `getrandom(0x20)`, computes `base = (player_score >> 13) / player_coincount`, and stores a delay of 60-frame units into `thief_enter_time`: `20 - base` plus a random part on an ordinary maze (`base` at most 15), `10 - base` plus a random part in a treasure room (`base` at most 5); the random range falls with the level (`04_game_subsystems.md` §9.3) |
 | 0x4E1FE | `thief_steal_from_player` | Resolve contact with a player: choose and remove an inventory item/bonus multiplier (or inflict 100 health damage in mugger mode), update the HUD/dialog, and record the carried item |
 | 0x4E684 | `tport_route_connect` | Add a directed transporter/pathfinding connection between two maze positions in the paired route tables at 0x905C54/0x905D54 |
 | 0x4E73A | `tport_route_connect_if_empty` | Conditional form of `tport_route_connect`; adds the route only when the selected route-table entry has no existing high-nibble connection |
@@ -923,7 +923,7 @@ display, and placement contracts.
 | 0x5FD14 | `display_state_clear` | Clear MOB-list bucket state, reset scroll and first MOB fields, then clear alpha/playfield VRAM through the register-count memory-clear core |
 | 0x5FD64 | `memclear_core` | Register pre-test entry used by display clearing: A0=destination and D0=count, clearing exactly `count` longwords |
 | 0x45BE8 | `string_length` | Return the byte length of a NUL-terminated string in D0.l |
-| 0x510FC | `calc_direction` | Computes an 8-way octant from the source slot at `0xE(A7)` to the destination at `0x12(A7)`: masks each to row (`& 0x1F`) and column (`>> 5`), applies a +0x20 wrap correction when a delta exceeds 16 and the matching wrap flag is set (bit 5 horizontal, bit 4 vertical, in 0x90491F), derives 0–7 from the delta signs, and returns 8 when the two positions coincide |
+| 0x510FC | `calc_direction` | Computes an 8-way octant from the source slot at `0xE(A7)` to the destination at `0x12(A7)`: splits each into column (`& 0x1F`) and row (`>> 5`), applies a +0x20 wrap correction when a delta exceeds 16 and the matching wrap flag is set (bit 5 horizontal, bit 4 vertical, in 0x90491F), derives 0–7 from the delta signs, and returns 8 when the two positions coincide |
 | 0x511AC | `player_tile_interact` (aka `tile_occupant_interact`) | Dispatch by tile type: food/key/enemy/portal/chest handlers |
 | 0x49B44 | `ascii_to_alpha_glyph` | Convert name-entry ASCII/control characters to the alpha-layer font code: A–Z→0x0A–0x23, digits→0–9, selected punctuation→0x24/0x27–0x2C, backspace→0x32, default→0x25 |
 | 0x4D12E | `alpha_clear_rect` | Clear a rectangular region of alpha VRAM; arguments are column, width, row, and height |
@@ -976,7 +976,7 @@ API polarity.
 
 | Address | Name | Brief Description |
 |---------|------|-------------------|
-| 0x4AD76 | `sound_play` (aka `play_sound`) | Enqueue sound ID into 8-slot circular ring buffer |
+| 0x4AD76 | `sound_play` (aka `play_sound`) | Send the sound ID to the sound board at once when nothing is queued or held off and the latch is free; otherwise put it on the eight-slot ring |
 | 0x4AD4E | `sound_speech_play` (aka `play_sound_mute_guarded`) | Like play_sound but check mute flag first |
 
 ---
@@ -991,12 +991,12 @@ tables, and checked return polarity.
 | 0x41B16 | `find_unused_shot` | Scan four shot slots for one whose `mob_picture` and parallel 0x904926 word are both zero |
 | 0x490DC | `monster_create_shot` | Create a monster shot MOB; link into shot list |
 | 0x53666 | `player_create_shot` | If the player's shot slot is free, create the direction/class-specific shot or explosion, play its class sound, and consume one supershot charge when present |
-| 0x4AF50 | `resolve_shot_hit` | Full combat resolution for all target types (~0xED4 B, fully analyzed — see `04_game_subsystems.md` §26): `(target, shooter) → 0` shot survives / `-1` shot consumed; computed JMP 0x4B336 with table 0x4B338–0x4BB3; damage tables 0x596B6/0x596C2/0x596CE; monster tier system, generator degradation, secret-wall prizes, supershot/reflect |
+| 0x4AF50 | `resolve_shot_hit` | Full combat resolution for all target types (~0xED4 B, fully analyzed — see `04_game_subsystems.md` §26): `(target, shooter) → 0` shot survives / `-1` shot consumed; computed JMP 0x4B334 with table 0x4B338–0x4BB3; damage tables 0x596B6/0x596C2/0x596CE; monster tier system, generator degradation, secret-wall prizes, supershot/reflect |
 | 0x40906 | `shot_mob_collision` | Swept bounding-box collision for the shot slot at `6(A7)` against the shooter at `0xA(A7)`: derives the hitbox from `player_character` or the `mob_hpos` flag bits through the tables at 0x40B98/0x40BC8, then calls `shot_collision_candidate_core` at up to five points stepped along the direction table at 0x40BD8, returning the struck MOB slot in `D0.w` or -1, and invoking `dragon_shot_hitbox_adjust` when the struck tile class is 0x3C |
 | 0x52192 | `mob_collision_test` | Bounding-box overlap + type dispatch for combat/pickup/warp |
 | 0x47DAE | `shot_impact_spawn` | Spawns an impact/explosion effect at the target in shared effect MOB slots 0x0D–0x10 |
 | 0x4AEA0 | `shot_onscreen_check` | Door-side gate despite its name: compares the separations the last probe or shot candidate recorded (0x904024-0x90402A) with the given H/V limits on the door's open sides (state bits 0x2000/0x0800/0x1000/0x0400). Shots use 0x2C0/0x2C0; `mob_collision_test`'s door arm uses 0x5C0/0x4C0 |
-| 0x53818 | `shot_reflect_calc` | Computed-dispatch reflection body: reads the shot's current direction from `shot_direction` (0x9049C4) indexed by shooter ID, selects one of five PC-relative jump tables (0x538FE/0x53924/0x53948/0x5396A/0x53992) by the signed wall delta, and returns the reflected direction in `D0.w`. It never writes `shot_direction`; the only writer is `dragon_fire_setup` at 0x547D8 |
+| 0x53818 | `shot_reflect_calc` | Computed-dispatch reflection body: reads the shot's current direction from `shot_direction` (0x9049C4) indexed by shooter ID, selects one of five PC-relative jump tables (0x538FE/0x53924/0x53948/0x5396A/0x53992) by the signed wall delta, and returns the reflected direction in `D0.w`. It never writes `shot_direction` itself; its caller `resolve_shot_hit` stores the result at 0x4B4D6. The other writers are the three routines that create shots |
 | 0x5303A | `wall_crumble` | Applies shot damage to a destructible wall (called from `resolve_shot_hit` with (target, damage)) |
 | 0x54112 | `dragon_shot_hit` | Dragon damage handler: requires the post-shift 0x0800 moving-head tag produced by `dragon_shot_hitbox_adjust`'s doubled-index `+0x1000`; hit counts only while breathing fire and not sleeping/turning; 9th hit kills; on hit picks a new random path program with pose-matched fast-forward |
 
@@ -1029,7 +1029,7 @@ See `02_os_rom.md` for full descriptions. Summary table:
 | 0x15A | `process_sound` | () | void |
 | 0x160 | `calc_health_per_coin` | (player_index: long) | d0 = health value |
 | 0x166 | `check_and_deduct_coin` | (player_index: long) | d0 = 1 if success |
-| 0x16C | `process_coins` | (previous packed counters, current packed counters) | void |
+| 0x16C | `process_coins` | (current packed counters, previous packed counters) | void |
 | 0x172 | `send_sound_command` | (cmd: word, response_dest, response_count: word) | d0 = 1 accepted, 0 busy |
 | 0x178 | `read_sound_data` | () | next ring byte, or -1 empty |
 | 0x17E | `sound_receive_irq_body` | interrupt frame only | no value; exits with `RTE` |
@@ -1058,7 +1058,7 @@ See `02_os_rom.md` for full descriptions. Summary table:
 | 0x23C | `send_sound_command_wait` | (command: word) | `D0.l = 1` after accepted |
 | 0x242 | `try_send_sound_command` | (command: word) | `D0.l = 1` accepted, 0 busy |
 | 0x248 | `run_game_options` | (descriptor_stream_ptr) | delegated setting-writer result |
-| 0x24E | `eeprom_read_block` | (dest_buf, block_index: word, mode) | 1 success, 0 unavailable, -1/-2 syndrome |
+| 0x24E | `eeprom_read_block` | (buffer, block_index: word, mode: 0 reads, nonzero queues a write) | 1 success, 0 unavailable, -1/-2 syndrome |
 | 0x254 | `reset_sound_cpu` | (control: word, startup_command: word) | void |
 | 0x25A | `draw_string` | (coordinate0, coordinate1, string_ptr, color) | d0 = source bytes including NUL |
 | 0x260 | `display_decimal_value` | (coordinate0, coordinate1, value, width, pad_mode, color) | void |
@@ -1096,7 +1096,7 @@ These functions are called from multiple top-level subsystems:
 | 0x4F912 | `thief_compute_path` | Compute the thief's next maze position/direction, including diagonal alternatives and passability tests |
 | 0x4E1B8 | `thief_begin_dodge` | Enter the shot-dodge submode and repair route state; formerly misnamed `mark_item_stolen` |
 | 0x4E172 | `thief_end_dodge` | Leave the shot-dodge submode and repair route state; formerly misnamed `abort_theft` |
-| 0x43192 | `eeprom_write` | Copy 6 monitored values to write buffer; flush via OS 0x24E |
+| 0x43192 | `eeprom_write` | Copy the six monitored values to the buffer at 0x904B8E and queue it to be written, by OS 0x24E with mode 1 |
 | 0x4ADAE | `sound_queue_reset` | Fill ring buffer with 0xFF; zero read/write heads |
 | 0x45940 | `draw_player_score` | Draw the player's 7-digit SCORE (`player_score` 0x904990[p]) via OS `display_decimal_value` (0x260) at row p*5+9, using the flash attribute at 0x57350[p], then clear `player_redraw` bit 0. The former `draw_player_name`/`flash_score_display` names were misleading. |
 | 0x459A2 | `draw_player_health` | Draw bonus multiplier “×N” when greater than one and the player's 5-digit HEALTH value; apply low-health/invulnerability palette dimming and clear `player_redraw` bit 1. This is numeric HUD rendering, not a health bar or lives display. |
@@ -1105,7 +1105,7 @@ These functions are called from multiple top-level subsystems:
 | 0x4D1A4 | `secret_check_winner` | Check the active secret-challenge code/progress and return whether the entrant earns the 5,000-per-coin secret-room bonus |
 | 0x489B8 | `remove_dying_player_sprites` | Remove the two auxiliary sprite slots associated with a dying/departing player and clear that player's animation-state word |
 | 0x50B88 | `tport_restore_player_picture` | Stack-argument leaf: maps `player_index` through `ram.active_mob_ids` (0x9048C8), then restores that MOB's picture word in `vram.mob_picture` (0x902000) from `ram.tport_saved_picture` (0x904BC4) when transporter movement completes |
-| 0x4119A | `monster_special_handler` | Per-MOB AI body inside the monster loop (`D2` slot, `D4`/`D5` state, `D6` type): probes four directions with `ray_march_down`/`down`/`left`/`right` using the heading in `mob_state` bits 0x1C00, relocates the MOB into the chosen empty cell with `move_mob_slot`, fires through `monster_find_and_shoot`, damages overlapping players via `monster_playerhit`, and handles the teleport/phase types by adding 0x2000 to the state word plus the acid (0x1C) and IT-chase (0x24) cases driven by `random_word` |
+| 0x4119A | `monster_special_handler` | Per-MOB AI body inside the monster loop (`D2` slot, `D4`/`D5` state, `D6` type): probes four directions with `ray_march_up`/`down`/`left`/`right` using the heading in `mob_state` bits 0x1C00, relocates the MOB into the chosen empty cell with `move_mob_slot`, fires through `monster_find_and_shoot`, damages overlapping players via `monster_playerhit`, and handles the teleport/phase types by adding 0x2000 to the state word plus the acid (0x1C) and IT-chase (0x24) cases driven by `random_word` |
 | 0x40FAE | `monster_loop_core` | Interior per-MOB iteration entry within `monsters_everything`; inherits its saved-register/local-stack frame and MOB-array registers, and is reached by loop-back branches rather than a normal call |
 | 0x46F56 | `set_scroll_pos` | Apply scroll X/Y to hardware registers with clamping |
 | 0x41B7E | `apply_direction_from_delta` | Face a creature toward the MOB it hit: full-word H/V deltas, an axis under 0x400 counts as aligned (vertical wins), signs folded as `(0x20-d3)&0x1C` / `(0x30-d3)&0x1C`; writes the state direction bits |
@@ -1166,29 +1166,29 @@ unless an individual statement is explicitly labeled otherwise.
 
 ### `start_attract_screen` — 0x44414
 
-Sets `game_mode` (0x904918) to arg value. Calls OS 0x14E (hardware init). If dialog timer > 0: sets to 1 and calls `speech_countdown_flush`. Plays sounds 0x1 (silence) + 0x3C (music fade-out). Clears level counter (0x904000=0, 0x904004=1). Calls `pf_palette_clear` (0x5FCCE) and `player_resetall` (0x4341E).
+Sets `game_mode` (0x904918) to arg value. Calls OS 0x14E (hardware init). If dialog timer > 0: sets to 1 and calls `main_msgbox_countdown`, which erases the box. Plays sounds 0x1 (silence) + 0x3C (music fade-out). Clears level counter (0x904000=0, 0x904004=1). Calls `pf_palette_clear` (0x5FCCE) and `player_resetall` (0x4341E).
 
 Dispatch by mode:
 - **TITLE (-2):** timer = 0x5DD (25 sec). Calls `load_attract_display_tilemap` (0x4438E) and 0x4DA3E. Every 13th title cycle: refreshes EEPROM settings via OS 0x1BA/0x236/0x1A8. If bit 14 of settings set and music counter zero: plays music 0x3B.
 - **SCORES (-1):** timer = 0x258 (10 sec). Calls `attract_highscores` (0x4A124).
-- **DEMO (-3):** timer = 0x1C20 (119 sec). Calls `demo_setup` (0x449D4), clears frame counter.
+- **DEMO (-3):** timer = 0x1C20 (120 sec). Calls `demo_setup` (0x449D4), clears frame counter.
 - **LEGEND (-4):** timer = 0x258. Calls `maze_hide` (0x4529A), draws legend art via `setup_infopanel` (0x452D0(-1)), then calls `load_legend_page` (0x4CD1C) with the current page selector. That routine loads maze 103 and renders the selected explanatory page; it is not the maze-102 demo initializer.
 
 ### `start_attract_to_game` — 0x44204
 
-Transitions from attract to gameplay. Clears level (0x904000=0). Flushes speech, clears damage flags (0x90487E=0, 0x9049E4=0). If DEMO mode: clears display. Plays sound 0x3C (music fade). Sets `game_mode=0` (NORMAL), level=1.
+Transitions from attract to gameplay. Clears the maze number (0x904000=0). Erases any message box, and clears both sets of already-shown message flags (0x90487E=0, 0x9049E4=0). From the demo, calls `player_resetall`. Plays sound 0x3C (music fade). Sets `game_mode=0` (NORMAL), level=1.
 
-Initializes continue system: `0x904BB4/0x904BAC = 0x7D30` (default pointers), `0x904BB0/0x904BA8 = 0`. Calls OS 0x14E. Plays sound 0x2 ("Noisy"). Clears playfield via `maze_hide`, builds the level-start/challenge display via `show_level_start_screen` (0x44DB4), and sets up the maze via 0x438AE.
+Empties what the thief and mugger carry and would leave on the next level: `0x904BB4/0x904BAC = 0x7D30` (nothing), `0x904BB0/0x904BA8 = 0`. Calls OS 0x14E. Plays sound 0x2 ("Noisy"). Clears playfield via `maze_hide`, builds the level-start/challenge display via `show_level_start_screen` (0x44DB4), and sets up the maze via 0x438AE.
 
-Loops 4 players: draws character tiles to HUD via OS 0x25A using ROM tables at 0x57340, 0x570B8, 0x570B4, 0x570CC, 0x570BC, 0x570DC, 0x570C4. Loads main tilemap via OS 0x200 from ROM 0x5709A (0x8C00 bytes). Initializes palettes via `init_display` (0x43486) with the main/special palette selectors at `0x904B58`/`0x904B5A`. Sets attract timer to -1.
+Loops over the four characters: draws each name (0x57340) with OS 0x25A at the column and row from 0x570B4/0x570B8, and writes two corner pieces of its portrait's frame (words from 0x570BC and 0x570C4, addresses from 0x570CC and 0x570DC). Draws "CHARACTER / TO SELECT / USE JOYSTICK" in large text with OS 0x200, from the descriptor at 0x5709A in colour 0x8C00. Initializes palettes via `init_display` (0x43486) with the main/special palette selectors at `0x904B58`/`0x904B5A`. Clears `global_delay_timer` (0x904A4E), the secret-hint latch (0x90486E) and the welcome timer (0x904AC6), and sets the attract timer to -1.
 
 ### `init_display` — 0x43486
 
 Args: `(main_palette_index: word, special_palette_variant: word)`. Initializes color palettes; it does not consume scroll coordinates. The normal values are the high and low nibbles of maze header byte 6. A main index of 0x10 selects the fixed palette block at 0x5AC5E instead of the normal 16-entry bank.
 
-Waits for VBLANK by testing bit 3 of hardware port `0x803009`, then spinning on VBLANK semaphore at `0x904002`. Copies two adjacent 32-longword ROM views at `0x5AD1E` and `0x5AD9E` to color RAM at `0x910000` (alpha palette) and `0x910100` (MOB palette) via `copy_longwords` (0x5FD6A). The count argument is 0x20, and the pre-tested DBRA helper copies exactly that many elements.
+Waits for the next VBLANK by clearing the semaphore at `0x904002` and spinning on it, but only when the self-test switch is off (bit 3 of `0x803009` set). Copies two adjacent 32-longword ROM views at `0x5AD1E` and `0x5AD9E` to color RAM at `0x910000` (alpha palette) and `0x910100` (MOB palette) via `copy_longwords` (0x5FD6A). The count argument is 0x20, and the pre-tested DBRA helper copies exactly that many elements.
 
-Level-dependent palette: if `0x904B5E < 6`, uses biased base `0x5D7E8`; otherwise it uses `0x5D7C8`. In both cases the second argument in D3 selects a 32-byte entry, so the effective source is `base + D3×32`. This is one four-entry bank with overlapping views, not fixed “palette A/B” objects at 0x5D7E8/0x5D828. Sets `0x904A4E` (countdown timer) and `0x904B7C` (attract timer). Clears `0x90486E` and `0x904AC6`.
+Level-dependent palette: if `0x904B5E < 6`, uses biased base `0x5D7E8`; otherwise it uses `0x5D7C8`. In both cases the second argument in D3 selects a 32-byte entry, so the effective source is `base + D3×32`. This is one four-entry bank with overlapping views, not fixed “palette A/B” objects at 0x5D7E8/0x5D828.
 
 ### Startup, Attract, Demo, Title, and Legend Contracts
 
@@ -1228,7 +1228,7 @@ Spins on OS 0x184 until resource is available. Calls OS 0x24E to read EEPROM blo
 
 On first boot (result == 0xFFFE): initializes defaults — writes header bytes (0x05, 0x00, 0x68, 0x00), clears remaining fields, stores game_settings word (0x904A24), writes back.
 
-Parses buffer: byte 0 → `0x904010` (level number, reset to 5 if below 5 or if its entry in the slapstic ROM pointer table at 0x38000 is zero, as entry 117 is; 118–127 read maze data as pointers and pass), byte 1 → `0x90400E` (difficulty bits & 7), byte 2 → `0x904018` (clamped to 0x68–0x72 range), byte 3 → `0x904016` (& 3), words 4–5 → `0x904B86` (games played, set to 0 if above 0x7D0, signed) and `0x904B94` (settings). Sets EEPROM write timer to 0x8CA0 (≈10 minutes).
+Parses buffer: byte 0 → `0x904010` (`maze_number`, where the maze rotation resumes, reset to 5 if below 5 or if its entry in the slapstic ROM pointer table at 0x38000 is zero, as entry 117 is; 118–127 read maze data as pointers and pass), byte 1 → `0x90400E` (`maze_stride`, & 7), byte 2 → `0x904018` (the next treasure room, set to 0x68 if outside 0x68–0x72), byte 3 → `0x904016` (its stride, & 3), the words at bytes 4 and 6 → `0x904B86` (games played, set to 0 if above 0x7D0, signed) and `0x904B94` (settings). Sets EEPROM write timer to 0x8CA0 (≈10 minutes).
 
 ### `palette_fade_copy` — 0x5FD80
 
@@ -1248,11 +1248,11 @@ Updates floor/wall tile graphics at a given row/column position. Reads current t
 - Types 0x10/0x11: animated floor tiles → tables at `0x5C8A0` / `0x5C8A8`
 - Type 0x3E: special floor → table at `0x5CAA8`
 - Type 0x3F: forcefield hub → the four beam bits of its state word (`0x904066`, bits 10–13) index the pointer table at `0x5BA70`
-- Types 0xA–0xC: door tiles → flag value `0x1000`
+- Types 0xA–0xC: trap triggers → the floor in playfield palette 1 (addend `0x1000`)
 
-Calls `pf_stamp_update` (0x5E542) to write tile data to VRAM.
+Calls `pf_stamp_update_regs` (0x5E542) to write tile data to VRAM.
 
-### `write_tile_descriptor` — 0x5E542
+### `pf_stamp_update_regs` — 0x5E542
 
 Args: D0.w = packed tile position (bits 9–5 = row, bits 4–0 =
 column); A0 = pointer to the four-word descriptor; A1.w = palette/base
@@ -1266,7 +1266,7 @@ left eight, while masking high bits with 0x3E0 and shifting them right three.
 
 ### `maze_scan_objects` — 0x43D8C *(formerly `maze_food_mob_consume` — corrected)*
 
-Multi-mode maze object scanner over all 0x400 `mob_link` tiles. Modes by argument (object types are the §3.14 Maze Object IDs, not the old "food" readings):
+Multi-mode maze object scanner over all 0x400 `mob_link` tiles. Modes by argument (object types are the Maze Object IDs of `05_data_reference.md` §3.14, not the old "food" readings):
 - **arg=0:** count **EXIT** tiles (type 0x10). Implements EXIT_CHOOSEONE: keeps one randomly chosen exit (slot → 0x904A0A); the others become fake exits (hpos |= 0x10) when LFLAG4 bit 6 (EXIT_FAKE) is set, otherwise are replaced with floor via `pf_replace`. When only one exit exists, clears LFLAG3 bit 6 (EXIT_MOVES, long bit 14 of 0x90491C).
 - **arg=0xFFFF:** count **PLAYERSTART** tiles (type 0xF), randomly select one into `maze_player_start_slot`, replace it with floor, and send every non-selected start through the shared loser arm (mark hpos bit 4 under LFLAG4 bit 6, otherwise replace with floor).
 - **arg=N (N≥1):** count **food** (types 0x31 FOOD_DESTRUCTABLE / 0x32 FOOD_INVULN) — used by the has-food logic. (This food-counting mode is what led to the original misnaming.)

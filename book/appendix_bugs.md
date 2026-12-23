@@ -1141,7 +1141,7 @@ and a fourth can happen but would never show.
   [reconstruction's issue log](../gauntpy/ISSUES.md), S-236, S-237 and
   S-246. The maze number (`0x904000`) goes in `--pilot 4 --thief
   --seed 13746` at frame 29765. S-296. Run on past the squeeze, the
-  original program locks up in the monster walk (`0x40FAE–0x414D6`) in
+  original program locks up in the monster walk (`0x40FAE–0x414D4`) in
   `--pilot 1 --seam --seed 11647` (frames 14,813 and 14,833, cell
   `0x40A`), `--pilot 2 --tricks --seed 815` (27,261 and 27,308, cell
   `0x40C`) and `--pilot 1 --seam --seed 17606` (14,445 and 14,492, cell
@@ -1239,7 +1239,7 @@ and a fourth can happen but would never show.
   two or more IT monsters (18, 50 and 69). Issue log S-239 and S-260.
 - Vanishing walls: `wall_crumble`'s first branch at `0x5305C–0x53098`.
   Issue log S-238.
-- The tricks: `secret_trick_check` at `0x52B60–0x52C4E` (the two-bit
+- The tricks: `secret_trick_check` at `0x52B60–0x52C46` (the two-bit
   test at `0x52BE0` for 9 and `0x0D`, the three-bit test at `0x52C18`
   for `0x0C` and `0x0E`, equality with 1 for 8 at `0x52BCE`, zero for
   `0x0B` and `0x11` at `0x52C00`, and `movement_type` zero for `0x0F`
@@ -1268,7 +1268,7 @@ and a fourth can happen but would never show.
   with `mame_replay.py --from 28480 --frames 28800 --follow --snaps
   28500,28545,28562`. Issue log S-294 and S-297.
 - The potion blast: the walk's zero link wraps to the head at
-  `0x416F6`.
+  `0x416F4`.
 - The memory test: `mem_test_short` (`0x0A2C`) in the OS ROM; the
   compare at `0x0B1C`, the watchdog write at `0x0B1E` and the `bcs` at
   `0x0B24`. See the [OS ROM](../doc/02_os_rom.md), §5.3.

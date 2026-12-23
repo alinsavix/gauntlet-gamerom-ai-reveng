@@ -399,7 +399,7 @@ The exact argument/return/exception rows are checked into
 
 ### 5.7 Self-test switch polarity
 
-**Confidence: Verified** from the four dispatch sites below, all disassembled
+**Confidence: Verified** from the five dispatch sites below, all disassembled
 from `row9.bin`. Earlier revisions of this document and of
 `doc/01_hardware.md` §3.1 described bit 3 of `0x803009` as "1 = self-test
 active" and labelled the boot paths accordingly. That polarity is
@@ -1044,7 +1044,7 @@ terminal initialization/error-state exit.
 
 **Confidence: Verified.** Called every VBLANK. It increments
 `ram.vblank_counter`, then advances at most one active write/verify step or
-dequeues one asynchronous read. A logical ten-byte source is expanded into
+dequeues one queued write. The logical ten-byte source is expanded into
 the thirty-byte physical layout, including its five XOR check bytes. Each
 byte is verified and retried up to four times; exhausted mismatches increment
 the saturating EEPROM error counter at `0x904FC0`.
@@ -1061,7 +1061,7 @@ SR = saved_sr;
 #### `eeprom_check_busy` (`0x4802`, API `0x184`)
 
 **Confidence: Verified.** Returns `D0.l = 1` if the logical write bitmap, the
-four-entry asynchronous-read ring, or the active byte-write pointer is
+four-entry write ring, or the active byte-write pointer is
 nonzero; otherwise returns 0.
 
 #### `eeprom_request_write` (`0x47A8`, API `0x196`)
@@ -1088,16 +1088,21 @@ in `generated/os_eeprom_contracts.csv`.
 
 #### `eeprom_read_block` (`0x4822`, API `0x24E`)
 
-**Confidence: Verified.** Takes `(destination pointer, logical block index
+**Confidence: Verified.** Takes `(buffer pointer, logical block index
 word, mode long)`. Mode zero requires the subsystem to be idle and performs a
-synchronous verified decode; nonzero mode enqueues a four-byte destination /
-block descriptor in the asynchronous ring. It returns 1 for a clean
+synchronous verified decode into the buffer; nonzero mode queues the buffer to
+be written, as a four-byte source / block descriptor in the write ring
+(0x4858–0x4888). **Contradicted and corrected:** that mode was described here as
+an asynchronous read. `eeprom_process` takes each entry's pointer as the ten
+source bytes, encodes them and writes them out (0x4398–0x4448), and the game
+saves its settings this way (`eeprom_write`, 0x431D8). The routine's name covers
+only mode zero. It returns 1 for a clean
 synchronous read or successful enqueue, 0 for an invalid block, busy
 synchronous request, or full queue, and -1/-2 for a synchronous correctable /
 uncorrectable syndrome respectively.
 
 The verified `ram.eeprom_work` layout at `0x904FA8` is: request bitmap long at
-`+0`, asynchronous ring read/write byte offsets at `+4/+5`, four packed
+`+0`, write-ring read/write byte offsets at `+4/+5`, four packed
 four-byte descriptors at `+6..+21`, write bytes-remaining/retry counters at
 `+22/+23`, saturating error count at `+24`, the generated fifteen-byte
 data/check staging block at `+25..+39`, current physical EEPROM word offset at
@@ -1415,8 +1420,8 @@ inference** semantics where several OS paths reuse the storage.
 | `0x904F7A` | 8 B | `input_previous_raw` | Four previous raw low-byte input samples, one word per input/player index |
 | `0x904F82` | 8 B | `input_debounced` | Four two-sample-debounced active-low input words |
 | `0x904F8A` | long | `input_source_ptr` | Pointer to four input words; either hardware 0x803000 or the pointer returned by the game VBLANK hook |
-| `0x904F8E` | struct | `sound_queue` | Sound command queue structure |
-| `0x904FA8` | 46 B | `eeprom_work` | EEPROM request bitmap, four-entry async-read ring, retry state, generated 15-byte data/check block, physical offset, and active source pointer; exact offsets are in §8.9 |
+| `0x904F8E` | struct | `sound_status_block` | Sound reply and receive state: status bytes, ring indices and direct-reply pointer, laid out below. Not the game's outgoing `sound_queue` at 0x90404B |
+| `0x904FA8` | 46 B | `eeprom_work` | EEPROM request bitmap, four-entry write ring, retry state, generated 15-byte data/check block, physical offset, and active source pointer; exact offsets are in §8.9 |
 | `0x904FC0` | byte | `eeprom_error_count` | Saturating cumulative EEPROM write/decode error count (`eeprom_work+24`) |
 | `0x904FEB` | byte | `sound_status_poll_busy_count` | Cleared on a sound-status transition; saturating count of command-3 status polls rejected because the latch/direct-response path is busy |
 | `0x904FEC` | 4 B | `coin_counters` | Per-player coin counter accumulators |

@@ -353,8 +353,8 @@ walk.
 
 The game times its pictures in two ways. Some carry a counter of their
 own. A hero's walking pictures come from that player's animation counter,
-which advances only on updates where the hero actually walks and selects a
-new picture every fourth count. A sparkle that appears over a transporter
+which advances only on updates where the hero walks, throws or strikes, and
+selects a new walking picture every fourth count. A sparkle that appears over a transporter
 counts from the moment it appears. Such an animation is in step with the
 action that started it, not with anything else on screen.
 

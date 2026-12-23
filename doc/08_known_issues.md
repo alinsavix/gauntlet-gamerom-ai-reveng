@@ -1,10 +1,10 @@
 # Gauntlet II RE — Known Issues and Remaining Unknowns
 
-This is the authoritative prioritized backlog. Confidence labels describe the evidence for the issue, not the eventual answer.
+This is the authoritative prioritized backlog. A bare § below is a section of `04_game_subsystems.md` or, for tables and variables, `05_data_reference.md`. Confidence labels describe the evidence for the issue, not the eventual answer.
 
 | Priority | Confidence | Issue | Next test |
 |---|---|---|---|
-| — | — | No active prioritized issue remains in this backlog. Unresolved findings raised by the 2026-08-11 full semantic audit are recorded in the repository-root `SOL_ISSUES.md`; promote one back into this table if it becomes testable from the supplied artifacts. | — |
+| — | — | No active prioritized issue remains in this backlog. | — |
 
 ## Found in the 2026-12-03 screen comparison with MAME
 
@@ -36,7 +36,7 @@ This is the authoritative prioritized backlog. Confidence labels describe the ev
   rather than 0, so they never read row 0, which holds the shot and effect records
   rather than maze. A shot bouncing in the top corridor leaves such a wall the other way.
 - **A potion scan that destroys the chain's last record never ends:** with nothing left
-  in the depth chain, the scan's wrap reads slot 0 for ever (0x416F6). Play cannot reach
+  in the depth chain, the scan's wrap reads slot 0 for ever (0x416F4). Play cannot reach
   it, because a hero's own record is always in the chain while it drinks.
 - **Power-on leaves two timers at 0, so the first pass reloads them:**
   `eeprom_write_timer` (0x43204) and `sound_idle_timer` (0x42D96). This is ordinary
@@ -101,8 +101,9 @@ This is the authoritative prioritized backlog. Confidence labels describe the ev
   unreachable padding, not phase-separated lifetime aliasing.
 - **Operator fields resolved:** MAME's Game Options screen plus the tagged
   descriptor stream verify bits 8–9 as Coins to Start, bit 12 as Restore
-  Factory Default Settings, and bit 15 as Reset High Score Tables. Normal game
-  code still does not read those fields. The same screen confirms bits 5–7 are
+  Factory Default Settings, and bit 15 as Reset High Score Tables. The game does
+  read them: bits 8–9 for the `ADD n COIN(S)` line (0x456BA), and the two resets
+  at boot (0x432D8, 0x49BEE). The same screen confirms bits 5–7 are
   Atari's operator-facing “Game Difficulty” setting; disassembly shows its
   principal gameplay effect is generator spawn probability.
 - **Control labels observed:** the switch test prints the game-supplied labels
@@ -118,7 +119,8 @@ This is the authoritative prioritized backlog. Confidence labels describe the ev
   effects, scoring, exits, and transporter animation). The values 0,2,…,0xE
   formerly called MOB “perspective nibbles” are instead verified direction-
   derived byte offsets into picture-word tables. No thief appeared in the
-  bounded level-1 attract corpus, so the disputed thief-mode names remain open.
+  bounded level-1 attract corpus, so this trace did not settle the thief-mode names. The
+  disassembly has since (`05_data_reference.md` §3.18).
 - **Retained-module non-entry strengthened:** an exact-PC MAME campaign trapped
   every even address in OS range 0x8000–0x9A0E and recorded zero entries during
   600 emulated seconds of cold boot/attract/demo, service-at-reset and post-boot
@@ -133,7 +135,8 @@ cross-checked against the book chapters. Every entry below was confirmed by
 disassembly of `row76.bin`/`row9.bin` plus byte-level address scans, and the
 affected prose in `01_hardware.md`, `03_game_rom_structure.md`,
 `04_game_subsystems.md`, `INDEX.md`, and `book/` has been corrected. The
-detailed per-claim record lives in the repository-root `SOL_FIXED.md`.
+detailed per-claim record was kept in `SOL_FIXED.md`, since removed from the
+repository.
 
 - **Contradicted and corrected:** `frame_overflow` (0x904916) was described in
   the book as a per-frame *monster processing* allowance. `monsters_everything`
@@ -152,7 +155,7 @@ detailed per-claim record lives in the repository-root `SOL_FIXED.md`.
 - **Contradicted and corrected:** the table at 0x5813C, historically named
   `health_drain_table`, is the **forcefield contact-damage** table. A scan of
   the whole 128 KB image for the 32-bit literal finds exactly one reference,
-  0x4AA98, inside the forcefield branch of `main_move_players`; the index is
+  0x4AA96, inside the forcefield branch of `main_move_players`; the index is
   `character + 4 × armor-power` (`btst #1` at 0x4AA82), not difficulty.
   Referred to as `forcefield_damage_table` in prose. The time-based drain in
   `main_health_countdown` is a flat `subq.l #1` at 0x4675E gated on
@@ -161,7 +164,7 @@ detailed per-claim record lives in the repository-root `SOL_FIXED.md`.
 - **Contradicted and corrected:** the debounced press edge `main_start_game`
   matches at 0x48402–0x48416 reads `debounce_shift_magic` (0x905F58), which
   `input_debounce` fills from raw input **bit 0** — `JOY_MAGIC_BIT`. The same
-  register and `== 0x1C` pattern gate `main_handle_potions` at 0x47020, and
+  register and `== 0x1C` pattern gate `main_handle_potions` at 0x4701E, and
   shooting is gated on bit 1 at 0x4A9DE/0x4ABFA, so the start/join/commit
   press is on the Magic line. The separate free-play attract-navigation test at
   0x4463E masks the raw words with `0x02` and is genuinely FIRE-only; the two
@@ -225,12 +228,12 @@ paths while drafting the corresponding book chapters. All were checked against
   0x905F58), and the expired attract
   timer (0x448CE). (`04_game_subsystems.md` §6.4.)
 - **Contradicted and corrected:** `0x9049EE` was labelled a speech-in-progress
-  counter. The only nonzero store is 0x42DDA in `sound_system_reset` (0xB4
+  counter. The only nonzero store is 0x42DD6 in `sound_system_reset` (0xB4
   frames), and the 0xFF test at 0x42D30 is the post-reset acknowledgement from
   a rebooting sound CPU. It is a sound-board recovery holdoff. A scan of
-  `row76.bin` for the address finds references only at 0x42D14, 0x42DDA,
-  0x4AD7E and 0x4AE36. (`04_game_subsystems.md` §11.3,
-  `05_data_reference.md` §1.9.)
+  `row76.bin` for the address finds references only at 0x42D12, 0x42DD6,
+  0x4AD7C and 0x4AE34. (`04_game_subsystems.md` §11.3,
+  `05_data_reference.md` §1.7.)
 - **Contradicted and corrected:** `main_update_sound` was documented as
   stopping the drain when the sound latch reports busy. At 0x4AE6E the busy
   branch runs the delay at 0x4AE8E and returns to the loop head without
@@ -244,7 +247,7 @@ paths while drafting the corresponding book chapters. All were checked against
 - **Contradicted and corrected:** `character_lowhealth_speech` (0x5797A) was
   described as character-indexed. `player_lowhealth` picks entries 0–2 with
   `getrandom(3)` at 0x48856 and reaches entry 3 only via the multi-power branch
-  at 0x48812–0x48850. (`05_data_reference.md` §4.)
+  at 0x48812–0x48850. (`05_data_reference.md` §5.4.)
 - **Corrected identity:** `0x904006` carries two lifetime views, like 0x904000
   and 0x90400E. The OS VBLANK lane uses it as `pf_vscroll_hi`; the game lane
   uses it as a free-running frame counter (incremented at 0x42A86, consumed by
@@ -263,7 +266,7 @@ paths while drafting the corresponding book chapters. All were checked against
   the LCG stream free-runs from power-on. The attract demo is consequently not
   reproducible between runs; its `maze_load_pickup_config` call also re-rolls
   LFLAG1 bits 2–3 on every build, because the guard at 0x44B30–0x44B46 admits
-  any negative `game_mode`. (`05_data_reference.md` §1.4.)
+  any negative `game_mode`. (`05_data_reference.md` §1.18.)
 
 ## Unresolvable from the supplied artifacts
 
@@ -293,7 +296,7 @@ paths while drafting the corresponding book chapters. All were checked against
   `doc/01_hardware.md` §7, where word index is `column × 64 + row`. The
   correct labels are word 1 (+0x80) = top-right and word 2 (+2) =
   bottom-left. **Confidence: Verified** from three independent sources: the
-  address arithmetic of `write_tile_descriptor` (0x5E542), which builds
+  address arithmetic of `pf_stamp_update_regs` (0x5E542), which builds
   `0x900000 + (column << 8) + (row << 2)` so that +0x80 bytes is one playfield
   column and +2 bytes is one playfield row; MAME's Gauntlet playfield tilemap
   mapper, which returns `(col << 6) + row`; and `python-gex`, whose
@@ -388,7 +391,7 @@ paths while drafting the corresponding book chapters. All were checked against
   The separate 11-row EEPROM batch checks persistent stack allocation,
   VBLANK serialization, the redundant-block syndrome codec and both register
   entries, three recovery clear helpers, both request veneers, busy state,
-  and synchronous/asynchronous reads. Both batches have zero verification
+  synchronous reads and queued writes. Both batches have zero verification
   failures. **Confidence: Verified.**
 
 - **Contradicted and corrected:** `send_sound_command` takes a response byte
@@ -583,7 +586,7 @@ paths while drafting the corresponding book chapters. All were checked against
 - **Verified (mugger research gate):** `thief_timer_set` at 0x4E516–0x4E568 returns without scheduling once thief-mode bits 4 and 5 are both set; otherwise `getrandom(32) < 16` selects the mugger while bit 5 is clear, and a failed roll still yields a mugger when bit 4 is already set. `ram.thief_speed` (0x9048BC) is then 0x180 for the mugger against 0x200 for the ordinary thief, in the same per-frame units as the player speed table, so the mugger is the slower variant. Its contact arm (0x4E232–0x4E280) subtracts a flat 100 from `player_health` with a zero clamp, records object type 0x32 as the carried item, and raises `DLGFLAG_KILLMUGGER`.
 - **Contradicted and corrected:** §3.3's "type 0x10 / 0x1C / 0x24" special cases were never object types. `monster_loop_core` masks the `mob_link` high byte with 0xFC to obtain `object_type × 4`, then subtracts 0x48 (`18 × 4`), so `D6` carries `(object_type − 18) × 4`, a four-byte-stride offset into the ten-record monster-index tables at 0x40DB2/0x40DDA/0x40E1E and into the per-family stack configuration at `0xA(A7,D6.w)`. The same scale drives the loop's bounds tests (`cmpi.w 0x6C` = type 45, `cmpi.w 0x24` = type 27, the creature/generator split). Correspondence: 0x0C Lobber (21), 0x10 Sorcerer (22), 0x1C Acid (25), 0x20 Super Sorcerer (26), 0x24 IT (27). §3.2 already used real type numbers, which is where the two sections disagreed.
 - **Contradicted and corrected:** the sorcerer special case does not "skip physical movement; only animate and shoot from distance". At 0x411E2 it branches directly to the shared movement/collision body at 0x4126A, bypassing the frame gate, the attack-animation advance, and `monster_find_and_shoot`; the shooting path is what it skips. Its apparent immobility comes from a NULL `monster_anim_moving_ptrs` entry, so it reuses idle pictures while relocating.
-- **Contradicted and corrected:** acid's 0x1E is a rate mask, not a "fixed direction advance value". It is ANDed with the frame byte at 0x413FA, so an acid puddle acts only when `frame & 0x1E` is zero, once every 32 frames, and the literal substitutes for its own `monster_oddangle_table` +1 byte (0x02). IT takes its mask from that +1 byte through the same gate.
+- **Contradicted and corrected:** acid's 0x1E is a rate mask, not a "fixed direction advance value". It is ANDed with the frame byte at 0x413FA, so an acid puddle acts only when `frame & 0x1E` is zero, once every 16 frames in normal play (the frame word there is twice the counter; corrected in the 2026-12-03 pass above), and the literal substitutes for its own `monster_oddangle_table` +1 byte (0x02). IT takes its mask from that +1 byte through the same gate.
 - **Verified:** a fourth attack-state special case was missing from §3.3. At 0x41208–0x4121E the lobber (offset 0x0C) selects `anim_tiles_lobber_throw` where every other family selects `anim_tiles_monster_special_attack`.
 - **Verified:** `monster_oddangle_table` (0x40E1E) is ten four-byte records whose bytes have distinct roles: +0 an attack-transition selector tested for zero and sign (0x4143C), +1 a frame rate mask (0x413FA/0x41460), +2 an animation-counter addend whose bit 0 also gates entry into the attack state with picture 0x1709 (0x41424, 0x4146E–0x4148A), and +3 the moving-state animation-counter addend (0x411C0). The former "per-type direction adjustment" summary covered only part of that.
 - **Verified:** the bit-4 monster state is an attack-animation state rather than a distinct pursuit mode. It advances the counter by 0x2000 per step and calls `monster_find_and_shoot` on carry; the idle state reaches the same routine after the `((slot | 2) ^ frame) & 0x1E` turn stagger, and both fall through to the movement body that writes the H/V words and calls `move_mob_slot` or `monster_playerhit` (0x41336–0x413C2).

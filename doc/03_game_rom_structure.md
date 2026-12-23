@@ -220,7 +220,7 @@ SKIP_GAMEPLAY (0x42b14):
 
 ### 2.2 VBLANK Synchronization
 
-The game's VBLANK handler implementation is at **`0x4017E`**, reached via the jump table entry at `0x40006`. The VBLANK semaphore is at `0x904002` (word). The OS VBLANK handler sets it each field. The main loop spins on it, clears it after processing, and detects frame drops via `0x904916` (set to 8 if a second VBLANK occurred before processing finished). The detection is incomplete: several whole-maze routines clear the semaphore while they scan, so a field that arrives inside one of them is not counted (see `05_data_reference.md`, 0x904002).
+The game's VBLANK handler implementation is at **`0x4017E`**, reached via the jump table entry at `0x40006`. The VBLANK semaphore is at `0x904002` (word). That handler increments it each field (0x401AC). The main loop spins on it, clears it after processing, and detects frame drops via `0x904916` (set to 8 if a second VBLANK occurred before processing finished). The detection is incomplete: several whole-maze routines clear the semaphore while they scan, so a field that arrives inside one of them is not counted (see `05_data_reference.md`, 0x904002).
 
 The synchronous Python host normally substitutes one `Clock.tick(60)` wait at
 this boundary. Its host-only `--uncapped` mode omits that wait but does not alter
@@ -287,26 +287,26 @@ mode/player gates represented below.
 | `input_debounce` | YES | YES | YES | YES | YES |
 | `coincheck` | YES | YES | YES | YES | YES |
 | `main_cycle_tport_and_ffield` | YES | YES | YES | YES | **NO** |
-| `main_handle_potions` | YES | YES | YES | YES | **NO** |
+| `main_handle_potions` | YES | reads the demo stream | DEMO INPUT | no players | **NO** |
 | `main_open_doors` | YES | YES | YES | YES | **NO** |
 | `main_handle_shots` | YES | YES | YES | YES | **NO** |
 | `main_move_players` | YES | YES | DEMO INPUT | **SKIPS** | **NO** |
-| `main_scroll_playfield` | YES | YES | YES | YES | **NO** |
+| `main_scroll_playfield` | if players | **SKIPS** | if players | **SKIPS** | **NO** |
 | `main_move_monsters` | YES | YES | if players | **SKIPS** | **NO** |
 | `main_handle_dragon` | YES | YES | YES | YES | **NO** |
 | `main_thief_anim` | YES | YES | YES | YES | **NO** |
 | `main_start_thief` | YES | YES | YES | YES | **NO** |
 | `main_health_countdown` | YES (1/64) | YES (1/64) | YES (1/64) | n/a | **NO** |
-| `main_treasure_timer` | YES | YES | YES | YES | **NO** |
+| `main_treasure_timer` | treasure and secret rooms | **SKIPS** | **SKIPS** | **SKIPS** | **NO** |
 | `main_handle_death` | YES | YES | YES | YES | **NO** |
 | `main_exit_move` | YES | YES | YES | YES | **NO** |
 | `main_walls_cyclic_move` | YES | YES | YES | YES | **NO** |
-| `main_walls_random_move` | YES | YES | YES | YES | **NO** |
+| `main_walls_random_move` | YES | **SKIPS** | YES | **SKIPS** | **NO** |
 | `main_msgbox_countdown` | YES | YES | YES | YES | YES |
 | `character_select_input_update` | YES | YES | YES | YES | YES |
 | `main_start_game` | YES | YES | YES | YES | YES |
 | `main_score_update` | YES | YES | YES | YES | YES |
-| `main_score_display` | YES | YES | YES | YES | YES |
+| `main_score_display` | YES | YES | YES | **SKIPS** Title and Scores | YES |
 | `main_attract` | YES | YES | YES | YES | YES |
 | `eeprom_timer` | YES | YES | YES | YES | YES |
 | `sound_response` | YES | YES | YES | YES | YES |

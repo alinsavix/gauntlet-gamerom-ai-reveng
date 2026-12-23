@@ -359,8 +359,7 @@ with another evening's play.
 - Queue/worker direction was checked directly at `0x4858–0x4888` and
   `0x4398–0x4448`: the nonzero mode of the service named
   `eeprom_read_block` queues a source buffer for encoding/writing; mode
-  zero decodes a read. The reference's “asynchronous read” wording does
-  not describe the nonzero-mode consumer. Game save comparisons and
+  zero decodes a read. Game save comparisons and
   submission: `0x43192–0x43278`; countdown storage:
   [data reference](../doc/05_data_reference.md), `eeprom_write_timer`.
   Boot repair draining: `0x47E4–0x4800`; watchdog exit waits for idle:

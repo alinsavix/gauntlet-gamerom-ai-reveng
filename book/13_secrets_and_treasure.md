@@ -450,7 +450,7 @@ what made the six symbols an achievement for the player.
   Challenge setup and reward are at `0x44DD6`, `0x43C20`, `0x4D1A4`,
   and `0x4D720`. Hint names are not substitutes for these predicates.
 - The seventeen conditions: every place the program reads the live task
-  byte (`0x904065`), and the exit test at `0x52B60–0x52C4E` run on every
+  byte (`0x904065`), and the exit test at `0x52B60–0x52C46` run on every
   progress value in the original code; the addresses are listed one by
   one in the [data reference](../doc/05_data_reference.md), §3.17. The
   fourteen trials: qualifiers at `0x573D4`, base times at `0x57360`,

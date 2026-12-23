@@ -494,7 +494,7 @@ interaction—and the game can revise each agreement separately.
 - A first-shot wall's branch is `0x5305C–0x53098`: it clears the four MOB
   words and returns, with no playfield write. Lockstep flight
   `game_run.py --pilot 1 --shoot --seed 701` found it.
-- Forcefield contact (`0x4AA42–0x4AB06`) and its eight longwords at
+- Forcefield contact (`0x4AA42–0x4AB02`) and its eight longwords at
   `0x5813C`: color gate, acid gate, character/armor indexing, and costs.
   Movable-wall counting is at `0x4B448–0x4B496`; secret-wall selection
   at `0x4B560–0x4B5FC`; `wall_crumble` starts at `0x5303A`.
@@ -504,7 +504,7 @@ interaction—and the game can revise each agreement separately.
   and the persistent per-level fields.
 - Exact timer ownership follows `0x4A8B4` and `0x4ACD4–0x4AD3C`,
   `open_timed_doors` (`0x47FAC`), level rearming (`0x4836A`), and
-  first-player placement (`0x48A88–0x48AA0`). The escape threshold is
+  first-player placement (`0x48A88–0x48A9C`). The escape threshold is
   the ROM's `0x5208`; `maze_convert_walls_to_exits`
   (`0x5E80C`) supplies its eligibility rules.
 

@@ -1424,7 +1424,7 @@ previously called `complete`; do not count that subset twice.
 | `os:0x41FA` | `process_sound` | implementation | Advance sound-status polling, coin-status delivery, EEPROM processing, and command-3 response polling |
 | `os:0x427A` | `sound_receive_irq_body` | implementation | Receive one sound byte into the active direct destination or the 15-byte ring |
 | `os:0x42F8` | `reset_sound_cpu` | implementation | Assert sound reset, emit a startup command, clear queue/direct-response state, and release reset |
-| `os:0x432E` | `eeprom_process` | implementation | Advance the VBLANK counter and process at most one verification/write step or one queued asynchronous read |
+| `os:0x432E` | `eeprom_process` | implementation | Advance the VBLANK counter and process at most one verification/write step or one queued write |
 | `os:0x4674` | `eeprom_decode_block` | implementation | Select a ten-byte destination from A2/D3 and decode one thirty-byte redundant EEPROM block with syndrome correction |
 | `os:0x467C` | `eeprom_decode_block_to` | implementation | Decode one thirty-byte redundant EEPROM block into an explicitly supplied ten-byte destination |
 | `os:0x4770` | `eeprom_clear_statistics` | implementation | Clear the 200-byte high-score/statistics area and queue EEPROM regions 4-11 |
@@ -1432,8 +1432,8 @@ previously called `complete`; do not count that subset twice.
 | `os:0x47A8` | `eeprom_request_write` | implementation | Queue one logical EEPROM region by setting its request-bitmap bit |
 | `os:0x47AC` | `eeprom_request_write_register` | implementation | Queue one logical EEPROM region already selected in D0 |
 | `os:0x47B8` | `eeprom_clear_difficulty_rows` | implementation | Clear all allocated difficulty histogram rows and queue their logical EEPROM regions |
-| `os:0x4802` | `eeprom_check_busy` | implementation | Test the write bitmap, asynchronous-read ring, and active byte-write pointer |
-| `os:0x4822` | `eeprom_read_block` | implementation | Read and verify a logical EEPROM block synchronously or enqueue an asynchronous read |
+| `os:0x4802` | `eeprom_check_busy` | implementation | Test the request bitmap, write ring, and active byte-write pointer |
+| `os:0x4822` | `eeprom_read_block` | implementation | Read and verify a logical EEPROM block synchronously, or queue one to be written |
 | `os:0x4896` | `wait_vblank_counter_ticks` | implementation | Wait for a requested number of changes to the EEPROM/VBLANK long counter |
 | `os:0x48B8` | `display_text_set_cursor` | implementation | Draw one string at explicit coordinates and update the operator-UI cursor to its end |
 | `os:0x4912` | `display_text_at_cursor` | implementation | Draw one string at the saved operator-UI cursor and advance that cursor |

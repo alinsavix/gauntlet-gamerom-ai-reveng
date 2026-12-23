@@ -89,6 +89,32 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-320 · Every document read beside the ROM
+
+S-316 did this for the comments. This did it for `book/` and `doc/`: scripts first, for what a program can check, then a
+reading of all of it, checking doubtful statements against the disassembly or gauntpy. Not every sentence was
+re-derived: the OS ROM chapter in particular was spot-checked. No game code changed; what was wrong was the writing.
+
+* **63 cited addresses were inside an instruction**, mostly the address of its operand. Each now names the instruction.
+* **The OS's "asynchronous EEPROM read" is a queued write.** OS call 0x24E reads only in mode 0; any other mode queues
+  the caller's ten bytes to be written (0x4858, 0x4398). It is how the game saves its settings. The book had it right.
+* **The door routines were described as wall routines** (doc/04 §13): 0x5F77A, 0x5F7F0, 0x5F876 and their three tables.
+* **Friendly fire** (chapters 2 and 3): stun is tested first and costs no health; then a hurt level takes 2 whatever the
+  shot; then a super shot takes 10 on any other level. Only invulnerability protects.
+* **Killing the dragon fails *Don't Get Hit*** for the killer, where doc/04 §8.3 said it completes it.
+* **Names marked Unknown that the ROM does test**: the four dragon state bits (through A3), the thief's three odd mode
+  bits, the legend screen's mode, and three settings bits the game itself reads.
+* **What runs when** (doc/03 §2.4): scrolling, the treasure timer, the random walls and the score display skip modes the
+  table said they run in.
+* Also: the title's motion records, the join and thief sounds' tables, the contact timers' start value (-16), the cyclic
+  walls' 121 calls, the portrait frames' addresses, what `start_attract_to_game` sets up, S-319's "to either side of
+  down", and references to two files no longer in the repository.
+* **The demo tolerates its starting values.** 3,000 demos in gauntpy, each from a random seed, transporter position and
+  forcefield step, all took the Elf to the exit, between iterations 6,910 and 7,066 (doc/04 §6.3).
+
+`tests/test_documents.py` keeps the part a program can check: cited ROM addresses are whole instructions, cited sections
+exist, a table row's size is the length of its range, and the OS jump table is the ROM's.
+
 ### S-319 · What a dead hero leaves behind, and what a bag is worth
 
 S-318's leftover throw raised the question of what else survives a death. It was searched for, not guessed at: 62
@@ -98,7 +124,7 @@ confirmed on the ROM. gauntpy already did all of it; none of it was documented.
 
 * **Poison dizziness** (0x905F48) waits for the next hero in the position, through a game over too. Played on the ROM and
   gauntpy together: poisoned, dead with 1,190 frames left, back with 1,190.
-* **A blow in progress** (0x9049AC) is finished by the next hero if it points within two steps of down. In position 1 or
+* **A blow in progress** (0x9049AC) is finished by the next hero if it points down or to either side of down. In position 1 or
   3 it spoils one demo as a throw does. Played from a real fight through two demos on the ROM, and
   `demo_compare.py --poke fight` matched MAME 0.289 for all 7,200 frames.
 * **A bag's value** (0x904B56) is one word for the whole level. Killing a thief who carries a potion, a key or a power

@@ -175,10 +175,10 @@ player-removal path, after `level_players_active` (0x904928) is decremented
 at 0x469DA. Both updates require the counter to have reached zero — that
 is, **the last player has died and the game is over**:
 
-- 0x469E8–0x469FE: if `mazenum_current` >= 104 (a treasure room), restore
+- 0x469E8–0x469F6: if `mazenum_current` >= 104 (a treasure room), restore
   `mazenum_current` from `maze_next` (0x904B54), so the recorded position is
   a rotation maze rather than a treasure room.
-- 0x46A00–0x46A16: if `levelnum_current` >= 6, `resume` (0x904010) =
+- 0x46A00–0x46A0E: if `levelnum_current` >= 6, `resume` (0x904010) =
   `mazenum_current`.
 
 This is the only gameplay write to the resume word. The next session

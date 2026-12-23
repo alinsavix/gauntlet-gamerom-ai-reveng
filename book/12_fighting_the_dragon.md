@@ -390,7 +390,7 @@ decide what happens during it.
 - The full programs and upward-facing offsets above were read from the
   game ROM: programs `0x5D578–0x5D5C7`, head horizontal/vertical tables
   `0x5D438/0x5D478`. Phase stepping, cooldown clearing, and held-phase
-  firing follow `0x545AA–0x5473C`; free-channel scanning is `0x540E8`.
+  firing follow `0x545AA–0x5473A`; free-channel scanning is `0x540E8`.
 - Exact alignment comparisons are at `0x53E0E–0x53E38`; the close-range
   caller gates are `0x546F8–0x5473A`, and the leading-wall rejection is
   `0x53FE0–0x5400C`. These are specific local probes, not a claim of

@@ -224,9 +224,10 @@ along a wall shows its standing picture, and the Elf shoving the Warrior
 walks in place. Poison adds another separation: while dizziness
 is active, held Up cycles through Up+Right, Up, Up+Left, and Up, without
 changing the Fire and Magic bits. Dying does not end it: the next hero
-to join in that position is dizzy for whatever time was left. A stun instead suppresses ordinary
-movement while its timer runs. Those are different reasons for the
-controls not producing the straight walk a person expected.
+to join in that position is dizzy for whatever time was left. A stun
+instead suppresses ordinary movement while its timer runs. Those are
+different reasons for the controls not producing the straight walk a
+person expected.
 
 ## The camera has a vote, but not a joystick
 
@@ -394,13 +395,15 @@ That makes the same doorway useful for an entirely different purpose.
 Earlier it restricted enemy access. Now it restricts a friend's escape
 from the approaching Elf.
 
-Some levels add player-shot stun, damage, or both. A qualifying shot on a
-stun-enabled level adds forty frames of stun, capped at ninety. The damage
-rule costs two health for an ordinary player shot, ten for a supershot;
-it does not simply reuse the Warrior's ordinary monster-damage number.
-The victim's acid/invulnerability state can suppress these effects.
-The level flags determine whether the interactions are enabled in the
-first place.
+Shots between heroes have their own rules, and the level chooses among
+them. On a level with player-shot stun, a hit adds forty frames of stun,
+capped at ninety, and takes no health. On a level with player-shot damage,
+a hit costs two health. If a level has both, only the stun happens. In
+either case a supershot does no more than an ordinary shot. On every other
+level an ordinary shot does a friend no harm, but a supershot costs ten
+health. None of these numbers comes from the Warrior's ordinary
+monster-damage table. Invulnerability protects a hero from all of them,
+and the rules apply just as well to a hero's own reflected shot.
 
 Stun does not necessarily leave the Wizard helpless. The carried-potion
 handler has no movement-stun gate. A stunned hero who still has a potion

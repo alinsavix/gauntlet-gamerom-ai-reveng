@@ -116,7 +116,7 @@ by character first:
    shot is live, consumed or removed this frame skips the gate; `main_move_players` increments it and calls
    `player_create_shot` when the prior counter equals that player's
    `fighting_anim_end` word (the shipped values are all 3). The branch then
-   ends the throw (0x4ABF4-0x4AC0C): it clears `player_shooting` once the
+   ends the throw (0x4ABF4-0x4AC0A): it clears `player_shooting` once the
    prior counter exceeds 15, or exceeds 8 with Fire released. Because the
    walking branch has priority, a hero that walks away mid-throw keeps the
    flag until a later non-walking frame clears it. `main_handle_shots` runs
@@ -1011,7 +1011,7 @@ helper reads the pushing hero's doubled index out of the caller's saved `D5` on
 the stack, for the poof and for the secret trick of pushing a wall into an exit.
 The `D0.w` result is consumed through Z: zero means the wall moved or
 dissolved, and otherwise `D1.w` holds the cell that stopped it. The four ray marchers receive current
-offset, clearance, coordinates, and arrays in `D2-D5/A2-A4`; they return a
+offset, clearance, coordinates, and arrays in `D2-D5/A2-A4`; they return
 the blocking cell's doubled offset in `D1.w`, or `-1` with N set when the way is clear, and set
 bit 31 of `D2` when it is clear. The top and bottom edges of the maze block as offset 0.
 
@@ -1137,7 +1137,7 @@ Neither touches these, nor does anything between games, so the next hero in the 
 |-----|-------------------------------|
 | `dizzy_timer` 0x905F48 | Up to 1,200 frames of poison dizziness left. It runs only while a hero is in that position (0x4A892), so it waits, through a game over too. A demo hero uses it up without being steered by it (0x4A8A2). |
 | `player_shooting` 0x9049B4 | A throw in progress is finished: one shot nobody asked for (§6.3). |
-| `player_fighting_dir` 0x9049AC | A blow in progress is finished if its direction is within two steps of down, the way every hero starts facing (0x4A9A4-0x4A9BC); until it ends, up to fifteen frames, the hero cannot walk. Any other direction is dropped at once. |
+| `player_fighting_dir` 0x9049AC | A blow in progress is finished if it points down or to either side of down (down-right, down-left), since every hero starts facing down (0x4A9A4-0x4A9BC); until it ends, up to fifteen frames, the hero cannot walk. Any other direction is dropped at once. |
 | `player_anim_counter` 0x9049BC | Where that throw or blow had got to; otherwise only the step the walk begins on. |
 | `hurt_speech_timer` 0x904AFA | The first few hurts pass without a cry. |
 | `hurt_cooldown` 0x905F30 | The last frames of the red flash. |
@@ -1241,7 +1241,7 @@ Large dispatch by tile type (from `mob_link >> 10`). Handles:
   takes the award at 0x51A16: the collector's multiplier rises by 2 when more
   than one hero is on the level, is capped at twice that count, every other
   living hero above 1 loses one, sound 0x26 plays, 100 points are awarded with
-  the multiplier, the collector's health-redraw bit is set (0x51ACE) and the
+  the multiplier, the collector's health-redraw bit is set (0x51ACC) and the
   escape timer is cleared (0x51882)
 - Treasure bag (type 0x30, 0x51998): popup `special_bonus_score / 1000 + 1`,
   then the same award at 0x51A16 with `special_bonus_score`. It is not counted
@@ -1396,7 +1396,7 @@ to the potion scan instead of running the ordinary monster update pass. It scans
 only the cull rectangle, so surviving targets do not also move or attack on the
 potion frame. It walks the depth chain in the ordinary pass's order: from the
 band head `main_move_monsters` pushed (0x41532; zero means the chain head), wrapping
-to the chain head at the end (0x416F6), and stopping short of the far-band marker
+to the chain head at the end (0x416F4), and stopping short of the far-band marker
 0x904A60 (0x41702), which it does not scan. Each entry's link is read before the
 entry is processed (0x41542), so a kill cannot cut the walk short. When the scan
 destroys the marker itself, which it can only do when it starts there,
@@ -1467,7 +1467,7 @@ Called when transitioning to a new level:
 3. At level 6, sets the treasure-room interval (`0x904B80`) to `getrandom(3)+3`
 4. Calls `slapstic_cmd_bitwise` to switch ROM banks
 5. Calls `maze_setupnew` with `ram.cur_maze_ptr`
-6. Sets up secret room state from maze byte 0 (0x43916-0x4395C). The attract screens load their
+6. Sets up secret room state from maze byte 0 (0x43916-0x43958). The attract screens load their
    mazes through this routine too, the demo (0x44A06), the high scores (0x4A146) and the legend
    (0x4CD60), so a trick left from the last game is cleared there and the attract maze's own
    byte taken (seed 11752 of `game_run.py --pilot 2 --stall --powers --coins 2`)
@@ -1539,7 +1539,7 @@ Besides decoder tokens, `maze_setupnew` uses this counted form to create the
   with the vertical mirror, where a dragon's anchor moves a row down onto a cell a later wall token fills
   (gauntpy S-310, by running both under Unicorn).
 - **Dragon (type 0x3C):** Special multi-slot handling — occupies 2×2 maze
-  cells. After ordinary mirroring, 0x46104–0x46148 moves a horizontally mirrored
+  cells. After ordinary mirroring, 0x46104–0x46144 moves a horizontally mirrored
   anchor one column left and a vertically mirrored anchor one row down, keeping
   the same 2×2 footprint. Calls dragon setup at 0x5496E. **Suppressed** (written
   as empty) when `game_mode` == 0 and `levelnum_current` < 12 (and level ≠
@@ -1573,7 +1573,7 @@ complete direct level-dependent behavior is:
 | Level condition | ROM owner | Effect |
 |---|---|---|
 | level 1 | 0x40F82, 0x44C7E, 0x46B58 | Generator probability is not capped by `2*level`; no continue prompt; all-dead attract dwell is 600 rather than 1501 frames |
-| level ≥3 | 0x43F96–0x441E0 | Two random draws may add either the special potion or poisoned food |
+| level ≥3 | 0x43F96–0x441DC | Two random draws may add either the special potion or poisoned food |
 | level 6 | 0x438E4, 0x44DCA | Seeds the treasure-room interval; secret/treasure substitution still waits for a later transition |
 | level ≥6 | 0x43F68, 0x4E432 | Enables the three-level hidden-potion cadence and thief scheduling; the thief probability is still zero on levels 6-7 |
 | level >6 | 0x43AF0, 0x44DCA | Converts one authored food to adaptive food below maze 115 and allows secret/treasure substitution |
@@ -1622,10 +1622,10 @@ selected later. This pointer ownership is part of the RNG contract.
 
 The common tail restores escaped mugger/thief loot and, from level 3 onward,
 uses two bounded draws to optionally place either type 0x33 with picture 0x20FC
-or type 0x31 with picture 0x25ED. Treasure and secret mazes at 0x73+ skip the
-routine entirely.
+or type 0x31 with picture 0x25ED. The two secret mazes skip the routine entirely (0x43F80,
+`mazenum_current` 0x73 and up); treasure rooms run it.
 
-### 5.6 Slapstic Bank Switching (`slapstic_cmd_bitwise`, 0x43826)
+### 5.7 Slapstic Bank Switching (`slapstic_cmd_bitwise`, 0x43826)
 
 Issues the bank-switch command sequence to the Slapstic chip. Reads current bank from `0x904B8C`, uses ROM tables at 0x57046 and 0x5704E to compute access addresses, performs the required read-write sequence to latch the bank.
 
@@ -1755,8 +1755,9 @@ cycle 4/1/2 and forcefield 5/6; from there `attract_demo_init` and its maze
 setup make exactly 1022 RNG draws, leaving 0x30C4. The forcefield timer matters
 because `main_cycle_tport_and_ffield` draws `getrandom(8)` whenever it expires,
 interleaving with the random walls' draws. Different carried values give a
-different run; the capture is one execution, and how far the recorded route
-tolerates other values has not been measured.
+different run, but not a different ending: 3,000 demos in gauntpy, each from a random seed,
+transporter position and forcefield step, all took the Elf to the exit, between iterations 6,910
+and 7,066. What does spoil the recording is a throw or a blow the last game left unfinished:
 
 **A throw left over from the last game spoils the demo. Confidence: Verified** by
 playing it on the ROM under Unicorn beside gauntpy, and on MAME 0.289 for the Elf's
@@ -1850,7 +1851,7 @@ pattern `main_start_game` matches is `(debounce_A[player] & 0x1F) == 0x1C` at
 `input_debounce` filling that register from raw input **bit 0**, which
 `05_data_reference.md` §3.11 names `JOY_MAGIC_BIT`. Two independent readings
 confirm the assignment: `main_handle_potions` — the Magic/potion handler —
-tests the same register with the same mask at 0x47020 and, in demo mode,
+tests the same register with the same mask at 0x4701E and, in demo mode,
 `btst #0` of the demo record byte (§6.2 labels bit 0 MAGIC); while shooting is
 gated on bit 1 at 0x4A9DE and 0x4ABFA. The start/join/character-commit press
 therefore sits on the Magic line. `0x1C` is three frames released followed by
@@ -2081,7 +2082,7 @@ the `lea` at 0x4AA96, so this is the table's sole consumer; the former
 `health_drain_table` name and its "per tick, indexed by difficulty" gloss were
 **Contradicted** — the time-based drain is the flat `subq.l #1` in §4.3.
 Contact also arms the looping hurt/silencer sound timers in §21.
-The branch then writes 0x12 to `hurt_cooldown[player]` at 0x4AAFC-0x4AB06.
+The branch then writes 0x12 to `hurt_cooldown[player]` at 0x4AAFC-0x4AB02.
 On the following VBLANK, 0x401DE-0x40304 subtracts six and copies the
 player-position/character-specific hurt colors into that hero's live MOB
 palette. Continued contact reloads 0x12 after every VBLANK; after the hero
@@ -2216,7 +2217,7 @@ Head rendering per phase boundary writes `mob_picture[dragon_seg_mob_ids[0]]` fr
 
 **Sustained fire:** while locked-in (state bit 3), a fire byte at a phase boundary holds the counter until the fire cooldown expires (continuous flame), otherwise the counter advances mod 128.
 
-**Death.** The ninth hit (0x54232-0x5444A) starts the poof on the head, removes all four segment records, and drops a score bag and a hidden potion (`getrandom(6)` picks its picture) at offsets from the head chosen by facing. It then clears only `dragon_seg_mob_ids[0]` (0x5440A); the other three ids, the head words and `dragon_state` keep their values, which nothing reads once the first id is zero. It also sets `secret_need_hint` and a 2000-point special bonus, and completes the *Don't Get Hit* objective for the shooter unless already failed.
+**Death.** The ninth hit (0x54232-0x5444A) starts the poof on the head, removes all four segment records, and drops a score bag and a hidden potion (`getrandom(6)` picks its picture) at offsets from the head chosen by facing. It then clears only `dragon_seg_mob_ids[0]` (0x5440A); the other three ids, the head words and `dragon_state` keep their values, which nothing reads once the first id is zero. It also sets `secret_need_hint` and a 2000-point special bonus, and writes 2 to the shooter's *Don't Get Hit* byte unless it is 1 (0x54420–0x54444); either value fails that trick at the exit (§10.6).
 
 **Damage rules** (`dragon_shot_hit`, 0x54112, called from `resolve_shot_hit`): hits only count when the fire bit is active (mouth open) and the dragon is not sleeping/turning; each hit plays sound 0x3A, increments `dragon_hits` (0x904880) — the 9th kills the dragon — and switches to a new random path (getrandom(5)), fast-forwarded to the first byte matching the current pose so the animation stays continuous. Before the impact tail, 0x541E8–0x5422A rewrites the primary segment's hpos palette nibble as `5 + (11-hits)/3`: hits 1–2 use palette 8, hits 3–5 palette 7, and hits 6–8 palette 6, visibly darkening the dragon in three bands. Every shot that reaches the routine bursts: a miss, or a hit on a waking, turning or closed head, spawns the shot's impact sparkle through `shot_impact_spawn` (0x54162–0x5416E), and a hit that does not kill branches back to that spawn at 0x5422E.
 
@@ -2269,8 +2270,9 @@ States (in `ram.thief_mode`, `0x904BA0`):
 | THIEF_DEAD (0) | Not deployed |
 | THIEF_PURSUE (1) | Approaching target player |
 | THIEF_ESCAPE (2) | Fleeing after stealing |
-| THIEF_DODGE (8) | Dodging obstacles |
-| THIEF_ENTER_OK (16) | Entering the level |
+| THIEF_DODGE (8) | Dodging a hero's shot |
+| THIEF_ENTER_OK (16) | The thief has stolen on this level, so only a mugger may come |
+| THIEF_ENTER_OK_MUGGER (32) | The mugger has stolen on this level, so only a thief may come |
 | THIEF_IS_MUGGER (128) | Mugger variant |
 
 When overlapping target player: steals an item or health (calls `thief_steal_from_player`, 0x4E1FE).
@@ -2325,8 +2327,8 @@ Otherwise, with bit 5 clear, `getrandom(32) < 16` makes the next visitor a
 mugger; if that roll fails, bit 4 (thief already used) forces a mugger anyway.
 `ram.thief_speed` (0x9048BC) is then loaded with **0x180 for the mugger and
 0x200 for the ordinary thief**, so the mugger is the *slower* of the two. These
-are the same per-frame movement units as the player speed table (Elf 0x100,
-others 0x80).
+are the same per-frame movement units as the player speed table (Elf 0x100;
+the others 0x80, with another 0x80 on some frames).
 
 **Shooting the visitor. Confidence: Verified** at 0x4B784–0x4B80A inside
 `resolve_shot_hit`. A hero's shot kills the ordinary thief. A mugger whose
@@ -2509,7 +2511,7 @@ identity remains in the open cell.
 
 ### 9.3 Thief Timer (`thief_timer_set`, 0x4E4D8)
 
-Calculates next thief appearance based on target player wealth and current level number. Lower wealth → longer delay. Higher levels → shorter delays. Stored at `ram.thief_enter_time` (`0x904B9E`).
+Calculates the delay before the next visitor from the target's score per coin and the level number: a lower score per coin or a lower level makes it longer. The wealth of §9.2 plays no part. Stored at `ram.thief_enter_time` (`0x904B9E`).
 
 **Confidence: Verified** for the delay arithmetic at 0x4E568–0x4E620. Let
 `W = (player_score >> 13) / inserted_coins` and
@@ -2759,8 +2761,8 @@ Secret-room availability is paced by a pair of level counters:
 - The ordinary exit/transporter scan occurs before that secret transformation. Generated challenge exits are live collision/playfield markers but are not entered into the cleared ordinary exit-position table; no moving/choose-one logic applies to them.
 - The same routine's 0x44F7E–0x450F8 display arm writes the complete 600-frame invitation into alpha RAM: `SECRET ROOM`, the winner's color and character, `YOU HAVE PERFORMED` / `A SECRET TRICK`, the small and large countdowns, and the optional qualifier descriptor. This is game-side video state, not renderer-composed text.
 - The winner labels are OS large text, not ordinary alpha strings. At 0x44FB8/0x44FE4 the routine follows pointers to fixed-width ROM records (`" RED  "`, `" BLUE "`, `"YELLOW"`, `"GREEN "` and `"WARRIOR "`, `"VALKYRIE"`, `" WIZARD "`, `"  ELF   "`), then calls API 0x26C at columns 0 and 13 on row 7. Their leading/trailing spaces are positioning data: the large space glyph advances two alpha cells, so stripping the padding or using the small-font writer moves `RED` to the physical left edge. A direct MAME 0.289 call to 0x44DB4 confirms that the arcade intentionally presents the color and class as two widely separated fields; `RED` and `ELF` are not a single adjacent phrase.
-- `secret_need_hint` (0x90486E) is a separate discovery latch, set when a secret wall opens (0x4B6B0) or the dragon drops its hidden reward (0x54414). `level_splash` consumes it at 0x4C04E–0x4C108: it writes `TO ENTER SECRET ROOM:`, then uses the selected upcoming maze header's objective when the availability counter is zero and the level-12 gate for trick 9 passes; otherwise it chooses one of the 17 hint strings randomly. The latch is cleared after the alpha writes.
-- Trick progress/violations are recorded per player in `secret_tricks_flags` (0x904872). Ordinary-maze hooks in `resolve_shot_hit` include trick 5 (shoot food), trick 9 (get hit), and trick 17 (hurt another player); the same array is reused for challenge codes 0x50–0x5D. Tricks 1–4 and 10 are different: their successful movement paths write `secret_player` directly—transport beside Acid/Death (0x50C30), transport into an exit (0x50916), corner transport through a secret wall (0x507B8), or push a movable wall into an exit (0x42846–0x42A1A)—without incrementing the progress bytes. For tricks 1 and 2 the ROM tests the object in the landing cell itself (0x508FA–0x50914) and then, once the hero has landed, whatever live creature the hero overlaps there (`scan_move_path_interactions`, called at 0x50A1E–0x50A66 and testing at 0x50C30–0x50C52; §7.2 gives its narrow reach). Either stores that player in `secret_player`, and no progress byte is consulted. The complete list of conditions is `05_data_reference.md` §3.17.
+- `secret_need_hint` (0x90486E) is a separate discovery latch, set when a secret wall opens (0x4B6AC) or the dragon drops its hidden reward (0x54410). `level_splash` consumes it at 0x4C04E–0x4C108: it writes `TO ENTER SECRET ROOM:`, then uses the selected upcoming maze header's objective when the availability counter is zero and the level-12 gate for trick 9 passes; otherwise it chooses one of the 17 hint strings randomly. The latch is cleared after the alpha writes.
+- Trick progress/violations are recorded per player in `secret_tricks_flags` (0x904872). Ordinary-maze hooks in `resolve_shot_hit` include trick 5 (shoot food), trick 9 (get hit), and trick 17 (hurt another player); the same array is reused for challenge codes 0x50–0x5D. Tricks 1–4 and 10 are different: their successful movement paths write `secret_player` directly—transport beside Acid/Death (0x50C30), transport into an exit (0x50916), corner transport through a secret wall (0x507B8), or push a movable wall into an exit (0x42846–0x42A1A)—without incrementing the progress bytes. For tricks 1 and 2 the ROM tests the object in the landing cell itself (0x508FA–0x50912) and then, once the hero has landed, whatever live creature the hero overlaps there (`scan_move_path_interactions`, called at 0x50A1E–0x50A66 and testing at 0x50C30–0x50C52; §7.2 gives its narrow reach). Either stores that player in `secret_player`, and no progress byte is consulted. The complete list of conditions is `05_data_reference.md` §3.17.
 - The seventeen strings at 0x59786 are hints, not unique specifications: tricks 1–4 all say `TRY TRANSPORTABILITY`, 5–6 both say `WATCH WHAT YOU SHOOT`, and 12/14 both say `DON'T BE GREEDY`. Their consumers distinguish them. In particular, trick 1 requires landing on or touching object type 0x19 (Acid), not a Demon; trick 4 is corner transport through a secret wall; tricks 5/6 require two food/secret-wall shots; and tricks 12/13/14 forbid keys-or-potions, food, and treasure respectively.
 - Two English names are looser than their predicates. Trick 9 (hint `DON'T GET HIT`) accepts when `secret_tricks_flags[player] & 3 == 0` at 0x52BF0–0x52BFC. Each hit by dragon fire increments the victim's byte at 0x4B2A2 (only the dragon's tier of `monstshot_damage_tbl` reaches it), and the killing shot writes 2 to the *shooter's* byte at 0x54420–0x54444 unless that byte is exactly 1, which it leaves. A survivor's byte starts the level at 0 (0x48280). So a hero passes by never being hit and not killing the dragon (0), or by being hit exactly four times (4) and not killing it; being hit one to three times fails, and killing the dragon always fails (the byte ends 2, or stays 1), but only for the killer, so another hero can still qualify. A hero who joined during the level starts at 0xFF (0x48EDC) and passes only when hit once (or five times) without killing it. `maze_new_level_setup` cancels trick 9 below level 12 (0x43944–0x43958). Consequently “kill the dragon without getting hit” is not an accurate specification of the shipped code; the book's appendix of bugs tabulates the outcomes. Trick 17 writes 1 as soon as a player shot resolves any player at 0x4B046–0x4B052, before the damage/stun gates and before the later shooter/victim comparison; a harmless hit, including a reflected self-hit, still fails it.
 - `secret_check_winner` 0x4D1A4 gates the secret-room reward independently of finding the exit. Codes 0x50/0x51/0x5D require exact counts of six treasures/potions, 0x52/0x5B require three secret walls, 0x53 requires no remaining monster or generator, 0x56 requires the five-pad bitmask 0x3E, 0x5A requires all nineteen treasure removals, and 0x5C requires at least one IT event. Codes 0x54/0x55/0x57/0x58/0x59 have no extra progress predicate. The payout at 0x4D720 additionally requires the entrant to have reached exit status 2 or 8; only then does it award 5,000 points per coin and call `secret_getname`. The contest code editor opens only when game-settings bit 13 is enabled.
@@ -2810,10 +2812,10 @@ Called every frame. It polls OS 0x178; no response is reported as 0xFFFF.
 
 **Contradicted and corrected: 0x9049EE is a sound-board recovery holdoff, not
 a speech-in-progress counter.** The only site that stores a nonzero value into
-it is 0x42DDA inside `sound_system_reset`, which loads 0xB4 (180 frames). A
+it is 0x42DD6 inside `sound_system_reset`, which loads 0xB4 (180 frames). A
 byte-level scan of `row76.bin` for the 32-bit address finds references only at
-0x42D14 (the `lea` in this routine), 0x42DDA, 0x4AD7E (`sound_play`) and
-0x4AE36 (`main_update_sound`); nothing in the speech path touches it. The
+0x42D12 (the `lea` in this routine), 0x42DD6, 0x4AD7C (`sound_play`) and
+0x4AE34 (`main_update_sound`); nothing in the speech path touches it. The
 0xFF test at 0x42D30 is therefore the post-reset acknowledgement from a sound
 CPU that has finished booting, not a speech-completion signal. The
 `sound_holdoff` name records that recovery role.
@@ -2867,7 +2869,7 @@ descriptions inherit the supplied `generated/soundcmds.csv` labels.
 |----|-------|
 | 0x01 | Silence |
 | 0x02 | "Noisy" (level start ambience) |
-| 0x09–0x0C | Player join sounds (by player index) |
+| 0x09–0x0C | Player join sounds (by character) |
 | 0x0D | Food pickup |
 | 0x0E–0x11 | Level exit sounds |
 | 0x13 | Key pickup |
@@ -2889,7 +2891,7 @@ descriptions inherit the supplied `generated/soundcmds.csv` labels.
 | 0x3B | Gauntlet II Theme Song (secret room theme) |
 | 0x3C | Music fade-out |
 | 0x44 | No potion |
-| 0x62–0x65 | Thief speech (by player index) |
+| 0x62–0x65 | Thief's laugh and taunt, a high-pitched pair and a low-pitched pair (§9.1) |
 | 0xBD–0xCC | Character announcement speech ("RED WARRIOR" through "GREEN ELF") |
 
 **Contradicted and corrected:** 0x29 and 0x2D were previously labelled
@@ -3038,14 +3040,14 @@ and neighbor updates; the explicitly named legacy entry remains **Strong
 inference**.
 
 A logical maze-tile change selects and writes one 2×2 playfield descriptor,
-then revisits adjacent walls so their connectivity-dependent graphics remain
-consistent with the changed center tile.
+then redraws the cells around it whose graphics depend on it: doors, walls,
+and the floors that carry a wall's shadow.
 
 ```mermaid
 flowchart TD
     change["Logical tile change<br/>pf_replace or mob_place_tile"] --> refresh["refresh_tile_visual<br/>(0x5F5A0)"]
-    refresh --> select["Select floor / wall / door / object<br/>descriptor from type, pattern, and state"]
-    select --> write["write_tile_descriptor<br/>(0x5E542)"]
+    refresh --> select["Select floor / wall / exit / transporter /<br/>forcefield hub descriptor"]
+    select --> write["pf_stamp_update_regs<br/>(0x5E542)"]
 
     subgraph block["One 8-byte descriptor → four playfield words"]
         direction LR
@@ -3053,21 +3055,19 @@ flowchart TD
     end
     write --> tl
 
-    refresh --> neighbors["update_neighbor_tiles<br/>(0x5F7F0)"]
-    neighbors --> each["Inspect left / right / up / down"]
-    each --> wall{"Adjacent tile is a wall<br/>requiring reconnection?"}
-    wall -- "No" --> more{"More of the four<br/>neighbors?"}
-    wall -- "Yes" --> mask["update_wall_connection<br/>build 4-bit L/R/U/D mask"]
-    mask --> table["Select straight, corner, or<br/>3×3 door-orientation descriptor"]
-    table --> rewrite["write_tile_descriptor<br/>for that neighbor"]
-    rewrite --> more
-    more -- "Yes" --> each
-    more -- "No" --> finish["Tile and neighbor visuals current"]
+    refresh --> doors["Doors beside the cell<br/>pf_door_update_surrounding_xy (0x5F7F0)"]
+    doors --> doordraw["pf_door_draw_xy (0x5F876)<br/>new MOB picture for each"]
+    refresh --> ring["Each of the eight cells around it"]
+    ring --> wall{"Wall marker?<br/>pf_isblankfloor (0x5EA2E)"}
+    wall -- "Yes" --> walldraw["pf_wall_draw (0x5EAB8)"]
+    wall -- "No, and above, right<br/>or above-right" --> floordraw["pf_floor_draw_xy (0x5E888)"]
+    wall -- "No, elsewhere" --> leave["Left alone"]
 ```
 
 ### 13.1 Tile Visual Update Chain
 
-When a tile changes (wall placed/removed, door opened, etc.):
+When a tile changes (a wall placed or removed, an exit moved). Opening a door does not come
+this way: `main_open_doors` only deletes the door's MOB (§18).
 
 In the shipped game every caller of `pf_replace`/`mob_place_tile` passes type 0 (floor), except
 `maze_convert_walls_to_exits` with 0x10: the routine's wall arm (types 2, 4-9, 0x3F, 0x5F3C6), its
@@ -3080,10 +3080,10 @@ flags (0x57012) never add the bit.
 ```
 pf_replace (0x5F31E) or mob_place_tile (0x5F310)
     └→ refresh_tile_visual (0x5F5A0)
-        ├→ write_tile_descriptor (0x5E542)  [write 2×2 tiles to VRAM]
-        └→ update_neighbor_tiles (0x5F7F0)
-            └→ update_wall_connection (0x5F876)  [for each adjacent wall]
-                └→ write_tile_descriptor (0x5E542)
+        ├→ pf_stamp_update_regs (0x5E542)  [write the cell's 2×2 tiles]
+        ├→ pf_door_update_surrounding_xy (0x5F7F0)
+        │   └→ pf_door_draw_xy (0x5F876)  [for each of the four neighbours that is a door]
+        └→ pf_wall_draw (0x5EAB8) or pf_floor_draw_xy (0x5E888)  [the eight cells around]
 ```
 
 **Confidence: Verified** for the normal entries. `refresh_tile_visual_stack`
@@ -3116,19 +3116,23 @@ advance the column and move **right**.
 **Contradicted and corrected:** words 1 and 2 were previously labelled
 bottom-left and top-right, which implied a row-first grid and contradicted
 the verified column-first layout. **Confidence: Verified** from the address
-arithmetic in `write_tile_descriptor` (0x5E542), which forms `0x900000 +
+arithmetic in `pf_stamp_update_regs` (0x5E542), which forms `0x900000 +
 (column << 8) + (row << 2)`, and independently from `python-gex`, whose
 validated wall stamps store the four tiles in top-left, top-right,
 bottom-left, bottom-right order.
 
-### 13.3 Wall Connectivity
+### 13.3 Connected Graphics
 
-`update_wall_connection` (0x5F876): builds a 4-bit connectivity bitmask (left/right/up/down) by examining orthogonal neighbors via `get_wall_type` (0x5F77A). Indexes lookup tables:
-- `0x5F9CE`: straight walls (16 entries)
-- `0x5FACA`: corner walls (9 entries)
-- `0x5FBDC`: `door_gfx_type3`, a 3×3 table for isolated type-3 door orientation (9 entries)
+**Contradicted and corrected:** 0x5F876 was described here as `update_wall_connection`, a wall
+routine. It is `pf_door_draw_xy`, and the routines and tables around it are the doors': 0x5F77A is
+`pf_isdoor` and 0x5F7F0 `pf_door_update_surrounding_xy`. Its tables are `door_gfx_by_neighbors`
+(0x5F9CE, 16 words by a four-bit mask of adjoining doors), `door_gfx_type2` (0x5FACA) and
+`door_gfx_type3` (0x5FBDC), nine words each for a horizontal and a vertical door that stands alone.
+It writes a door's MOB words (0x902000, 0x902800, 0x903000) and keeps the mask in 0x904066; it
+writes no playfield tiles. §18 gives the rules.
 
-Writes tile type, scroll attributes, and shape index to `0x902000/0x902800/0x903000/0x904066`.
+Walls are joined by `pf_wall_draw` (0x5EAB8), from an eight-neighbour mask and the wall pattern's own
+descriptor table (`05_data_reference.md` §5).
 
 ---
 
@@ -3164,7 +3168,7 @@ ordinary potion (0x51786), the hidden pot (0x5197E), both door unlocks
 (0x51DC2, 0x51E0E) and the locked-treasure chest (0x5263E). Nothing else does: a
 power-up pickup (0x517BA–0x518B0 join the shared tail at 0x51626, past the keys
 arm's call), the expiry of invisibility, repulsiveness or invulnerability
-(0x4A7FE–0x4A890 only clear the bit, the last also marking health for redraw), an
+(0x4A7FC–0x4A88C only clear the bit, the last also marking health for redraw), an
 exit (0x52D88 clears reflect and transport) and a secret-room payout all leave
 the panel as it was last drawn.
 
@@ -3254,7 +3258,7 @@ The title artwork must remain palette-indexed until this step. Caching a final
 RGBA raster freezes the logo even if the counters advance; each rendered frame
 must apply the live ten-palette shift and the injected brightness/color word.
 
-Also: scroll animation driven by 4-byte records at ROM pointer `0x904A10`: `[timer, X_delta, Y_delta, Y_addend]`. Calls `scroll_apply` (0x4D956) with pixel-scaled deltas.
+Also: scroll animation driven by 4-byte records at ROM pointer `0x904A10`: `[timer, logo V delta, "II" V delta, playfield V scroll delta]`, the last three signed. Calls `scroll_apply` (0x4D956) with the first two in position units.
 
 `scroll_apply(logo_delta, ii_delta)` moves the title's records and points the band heads at them. With both deltas zero (0x4D96C–0x4D98E) it moves nothing: it links the last logo record of rows 4–8 (0x6F, 0x81, 0x93, 0xA5, 0xB7) on to the "II" (0x75) and returns −1. Otherwise it adds the deltas to the V word of every record from 0x20 on while the record's link word is nonzero (0x4D9A0), the "II" pictures by `ii_delta`, so a stale link past the title's records would carry the move on. It then takes the band of record 0x20's V word, `((0x1FF − (V >> 7)) >> 3) − 1`, and writes `priority_bucket_heads` from that entry down: 0x20 when the logo moved, the first record of each of the nine rows (0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x82, 0x94, 0xA6), and 0x75 to the end of the table (0x4D9BE–0x4DA30). The entries above keep what they held. This is how the hardware finds the title's sprites, since the title has no chain head.
 
@@ -3377,9 +3381,9 @@ Computes the ideal scroll position based on all active players' positions, then 
 **Confidence: Verified** for tile selection, timing, replacement, and redraw
 paths.
 
-Manages walls that cycle through open/closed states on a 120-frame (2-second) timer. Only active when `level_flags` bit 3 (`0x90491E`) = CyclicWalls.
+Manages walls that cycle through open/closed states on a two-second timer. Only active when `level_flags` bit 3 (`0x90491E`) = CyclicWalls.
 
-**Gate:** Also checks that at least one player has a non-zero MOB slot. Decrements timer at `0x90401A`; when it hits zero, resets to 0x78 (120 frames) and proceeds.
+**Gate:** Also checks that at least one player has a non-zero MOB slot. The timer at `0x90401A` is read before it is decremented (0x5E64E–0x5E654); when it reads zero it is reloaded with 0x78 and the walls change, so changes are 121 calls apart.
 
 **Cycle phases (0x90401C):** 3 phases (1, 2, 3 cycling). Plays sound 0x2B ("Cyclic Walls") when triggered.
 
@@ -3534,10 +3538,10 @@ Called every frame. Uses a countdown timer to write game settings to EEPROM appr
 
 | RAM value | Cache | Description |
 |-----------|-------|-------------|
-| 0x904010 (word) | 0x904B8E (byte) | Stats byte 1 |
-| 0x90400E (word) | 0x904B8F (byte) | Stats byte 2 |
-| 0x904018 (word) | 0x904B90 (byte) | Stats byte 3 |
-| 0x904016 (word) | 0x904B91 (byte) | Stats byte 4 |
+| 0x904010 (word) | 0x904B8E (byte) | `maze_number`, where the maze rotation resumes |
+| 0x90400E (word) | 0x904B8F (byte) | `maze_stride` |
+| 0x904018 (word) | 0x904B90 (byte) | `treas_mazerand_num`, the next treasure room |
+| 0x904016 (word) | 0x904B91 (byte) | `treas_mazerand_adder`, the treasure stride |
 | 0x904B86 `games_played_counter` (word) | 0x904B92 (word) | Persistent completed-game/statistics counter |
 | 0x904A24 (word) | 0x904B94 (word) | Game settings |
 
@@ -3563,7 +3567,7 @@ Manages two per-player **looping sound** timer systems:
 
 **Death touch timer** (`0x904B42[player*2]`): If negative, new contact — plays sound 0x20 ("Death Touches Player"), negates. When reaches 0: plays sound 0x21 ("Death Silencer").
 
-Pattern: game code sets these to negative values (e.g. −30) when damage starts. This function detects the negative, plays start sound, flips to positive, counts down, then plays stop sound. Creates timed looping sound effects that automatically end.
+Pattern: contact code sets these to a negative value when contact starts, −16 for a forcefield (0x4AACE) and for Death. This function detects the negative, plays start sound, flips to positive, counts down, then plays stop sound. Creates timed looping sound effects that automatically end.
 
 ---
 
@@ -3809,7 +3813,7 @@ The chain routines keep both in step:
   end takes the tail word as the new record's predecessor and makes it the tail
   (0x5DD06, 0x5DFEE). Every entry from the key's band down that was empty or named
   the record now following the new one names it instead (0x5DD5E–0x5DD6E).
-- `moblist_remove` (0x5DED4) and `moblist_remove_and_clear` (0x5DE44) take the
+- `moblist_unlink_regs` (0x5DED4) and `moblist_remove_and_clear_regs` (0x5DE44) take the
   band from the *raw slot*, `mob_depth_remove` (0x5E064) from the depth key; each
   hands a removed tail's place to its predecessor, and turns every entry from that
   band down that was empty or named the record to its successor. A managed slot is
@@ -3851,8 +3855,8 @@ record for ever. MAME agrees on frames 23600-23814 and resets 1.2 seconds later.
 same patch at 0x501A2 lets this flight run 30,000 frames too.
 
 Every MOB ID indexes five parallel word arrays. The low ten bits of the two
-link/state words make the shared chain doubly linked; the global head and all
-64 vertical-band heads enter that same ordered chain at different positions.
+link/state words make the shared chain doubly linked; the 64 vertical-band
+heads enter that same ordered chain at different positions.
 
 ```mermaid
 flowchart TB
@@ -3990,9 +3994,9 @@ A shot moving exactly along the diagonal through such a gap is 16 pixels from ea
 
 `game_vblank` stores `(0x90400A << 7) | 0x90400C` into the scroll word each field (0x4018E-0x4019C), and 0x90400C stays zero after boot, so the high byte is the V scroll shifted right by one and the low byte is 0x80 when the scroll is odd. When the byte read is nonzero the damage becomes 3. Shooter 6 therefore hits for 3 at any V scroll except 0 or 1 (modulo 512), shooter 7 hits for 3 at odd V scrolls, and shooter 5 hits for 3 once a secret-room entrant has saved supershots. The value comes from the start of the frame, before `main_scroll_playfield` moves the camera. A monster's three-value strength window means a hit of 3 always destroys it, so one demon's fireball can kill a full-strength grunt where another only weakens it. The same number feeds the generator and destructible-wall arms. It does not reach player victims, who use `monstshot_damage_tbl`. Every other supershot read in `resolve_shot_hit` is behind `cmpi.w #4,d3` or the shooter-below-4 branch at 0x4B03E, so this read is the only one a monster shot can reach.
 
-**Dispatch:** target object type = `mob_link >> 10`. The computed JMP is at 0x4B336; its 62-entry signed-word displacement table `resolve_shot_hit_jumptbl` occupies 0x4B338–0x4B3B3 (124 bytes) and uses 0x4B338 as the branch base. The companion `mob_collision_test` (0x52192) dispatches through `mob_collision_object_jumptbl` at 0x52210, a **53-entry** displacement table of 106 bytes. Across the whole game ROM the twelve computed dispatches reach **81 distinct destinations**, all enumerated in `generated/control_targets.csv`.
+**Dispatch:** target object type = `mob_link >> 10`. The computed JMP is at 0x4B334; its 62-entry signed-word displacement table `resolve_shot_hit_jumptbl` occupies 0x4B338–0x4B3B3 (124 bytes) and uses 0x4B338 as the branch base. The companion `mob_collision_test` (0x52192) dispatches through `mob_collision_object_jumptbl` at 0x52210, a **53-entry** displacement table of 106 bytes. Across the whole game ROM the twelve computed dispatches reach **81 distinct destinations**, all enumerated in `generated/control_targets.csv`.
 
-**Player victims** (target hpos & 0xF ≥ 0xC; victim = `0x904066[slot] >> 10`): LFLAG4 bit 0 (ShotStun) → `player_stundelay` += 0x28 (clamp 0x5A), fighting dir cleared, `hurt_cooldown` = 0x12; LFLAG4 bit 1 (ShotHurt) → −2 HP; a supershot shooter does −10 HP; invulnerable victims are immune. Monster shots use `monstshot_damage_tbl` (0x596CE)[character + 4×armor + shot-tier (shot hpos bits 4–5: +0x10/+0x18/+0x20) + 8×(class ≥ 8)] — per-character defense (Valkyrie best, Wizard worst).
+**Player victims** (target hpos & 0xF ≥ 0xC; victim = `0x904066[slot] >> 10`): for a hero's shot the first of these that applies is the only one (0x4B046–0x4B1A8): an invulnerable victim takes nothing; LFLAG4 bit 0 (ShotStun) → `player_stundelay` += 0x28 (clamp 0x5A), fighting dir cleared; LFLAG4 bit 1 (ShotHurt) → −2 HP, whatever the shot; a supershot → −10 HP, on any level with neither flag. Each of the three sets `hurt_cooldown` = 0x12. An ordinary shot on a level with neither flag, and any shot at an invulnerable hero, only shows the shooter the first-encounter message, unless the hero shot themself. Monster shots use `monstshot_damage_tbl` (0x596CE)[character + 4×armor + shot-tier (shot hpos bits 4–5: +0x10/+0x18/+0x20) + 8×(class ≥ 8)] — per-character defense (Valkyrie best, Wizard worst).
 
 **Monsters:** health/tier = the target's own **hpos low nibble**; per-type horizontal-size/tier bases are in `mazeobj_hsize_tier_tbl` (0x5864C: ghost/grunt/aux 4, demon 8, lobber/sorc/supersorc 0xB, generators 5). Damage is subtracted from hpos; if the nibble leaves [base−2, base] the monster is destroyed (`shot_impact_spawn` 0x47DAE sparkle + `moblist_remove_and_clear`), otherwise it survives as a weaker tier. Score = damage × class multiplier (ghost 10, grunt-class 5, Death/IT 1) via `player_add_score_with_mult`. Sorcerers are immune while their hpos phase flag (bit 4) is set unless hit by a supershot. Supershot pierces monsters (returns 0) except Death and IT.
 
@@ -4027,12 +4031,12 @@ confirms the result: a second rock at key 785 sorts behind the effect. A target 
 column is zero, with `level_flags_4` bit 5 clear, instead goes to 0x47E8A and keeps the
 target itself as its key.
 
-**Doors:** react only when on-screen (`shot_onscreen_check` 0x4AEA0 vs scroll registers 0x904026/28).
+**Doors:** stop a shot only when it is close enough to one of the door's open sides: `shot_onscreen_check` (0x4AEA0) with 0x2C0 (5.5 pixels) for both limits, on the separations the shot's probe left at 0x904024–0x90402A (§4.2). Otherwise the shot flies on.
 
 **Food/potions:** destroyed with per-character speech ("<name> … shot the food", table 0x596F6 + suffix 0x9A) and one-time dialogs (ids 2/0x40/0x80). Those secondary effects are player-shot-only: after removing the item, `d3 >= 4` branches to the shared finish at 0x4BA32, so a monster shot can break a destructible potion but cannot activate its magic. For player shots, slow-motion variants are identified **by picture**: food pic 0x25ED sets `monster_slowmo_timer` (0x9048B2) = 0x258 at 0x4B8B0; potion pic 0x20FC sets it to 0x4B0 at 0x4B9EA; both play sound 0x37, catalogued in `refs/soundcmds.csv` as "Slow Motion" (0x38 "End of Slow Motion", 0x39 "Slow Motion Silencer"). The effect is on the monsters, not the shooter — see §3. Treasure and invulnerable food/potions break only with supershot.
 
 **Dragon:** player shots route to `dragon_shot_hit` (0x54112, see §8.3); monster shots just despawn.
 
-**Secret-objective hooks** (`0x904065`, progress in `secret_tricks_flags` 0x904872): ordinary trick 5 = shoot food, 9 = get hit by a strong monster shot, and 0x11 = shoot another player. Challenge code 0x5A (“AFTER REMOVING ALL TREASURE”) increments progress when a player's supershot hits ordinary treasure (type 0x2E). The 0x50–0x5D challenge namespace is installed by `show_level_start_screen`, so 0x5A is not an out-of-range maze trick.
+**Secret-objective hooks** (`0x904065`, progress in `secret_tricks_flags` 0x904872): ordinary trick 5 = shoot food, 9 = get hit by the dragon's fire, and 0x11 = shoot another player. Challenge code 0x5A (“AFTER REMOVING ALL TREASURE”) increments progress when a player's supershot hits ordinary treasure (type 0x2E). The 0x50–0x5D challenge namespace is installed by `show_level_start_screen`, so 0x5A is not an out-of-range maze trick.
 
 `escape_timer` (0x9048C6) and `idle_timer` (0x90490C) reset on kills/destruction.

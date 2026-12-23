@@ -437,7 +437,7 @@ take, and where you might intercept its return.
   each of these where gauntpy had differed.
 - The ROM theft arms store pickup `0x34` for a stolen upgrade or potion,
   `0x35` for a key, and `multiplier × 500 × 64 + 0x30` for a score bag.
-  Speed and allowance checks are at `0x4E516–0x4E566`; movement consumes
+  Speed and allowance checks are at `0x4E516–0x4E560`; movement consumes
   the speed at `0x4EA36` and clamps centering steps at `0x4EB28–0x4EB68`.
   A hero's shot is resolved at `0x4B784–0x4B80A`, with the mugger's extra
   speed added at `0x4B7F0`.

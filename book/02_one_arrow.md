@@ -289,8 +289,10 @@ the second approach.
 The objects beyond the enemy also matter. A projectile that continues
 after a kill may reach food, a potion, a wall, or another player. The
 world does not stop being interactive because the shot has already done
-something useful. On levels with player-shot stun or damage enabled,
-positioning a friend behind the target adds another possible outcome.
+something useful. A supershot that reaches a friend hurts or stuns that friend on
+any level, and on levels with player-shot stun or damage enabled an
+ordinary shot does too. Positioning a friend behind the target adds
+another possible outcome.
 
 These exceptions need not be memorized before playing. They do explain
 why watching where a shot ends can be more informative than watching only

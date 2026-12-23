@@ -135,7 +135,7 @@ used for boot wait)". Both are wrong.
   loop when it is *clear*, so set is the ordinary running state. MAME's
   schematic-derived `gauntlet.cpp` agrees, declaring the service input as
   `PORT_SERVICE( 0x0008, IP_ACTIVE_LOW )`. `doc/02_os_rom.md` §5.7 lists all
-  four dispatch sites.
+  five dispatch sites.
 - There is no bit 0 here. The OS ROM never tests bit 0 of `0x803009`; the
   boot-time acknowledge waits poll bit 0 of `0x803001`, which is the player 1
   Magic input (`doc/05_data_reference.md` §3.11), not a start button. MAME

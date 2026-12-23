@@ -443,7 +443,7 @@ collision test, and movable wall can answer to a person.
   matrix and motion bytes were checked against those ROM records.
 - [Main-loop structure](../doc/03_game_rom_structure.md#21-verified-main-loop-call-sequence-g2mainloop-0x42a66),
   §2.1: dialog gate and ordered callers. `demo_message_show`,
-  `0x4CB24–0x4CB44`, selects 150 or 120 counts. First-encounter
+  `0x4CB24–0x4CB3E`, selects 150 or 120 counts. First-encounter
   message-bank selection is at `0x4C4D0`; its attract path preserves
   messages rather than selecting the mostly empty reduced bank.
 - [Level flags and randomization](../doc/04_game_subsystems.md#55-level-flags-load--randomization-maze_load_pickup_config-0x436fe),
