@@ -381,6 +381,12 @@ That bag is compensation in points, not a multiplier-restoring power.
 Someone collecting it with multiplier two receives 3,000 points through
 the ordinary score-addition rule. A different hero can collect it.
 
+The game keeps only one bag value for the whole level, and killing the
+thief overwrites it whatever the thief was carrying. With Blue's potion in
+its sack, the value becomes zero, and any other bag on the level is then
+worth nothing. [Bugs in the original game](appendix_bugs.md) follows that
+through.
+
 Kill the visitor and its carried object drops at the death location.
 The killer also receives a separate base 500-point bounty through their
 current multiplier. A moving exit that lands on the visitor removes it

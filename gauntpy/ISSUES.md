@@ -89,6 +89,35 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-319 · What a dead hero leaves behind, and what a bag is worth
+
+S-318's leftover throw raised the question of what else survives a death. It was searched for, not guessed at: 62
+flights in gauntpy, and at every join, game start and demo each value that differed from power-on was undone in turn and
+the same input played again. Per-hero values no flight left set were then forced before a join. What mattered was
+confirmed on the ROM. gauntpy already did all of it; none of it was documented.
+
+* **Poison dizziness** (0x905F48) waits for the next hero in the position, through a game over too. Played on the ROM and
+  gauntpy together: poisoned, dead with 1,190 frames left, back with 1,190.
+* **A blow in progress** (0x9049AC) is finished by the next hero if it points within two steps of down. In position 1 or
+  3 it spoils one demo as a throw does. Played from a real fight through two demos on the ROM, and
+  `demo_compare.py --poke fight` matched MAME 0.289 for all 7,200 frames.
+* **A bag's value** (0x904B56) is one word for the whole level. Killing a thief who carries a potion, a key or a power
+  sets it to 0, so every other bag pays nothing, a dragon's included; so does such loot put back on the next level.
+  Killing one who stole nothing sets 500. The demo never sets it, so the Elf's bag pays what the last game left
+  (`--poke bag`, the whole run matched, scores included).
+* **An ordinary bag says 500 and pays 100.** The popup is value / 1000 + 1, and picture 1 reads 500. Chapter 8 had said
+  the popup shows the bag's value.
+* Harmless: the hurt cry's countdown, the red flash, one frame's held-off move, the step the walk starts on.
+
+Also corrected: any wholesome food cures dizziness (0x51BF8, 0x51CDA), not only a potion. `demo_compare.py` now compares
+the Elf's score, and lists iterations MAME ran late instead of stopping there (rule 110): the blow's run has one.
+
+What the search covers: gauntpy's own state, over the first 400 frames after a join or a new game and the whole of a
+demo, plus seven second games of 5,000 frames for the values the party shares. Left out on purpose: screen, colour and
+sound memory, the maze's records, the random seed, the high scores, the clocks and the buttons' debounce.
+
+No game code changed.
+
 ### S-318 · The secret tricks spelled out, and the throw that spoils the demo
 
 Two things players remember, checked against the ROM.

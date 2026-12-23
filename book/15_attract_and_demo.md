@@ -257,9 +257,13 @@ the Elf's first recorded step. Every later draw, from wall toggles to the
 roll that decides whether eating food earns a spoken line, continues
 from wherever those left the stream.
 
-One leftover does more than vary the details. A hero who dies in the
-middle of a throw leaves it for the next hero in the same position, and
-when that is the demo's Elf the whole recording goes astray: see
+Some leftovers do more than vary the details. A hero who dies in the
+middle of a throw, or of a blow struck downward, leaves it for the next
+hero in the same position, and when that is the demo's Elf the whole
+recording goes astray. Another shows in the Elf's score. The bag it takes
+from a chest early in the run pays whatever a bag was worth on the last
+level anyone played: nothing on a machine just switched on, 100 as a
+rule, 2,000 if a dragon had died there. See
 [Bugs in the original game](appendix_bugs.md).
 
 This is why “the demo always does exactly this” needs a starting-state

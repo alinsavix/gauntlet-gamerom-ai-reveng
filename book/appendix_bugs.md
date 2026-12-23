@@ -800,7 +800,66 @@ usually one holding Fire. The same leftover shows in play, too. A hero
 who dies this way and joins again throws one shot on arriving, without
 Fire being pressed.
 
+A blow struck by hand is kept the same way, and nothing clears that
+either. Every hero arrives facing down the screen, and a blow left over
+is dropped if it points some other way. If the last blue hero died
+striking down, or diagonally down, the Elf finishes the blow before
+taking a step, loses up to a quarter of a second of the recording, and
+misses the exit just as surely. The green position can do it too.
+
+gauntpy reproduces both.
+
+## Dizzy on arrival
+
+Poisoned food and drink leave a hero dizzy for twenty seconds: the
+joystick's directions swing from side to side (Chapter 3). Dying clears
+a hero's keys, potions, powers and stun, but not the dizziness, and
+joining does not clear it either. The clock stops with nobody in that
+position, so it does not run down in the meantime.
+
+A hero poisoned to death who puts in another coin comes back still
+dizzy, for as long as was left. So does a stranger who joins in the same
+position in the next game. The demonstration's heroes use the time up in
+the red, blue and green positions, without being steered by it, but it
+has no yellow hero, so there the dizziness can wait for hours. Eating
+wholesome food or picking up an ordinary potion cures it, as always.
+
 gauntpy reproduces it.
+
+## The bag that says 500 and pays 100
+
+A score bag comes out of a chest, a secret wall, a thief or a dragon.
+Picking one up floats a number over the spot. The pictures of the
+numbers run 100, 500, 1000, 2000, 3000 and up, and the game chooses one
+by dividing the bag's value by a thousand and adding one. That is right
+for 2,000 and 4,000. An ordinary bag is worth 100, which gives the
+second picture, so it says 500 and pays 100. The first picture, the
+right one, can never be chosen. A thief's bag worth 1,500 says 1000.
+
+## The thief who empties every bag
+
+The bag itself records no value. The game keeps a single number for the
+whole level, and pays it for whichever bag is picked up. Setting out a
+level makes it 100. Killing the dragon makes it 2,000, for the bag the
+dragon leaves and for any other.
+
+Killing the thief sets it as well, from whatever the thief was carrying.
+If that was a stolen multiplier, the thief's bag gets its proper value.
+But a potion or a key has no value to give, and a stolen power is
+carried as a potion, so then the number becomes zero. From that moment
+every bag on the level says 500 and pays nothing. That includes a
+dragon's 2,000-point bag still lying on the floor. Killing a thief who
+has not stolen anything makes them all worth 500.
+
+If the thief gets away, the loot turns up on the next level, and the same
+thing happens there: a potion or a key makes that whole level's bags
+worthless from the start.
+
+Killing the mugger changes nothing, since its food is kept separately.
+A party that wants its bags to pay should collect them before
+shooting a thief who has taken anything but a multiplier.
+
+gauntpy reproduces both bag bugs.
 
 ## The IT label that disappears
 
@@ -1156,7 +1215,24 @@ and a fourth can happen but would never show.
   beside gauntpy, from the coin to the demonstration after the next, and
   on MAME with the leftover written in before the demonstration
   (`demo_compare.py --poke throw`), which matched gauntpy for all 7,200
-  frames. Issue log S-318; game subsystems §6.3.
+  frames. Issue log S-318; game subsystems §6.3. The blow is
+  `player_fighting_dir` (`0x9049AC`), dropped or kept at
+  `0x4A9A4–0x4A9BC`; it was left by a hero killed in a fight on the
+  original code beside gauntpy, played on through the next two
+  demonstrations, and on MAME with `--poke fight`, 7,200 frames alike.
+  Issue log S-319.
+- Dizziness: `dizzy_timer` (`0x905F48`) counts only in the hero's own
+  turn (`0x4A892`); neither the death's reset (`0x43360`) nor the join
+  (`0x48BEC`) writes it. A hero on the original code ate poison, died with
+  1,190 of the 1,200 frames left, and rejoined with 1,190, both at once
+  and after a trip through the attract screens. Issue log S-319; game
+  subsystems §4.4.
+- The bags: the shared value is `special_bonus_score` (`0x904B56`), set
+  at `0x44166`, `0x44192`, `0x4F628` and `0x54418`, and read at
+  `0x51998`, where the picture is chosen. Each case was run on the original
+  code. On MAME the demonstration's bag puts up 500 and adds nothing after
+  power-on, and 2,000 with a dragon's value left behind (`--poke bag`).
+  Issue log S-319; game subsystems §4.6.
 - The IT label: `0x4967A–0x496C2`, with `player_it_label_set`
   returning early at `0x45872–0x4587A`. `game_run.py --pilot 4 --it
   --seed 1603` runs both against the ROM in lockstep, on the mazes with

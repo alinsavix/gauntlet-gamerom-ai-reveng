@@ -20,7 +20,7 @@ _SPEC.loader.exec_module(demo_compare)
 
 
 def _frame(frame: int, iteration: int, seed: int) -> str:
-    fields = ["F", frame, f"{iteration:x}", "0", f"{seed:x}"] + ["0"] * 11
+    fields = ["F", frame, f"{iteration:x}", "0", f"{seed:x}"] + ["0"] * 13
     return ",".join(str(field) for field in fields) + "\n"
 
 
@@ -190,3 +190,38 @@ def test_dying_in_a_throw_leaves_it_for_the_next_hero():
     main_health_countdown(state)
     assert state.players[1].mob_slot == 0
     assert (state.player_shooting[1], state.players[1].anim_counter) == (-1, 2)
+
+
+#: MAME 0.289 with ``demo_compare.py capture --poke fight``.  iteration: (seed, the Elf's cell, H, V, score).
+_FIGHT_MILESTONES = {
+    152: (0xFCCA, 0x21, 0x060D, 0xF012, 0), 157: (0xF769, 0x21, 0x060D, 0xED12, 0),
+    400: (0xA2B2, 0xC1, 0x060D, 0xCB12, 0), 3000: (0x955F, 0x141, 0x068D, 0xA812, 100),
+    7200: (0x8F5D, 0x21, 0x060D, 0xF012, 100),
+}
+
+
+def test_a_blow_left_by_the_last_game_spoils_one_demo_as_on_mame():
+    """S-319.  The Elf finishes a dead hero's blow, starts late, and never leaves."""
+    for iteration, state in _run_demo("fight"):
+        elf = state.players[1]
+        if iteration == 1:
+            assert state.player_fighting_dir[1] == 5, "neither the demo's setup nor joining clears it"
+        if iteration in _FIGHT_MILESTONES:
+            slot = elf.mob_slot
+            assert (state.rng.seed, slot, state.mobs.hpos[slot] & 0xFFFF, state.mobs.vpos[slot] & 0xFFFF,
+                    elf.score) == _FIGHT_MILESTONES[iteration], iteration
+        assert elf.status == PlayerStatus.ALIVEHERE, iteration
+        if iteration == 7200:
+            break
+    assert state.player_fighting_dir[1] == 0
+
+
+def test_the_demos_bag_pays_what_the_last_game_left_as_on_mame():
+    """S-319.  0x904B56 is not set for the demo: the Elf's bag at 1024 pays nothing after power-on, 2,000 after a dragon."""
+    for poke, before, after, popup in (("none", 100, 100, 0x1DB4), ("bag", 100, 2100, 0x1DBA)):
+        for iteration, state in _run_demo(poke):
+            if iteration == 1023:
+                assert state.players[1].score == before
+            if iteration == 1024:
+                assert (state.players[1].score, state.mobs.picture[0x11]) == (after, popup)
+                break

@@ -362,7 +362,11 @@ It is cumulative, leaving the two prizes at neighboring positions inside
 the cleared footprint rather than throwing the second prize outside it.
 
 The bag's base value becomes 2,000. Its collector's current multiplier
-determines the score addition: multiplier three makes it 6,000. The
+determines the score addition: multiplier three makes it 6,000. The value
+is shared by every bag on the level, so a chest opened after the fight
+pays 2,000 too, and a thief killed before the dragon's bag is collected
+can bring it down to nothing ([Bugs in the original
+game](appendix_bugs.md)). The
 hidden potion selects one of six permanent powers. If its collector
 already owns that power, the usual duplicate-pickup rules apply, including
 conversion to a carried potion when there is inventory room.

@@ -2,7 +2,8 @@
 -- optional RAM pokes. Run through tools/demo_compare.py, which also applies the
 -- same pokes to gauntpy; keep POKES in that file in step with this one.
 --
--- POKE_MODE (environment): none (default), families, lobbers, death, throw.
+-- POKE_MODE (environment): none (default), families, lobbers, death, throw,
+-- fight, bag.
 local machine = manager.machine
 local cpu = machine.devices[":maincpu"]
 local program = cpu.spaces["program"]
@@ -78,6 +79,13 @@ emu.register_frame_done(function()
             -- Before the demo starts: a throw the second hero never finished.
             program:write_u16(0x9049B6, 0xFFFF)
             program:write_u16(0x9049BE, 0)
+        elseif POKE_MODE == "fight" then
+            -- The same for a blow struck downward.
+            program:write_u16(0x9049AE, 5)
+            program:write_u16(0x9049BE, 2)
+        elseif POKE_MODE == "bag" then
+            -- What a level whose dragon was killed leaves a score bag worth.
+            program:write_u16(0x904B56, 2000)
         end
         if demo_frame > 0 then done = true; out:close(); machine:exit() end
         return
@@ -85,12 +93,13 @@ emu.register_frame_done(function()
     demo_frame = demo_frame + 1
     local ps = r16(0x9048ca)
     out:write(string.format(
-        "F,%d,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%08x,%02x,%04x,%02x,%04x\n",
+        "F,%d,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%04x,%08x,%02x,%04x,%02x,%04x,%08x\n",
         demo_frame, r16(0x904006), r16(0x904916), r16(0x904BFC),
         r16(0x9048A0), r16(0x9048A2), r16(0x9048A4), r16(0x9048A6),
         ps, r16(0x902800 + ps * 2), r16(0x903000 + ps * 2),
         program:read_u32(0x904b6a), program:read_u8(0x904b77),
-        r16(0x9049dc), program:read_u8(0x904056), r16(0x904002)))
+        r16(0x9049dc), program:read_u8(0x904056), r16(0x904002),
+        program:read_u32(0x904994)))
     local slip = {}
     for i = 0, 33 do slip[#slip + 1] = string.format("%04x", r16(0x905F80 + i * 2)) end
     out:write(string.format("S,%d,%04x,%04x,%04x,%04x,%s\n", demo_frame,

@@ -25,8 +25,8 @@ from gauntpy.game.playfield import pf_replace
 from gauntpy.game.rng import GameRandom
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems import (
-    dragon, eeprom, exits, level_transitions, maze_objects, player_lifecycle, player_names, player_transport, players,
-    score, session, shot_damage, shot_effects, shots, thief,
+    dragon, eeprom, exits, level_transitions, maze_objects, player_items, player_lifecycle, player_names,
+    player_transport, players, score, session, shot_damage, shot_effects, shots, thief,
 )
 from gauntpy.game.subsystems.camera import scroll_to_slot
 from gauntpy.game.subsystems.shot_collision import shot_mob_collision
@@ -946,3 +946,92 @@ def test_when_fire_ends_the_initials_matches_the_rom(timer):
     _call(machine, 0x49DE6, 0)
     player_names.player_death_sequence(state, 0)
     assert (machine.r16(0x904A26), machine.r8(0x904A3A)) == (player.state_timer & 0xFFFF, player.initials_cursor)
+
+
+_BAG = _HERO + 2
+
+
+def _score(machine, index: int = 0) -> int:
+    return int.from_bytes(machine.cpu.mem_read(0x904990 + 4 * index, 4), "big")
+
+
+@pytest.mark.parametrize("carried,worth", [
+    (0x7D30, 500),                                          # killed before it stole
+    (int(MazeObjIds.POT_INVULN), 0), (int(MazeObjIds.KEY), 0),
+    ((3 * 500 << 6) | int(MazeObjIds.TREASURE_BAG), 1500),
+])
+def test_killing_a_thief_changes_what_every_bag_on_the_level_pays(carried, worth):
+    """S-319: 0x4F628 stores the upper bits of whatever it carried, in the one word every bag is paid from."""
+    state = _open_field()
+    _thief(state, 0x18C)
+    state.thief_item_carried = carried
+    state.special_bonus_score = 2000                        # a dragon's bag, still on the floor
+    maze.maze_place_object(state, _BAG, int(MazeObjIds.TREASURE_BAG), 1)
+    machine = _rom(state)
+    machine.w16(0x904B56, 2000)
+    machine.cpu.mem_write(0x904BB4, carried.to_bytes(4, "big"))
+    machine.call(0x4F5C8, 0, 0)
+    thief.thief_remove_and_drop_loot(state, 0, 0)
+    assert machine.r16(0x904B56) == state.special_bonus_score == worth
+    before = _score(machine)
+    assert before == state.players[0].score
+    _call(machine, 0x511AC, _BAG, 0)
+    player_items.player_tile_interact(state, _BAG, 0)
+    assert _score(machine) - before == state.players[0].score - before == worth
+
+
+@pytest.mark.parametrize("carried,worth", [
+    (0x7D30, 100), (int(MazeObjIds.POT_INVULN), 0), (int(MazeObjIds.KEY), 0),
+    ((3 * 500 << 6) | int(MazeObjIds.TREASURE_BAG), 1500),
+])
+def test_escaped_loot_sets_what_the_next_levels_bags_pay(carried, worth):
+    """S-319: 0x44166 stores 100, and 0x44192 then the upper bits of any loot the thief got away with."""
+    state = _open_field()
+    state.levelnum_current, state.mazenum_current, state.level_next_potion = 7, 20, 2
+    state.thief_item_nextlevel, state.special_bonus_score = carried, 2000
+    machine = _rom(state)
+    for address, value in ((0x904B56, 2000), (0x904000, 20), (0x904004, 7), (0x904B7E, 2)):
+        machine.w16(address, value)
+    machine.cpu.mem_write(0x904BAC, carried.to_bytes(4, "big"))
+    machine.call(0x43F68, 0, count=5_000_000)
+    assert machine.halted
+    maze.maze_addrandompickups(state, False)
+    assert machine.r16(0x904B56) == state.special_bonus_score == worth
+
+
+@pytest.mark.parametrize("value,shown", [
+    (0, 500), (100, 500), (500, 500), (1000, 1000), (1500, 1000), (2000, 2000), (2500, 2000), (4000, 4000)])
+def test_a_bags_popup_is_not_always_what_it_pays(value, shown):
+    """S-319: 0x519A2-0x519B0 picks popup value/1000 + 1, and popup 1 reads 500; an ordinary bag pays 100."""
+    pictures = {500: 0x1DB4, 1000: 0x1DB7, 2000: 0x1DBA, 4000: 0x1DC0}
+    state = _open_field()
+    state.special_bonus_score = value
+    maze.maze_place_object(state, _BAG, int(MazeObjIds.TREASURE_BAG), 1)
+    machine = _rom(state)
+    machine.w16(0x904B56, value)
+    _call(machine, 0x511AC, _BAG, 0)
+    player_items.player_tile_interact(state, _BAG, 0)
+    assert _score(machine) == state.players[0].score == value
+    assert machine.picture(0x11) == state.mobs.picture[0x11] == pictures[shown]
+
+
+def test_dying_and_joining_leave_dizziness_a_throw_and_a_blow_for_the_next_hero():
+    """S-318, S-319: neither player_resetcounters (0x43360) nor player_start_inner (0x48BEC) touches these."""
+    left = {0x905F48: 900, 0x9049AC: 5, 0x9049B4: 0xFFFF, 0x9049BC: 2, 0x904AFA: 11}
+    state = _open_field()
+    state.ptr_maze_data = bytes(64)                         # a level is loaded, or gauntpy lets nobody in
+    state.dizzy_timer[1], state.player_fighting_dir[1], state.player_shooting[1] = 900, 5, -1
+    state.players[1].anim_counter, state.hurt_speech_timer[1], state.players[1].stundelay = 2, 11, 30
+    machine = _rom(state)
+    for address, value in left.items():
+        machine.w16(address + 2, value)
+    machine.w16(0x904A54 + 2, 30)
+    machine.call(0x43360, 1)
+    player_lifecycle.player_resetcounters(state, 1)
+    assert machine.r16(0x904A54 + 2) == state.players[1].stundelay == 0, "a stun does end with the hero"
+    started = _call(machine, 0x48BEC, 1)
+    assert started == player_lifecycle.player_start_inner(state, 1) == -1
+    assert machine.player_slot(1) == state.players[1].mob_slot != 0
+    assert {address: machine.r16(address + 2) for address in left} == left
+    assert (state.dizzy_timer[1], state.player_fighting_dir[1], state.player_shooting[1],
+            state.players[1].anim_counter, state.hurt_speech_timer[1]) == (900, 5, -1, 2, 11)

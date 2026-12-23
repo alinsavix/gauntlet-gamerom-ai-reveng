@@ -12,6 +12,10 @@ are then free to play out, and any difference is a real one. Modes:
     death     at iteration 1500, the Elf's health becomes zero
     throw     before the demo starts, the second hero is left at the start of a throw, as
               one who dies there leaves it (S-318)
+    fight     before the demo starts, the second hero is left fighting downward, as one who
+              dies there leaves it (S-319)
+    bag       before the demo starts, the value of a score bag is left at the 2,000 a dead
+              dragon sets (S-319)
 
 To add one, change POKES below and the matching block in mame_demo_trace.lua.
 
@@ -96,6 +100,17 @@ def _poke_throw(state: GameState) -> None:
     state.players[1].anim_counter = 0
 
 
+def _poke_fight(state: GameState) -> None:
+    """What the second hero leaves by dying two frames into a blow struck downward (0x9049AE, 0x9049BE)."""
+    state.player_fighting_dir[1] = 5
+    state.players[1].anim_counter = 2
+
+
+def _poke_bag(state: GameState) -> None:
+    """What a level whose dragon was killed leaves (0x904B56, written at 0x54418)."""
+    state.special_bonus_score = 2000
+
+
 #: mode -> (iteration after which it applies, 0 for before the demo starts, poke). Mirrors mame_demo_trace.lua.
 POKES = {
     "none": None,
@@ -103,6 +118,8 @@ POKES = {
     "lobbers": (1, _poke_lobbers),
     "death": (1500, _poke_death),
     "throw": (0, _poke_throw),
+    "fight": (0, _poke_fight),
+    "bag": (0, _poke_bag),
 }
 
 
@@ -151,7 +168,7 @@ def load_trace(path: Path) -> dict[int, tuple[dict[str, int], dict[int, tuple[in
                     "overflow": int(fields[3], 16), "seed": int(fields[4], 16),
                     "elf_slot": int(fields[9], 16), "elf_h": int(fields[10], 16),
                     "elf_v": int(fields[11], 16), "it": int(fields[14], 16),
-                    "potions": int(fields[15], 16),
+                    "potions": int(fields[15], 16), "score": int(fields[17], 16),
                 }
             elif fields[0] == "M" and current is not None:
                 mobs[int(fields[1])] = tuple(int(x, 16) for x in fields[2:7])
@@ -188,7 +205,7 @@ def _globals(state: GameState) -> dict[str, int]:
         "overflow": state.frame_overflow, "seed": state.rng.seed & 0xFFFF,
         "elf_slot": slot, "elf_h": state.mobs.hpos[slot] & 0xFFFF,
         "elf_v": state.mobs.vpos[slot] & 0xFFFF, "it": state.player_it & 0xFFFF,
-        "potions": elf.potionsnum,
+        "potions": elf.potionsnum, "score": elf.score,
     }
 
 
@@ -219,6 +236,7 @@ def compare(path: Path, poke: str, show: int = 8) -> int | None:
     pictures: collections.Counter[str] = collections.Counter()
     first_picture = None
     link_samples = link_diffs = 0
+    late: list[int] = []
     first_link = None
     stopped_at = None
     last = 0
@@ -230,6 +248,9 @@ def compare(path: Path, poke: str, show: int = 8) -> int | None:
         sampled, mame = iterations[iteration]
         ours = _globals(state)
         global_diffs = {k: (hex(ours[k]), hex(sampled[k])) for k in ours if ours[k] != sampled[k]}
+        # A pass that overran its frame on MAME (FIDELITY rule 110). If it changed anything, the records show it.
+        if global_diffs.pop("overflow", None):
+            late.append(iteration)
         heroes = {p.mob_slot for p in state.players if p.mob_slot} | {sampled["elf_slot"]}
         diffs = []
         for slot in range(32, 1024):
@@ -270,6 +291,7 @@ def compare(path: Path, poke: str, show: int = 8) -> int | None:
         if iteration == poke_at:
             poke_fn(state)
     print("compared through iteration", last)
+    print("iterations with another frame_overflow:", late)
     print("live monster samples:", dict(seen))
     print("picture-only differences:", dict(pictures), "first:", first_picture)
     print(f"depth link differences: {link_diffs} of {link_samples}", "first:", first_link)

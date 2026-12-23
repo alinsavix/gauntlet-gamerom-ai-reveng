@@ -603,7 +603,8 @@ Processes all 4 player slots each frame. Four main sections:
 
 Poison dizziness is part of that input step, not a speed reduction. Poison
 food/potions load 0x4B0 into the per-player word at 0x905F48, and an ordinary
-potion clears it (0x516E0), before the inventory check. At
+potion clears it (0x516E0), before the inventory check, as does any food but the
+poisoned kind (0x51BF8, 0x51CDA). At
 0x4A892-0x4A8EA the loop decrements it, and while it remains nonzero in normal
 play replaces the active-low joystick direction nibble through the 4x16 byte
 table at 0x4A4FA. The row is `frame_counter & 0x30`; Fire and Magic bits are
@@ -1127,6 +1128,30 @@ and below, using the offsets at 0x578A2 and 0x578B2. A candidate must pass
 `tile_on_screen_test` (0x48C62) and `tile_occupancy_test` (0x48C76); the first
 that does becomes the new hero's cell.
 
+**What a new hero inherits. Confidence: Verified** on the ROM (routines alone, and whole games beside
+gauntpy). A death runs `player_resetcounters` (0x43360: keys, potions, multiplier, powers and their timers, the
+stun and a transport), and `player_start_inner` clears the damage sample, the forcefield, Death and trick counters.
+Neither touches these, nor does anything between games, so the next hero in the same position starts with them:
+
+| RAM | What it does to the next hero |
+|-----|-------------------------------|
+| `dizzy_timer` 0x905F48 | Up to 1,200 frames of poison dizziness left. It runs only while a hero is in that position (0x4A892), so it waits, through a game over too. A demo hero uses it up without being steered by it (0x4A8A2). |
+| `player_shooting` 0x9049B4 | A throw in progress is finished: one shot nobody asked for (§6.3). |
+| `player_fighting_dir` 0x9049AC | A blow in progress is finished if its direction is within two steps of down, the way every hero starts facing (0x4A9A4-0x4A9BC); until it ends, up to fifteen frames, the hero cannot walk. Any other direction is dropped at once. |
+| `player_anim_counter` 0x9049BC | Where that throw or blow had got to; otherwise only the step the walk begins on. |
+| `hurt_speech_timer` 0x904AFA | The first few hurts pass without a cry. |
+| `hurt_cooldown` 0x905F30 | The last frames of the red flash. |
+| `player_deferred_move_flags` 0x9048B4 | One frame's movement at most. |
+
+They were looked for by flying 62 flights in gauntpy, undoing each leftover value in turn at every join and every
+demo, and playing the same input again; then by forcing each per-hero value before a join. A leftover count of
+bounces never matters, because starting a throw reloads it (0x47BC8).
+
+These belong to the cabinet rather than the game, and carry from one game to the
+next: `level_next_potion` (§5.6), `secret_possible_counter` and
+`secret_possible_start` (§10.6), and the maze and treasure rotations (doc/06 §3).
+`level_next_treasure` does not carry in effect, since level 6 always reloads it.
+
 An actual finalizer sends `player_coin_sound_ids[character]` (0x57952:
 0x09-0x0C) before the gated welcome sentence. If `player_start_inner` exhausts
 all four directions around all active players, 0x48C94 sends command 0x43
@@ -1220,7 +1245,8 @@ Large dispatch by tile type (from `mob_link >> 10`). Handles:
   escape timer is cleared (0x51882)
 - Treasure bag (type 0x30, 0x51998): popup `special_bonus_score / 1000 + 1`,
   then the same award at 0x51A16 with `special_bonus_score`. It is not counted
-  as treasure, advances no trick and has no treasure-room branch
+  as treasure, advances no trick and has no treasure-room branch. What a bag is
+  worth is under "The value of a bag" below
 - Doors (check key count). Walking into a door reaches this arm only through
   `mob_collision_test`'s door gate (§4.2)
 - Transporter (calls `player_tport`)
@@ -1254,11 +1280,33 @@ treasure/potion pickup sound used by the related item arms—before
 `player_inv_update`; 0x0E belongs to the red player's exit sequence.
 
 Shot resistance does not make an item permanent after collection: both potion
-types and both food types are removed when picked up. The special score bag
-uses `special_bonus_score` (0x904B56), displays popup index
-`special_bonus_score / 1000 + 1`, and awards that value through the current
-multiplier. Fresh level setup writes 100 at 0x44166. Dragon death replaces it
-with 2000 at 0x54418 after creating a score bag and a randomized hidden potion
+types and both food types are removed when picked up.
+
+**The value of a bag. Confidence: Verified** on the ROM for each row. A bag
+holds no value of its own. Every bag on the level, whether from a chest, a
+secret wall, the thief or the dragon, pays the one word `special_bonus_score`
+(0x904B56) as it stands when the bag is picked up:
+
+| Written at | When | Value |
+|------------|------|-------|
+| 0x44166 | A level's random pickups are placed | 100 |
+| 0x44192 | Just after, if the thief escaped the level before with loot | the loot longword shifted right six: multiplier × 500 for a stolen multiplier, 0 for a potion, a key or a power |
+| 0x4F628 | The thief is killed (not the mugger) | the same shift of what it carried; 500 if it had stolen nothing (0x7D30) |
+| 0x54418 | The dragon dies | 2000 |
+
+So killing a thief who carries a potion or a key makes every other bag on that
+level worth nothing, a dragon's uncollected bag included, and one who got away
+with a potion or a key does it to the whole next level. The first level of a game
+places no random pickups and keeps the last value, but its maze has no chest,
+secret wall or thief to make a bag.
+
+The popup is `special_bonus_score / 1000 + 1` in the picture table at 0x579F2,
+whose first entries read 100, 500, 1000, 2000, 3000 and so on. Entry 0 is never
+reached, so an ordinary bag shows 500 and pays 100, and a bag worth nothing also
+shows 500. MAME shows the same: the demo's first bag after power-on puts up 500
+(picture 0x1DB4) and adds no points.
+
+The award goes through the current multiplier. Dragon death writes its 2000 after creating a score bag and a randomized hidden potion
 at the two facing-dependent offsets around the removed dragon. The second
 offset is cumulative from the first, leaving both prizes inside the released
 2×2 footprint; the preceding dissolve is centered by an eight-pixel H/V
@@ -1560,7 +1608,8 @@ ordinary tip, not the flag notices. The literal records are at
 
 This routine runs after the new level's party is placed. It first consumes
 `level_next_potion`: from level 6 onward, zero places type 0x3D and reloads the
-counter to 3. The low three bits of LFLAG3 are then the base signed pickup
+counter to 3. Only power-on clears the counter (0x43320), so a new game takes it up
+where the last one left it, and the first of these potions can come on any of levels 6 to 9. The low three bits of LFLAG3 are then the base signed pickup
 delta. On ordinary mazes, a nonzero caller flag adjusts that delta using the
 active-player count, the sole active character in solo play, operator
 difficulty bits 5–7, and the signed spawn-probability bonus minus class bytes
@@ -1727,6 +1776,21 @@ the shot had already left. Positions 0 and 3 carry it too: the Wizard and Warrio
 join late in the demo throw on arrival, and with a count of 0 to 2 (0 to 3 for the
 Warrior) the Elf again missed the exit. Position 2 has no hero in the demo. In a game, the next hero to join
 in that position throws one shot on arrival without Fire being pressed.
+
+**A blow left over does the same. Confidence: Verified** the same way.
+`player_fighting_dir` (0x9049AC) is not reset either (§4.4). If the hero in position 1
+died striking down, down-right or down-left, the demo's Elf finishes the blow before
+walking, loses up to fifteen frames of the recording, and never reaches the exit; only two
+of the sixteen counts it can be left at are late enough to do no harm. Position 3 spoils
+the Elf's exit the same way, and position 0 did not in any case tried. The next demo is
+normal.
+
+**The demo's bag pays whatever the last game left. Confidence: Verified** on MAME 0.289.
+The Elf opens a chest, which in the demo always holds a bag (0x52688), and picks the bag up
+at iteration 1024. The demo never calls `maze_addrandompickups`, so `special_bonus_score`
+still holds the last level's value: 0 after power-on, usually 100, 2000 if a dragon died on
+it. The run is otherwise the same, and only the Elf's score differs: it leaves with 500,
+600 or 2,500.
 
 The whole setup runs inside one loop iteration lasting about 27 fields. The
 frame counter (incremented by the loop on entry, 0x42A86) stands still while
@@ -2521,7 +2585,8 @@ at 0x579F2, offsets the popup by type, and places it for 60 frames (59 when a tr
 `main_score_update` has yet to age in that call, section 25). If all
 four popup channels are occupied it returns without replacing one.
 The adaptive food path calls it with the parallel byte table at 0x5B774; the
-special score-bag path derives the popup index from the value at 0x904B56.
+special score-bag path derives the popup index from the value at 0x904B56, and
+what it shows is often not what it pays (§4.6).
 
 ### 10.3 High Score Check (`highscore_check`, 0x49D0E)
 

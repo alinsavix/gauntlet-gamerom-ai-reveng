@@ -126,7 +126,7 @@ the person who made the meal reachable.
 
 Ordinary wholesome food adds 100 health. Poisoned food subtracts 50 and
 starts the dizzy condition, changing later movement as well as the
-immediate balance. Shot resistance is a separate property: food that
+immediate balance. Any wholesome food, or an ordinary potion, cures it. Shot resistance is a separate property: food that
 survives a projectile is not necessarily worth a different amount,
 and collection still removes it.
 
@@ -214,8 +214,11 @@ the third pickup, the Valkyrie's three would have become one, and the
 Valkyrie's next 100-point award would have been worth 100.
 
 Solo collection skips the two-step increase. A score bag runs the same
-redistribution before paying its own value, and shows that value as a
-floating number; ordinary treasure shows none. Only treasure counts
+redistribution before paying, and shows a floating number, which ordinary
+treasure does not. The number is not to be trusted: an ordinary bag shows
+500 and pays 100, and every bag on a level is worth whatever the last
+event to touch that shared value made it
+([Bugs in the original game](appendix_bugs.md)). Only treasure counts
 toward a hero's treasure tally. Treasure rooms also use a separate
 collection tally and settlement path rather than this ordinary-maze
 redistribution: there a treasure is counted and removed without any

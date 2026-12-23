@@ -223,7 +223,8 @@ animation follows that result, not the position: the Elf sliding a pixel
 along a wall shows its standing picture, and the Elf shoving the Warrior
 walks in place. Poison adds another separation: while dizziness
 is active, held Up cycles through Up+Right, Up, Up+Left, and Up, without
-changing the Fire and Magic bits. A stun instead suppresses ordinary
+changing the Fire and Magic bits. Dying does not end it: the next hero
+to join in that position is dizzy for whatever time was left. A stun instead suppresses ordinary
 movement while its timer runs. Those are different reasons for the
 controls not producing the straight walk a person expected.
 
