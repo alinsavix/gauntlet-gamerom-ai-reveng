@@ -90,14 +90,14 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 
 | Address | Size | Name | Description |
 |---------|------|------|-------------|
-| 0x90487C | 2 B | `dragon_fire_cooldown` | Fire cooldown/hold timer: set to 8 by `dragon_fire_setup` (0x54748), decremented per frame in `main_handle_dragon`, gates fireball rate and holds the path counter during locked-in sustained fire. |
+| 0x90487C | 2 B | `dragon_fire_cooldown` | Fire cooldown/hold timer: set to 8 by `dragon_fire_setup` (0x54748), decremented per frame in `main_handle_dragon`, spaces the shots 8 frames apart. The hold on the path counter during sustained fire is `dragon_state` bit 3, not this. |
 | 0x90487E | 2 B | `dialog_once_flags` | Secondary WORD bitfield for repeat dialog/speech events. Bit 0 is cleared by every `maze_new_level_setup` and set by `dialog_first_encounter` when the already-seen fake-exit mask 0x40000000 plays sound 0xA6, limiting that repeat taunt to once per level. The whole word is cleared when gameplay or the attract demo starts. |
 | 0x904880 | 2 B | `dragon_hits` | Number of hits on the dragon (9th hit = death) |
 | 0x904882 | 2 B | `dragon_head_hpos` | Horizontal position of the dragon's HEAD: `(mob_hpos[dragon_seg_mob_ids[0]] + head hdelta) & 0xFF80` (0x5466C) — position field only, no palette. |
 | 0x904884 | 2 B | `dragon_head_vpos` | Vertical position of the dragon's head, `(mob_vpos[seg 0] + head vdelta) & 0xFF80` (0x5469E), delta table 0x5D478 |
 | 0x904886 | 2 B | `dragon_path_num` | Current path program number 0–4 (row into `dragon_path_programs` 0x5D578); re-randomized via getrandom(5) on every hit. |
-| 0x90488C | 2 B | `dragon_move_state` | Dragon movement sub-state; low nibble also limits simultaneous fireballs (< 4 to fire) |
-| 0x90488E | 2 B | `dragon_facing` | Current cardinal facing encoded as 0, 2, 4, or 6. Head pose/fire tables use `(path_byte >> 1) + dragon_facing × 2`, producing four non-overlapping four-entry pose blocks; spawn-offset tables use `dragon_facing >> 1`. |
+| 0x90488C | 2 B | `dragon_move_state` | Target choice, packed: distance in bits 15–8, direction in bits 7–4, target player in bits 3–0, where 4 means none and stops the fire (0x5404C–0x54080) |
+| 0x90488E | 2 B | `dragon_facing` | Current cardinal facing encoded as 0, 2, 4, or 6. The head table's byte offset is the path byte plus `dragon_facing × 4` (0x54616–0x54626); spawn-offset tables use `dragon_facing >> 1`. |
 | 0x904890 | 2 B | `dragon_state` | State bitmask: bit 0 sleeping/wake transition (zero is normal active), bit 1 stunned, bit 2 turning, bit 3 locked flame. `dragon_player_proximity` clears stun on a proximity-box entry event. |
 | 0x904892 | 2 B | `dragon_anim_ctr` | Signed sleep/wake/turn counter or active 0–127 path counter. Path phase = ctr >> 3. A reverse-to-sleep count stops at zero until a proximity entry starts +49. |
 | 0x904894 | 2 B × 4 | `dragon_seg_mob_ids` | Dragon segment MOB slot IDs: [0] = head/main MOB (used by `main_handle_dragon`), [1..3] = body segments (0x904896/98/9A, previously undocumented); fireballs spawn from the segment selected by table 0x5D4B8[pose + facing*2] |
@@ -124,7 +124,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x9048B4 | 2 B × 4 | `player_deferred_move_flags` | Per-player active-low direction bits cancelled for that player's next movement call. Only the four player-contact shove arms write it (0x41E36/0x4203E/0x42272/0x4247E ORing 0x20/0x10/0x80/0x40): when the class table at 0x41BD0 lets a mover shove a hero who is pressing back, the hero's opposing direction is suppressed. `player_try_move` ORs the word into its joystick and immediately clears the element. |
 | 0x9048BC | 2 B | `thief_speed` | How fast the thief moves: 0x200, or 0x180 for a mugger until an ordinary shot raises it to 0x200 (0x4B7F0) |
 | 0x9048BE | 2 B × 4 | `reflect_count` | Bounces left on a player's shot: every new shot loads 4 (0x47BC8), and each reflection decrements it (0x53CBE) |
-| 0x9048C6 | 2 B | `escape_timer` | Frames since a player was last hit; at 20000, all walls turn to exits |
+| 0x9048C6 | 2 B | `escape_timer` | Frames since the last progress (`04_game_subsystems.md` §26 lists what resets it); at 21,000 (0x5208, 0x4AD0C) all walls turn to exits |
 | 0x9048C8 | 2 B × 12 | `active_mob_ids` | Logical actor/projectile channel → hardware MOB slot mapping. Entries 0–3 are the four player MOB IDs; later entries are used for monster/dragon shot channels: `monster_create_shot` and the dragon's fire write the shooter, and nothing clears an entry, so it keeps the last shooter after the shot is gone. Exact range 0x9048C8–0x9048DF. |
 | 0x9048E0 | 2 B × 4 | `player_powers` | Per-player power bits (see Character Powers enum) |
 | 0x9048E8 | 2 B × 4 | `player_character` | Per-player character identity (0=Warrior, 1=Valkyrie, 2=Wizard, 3=Elf) |
@@ -145,7 +145,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x90493A | 2 B × 4 overlapping view | `score_display_timer` | Four 60-frame timers for the temporary score/effect MOB slots. `playfield_showscore` claims a zero entry and loads 60; `main_score_update` decrements it and removes the corresponding slot when it expires. Element 3 at 0x904940 aliases reserved `mob_depth_key[0]`. |
 | 0x904940 | 2 B × 32 overlapping view | `mob_depth_key` | Per-managed-MOB depth/packed-position key used by the Y-sorted display-list insertion code, exact range 0x904940–0x90497F. General list code indexes `base + slot×2`; shot processing uses the biased base 0x904942 for logical slot 1 onward. Reserved element 0 at 0x904940 safely aliases `score_display_timer[3]`; the final two nominal words alias `mob_effect_anim_counter`. |
 | 0x90497C | 1 B × 4 overlapping view | `mob_effect_anim_counter` | Four per-channel counters for temporary transporter/score-star effect MOBs. `tport_cycle_start` initializes a selected byte to 0xFF; loop 3 of `main_score_update` increments it and advances/removes pictures in the 0x924–0x95A family. This view aliases `mob_depth_key[30..31]`. |
-| 0x904B02 | 24 B (12 words) | `shot_anim_lifetime_counter` | One word per projectile channel (`MOB slot - 1`). `main_handle_shots` decrements the selected word every eligible frame. For channels 0–7, expiration reloads it from `shot_counter_reload` and advances the projectile picture; for lobber channels 8–11, the four 0x20 reload values act as lifetime counters and zero triggers impact/removal handling (0x477E8 also removes a *max-tier* channel 4–7 at zero, which is how the dragon's breath expires). Shot creation and reflection paths initialize or clear the same indexed words; `dragon_fire_setup` writes 0x13 into `[shot_slot-1]` for the close-range breath (0x54814). |
+| 0x904B02 | 24 B (12 words) | `shot_anim_lifetime_counter` | One word per projectile channel (`MOB slot - 1`). `main_handle_shots` decrements the selected word every eligible frame. The value picks the shot's picture on each step. For channels 0–7 it restarts from `shot_counter_reload` when it goes below zero; for lobber channels 8–11, the four 0x20 reload values act as lifetime counters and zero triggers impact/removal handling (0x477E8 also removes a *max-tier* channel 4–7 at zero, which is how the dragon's breath expires). Shot creation and reflection paths initialize or clear the same indexed words; `dragon_fire_setup` writes 0x13 into `[shot_slot-1]` for the close-range breath (0x54814). |
 | 0x904980 | 4 B × 4 | `player_health` | Per-player health (32-bit longwords, stride 4). |
 | 0x904990 | 4 B × 4 | `player_score` | Per-player current score (32-bit longwords) |
 | 0x9049A0 | 1 B × 4 | `player_status` | Per-player status: 0x01=alive here, 0x02=alive next, 0x04=initials dwell for a hero whose score ranks (`highscore_check` 0x49DA6), 0x08=exit animation (`player_exit_sequence` 0x52C66 is its only writer), 0x10=selecting character, 0x20=secret-winner name entry |
@@ -190,7 +190,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x904A1C | 2 B | `logo_bright_accum` | Brightness accumulator (via a3 pointer). Clamped between ROM min `0x5BA6C` and max `0x5BA6E`. |
 | 0x904A1E | 2 B | `logo_color_cur` | Current logo color value; written to color RAM at `0x910332`. |
 | 0x904A20 | 4 B | `logo_anim_ptr` | ROM animation sequence pointer (advances by 2 each cycle through table at `0x5AC20`). After each step it tests the word it now points at, and on the table's zero goes back to the start (0x4DDBC–0x4DDC6). |
-| 0x910204 | W | `color_ram_mob_pal` | Color RAM MOB palette start; shifted each frame for logo rainbow effect (7 words copied from 0x910206 → 0x910204, 10 rows × 16-byte stride). |
+| 0x910204 | W | `color_ram_mob_pal` | Color RAM MOB palette start; shifted each frame for logo rainbow effect (eight words down one place in each of the ten MOB palettes, the last from the next palette, 0x4DD24–0x4DD36). |
 | 0x910332 | W | `color_ram_logo_bright` | Color RAM entry written each frame with current logo brightness value. |
 
 ### 1.10 Game Settings
@@ -200,7 +200,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x904A24 | 2 B | `game_settings` | Game settings from EEPROM. See bit layout below. |
 | 0x904A26 | 2 B × 4 | `player_state_timer` | Reused per-player timer. During live play below 200 health, `main_health_countdown` increments it modulo 0x8000: the low nibble produces the 8-frames-dim/8-frames-normal health-number pulse, and `timer & heartbeat_mask[health >> 5] == 0` schedules the heartbeat sound. During death/high-score handling it is instead a countdown: 0x0A8C = 2700 frames (45 s) for initials entry, 0x0258 = 600 frames (10 s) for the GAME OVER display. `0xFFFF` disables the timer. |
 | 0x904A2E | 2 B × 4 | `name_entry_scroll_velocity` | Signed per-player character-selection velocity/accumulator, clamped to ±0xA0 and fed to `name_entry_step_char` during ordinary or secret name entry |
-| 0x904A36 | 1 B × 4 | `name_entry_repeat_delay` | Per-player byte countdown that delays auto-repeat while the initials or secret-name joystick remains held. Both editors initialize it to 0xA0 (160 frames), then reload 8–13 as velocity accelerates; the former 2-byte element size overlapped the buffer at 0x904A3A |
+| 0x904A36 | 1 B × 4 | `name_entry_repeat_delay` | Per-player byte countdown that delays auto-repeat while the initials or secret-name joystick remains held. Both editors initialize it to 0xA0 (160 frames), then reload 12 down to 8 as velocity grows, or 13 with the stick idle; the former 2-byte element size overlapped the buffer at 0x904A3A |
 | 0x904A3A | 4 B × 4 | `player_initials_buf` | Four-byte per-player working record: byte 0 is the selected initials cursor/state and bytes 1–3 hold the three editable characters (initialized to 'A') |
 | 0x904A4A | 1 B × 4 | `player_highscore_rank` | Per-player rank returned by the high-score qualification API; 0–9 qualifies and values outside that range skip initials entry. Written only by `highscore_check` (0x49D48) at each death; finishing initials (0x4A0A8) reads it and leaves it. |
 
@@ -214,7 +214,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 10 | **Reduced-text / short-dwell selector**, not a 2-player flag (the two-player config word is `two_player_mode` at 0x9049E2). Eleven read sites mask 0x0400; 0x4523C selects `global_delay_timer` 0xB4 vs 0x96, and §5.6 `first_encounter_alt_message_ptrs` selects the compact message set from the same bit. `setup_infopanel` omits the `INSERT COIN` status line when it is set (0x4564C) |
 | 11 | Speech disable. Masked at 0x4AD5A gating the `sound_play` at 0x4AD76, and §5.5 `treasure_timeout_speech` forces element 0 from the same bit |
 | 12 | **Restore Factory Default Settings** request in the OS operator editor. MAME rendered the clear default bit as “No.” The game acts on it once, at boot: `one_time_init` (0x432D8–0x432FA) replaces the settings with the factory word at 0x40070 and writes them back. |
-| 13 | Secret-room winner name-entry enable: gates the ENTER-YOUR-NAME flow in `secret_getname` (0x54EC6); when clear, winners get `player_status` = 2 and a short between-level delay (verified — sole reader) |
+| 13 | Secret-room winner name-entry enable: gates the ENTER-YOUR-NAME flow in `secret_getname` (0x54EC6); when clear, winners get `player_status` = 2 and a 901-frame between-level delay (verified — sole reader) |
 | 14 | Music/attract sound enable |
 | 15 | **Reset High Score Tables** request in the OS operator editor. MAME rendered the set default bit as “Yes.” The game acts on it at boot: `highscore_table_init` (0x49BEE) returns the tables to their factory entries and clears the bit (0x49CC0). The game also sets it itself: the death block's games counter (0x46A4C-0x46A9E) sets it and forces a save after 2,000 games. The factory word 0xE090 carries it, so a first boot leaves 0x6090. |
 
@@ -222,7 +222,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 
 | Address | Size | Name | Description |
 |---------|------|------|-------------|
-| 0x904A4E | 2 B | `global_delay_timer` | Shared display/input holdoff timer. Level setup loads 150/180/600 frames and `main_start_game` waits for zero before entering the maze; secret name entry loads 0x0A8D, reloads 0x0385 after a committed character, and completes below five without displaying this countdown. While nonzero it also suppresses treasure countdown processing. |
+| 0x904A4E | 2 B | `global_delay_timer` | Shared display/input holdoff timer. Level setup loads 150/180/600 frames and `main_start_game` waits for zero before entering the maze; secret name entry loads 0x0A8D, reloads 0x0385 after a committed character, and completes below five; `main_start_game` shows its seconds at the top of the panel (0x48198). While nonzero it also suppresses treasure countdown processing. |
 | 0x904A50 | 1 B × 4 | `player_treascount` | Count of treasures picked up by player; cleared for each hero as it spawns (0x48E86), not at a level load |
 | 0x904A54 | 2 B × 4 | `player_stundelay` | Timer for player being stunned |
 | 0x904A5C | 2 B | `death_hits` | Global hit count shared by all players and Death MOBs. Every player shot that hits Death, ordinary or supershot, increments it; `death_potion_score` uses `death_hits & 7` to select the score and popup variant. It is distinct from the four per-player Death-damage accumulators at 0x904B3A and does not control Death's >200 dismissal threshold. |
@@ -355,7 +355,7 @@ callable and linear operand reports cover every ROM-encoded base/literal.
 | 0x905F6E | 2 B | V-scroll register | Written each field from `(0x90400A << 7) \| 0x90400C` (0x4018E-0x4019C) and readable: MAME returns the written word. Demon shooters 6 and 7 read its high and low bytes as their supershot flags, which makes their damage depend on the camera. The screen scrolls by this register, not by the shadow, so a pass's camera move shows a field later; `0x930000` takes `pf_hscroll` the same way at 0x401A2 ([hardware](01_hardware.md) §4.3, §10). |
 | 0x905F80 | 2 B × 64 | `priority_bucket_heads` | Complete cumulative head table for the one depth/priority chain, exact range 0x905F80–0x905FFF. Insertion/removal updates entries from the selected band toward element 0, a removal taking its band from the raw slot rather than the depth key (0x5DE90) except in `mob_depth_remove` (0x5E0CA); a record's entry is `(row + 1) * 2` of its key, capped at 63, so elements 0 and 1 are the chain's first record, its only head, which `main_move_monsters` uses as its fallback. On the title screen `scroll_apply` (0x4D956) writes the entries itself, pointing them at the logo's rows and the "II", whose records `title_logo_init` links directly. |
 | 0x905F82 | 2 B × 63 overlapping tail view | `priority_bucket_heads_tail` | Elements 1–63 of `priority_bucket_heads`. Scroll-indexed traversal addresses this tail base. |
-| 0x905C54 | 256 B (2 B cells, 22 per 0x80-B row) | `tport_route_forward` | Forward transporter/pathfinding connection table, exact range 0x905C54–0x905D53. Cell address is `base + (id / 22) * 0x80 + (id % 22) * 2`, verified at `tport_route_write_pair` 0x51082–0x51092. One-based transporter IDs 1–32 reach only row-0 offsets 0x02–0x2A and row-1 offsets 0x00–0x14. Bits 15–8 hold the linked transporter ID and the low nibble holds direction+1. A hero's jump writes the ID; the nibble, the side the thief steps off this pad when it comes back, is 0 until the thief itself goes through the pad, and `thief_enter_tport` reads 0 as direction -1 (doc 04, §23.4). An ID of 0, a route never learned, makes it read the word before `tport_pos_table`, 0x9106FE, as the pad. MAME observed live route cells coexisting with all portrait words: portrait destinations begin at padding offset 0x36, beyond the route index domain. This is safe simultaneous spatial reuse, not lifetime-separated aliasing. These rows are the off-screen columns 42-63 of alpha rows 24-25 (0x905D54: rows 26-27), so every alpha clear that reaches them, from `maze_show` (0x4526A) to the clear when a game ends, empties the routes. |
+| 0x905C54 | 256 B (2 B cells, 22 per 0x80-B row) | `tport_route_forward` | Forward transporter/pathfinding connection table, exact range 0x905C54–0x905D53. Cell address is `base + (id / 22) * 0x80 + (id % 22) * 2`, verified at `tport_route_write_pair` 0x51082–0x51092. One-based transporter IDs 1–32 reach only row-0 offsets 0x02–0x2A and row-1 offsets 0x00–0x14. Bits 15–8 hold the linked transporter ID and the low nibble holds direction+1. A jump by the thief's victim writes the ID; the nibble, the side the thief steps off this pad when it comes back, is 0 until the thief itself goes through the pad, and `thief_enter_tport` reads 0 as direction -1 (doc 04, §23.4). An ID of 0, a route never learned, makes it read the word before `tport_pos_table`, 0x9106FE, as the pad. MAME observed live route cells coexisting with all portrait words: portrait destinations begin at padding offset 0x36, beyond the route index domain. This is safe simultaneous spatial reuse, not lifetime-separated aliasing. These rows are the off-screen columns 42-63 of alpha rows 24-25 (0x905D54: rows 26-27), so every alpha clear that reaches them, from `maze_show` (0x4526A) to the clear when a game ends, empties the routes. |
 | 0x905D54 | 256 B (2 B cells, 22 per 0x80-B row) | `tport_route_reverse` | Reverse-direction companion to `tport_route_forward`, exact range 0x905D54–0x905E53, with the same padded-row addressing, reachable offsets, and word format. `tport_route_connect` (0x4E684) writes both directions; 0x4E73A fills only an empty forward nibble. MAME route-call tracing confirmed that its live cells do not overlap the portrait padding. |
 | 0x910700 | 2 B × 32 | `tport_pos_table` | Maze slot index for each transporter |
 | 0x910780 | 2 B × 64 | `forcefield_segment_table` | Forcefield segment list, exact range 0x910780–0x9107FF. Setup clears all 64 words, emits at most 62 records, and leaves a zero terminator. Record bits: 9–0 start packed maze cell; 13–10 segment length minus one; bit 14 horizontal-wrap correction; bit 15 set for horizontal segments and clear for vertical. |
@@ -827,7 +827,7 @@ references to `player_status` (0x9049A0).
 | TRICK_WATCHSHOOT2 | 6 | `WATCH WHAT YOU SHOOT` | Shoot two or more secret walls | 0x4B672; exit 0x52BC2 |
 | TRICK_SAVESUPERSHOTS | 7 | `SAVE SUPER SHOTS` | Exit holding 11 or more super shots | exit 0x52BAA |
 | TRICK_NOUSEINVUL | 8 | `DON'T USE INVULNERABILITY` | Pick up invulnerability, and let no monster or monster's shot touch the hero while it lasts. Progress must be exactly 1: the pickup sets it and a touch clears it | 0x518C8, 0x49892, 0x4B306; exit 0x52BD6 |
-| TRICK_NOGETHIT | 9 | `DON'T GET HIT` | Low two bits of progress clear: dragon fire adds 1 to the victim's, and killing the dragon writes 2 to the killer's unless it is 1. So: avoid the fire, and let nobody who wants the room kill the dragon. Level 12 and up only | 0x4B2A2, 0x54420; exit 0x52BF0 |
+| TRICK_NOGETHIT | 9 | `DON'T GET HIT` | Low two bits of progress clear: dragon fire adds 1 to the victim's, and killing the dragon writes 2 to the killer's unless it is 1. So: avoid the fire, and let nobody who wants the room kill the dragon (`04_game_subsystems.md` §10.6 has the one exception). Level 12 and up only | 0x4B2A2, 0x54420; exit 0x52BF0 |
 | TRICK_PUSHWALL | 10 | `TRY PUSHING A WALL` | Push a movable wall into an exit, but not an exit to level 6 | 0x42846 and its three copies |
 | TRICK_NOFOOLED | 11 | `DON'T BE FOOLED` | Leave without having stepped into a fake exit | 0x5140A; exit 0x52C10 |
 | TRICK_NOGREEDY1 | 12 | `DON'T BE GREEDY` | Take no keys and no potions (low three bits of the count clear, so 8 also passes) | 0x514D4, 0x5179C; exit 0x52C28 |
@@ -905,7 +905,7 @@ tested.
 | 0xC0–0xDF | Skip 1 to 32 times (**no wall added** — verified in decoder; earlier docs merged this with the next row) |
 | 0xE0–0xFF | Skip 1 to 32 times then add one wall |
 
-*Decoder verified (`maze_decode` 0x4C1BC): the 0x40–0x7F selector is `(byte>>4)&3` via the pointer table at 0x59B54 = [&HT1, &VT1, &HT2, &VT2]; run count always comes from the bytecode's low nibble; the H/V type byte contributes the §3.20 mode (top 2 bits) and element (low 6 bits). Vertical runs write toward decreasing slot numbers with stride −32 (−31 in the odd-angle case) and advance the main cursor by 1. The game stops at cursor 0x400; mazes 0–115 have a trailing zero file delimiter that is not consumed by the decoder, while maze 116 is the sole exception and has no delimiter. Confidence: Verified.*
+*Decoder verified (`maze_decode` 0x4C1BC): the 0x40–0x7F selector is `(byte>>4)&3` via the pointer table at 0x59B54 = [&HT1, &VT1, &HT2, &VT2]; run count always comes from the bytecode's low nibble; the H/V type byte contributes the §3.20 mode (top 2 bits) and element (low 6 bits). Vertical runs write toward decreasing slot numbers with stride −32 and advance the main cursor by 1. The game stops at cursor 0x400; mazes 0–115 have a trailing zero file delimiter that is not consumed by the decoder, while maze 116 is the sole exception and has no delimiter. Confidence: Verified.*
 
 ### 3.20 Maze Horizontal and Vertical Types (encoded in HT1/HT2/VT1/VT2 header bytes)
 
@@ -1079,7 +1079,7 @@ For ROM data, every catalog start has a matching project flag, and adjacent stru
 | Address | Size | Content |
 |---------|------|---------|
 | 0x4009C | 9 B | `game_copyright_morse_signature` — bytes `AE D6 8C 17 FB 90 6A 33 80`; the first 69 MSB-first bits, interpreted as `0 = Morse dot` and `1 = Morse dash`, decode to `COPYRIGHT 1986 ATARI GAMES`. The final three zero bits are byte-alignment padding. The range has no runtime xref or consumer; its anti-copy/code-trap purpose is Strong inference, while the bytes and decoded text are Verified. See §1.3 of the game-ROM structure chapter. |
-| 0x405C0 | 8 B | Forcefield color table (4 words, one per animation step) |
+| 0x405C0 | 8 B | Forcefield color table (4 words, picked by `frame_counter & 0xC`, 0x4059C) |
 | 0x405C8 | 16 B | `palette_offset_by_floorpattern` — 16 one-byte playfield palette offsets indexed by **floorpattern**, exact range 0x405C8–0x405D7. Sole consumer `maze_setupnew` 0x44BBE–0x44BC6 reads `(a2)` where `a2 = ram.floorpattern` (0x904B5C, loaded at 0x44ACE); floorpattern is the **high** nibble of maze header byte 5 (`lsr.b #4` at 0x44B7C, stored 0x44B82) while `wallpattern` is the low nibble (0x44B8C). Only indices 0–8 are reachable: every one of the 117 shipped mazes has a header-byte-5 high nibble of 0–8. The former `_by_walltype` name was **Contradicted**. |
 | 0x405D8 | 16 B | `palette_offset2_by_floorpattern` — second 16-byte palette-offset table, indexed by the same `(a2) = ram.floorpattern` value at 0x44BDA–0x44BE2; exact range 0x405D8–0x405E7 |
 | 0x405E8 | 64 B | `vscroll_alpha_gradient` — 32 words from 0xF00F down to 0xF000 and then 0xF000 through 0xFF00. `game_vblank` (0x40304) takes `frame_counter & 0xFC`, mirrors it at 0x80, halves it to an even byte offset, and writes the selected word to alpha color RAM 0x91002E, the colour of the panel logo: a step every 4 frames and a cycle every 256. The name is historical: the index is the frame counter, not a scroll value (`04_game_subsystems.md` §2.5). |
@@ -1091,8 +1091,8 @@ For ROM data, every catalog start has a matching project flag, and adjacent stru
 | 0x40BD8 | 160 B | `shot_collision_probe_offsets` — eight direction records × five signed horizontal/vertical word pairs. `shot_mob_collision` probes the five adjusted candidate positions in order. |
 | 0x40D78 | 18 B | `monster_kill_score_by_multiplier` — nine score words `{0,10,20,...,80}` indexed by the player's current bonus multiplier after a normal monster kill. |
 | 0x40D8A | 40 B | `monster_shoot_axis_thresholds` — ten pairs of direction/monster-class threshold words used by `monster_find_and_shoot` when comparing the two player-axis deltas. **Confidence: Strong inference** for the record labels; range and indexed accesses are verified. |
-| 0x40DB2 | 40 B | `monster_anim_idle_ptrs` — ten longword animation pointers in monster-index order; shared/null entries encode shared banks or no separate bank. |
-| 0x40DDA | 40 B | `monster_anim_moving_ptrs` — ten parallel moving-animation pointers `{NULL, 0x59026, 0x59126, NULL, 0x59226, 0x59026, 0x592B6, 0x593B6, NULL, NULL}`; see §7.2 for the per-type mapping. |
+| 0x40DB2 | 40 B | `monster_anim_walk_ptrs` — ten longword animation pointers in monster-index order; shared/null entries encode shared banks or no separate bank. |
+| 0x40DDA | 40 B | `monster_anim_strike_ptrs` — ten parallel pointers to the pictures of a creature striking a hero, `{NULL, 0x59026, 0x59126, NULL, 0x59226, 0x59026, 0x592B6, 0x593B6, NULL, NULL}`; see §7.2 for the per-type mapping. |
 | 0x40E1E | 40 B | `monster_oddangle_table` — ten four-byte per-type direction-adjustment records consumed by the monster movement path. |
 | 0x40E66 | 4 B | `monster_spawn_probability_bonus_bytes` — live character-indexed **byte** table `{3,0,4,0}` = Warrior 3, Valkyrie 0, Wizard 4, Elf 0, not two words and not residue. In `player_start_inner`, only the join that makes `level_players_active == 1` doubles the player index, loads `player_character[player_index]` at 0x48EEC, and uses that class 0–3 at 0x48EF6; every later join clears the bonus at 0x48F00. MAME ordinary coin/select/join runs reached all four indices and a two-player run confirmed the later-join clear. `maze_addrandompickups` at 0x44110 uses the same table while adjusting solo Warrior/Wizard pickups. The next bytes `48 E7 3F 3E` are a `movem.l` prologue, so the table is exactly 0x40E66–0x40E69. **Confidence: Verified.** |
 | 0x41BD0 | 32 B | `player_character_collision_block_matrix` — 4×4 word matrix indexed by the *shoved* hero's character ×8 plus the mover's character ×2 (0x4245A–0x42476). Rows: Warrior `0,0,0,0`, Valkyrie `0,0,0,0`, Wizard `2,2,0,1`, Elf `1,1,0,0`. Consulted only when the target is pressing back toward the mover and is not stunned: nonzero allows the one-pixel shove and sets the target's `player_deferred_move_flags` bit; zero refuses it. |
@@ -1129,7 +1129,7 @@ All game-ROM computed JMPs use signed 16-bit PC-relative displacements. The JMP 
 | 0x45C46 `door_open_direction_jumptbl` | 4 × 2 B | `main_open_doors`: direction 0–3, doubled; displacement and JMP base 0x45C46 |
 | 0x49620 `monster_playerhit_jumptbl` | 10 × 2 B | **Contradicted and corrected:** target/monster class 0x12–0x1B is doubled without subtraction; the backward-biased load base 0x495FC maps it to the actual table at 0x49620–0x49633, also the JMP displacement base. The former 28-entry/0–0x1B description included live instructions before the table. |
 | 0x4B338 `resolve_shot_hit_jumptbl` | 62 × 2 B | Object type **1–0x3E**, doubled **without subtraction**; guards `cmpi.w #1`/`blt` and `cmpi.w #0x3E`/`bgt` at 0x4B31E–0x4B32A. The load uses the backward-biased base **0x4B336** (`move.w 0x4B336(pc,d0.w),d0` at 0x4B330); the JMP base is 0x4B338. Type 0x2E resolves to 0x4B80E, whose body re-tests `cmpi.w #0x2E,-0x2(a6)` at 0x4B830 |
-| 0x4FE08 `thief_shot_line_jumptbl` | 8 × 2 B | **Contradicted and corrected:** `thief_find_aligned_shooter`'s shot-line test, not a richest-player tie table. The candidate player's shot direction 0–7 (its word in the table at 0x9049C4) is doubled; each arm tests that the cell offset lies exactly on that direction's ray. Displacement and JMP base 0x4FE08 |
+| 0x4FE08 `thief_shot_line_jumptbl` | 8 × 2 B | **Contradicted and corrected:** `thief_find_aligned_shooter`'s shot-line test, not a richest-player tie table. The candidate player's shot direction 0–7 (its word in the table at 0x9049C4) is doubled; each arm tests that the shot lies on that direction's ray, to within 15 pixels. Displacement and JMP base 0x4FE08 |
 | 0x51200 `player_tile_lowtype_jumptbl` | 8 × 2 B | Object type 0x0A–0x11 is doubled without subtraction; load base is biased to 0x511EC, making the accessed table 0x51200–0x5120F; JMP base 0x51200 |
 | 0x5122A `player_tile_object_jumptbl` | 17 × 2 B | Object type 0x2E–0x3E, doubled without subtraction; load base 0x511CE biases accesses to 0x5122A–0x5124B; JMP base 0x5122A |
 | 0x52210 `mob_collision_object_jumptbl` | 53 × 2 B | Object type **0x0A–0x3E**, doubled without subtraction; guards `cmpi.w #0x0A`/`blt` and `cmpi.w #0x3E`/`bgt` at 0x521F6–0x52202. Load base 0x521FC biases accesses to **0x52210–0x52279**; JMP base 0x52210. Structural proof of the end: the entry for type 0x0F targets 0x5227A, the first byte after the last entry |
@@ -1166,17 +1166,17 @@ All game-ROM computed JMPs use signed 16-bit PC-relative displacements. The JMP 
 | 0x58F20 | 6 B | `invulnerable_food_pictures` — three picture words selected by `getrandom(3)` for maze object type 0x32; ends immediately before `anim_tiles_ghost` at 0x58F26 |
 | 0x58F26 | 128 B | `anim_tiles_ghost` — 64-word Ghost direction/phase animation bank. |
 | 0x58FA6 | 128 B | `anim_tiles_grunt` — 64-word Grunt/Auxiliary-Grunt animation bank. |
-| 0x59026 | 128 B | `anim_tiles_grunt_moving` — separate moving bank shared by Grunt and Auxiliary Grunt. |
+| 0x59026 | 128 B | `anim_tiles_grunt_strike` — strike bank shared by Grunt and Auxiliary Grunt. |
 | 0x590A6 | 128 B | `anim_tiles_demon` — 64-word Demon animation bank. |
-| 0x59126 | 128 B | `anim_tiles_demon_moving` — separate Demon moving bank. |
+| 0x59126 | 128 B | `anim_tiles_demon_strike` — Demon strike bank. |
 | 0x591A6 | 128 B | `anim_tiles_lobber` — 64-word Lobber animation bank. |
-| 0x59226 | 128 B | `anim_tiles_sorcerer_moving` — separate Sorcerer moving bank. |
+| 0x59226 | 128 B | `anim_tiles_sorcerer_strike` — Sorcerer strike bank. |
 | 0x592A6 | 128 B | `anim_tiles_death` — 64-word Death animation bank. |
-| 0x592B6 | 128 B | `anim_tiles_death_moving_view` — biased overlapping 64-word moving view beginning 16 bytes into `anim_tiles_death`. |
+| 0x592B6 | 128 B | `anim_tiles_death_strike_view` — biased overlapping 64-word strike view beginning 16 bytes into `anim_tiles_death`. |
 | 0x59336 | 128 B | `anim_tiles_acid` — 64-word Acid animation bank. |
-| 0x593B6 | 128 B | `anim_tiles_acid_moving` — separate Acid moving bank. |
+| 0x593B6 | 128 B | `anim_tiles_acid_strike` — Acid strike bank. |
 | 0x59436 | 128 B | `anim_tiles_it` — 64-word IT animation bank. |
-| 0x594B6 | 128 B | `anim_tiles_it_special` — IT chase/special-state animation bank. |
+| 0x594B6 | 128 B | `anim_tiles_it_special` — IT's bank for the 16 frames after a shot hits it. |
 | 0x59536 | 128 B | `anim_tiles_monster_special_attack` — non-Lobber special-attack direction/phase bank. |
 | 0x595B6 | 128 B | `anim_tiles_lobber_throw` — Lobber throwing-animation bank. |
 | 0x59636 | 128 B | `anim_tiles_monster_special_state` — Super Sorcerer fade/fire direction/phase bank. |
@@ -1207,13 +1207,13 @@ All game-ROM computed JMPs use signed 16-bit PC-relative displacements. The JMP 
 | 0x57852 | 16 B | `player_hurt_palette_handler_ptrs` — four character-selected handler pointers written into the parallel hurt-palette JMP stub. |
 | 0x578A2 | 16 B | `spawn_candidate_column_delta` — eight signed word column deltas `{−1,+1,0,0,+1,+1,−1,−1}` used by player join, tile-occupancy, pickup, and supersorcerer placement searches. |
 | 0x578B2 | 16 B | `spawn_candidate_row_delta` — eight packed-maze row deltas `{0,0,−0x20,+0x20,−0x20,+0x20,+0x20,−0x20}` parallel to the column table. |
-| 0x578C2 | 24 B | `shot_counter_reload` — 12 projectile-channel words `{0xF,1,1,0,1,1,1,1,0x20,0x20,0x20,0x20}`. `main_handle_shots` covers exactly channels 0–11: player channels 0–3 select the first four entries by character when advancing their pictures; monster-shot channels 4–7 use the next four; lobber channels 8–11 use the final four 0x20 lifetime values. `monster_create_shot` and `dragon_fire_setup`'s long-range branch (0x548A4) copy the corresponding channel entry into `shot_anim_lifetime_counter`; the dragon's close-range breath bypasses the table and writes a literal 0x13 (0x54814). Exact range 0x578C2–0x578D9; 0x578D2 is an interior element, not a separate table. |
+| 0x578C2 | 24 B | `shot_counter_reload` — 12 projectile-channel words `{0xF,1,1,0,1,1,1,1,0x20,0x20,0x20,0x20}`. `main_handle_shots` covers exactly channels 0–11: player channels 0–3 select the first four entries by character when their counter runs out; monster-shot channels 4–7 use the next four; lobber channels 8–11 use the final four 0x20 lifetime values. `monster_create_shot` and `dragon_fire_setup`'s long-range branch (0x548A4) copy the corresponding channel entry into `shot_anim_lifetime_counter`; the dragon's close-range breath bypasses the table and writes a literal 0x13 (0x54814). Exact range 0x578C2–0x578D9; 0x578D2 is an interior element, not a separate table. |
 | 0x578DA | 16 B | `random_item_group_ptrs` — four longword pointers, indexed by character/player class |
 | 0x578EA | 8 B | `random_item_group_counts` — four word counts parallel to `random_item_group_ptrs`; selects the random entry within each pointed-to group |
 | 0x578F2 | 24 B | `tport_transition_pictures` — 12 picture words forming a symmetric 0x1DCF…0x1E00…0x1DCF cycle, the transporter sparkle (`handle_tport` 0x47D3E, `main_score_update` 0x4729A). |
 | 0x5790A | 16 B | `start_game_player_count_sounds` — four longword sound commands `{0x40,0x3F,0x3E,0x3D}` indexed by active-player count minus one. |
 | 0x5791A | 24 B | `random_item_group_values` — payload for the four groups referenced at 0x578DA: lengths 2,1,1,2 and longword values `{0xBB,0x87}`, `{0xB5}`, `{0xBA}`, `{0xB9,0xBC}`. |
-| 0x57932 | 16 B | `player_transition_sound_ids` — four player-indexed longword sound IDs 0x14–0x17. |
+| 0x57932 | 16 B | `player_transition_sound_ids` — four character-indexed longword sound IDs 0x14–0x17 (0x46AD6–0x46B26). |
 | 0x57942 | 16 B | `heartbeat_sound_table` — four longword heartbeat sound IDs, indexed by player number |
 | 0x57952 | 16 B | `player_coin_sound_ids` — four character-indexed longword join-effect IDs `{0x09,0x0A,0x0B,0x0C}` read by `player_join_finalize` at 0x48AB2. Distinct from the player-position coin-slot commands 0x22–0x25. |
 | 0x57962 | 12 B | `early_level_speech_choices` — three longword speech IDs `{0x55,0x56,0x57}` selected randomly by the early/special-level start path. |
@@ -1323,7 +1323,7 @@ All game-ROM computed JMPs use signed 16-bit PC-relative displacements. The JMP 
 | 0x5D7E8 | 96 B overlapping view | `playfield_special_palette_lowwall_view` — entries 1–3 of the four-entry bank. Wall patterns <6 use this biased base and likewise add `variant_D3 × 32`; therefore 0x5D808 and 0x5D828 are indexed entries, not independent or unreferenced palette objects. |
 | 0x5D848 | 416 B | `unconsumed_block_5d848` — 416 bytes with **no runtime consumer**. A whole-image 32-bit operand scan finds exactly one target inside 0x5D848–0x5D9E7: 0x5D978, and that is the `potion_effect_matrix` biased base (`lea 0x5D978,a0` at 0x41664), not a palette access — its first reachable index is object type 0x12 × 16, which lands at 0x5DA98. The former "13 blocks × 32 bytes, 12 colors + 4 zero words, one per tileset environment" reading was derived from the byte pattern alone, which §5.0 forbids. **Confidence: Verified** for the range and for the absence of any consumer; **Unknown** for structure and purpose. |
 | 0x5D9E8 | 176 B | `secretcode_text_recs` and contest strings, ending at 0x5DA97: "SECRET CODE", "REMEMBER YOUR", and the Atari contest address/deadline text; referenced from code at 0x552E8 |
-| 0x5DA98 | 448 B | `potion_effect_matrix` — 28 records × 16 bytes for object types 0x12–0x2D, ending exactly at 0x5DC57 before `mob_create`. The sole consumer is the potion-blast MOB scan at 0x4153E–0x41728; its `lea 0x5D978` at 0x41664 is the only reference to the biased base anywhere in the ROM (0x5DA98 itself is never referenced). Index = `(object_type << 4) + player_character[potion_player] + trigger_flags`: bits 0–1 are the drinker's character read from `player_character` (0x9048E8), bit 2 marks a **player-shot-triggered** potion (`resolve_shot_hit` stores `shooter + 4` into `potion_player` at 0x4BA88, versus the bare player index stored by `main_handle_potions` at 0x4707E), and bit 3 selects the enhanced-magic variant (`player_powers` high-byte bit 5, tested at 0x4159C). Shot IDs 4–11 branch at 0x4BA32 before that store: monster and dragon projectiles can break a destructible potion but never activate this scan. **A zero entry destroys a target that reaches the lookup** — `move.b (a0,d1.w),d0` at 0x4166A is followed by `beq 0x416CA`, which removes the MOB. Pre-lookup special arms matter: IT is filtered at 0x4155C; a phasing Super Sorcerer is revealed at 0x415AC-0x415DC; an idle Acid puddle is put into its attack/stun phase at 0x415E6-0x41604. Only the other Super Sorcerer/Acid states reach their all-zero rows. Nonzero entries split by object class: generators replace their type/picture, while monsters subtract tier damage and are removed if the result leaves the three-tier valid window. The Wizard column is zero in every reachable row; the Elf column is zero for monster rows and lower generator tiers, while each top generator tier is demoted to tier 1. |
+| 0x5DA98 | 448 B | `potion_effect_matrix` — 28 records × 16 bytes for object types 0x12–0x2D, ending exactly at 0x5DC57 before `mob_create`. The sole consumer is the potion-blast MOB scan at 0x4153E–0x41728; its `lea 0x5D978` at 0x41664 is the only reference to the biased base anywhere in the ROM (0x5DA98 itself is never referenced). Index = `(object_type << 4) + player_character[potion_player] + trigger_flags`: bits 0–1 are the drinker's character read from `player_character` (0x9048E8), bit 2 marks a **player-shot-triggered** potion (`resolve_shot_hit` stores `shooter + 4` into `potion_player` at 0x4BA88, versus the bare player index stored by `main_handle_potions` at 0x4707E), and bit 3 selects the enhanced-magic variant (`player_powers` high-byte bit 5, tested at 0x4159C). Shot IDs 4–11 branch at 0x4BA32 before that store: monster and dragon projectiles can break a destructible potion but never activate this scan. **A zero entry destroys a target that reaches the lookup** — `move.b (a0,d1.w),d0` at 0x4166A is followed by `beq 0x416CA`, which removes the MOB. Pre-lookup special arms matter: IT is filtered at 0x4155C; a phasing Super Sorcerer is revealed at 0x415AC-0x415DC; an idle Acid puddle is put into its attack/stun phase at 0x415E6-0x41604. Only the other Super Sorcerer/Acid states reach their all-zero rows. Nonzero entries split by object class: generators replace their type/picture, while monsters subtract tier damage and are removed if the result leaves the three-tier valid window. For a carried potion the Wizard column is zero in every reachable row; the Elf column is zero for monster rows and lower generator tiers, while each top generator tier is demoted to tier 1. For a shot potion each top generator tier is demoted to tier 1 by the Wizard and to tier 2 by the Elf. |
 | 0x5EDD4 | 32 B | `wall_pattern_offsets` — 16 words: per-wallpattern offset into `wall_desc_blocks` (verified) |
 | 0x5EDF4 | 48 B | `wall_random_desc_ptrs` — two groups of 6 descriptor-set pointers for random-wall patterns 7+ (verified) |
 | 0x5EE24 | 256 B | `wall_conn_variant_tbl` — 8-neighbor connectivity mask → wall variant byte (verified) |
@@ -1383,7 +1383,7 @@ All game-ROM computed JMPs use signed 16-bit PC-relative displacements. The JMP 
 | 0x57242 | 16 B | `character_name_ptrs` — four pointers to the padded character labels WARRIOR, VALKYRIE, WIZARD, and ELF at 0x57252–0x57279. |
 | 0x57252 | 40 B | `character_name_strings` — four fixed-width ten-byte character labels `"WARRIOR "`, `"VALKYRIE"`, `" WIZARD "`, and `"  ELF   "` targeted by `character_name_ptrs` and drawn as large text at column 13. |
 | 0x5727A | 180 B | `level_start_message_strings` — NUL-terminated strings used by `show_level_start_screen`, from “SECRET ROOM” through “LEVEL ”; exact range 0x5727A–0x5732D. Call sites pass explicit row/column/attribute arguments rather than using a descriptor table. |
-| 0x5732E | 6 B | `player_power_icon_column_offsets` — bytes `{0x0B,0x0A,0x03,0x02,0x01,0x00}` read by `player_inv_update` at 0x45BBA–0x45BC0. Added to the name-row base at alpha column 29, they place power bits 0–5 at columns 40, 39, 32, 31, 30, and 29. |
+| 0x5732E | 6 B | `player_power_icon_column_offsets` — bytes `{0x0B,0x0A,0x03,0x02,0x01,0x00}` read by `player_inv_update` at 0x45BBA–0x45BC0. Added to a base at alpha column 30 (0x45B88–0x45B8C), they place power bits 0–5 at columns 41, 40, 33, 32, 31, and 30. |
 | 0x57334 | 12 B | `player_power_icon_words` — six complete alpha words `{0x983B,0x9D7A,0xA0A2,0xA49C,0xA97B,0xACA3}` parallel to the column offsets and selected by low-byte `player_powers` bits 0–5 at 0x45B9E–0x45BDC. The former `dead_header_byte_block` and `level_start_*` classifications were **Contradicted** by the direct `player_inv_update` consumer. |
 | 0x5758E | 14 B | `bonus_time_header_desc` — text descriptor `{column 34,row 1,string_ptr 0x57596,flags 0}` followed by `"TIME:"`; `setup_infopanel` uses it for maze numbers 0x68 and above after blanking the ordinary logo/level region |
 | 0x57BD8 | 738 B | `dead_tile_word_block` — runtime-dead ROM residue containing 369 uninterrupted big-endian words, exact range 0x57BD8–0x57EB9. Nearly every value is a 0x1Exx tile/picture code (many 0x1E13 blanks); there are no terminators or pointer boundaries. Whole-ROM pointer/xref and immediate/computed-base searches found no game or OS consumer. Although 369 factors as 9×41, the shipped code supplies no dimensions or orientation, so this must not be promoted to a live rectangular-map interpretation. |
@@ -1495,7 +1495,7 @@ All values confirmed against python-gex tile data. From master parameter tables 
 **Confidence: Verified** for pointer values, record boundaries, and live
 monster-type indexing.
 
-### 7.1 Idle Animation Pointers (`0x40DB2`, 10 × 4B longwords)
+### 7.1 Walking Animation Pointers (`0x40DB2`, 10 × 4B longwords)
 
 | Index | Monster Type | Table Address |
 |-------|-------------|---------------|
@@ -1510,24 +1510,27 @@ monster-type indexing.
 | 8 | Super Sorc | 0x058C0A (shared with Sorcerer) |
 | 9 | IT | 0x059436 |
 
-### 7.2 Moving Animation Pointers (`0x40DDA`, 10 × 4B longwords)
+### 7.2 Striking Animation Pointers (`0x40DDA`, 10 × 4B longwords)
 
-NULL = use idle table for all states. Values read directly from `row76.bin`;
+Shown while bit 5 of the H word is set: from the frame a creature first touches a
+hero (0x49926) until a step succeeds (0x41348). **Contradicted and corrected:** these
+were called the moving pictures and those of §7.1 the idle ones, but every creature
+walks on the §7.1 bank. NULL = the family never strikes. Values read directly from `row76.bin`;
 the earlier version of this table was wrong for eight of the ten entries and
 contradicted §5.3 and §7.3 of this same document.
 
 | Index | Monster Type | Table Address | Notes |
 |-------|-------------|---------------|-------|
-| 0 | Ghost | NULL | Ghosts use idle even when moving |
-| 1 | Grunt | 0x059026 | `anim_tiles_grunt_moving` |
-| 2 | Demon | 0x059126 | `anim_tiles_demon_moving` |
-| 3 | Lobber | NULL | Uses idle when moving |
-| 4 | Sorcerer | 0x059226 | `anim_tiles_sorcerer_moving` |
-| 5 | Aux Grunt | 0x059026 | Shares the Grunt moving bank |
-| 6 | Death | 0x0592B6 | `anim_tiles_death_moving_view`, biased 16 bytes into `anim_tiles_death` |
-| 7 | Acid | 0x0593B6 | `anim_tiles_acid_moving` |
-| 8 | Super Sorc | NULL | Uses idle when moving |
-| 9 | IT | NULL | |
+| 0 | Ghost | NULL | A ghost explodes on contact |
+| 1 | Grunt | 0x059026 | `anim_tiles_grunt_strike` |
+| 2 | Demon | 0x059126 | `anim_tiles_demon_strike` |
+| 3 | Lobber | NULL | A lobber's touch does nothing |
+| 4 | Sorcerer | 0x059226 | `anim_tiles_sorcerer_strike` |
+| 5 | Aux Grunt | 0x059026 | Shares the Grunt strike bank |
+| 6 | Death | 0x0592B6 | `anim_tiles_death_strike_view`, biased 16 bytes into `anim_tiles_death` |
+| 7 | Acid | 0x0593B6 | `anim_tiles_acid_strike` |
+| 8 | Super Sorc | NULL | A touch makes it jump away |
+| 9 | IT | NULL | Contact passes on the tag |
 
 ### 7.3 Animation Table Addresses
 
@@ -1535,10 +1538,10 @@ Each animation table has 64 word entries: 8 counter values × 8 directions. Inde
 
 | Address | Size | Name |
 |---------|------|------|
-| 0x40DB2 | 40 B | `monster_anim_idle_ptrs` (10 longword pointers) |
-| 0x40DDA | 40 B | `monster_anim_moving_ptrs` (10 longword pointers) |
+| 0x40DB2 | 40 B | `monster_anim_walk_ptrs` (10 longword pointers) |
+| 0x40DDA | 40 B | `monster_anim_strike_ptrs` (10 longword pointers) |
 | 0x40E02 | 28 B | `monster_level_flag_overrides` — seven four-byte padded records with leading bytes `{0x80,0xC0,0,0,0xA0,0xA0,0x80}`. `monsters_everything` scans level-flags mask 0x73 one bit at a time and, for each set bit, copies the corresponding record's first byte over the parallel default 0x80 byte in its per-type stack configuration; the other three bytes of every record are padding. |
-| 0x40E1E | 40 B | `monster_oddangle_table` — ten four-byte records in monster-index order, addressed by the `(object_type − 18) × 4` offset the monster loop keeps in `D6` (see `04_game_subsystems.md` §3.3). **Confidence: Verified** byte roles: **+0** is an attack-transition selector tested for zero and sign at 0x4143C (0 = family never takes that path; the negative 0xFF of Sorcerer/Super Sorcerer takes a separate route); **+1** is a rate mask ANDed with the frame byte at 0x413FA/0x41460, so the family acts only when `frame & mask` is zero; **+2** is both an animation-counter addend (0x41424) and, through its bit 0, the flag that drives entry into the attack state with picture 0x1709 (0x4146E–0x4148A); **+3** is the animation-counter addend used by the moving state (0x411C0). Values: Ghost `0E 06 80 00`, Grunt `00 06 40 40`, Demon `00 06 00 40`, Lobber `00 02 20 00`, Sorcerer `FF 06 FF 00`, Aux Grunt `00 06 40 40`, Death `00 06 40 E0`, Acid `00 02 00 00`, Super Sorcerer `FF 06 FF 00`, IT `01 02 00 00`. The former "per-type direction adjustment" summary described only part of the +2/+3 use. |
+| 0x40E1E | 40 B | `monster_oddangle_table` — ten four-byte records in monster-index order, addressed by the `(object_type − 18) × 4` offset the monster loop keeps in `D6` (see `04_game_subsystems.md` §3.3). **Confidence: Verified** byte roles: **+0** decides what a refused step does (0x4143C): 0, no animation; positive (Ghost, IT), the frame mask it animates by in place; negative (the sorcerers), end a blink; **+1** is a rate mask ANDed with the frame byte at 0x413FA/0x41460, so the family acts only when `frame & mask` is zero; **+2** is both an animation-counter addend (0x41424) and, through its bit 0, the flag that drives entry into the attack state with picture 0x1709 (0x4146E–0x4148A); **+3** is preloaded into the counter after each strike (0x411C0), and so sets how often a creature hits. Values: Ghost `0E 06 80 00`, Grunt `00 06 40 40`, Demon `00 06 00 40`, Lobber `00 02 20 00`, Sorcerer `FF 06 FF 00`, Aux Grunt `00 06 40 40`, Death `00 06 40 E0`, Acid `00 02 00 00`, Super Sorcerer `FF 06 FF 00`, IT `01 02 00 00`. The former "per-type direction adjustment" summary described only part of the +2/+3 use. |
 | 0x58C0A | 128 B | `anim_tiles_sorcerer` (Sorcerer/Super Sorc, 64 words) |
 | 0x58F26 | 128 B | `anim_tiles_ghost` (64 words, verified) |
 | 0x58FA6 | 128 B | `anim_tiles_grunt` (64 words, Grunt/Aux Grunt, verified) |
@@ -1547,17 +1550,17 @@ Each animation table has 64 word entries: 8 counter values × 8 directions. Inde
 | 0x592A6 | 128 B | `anim_tiles_death` |
 | 0x59336 | 128 B | `anim_tiles_acid` |
 | 0x59436 | 128 B | `anim_tiles_it` |
-| 0x59026 | 128 B | `anim_tiles_grunt_moving` — shared by Grunt and Auxiliary Grunt |
-| 0x59126 | 128 B | `anim_tiles_demon_moving` |
-| 0x59226 | 128 B | `anim_tiles_sorcerer_moving` |
-| 0x592B6 | 128 B overlapping view | `anim_tiles_death_moving_view` — biased 16 bytes into `anim_tiles_death`; the 64-word moving lookup deliberately continues through 0x59335 |
-| 0x593B6 | 128 B | `anim_tiles_acid_moving` — exact range 0x593B6–0x59435 |
-| 0x594B6 | 128 B | `anim_tiles_it_special` (IT chase state) |
+| 0x59026 | 128 B | `anim_tiles_grunt_strike` — shared by Grunt and Auxiliary Grunt |
+| 0x59126 | 128 B | `anim_tiles_demon_strike` |
+| 0x59226 | 128 B | `anim_tiles_sorcerer_strike` |
+| 0x592B6 | 128 B overlapping view | `anim_tiles_death_strike_view` — biased 16 bytes into `anim_tiles_death`; the 64-word strike lookup continues through 0x59335 |
+| 0x593B6 | 128 B | `anim_tiles_acid_strike` — exact range 0x593B6–0x59435 |
+| 0x594B6 | 128 B | `anim_tiles_it_special` (IT after a shot hits it, 0x41412) |
 | 0x595B6 | 128 B | `anim_tiles_lobber_throw` (Lobber throwing animation) |
 | 0x59536 | 128 B | `anim_tiles_monster_special_attack` — 64-word direction/phase table selected by `monster_special_handler` for its non-lobber special attack state. |
 | 0x59636 | 128 B | `anim_tiles_monster_special_state` — 64-word direction/phase table selected by the Super Sorcerer's fade-out (0x410E4) and fire (0x41190) branches. |
 
-The idle and moving pointer tables at 0x40DB2/0x40DDA each contain ten longwords in monster-index order: Ghost, Grunt, Demon, Lobber, Sorcerer, Auxiliary Grunt, Death, Acid, Super Sorcerer, IT. Idle aliases Sorcerer/Super Sorcerer and Grunt/Auxiliary Grunt. Moving aliases Grunt/Auxiliary Grunt and contains null pointers for Ghost, Lobber, Super Sorcerer, and IT; these zero entries are sentinel “no separate moving bank” values, not missing ROM pointers.
+The walking and striking pointer tables at 0x40DB2/0x40DDA each contain ten longwords in monster-index order: Ghost, Grunt, Demon, Lobber, Sorcerer, Auxiliary Grunt, Death, Acid, Super Sorcerer, IT. Walking aliases Sorcerer/Super Sorcerer and Grunt/Auxiliary Grunt. Striking aliases Grunt/Auxiliary Grunt and contains null pointers for Ghost, Lobber, Super Sorcerer, and IT; these zero entries are sentinel “never strikes” values, not missing ROM pointers.
 
 ### 7.4 Verified Ghost Animation Table (`0x58F26`)
 
@@ -1587,8 +1590,8 @@ consumers.
 | 0x58090 | 4 W | `fighting_anim_end` | Per-player current threshold for attack animation end |
 | 0x580A8 | 8 W | `player_speed_normal` | Movement speed per character (×2 for normal/powered modes) |
 | 0x580B8 | 8 W | `player_anim_rate` | Speed-boost frame masks `{1,3,1,0,0,0,0,1}`, four normal and four powered, by character. Despite the name it sets no animation rate (§5.1) |
-| 0x580C8 | 8 W | `lobber_lead_distance` | Per-character target-lead distance scalar used by `monster_find_and_shoot` (0x419A6) to predict where the target player will move. Four normal entries `{96,112,96,128}` (Warrior, Valkyrie, Wizard, Elf) followed by four powered entries `{128,128,128,160}`; the firing path selects the powered half via the +8 at 0x41992. The lobber multiplies this scalar by the target's facing unit vector (`player_delta_x`/`player_delta_y`) and adds the result to the aim point. **Confidence: Verified** by disassembly — this table has exactly one consumer in the ROM, at 0x419A6, and is reached only through base 0x580FC. The former `player_collision_size` / "collision box dimensions" label was **Contradicted**: no collision-detection code reads this table, and the values rank like character movement speed, not box sizes. |
-| 0x580D8 | 9 W | `player_delta_x` | Per-direction horizontal movement deltas `{0,+2,+2,+2,0,−2,−2,−2,0}` for directions 0–8. **Sole consumer is the lobber lead** at `monster_find_and_shoot` (0x419AC), which multiplies the entry for the *target's* facing direction by `lobber_lead_distance` (0x580C8) to project where the player will move; no player-movement code reads this table. The "movement deltas" label is accurate — these model player motion — but the reader is the lobber, not the player mover. Verified by disassembly: reached only via base 0x580FC−0x24. Element 8 exists because the direction fed in comes from `joystick_nibble_to_direction`, which returns 8 for no valid direction. |
+| 0x580C8 | 8 W | `lobber_lead_distance` | Per-character target-lead distance scalar used by `monster_find_and_shoot` (0x419A6) to predict where the target player will move. Four normal entries `{96,112,96,128}` (Warrior, Valkyrie, Wizard, Elf) followed by four powered entries `{128,128,128,160}`; the firing path selects the powered half via the +8 at 0x41992. The lobber multiplies this scalar by the `player_delta_x`/`player_delta_y` entries (0 or ±2) for the direction the target last moved (0x9048F0, 0x41986) and adds the result to the aim point. **Confidence: Verified** by disassembly — this table has exactly one consumer in the ROM, at 0x419A6, and is reached only through base 0x580FC. The former `player_collision_size` / "collision box dimensions" label was **Contradicted**: no collision-detection code reads this table, and the values rank like character movement speed, not box sizes. |
+| 0x580D8 | 9 W | `player_delta_x` | Per-direction horizontal movement deltas `{0,+2,+2,+2,0,−2,−2,−2,0}` for directions 0–8. **Sole consumer is the lobber lead** at `monster_find_and_shoot` (0x419AC), which multiplies the entry for the direction the *target* last moved by `lobber_lead_distance` (0x580C8) to project where the player will move; no player-movement code reads this table. The "movement deltas" label is accurate — these model player motion — but the reader is the lobber, not the player mover. Verified by disassembly: reached only via base 0x580FC−0x24. Element 8 exists because the direction fed in comes from `joystick_nibble_to_direction`, which returns 8 for no valid direction. |
 | 0x580EA | 9 W | `player_delta_y` | Per-direction vertical movement deltas `{+2,+2,0,−2,−2,−2,0,+2,0}`, parallel to `player_delta_x`; same sole consumer (`monster_find_and_shoot` at 0x419B0, base 0x580FC−0x12 = **0x580EA**). |
 | 0x580FC | 32 B | `joystick_nibble_to_direction` | Sixteen words mapping the high joystick-input nibble to direction 0–7; 8 means no valid direction. The nibble is **active-low**: `{8,8,8,8,8,7,1,0,8,5,3,4,8,6,2,8}` reproduces all eight compass directions. Used by player/thief/transporter movement—not a lobber sine/cosine table. |
 | 0x5813C | 32 B | `forcefield_damage_table` | 8 longwords of forcefield contact damage; index `character + 4 × armor-power`. Charged only on a nonzero `check_forcefield_collision` return — see §5.3 |

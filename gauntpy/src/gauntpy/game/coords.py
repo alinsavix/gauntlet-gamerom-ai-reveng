@@ -15,7 +15,7 @@ Reference: ``doc/04_game_subsystems.md`` §1.3, §23.1-23.3.
 This module owns the **hardware MOB word encoding**, and gauntpy stores the
 arcade's own words: a position field in bits 15-7 over a seven-bit low field,
 one screen pixel per 0x80 field units.  ``maze_place_object`` (0x46192,
-``maze_tile_write_at``) builds a cell's words as ``slot << 11``, which is
+``maze_tile_write_at``) starts a cell's words from its column and row, which come to
 ``column * 16`` and ``(31 - row) * 16`` pixels -- whole pixels, because the
 field starts at bit 7.  The per-type corrections in
 ``mazeobj_hpos_correction_tbl`` are in those same field units (its only nonzero
@@ -99,8 +99,10 @@ POS_LOW_MASK = 0x007F
 POS_MODULUS = WORLD_PIXELS << POS_SHIFT     # 0x10000
 POS_VALUE_MASK = WORLD_PIXELS - 1           # 0x1FF, the pixel value's own width
 
-HPOS_FLAG_MOVING = 0x20   # bit 5
-HPOS_FLAG_ATTACK = 0x10   # bit 4
+# Bit 5: striking the hero it touched, until its next step (0x49926, 0x41348). Bit 4: winding
+# up a shot; for a sorcerer, blinked out. The Super Sorcerer uses the pair for its own phases.
+HPOS_FLAG_STRIKE = 0x20
+HPOS_FLAG_ATTACK = 0x10
 
 #: ``native_v(y) == V_ANCHOR_BIAS - y``: the V word names the *bottom* edge of a
 #: 16 px maze cell, counted up from the playfield floor, so the last row (31)

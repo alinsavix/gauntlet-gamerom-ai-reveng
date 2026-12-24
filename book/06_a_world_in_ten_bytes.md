@@ -280,7 +280,7 @@ the arrow would have nowhere to go.
 
 The low-numbered reservations solve that problem. Slot zero is the null
 link, and slots 1–29 are assigned to shots and effects. Dynamic maze
-records use slots 30–1023. The four player projectiles use slots 1–4;
+records use slots 32–1023. The four player projectiles use slots 1–4;
 enemy projectile families use 5–12. Later reservations supply impact
 effects, floating scores, exit animations, and transporter animations.
 

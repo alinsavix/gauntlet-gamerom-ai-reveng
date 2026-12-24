@@ -45,7 +45,7 @@ wall -- and the record is relocated when the resulting position lands in a new
 cell. The animation counter in the state word's top three bits drives the
 whole thing: creatures hold a pose for eight gated frames, and the *wrap* is
 what releases the next step, shot or blink.  A generated creature is created
-with the exact walk frame its heading names (``monster_anim_idle_ptrs``, 0x40DB2),
+with the exact walk frame its heading names (``monster_anim_walk_ptrs``, 0x40DB2),
 so it has real artwork from the frame it appears. The game selects later
 animation frames through ``monster_update_anim_tile`` and owns the live MOB
 picture and palette/tier words; the renderer consumes those words.
@@ -54,7 +54,7 @@ picture and palette/tier words; the renderer consumes those words.
 from __future__ import annotations
 
 from ..constants import GENERATOR_TYPES, MONSTER_TYPES, MazeObjIds
-from ..coords import POS_SHIFT, HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
+from ..coords import POS_SHIFT, HPOS_FLAG_ATTACK, HPOS_FLAG_STRIKE
 from ..mob import LINK_MASK, UPPER_MASK, UPPER_SHIFT, EndlessWalk
 from ..state import GameState
 from .sound import sound_play
@@ -92,7 +92,7 @@ from .monster_state import (
     _ANIM_TILES_IT_SPECIAL,
     monster_set_anim_picture,
     monster_show_attack,
-    monster_show_moving,
+    monster_show_strike,
     monster_update_anim_tile as monster_update_anim_tile,
 )
 
@@ -319,13 +319,13 @@ def monster_special_handler(state: GameState, slot: int, obj_type: int,
     index = _monster_index(obj_type)
     hpos = state.mobs.hpos[slot]
 
-    if hpos & HPOS_FLAG_MOVING:
-        # 0x4119A -- walking.  One animation step every fourth frame; the step
-        # itself only happens on the frame the counter wraps.
+    if hpos & HPOS_FLAG_STRIKE:
+        # 0x4119A -- striking.  One animation step every fourth frame; it moves on,
+        # and so hits again, only on the frame the counter wraps.
         if frame_word & 6:
             return
         if not _anim_advance(state, slot):
-            monster_show_moving(state, slot, obj_type)         # 0x411B6
+            monster_show_strike(state, slot, obj_type)         # 0x411B6
             return
         _anim_add_high(state, slot, _MONSTER_ODDANGLE_TABLE[index][3])
         _monster_move_engine(state, slot, obj_type, index, frame_word)

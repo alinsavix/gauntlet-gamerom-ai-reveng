@@ -30,10 +30,10 @@ def test_slot_covers_the_whole_range():
 
 def test_hpos_word_layout():
     """X in bits 15-7, flags in 6-4, palette in 3-0."""
-    word = coords.encode_hpos(320, palette=0xB, flags=coords.HPOS_FLAG_MOVING)
+    word = coords.encode_hpos(320, palette=0xB, flags=coords.HPOS_FLAG_STRIKE)
     x, flags, palette = coords.decode_hpos(word)
     assert (x, palette) == (320, 0xB)
-    assert flags == coords.HPOS_FLAG_MOVING
+    assert flags == coords.HPOS_FLAG_STRIKE
     assert word >> 7 == 320
 
 
@@ -46,7 +46,7 @@ def test_vpos_word_layout():
 
 def test_flags_and_palette_do_not_collide():
     plain = coords.encode_hpos(64, palette=0xF, flags=0)
-    moving = coords.encode_hpos(64, palette=0xF, flags=coords.HPOS_FLAG_MOVING)
+    moving = coords.encode_hpos(64, palette=0xF, flags=coords.HPOS_FLAG_STRIKE)
     assert coords.decode_hpos(plain)[0] == coords.decode_hpos(moving)[0]
     assert coords.decode_hpos(plain)[2] == coords.decode_hpos(moving)[2]
     assert plain != moving

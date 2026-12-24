@@ -418,9 +418,8 @@ class GameState:
     dragon_move_state: int = 0
     # 0x90488E, cardinal facing (0, 2, 4, or 6); feeds the head pose index.
     dragon_facing: int = 0
-    # 0x90487C, fire cooldown; the same word serves as the stun countdown while
-    # the dragon is stunned (the dragon cannot fire and be stunned at once) --
-    # §8.1/§8.2.
+    # 0x90487C, fire cooldown: 8 frames between shots (§8.2). A stun has no
+    # countdown; it lasts until a shot, a hero's approach or a second potion.
     dragon_fire_cooldown: int = 0
     # 0x904894–0x90489A, head plus three body segment MOB slots.
     dragon_seg_mob_ids: list[int] = field(default_factory=lambda: [0] * 4)

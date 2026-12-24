@@ -98,7 +98,7 @@ _ANIM_TILES_IT = (                                                  # 0x59436
     0x263F, 0x263F, 0x263F, 0x263F, 0x263F, 0x263F, 0x263F, 0x263F,
 )
 
-_ANIM_TILES_GRUNT_MOVING = (                                             # 0x59026
+_ANIM_TILES_GRUNT_STRIKE = (                                             # 0x59026
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
@@ -109,7 +109,7 @@ _ANIM_TILES_GRUNT_MOVING = (                                             # 0x590
     0x0B24, 0x0B12, 0x0B00, 0x0AEA, 0x0AD8, 0x0B5A, 0x0B48, 0x0B36,
 )
 
-_ANIM_TILES_DEMON_MOVING = (                                             # 0x59126
+_ANIM_TILES_DEMON_STRIKE = (                                             # 0x59126
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
@@ -120,7 +120,7 @@ _ANIM_TILES_DEMON_MOVING = (                                             # 0x591
     0x197E, 0x1951, 0x18F3, 0x1899, 0x183F, 0x186C, 0x18C6, 0x1924,
 )
 
-_ANIM_TILES_SORCERER_MOVING = (                                              # 0x59226
+_ANIM_TILES_SORCERER_STRIKE = (                                              # 0x59226
     0x14CF, 0x14E1, 0x14F3, 0x1509, 0x1487, 0x1499, 0x14AB, 0x14BD,
     0x14CF, 0x14E1, 0x14F3, 0x1509, 0x1487, 0x1499, 0x14AB, 0x14BD,
     0x14C6, 0x14D8, 0x14EA, 0x1500, 0x147E, 0x1490, 0x14A2, 0x14B4,
@@ -131,7 +131,7 @@ _ANIM_TILES_SORCERER_MOVING = (                                              # 0
     0x14C6, 0x14D8, 0x14EA, 0x1500, 0x147E, 0x1490, 0x14A2, 0x14B4,
 )
 
-_ANIM_TILES_DEATH_MOVING_VIEW = (                                             # 0x592B6
+_ANIM_TILES_DEATH_STRIKE_VIEW = (                                             # 0x592B6
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
     0x1AC6, 0x1B1B, 0x1B00, 0x1AE1, 0x1A75, 0x1A90, 0x1AAB, 0x1B36,
     0x1ACF, 0x1B24, 0x1B09, 0x1AEA, 0x1A7E, 0x1A99, 0x1AB4, 0x1B3F,
@@ -143,7 +143,7 @@ _ANIM_TILES_DEATH_MOVING_VIEW = (                                             # 
 )
 
 # 0x593B6 is byte-identical to 0x59336.
-_ANIM_TILES_ACID_MOVING = (                                              # 0x593B6
+_ANIM_TILES_ACID_STRIKE = (                                              # 0x593B6
     0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300, 0x2300,
     0x2309, 0x2387, 0x2348, 0x23C6, 0x233F, 0x23BD, 0x237E, 0x25DB,
     0x2312, 0x2390, 0x2351, 0x23CF, 0x2336, 0x23B4, 0x2375, 0x23F3,
@@ -198,7 +198,7 @@ _ANIM_TILES_MONSTER_SPECIAL_STATE = (                                           
     0x1412, 0x142D, 0x1448, 0x1463, 0x13A2, 0x13BD, 0x13D8, 0x13F3,
 )
 
-_MONSTER_IDLE_ANIMS = {
+_MONSTER_WALK_ANIMS = {
     int(MazeObjIds.MONST_GHOST): _ANIM_TILES_GHOST,
     int(MazeObjIds.MONST_GRUNT): _ANIM_TILES_GRUNT,
     int(MazeObjIds.MONST_DEMON): _ANIM_TILES_DEMON,
@@ -211,13 +211,13 @@ _MONSTER_IDLE_ANIMS = {
     int(MazeObjIds.MONST_IT): _ANIM_TILES_IT,
 }
 
-_MONSTER_MOVING_ANIMS = {
-    int(MazeObjIds.MONST_GRUNT): _ANIM_TILES_GRUNT_MOVING,
-    int(MazeObjIds.MONST_DEMON): _ANIM_TILES_DEMON_MOVING,
-    int(MazeObjIds.MONST_SORC): _ANIM_TILES_SORCERER_MOVING,
-    int(MazeObjIds.MONST_AUX_GRUNT): _ANIM_TILES_GRUNT_MOVING,
-    int(MazeObjIds.MONST_DEATH): _ANIM_TILES_DEATH_MOVING_VIEW,
-    int(MazeObjIds.MONST_ACID): _ANIM_TILES_ACID_MOVING,
+_MONSTER_STRIKE_ANIMS = {
+    int(MazeObjIds.MONST_GRUNT): _ANIM_TILES_GRUNT_STRIKE,
+    int(MazeObjIds.MONST_DEMON): _ANIM_TILES_DEMON_STRIKE,
+    int(MazeObjIds.MONST_SORC): _ANIM_TILES_SORCERER_STRIKE,
+    int(MazeObjIds.MONST_AUX_GRUNT): _ANIM_TILES_GRUNT_STRIKE,
+    int(MazeObjIds.MONST_DEATH): _ANIM_TILES_DEATH_STRIKE_VIEW,
+    int(MazeObjIds.MONST_ACID): _ANIM_TILES_ACID_STRIKE,
 }
 # =============================================================================
 # Small helpers on the MOB record
@@ -247,28 +247,28 @@ def monster_set_anim_picture(state: GameState, slot: int, table: tuple[int, ...]
     state.mobs.picture[slot] = table[_monster_animation_index(state, slot)]
 
 
-# ROM: direct game:0x414A4 | Family idle-bank entry (0x40DB2) into the shared picture write.
+# ROM: direct game:0x414A4 | Family walking-bank entry (0x40DB2) into the shared picture write.
 def monster_update_anim_tile(
     state: GameState, slot: int, obj_type: int,
 ) -> None:
-    """``monster_update_anim_tile`` (0x414A4) -- show the family's idle bank.
+    """``monster_update_anim_tile`` (0x414A4) -- show the family's walking bank.
 
-    Only the branches that reach this entry change the picture; the walking,
+    Only the branches that reach this entry change the picture; the strike,
     wind-up and fade frames name their own banks at 0x414AA/0x414AE.
     """
-    monster_set_anim_picture(state, slot, _MONSTER_IDLE_ANIMS[obj_type])
+    monster_set_anim_picture(state, slot, _MONSTER_WALK_ANIMS[obj_type])
 
 
-# ROM: part game:0x4119A | Walking-frame bank selection (0x40DDA) at 0x411B0 and 0x413DC.
-def monster_show_moving(state: GameState, slot: int, obj_type: int) -> None:
-    """0x411B0/0x413DC -- show the family's moving bank.
+# ROM: part game:0x4119A | Strike bank selection (0x40DDA) at 0x411B0 and 0x413DC.
+def monster_show_strike(state: GameState, slot: int, obj_type: int) -> None:
+    """0x411B0/0x413DC -- show the family's strike bank.
 
     Ghost, lobber, Super Sorcerer and IT have a null entry at 0x40DDA and never
-    carry the moving flag on these paths.
+    carry the strike flag on these paths.
     """
     monster_set_anim_picture(
         state, slot,
-        _MONSTER_MOVING_ANIMS.get(obj_type, _MONSTER_IDLE_ANIMS[obj_type]),
+        _MONSTER_STRIKE_ANIMS.get(obj_type, _MONSTER_WALK_ANIMS[obj_type]),
     )
 
 

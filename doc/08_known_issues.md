@@ -6,6 +6,24 @@ This is the authoritative prioritized backlog. A bare § below is a section of `
 |---|---|---|---|
 | — | — | No active prioritized issue remains in this backlog. | — |
 
+## Found in the 2026-12-24 reading of `04_game_subsystems.md`
+
+- **Contradicted and corrected:** bit 5 of a creature's H word means it is striking a hero,
+  not moving. It is set on first contact (0x49926) and the pictures at 0x40DDA are the
+  strike; creatures walk on the bank at 0x40DB2 (§3.3). **Confidence: Verified.**
+- **Monster shots destroy only ghost generators:** a hit that should destroy any other
+  leaves it unchanged (0x4BCCA–0x4BCF2, §26). **Confidence: Verified.**
+- **Contradicted and corrected:** the camera's 200-pixel shift changes nothing. A hero more
+  than 320 pixels beyond the opposite extreme is ignored on that axis (§17).
+  **Confidence: Verified.**
+- **Contradicted and corrected:** a door's reach is 0x5C0 horizontally and 0x4C0
+  vertically whichever way it runs (0x4AEA0, §4.2). **Confidence: Verified.**
+- **A dragon's killer can still pass *Don't Get Hit*:** shots already in flight go on
+  counting, and two of them bring the count from 2 to 4 (§10.6). **Confidence: Verified.**
+- **A tenth gameplay tip never shows:** the tables at 0x59736 and 0x5975E end with
+  `JOYSTICK CONTROLS` / `EXIT FROM TRANSPORTER`, but 0x4C12A draws from nine.
+  **Confidence: Verified.**
+
 ## Found in the 2026-12-22 reading of the OS ROM
 
 - **Only four high scores per class survive a power-off:** the OS image holds ten, but
@@ -39,9 +57,10 @@ This is the authoritative prioritized backlog. A bare § below is a section of `
   or stand still (`04_game_subsystems.md`, the forcefield and transporter palettes).
 
 
-- **A secret-room payout leaves the panel stale:** 0x4D86E-0x4D8A0 add the stashed
-  keys, potions and supershots back without calling `player_inv_update`, so the panel
-  goes on showing the room's inventory until a later pickup or door redraws it.
+- **A secret-room payout does not redraw the inventory:** 0x4D86E-0x4D8A0 add the stashed
+  keys, potions and supershots back without calling `player_inv_update`. On the exit path
+  `setup_infopanel` rebuilds the panel in the same pass (0x4ACC2), so nothing shows; when
+  time runs out the room's row stays until the next start screen (corrected 2026-12-24).
 - **A diagonal shot off a wall on row 1 treats row 0 as open:** the down-left and
   down-right reflection corners bound the cell one row up at 0x20 (0x53B42, 0x53BEC)
   rather than 0, so they never read row 0, which holds the shot and effect records
@@ -189,8 +208,8 @@ repository.
 - **Corrected:** `thief_setup` (0x4E432) gates on `mazenum_current < 0x73`, so
   treasure rooms 104–114 qualify and only the two secret rooms are excluded;
   the spawn probability is `(level >> 3) / 8`. (§9.)
-- **Corrected:** the continue prompt drawn by `show_continue_prompt` is five
-  lines, not six. (§10.5.)
+- **Corrected:** the continue prompt drawn by `show_continue_prompt` is four
+  lines of text between two blank ones. (§10.5.)
 - **Corrected:** graphics tiles are supplied by **three banks of four chips**
   (one chip per bit plane within a bank), indexed by five tile-bank views, plus
   the separate 8 KB two-bitplane alphanumeric character ROM. The former
@@ -588,7 +607,7 @@ paths while drafting the corresponding book chapters. All were checked against
 - **Verified:** the sound ring has eight physical slots but a usable capacity of seven. `enqueue_sound(uint8)` silently drops a command when `(head-tail)&7 == 7`; reset fills all eight slots with 0xFF and zeroes the byte indices.
 - **Contradicted and corrected:** 0x571DA–0x571F9 is not dead residue. It is four live eight-byte forcefield cycle-delay profiles selected through the pointer table at 0x571FA; `game_start` installs profile 0 and maze setup selects `(level & 3)`. Only the zero word at 0x571D8 remains alignment/residue, and the former `forcefield_color_table` name was wrong because the consumer uses the bytes solely to reload a randomized timer.
 - **Verified:** the seven-row thief-state/secret-room catalog closed the original 294-entry set. Later closure work added 28 shipped veneers, pointer-installed leaves, interior entries, and dormant/legacy entries; the current machine union proves all 322 indexed entries have arguments, return behavior, purpose, and any exceptional convention recorded in a body-checked catalog.
-- **Contradicted and corrected:** 0x4FCF0 is `thief_find_aligned_shooter`, not `find_richest_player`; wealth targeting remains at `thief_target_calc` (0x4DFF6). It returns the first active player whose shot is exactly aligned toward the thief, or -1. The paired 0x4E1B8/0x4E172 helpers begin/end shot-dodge mode rather than marking an item stolen or aborting a theft. Its jump table at 0x4FE08, formerly `richest_player_tie_jumptbl`, is `thief_shot_line_jumptbl`: one arm per shot direction 0–7, each testing exact alignment on that ray.
+- **Contradicted and corrected:** 0x4FCF0 is `thief_find_aligned_shooter`, not `find_richest_player`; wealth targeting remains at `thief_target_calc` (0x4DFF6). It returns the first player whose shot is aligned toward the thief, to within 15 pixels, or -1. The paired 0x4E1B8/0x4E172 helpers begin/end shot-dodge mode rather than marking an item stolen or aborting a theft. Its jump table at 0x4FE08, formerly `richest_player_tie_jumptbl`, is `thief_shot_line_jumptbl`: one arm per shot direction 0–7, each testing alignment on that ray.
 - **Contradicted and corrected:** 0x4E630 is `thief_track_victim_move(new_packed_pos, player_index)`, not `erase_mob_old_pos`. It updates the path-grid direction and `thief_victim_pos` only when the supplied player is the current target and moved; it never writes MOB picture/playfield memory.
 - **Contradicted and corrected:** ordinary monster movement is not gated per frame by `random(32)` against a per-type speed. `monsters_everything` builds seven per-family stack records at 0x40EEE–0x40F58; the `level_flags_2` fast bits install 0x100 over the 0x80 default only on frames where bit 1 of the working frame word is set (roughly 1.5× average pace), and the 0x40E02 override table is applied from the `level_flags` odd-angle bits under mask 0x73, which excludes the demon and lobber bits. The `random(32)` comparison belongs to `handle_generate`. While the slow-motion timer at 0x9048B2 is non-zero the whole monster pass is skipped on even frames.
 - **Contradicted and corrected:** `monster_spawn_probability_table` (0x40E46, formerly `monster_count_table`) is a generator **spawn probability out of 32**, not a live population cap, and no `ram.monster_count` variable exists. `handle_generate` compares the settings/players value plus `monster_spawn_probability_bonus`, clamped to `level × 2` and forced to zero by `frame_overflow`, against `getrandom(32)` at 0x49300–0x4930E. Generators are additionally staggered: a generator acts only when low bits of its doubled MOB slot match the frame word under mask 0x1E, giving each one turn per sixteen frames (0x41026–0x41036).
@@ -596,11 +615,11 @@ paths while drafting the corresponding book chapters. All were checked against
 - **Contradicted and corrected:** the thief escape taunt is not player-specific. At 0x4E960–0x4E992 `getrandom(2)` selects a pitch pair, playing sound 0x62 with speech 0x63 or sound 0x64 with speech 0x65. The `thief_player_speech_ids`/`mugger_player_speech_ids` names describe high/low pitch variants rather than a thief/mugger or per-player split.
 - **Verified (mugger research gate):** `thief_timer_set` at 0x4E516–0x4E568 returns without scheduling once thief-mode bits 4 and 5 are both set; otherwise `getrandom(32) < 16` selects the mugger while bit 5 is clear, and a failed roll still yields a mugger when bit 4 is already set. `ram.thief_speed` (0x9048BC) is then 0x180 for the mugger against 0x200 for the ordinary thief, in the same per-frame units as the player speed table, so the mugger is the slower variant. Its contact arm (0x4E232–0x4E280) subtracts a flat 100 from `player_health` with a zero clamp, records object type 0x32 as the carried item, and raises `DLGFLAG_KILLMUGGER`.
 - **Contradicted and corrected:** §3.3's "type 0x10 / 0x1C / 0x24" special cases were never object types. `monster_loop_core` masks the `mob_link` high byte with 0xFC to obtain `object_type × 4`, then subtracts 0x48 (`18 × 4`), so `D6` carries `(object_type − 18) × 4`, a four-byte-stride offset into the ten-record monster-index tables at 0x40DB2/0x40DDA/0x40E1E and into the per-family stack configuration at `0xA(A7,D6.w)`. The same scale drives the loop's bounds tests (`cmpi.w 0x6C` = type 45, `cmpi.w 0x24` = type 27, the creature/generator split). Correspondence: 0x0C Lobber (21), 0x10 Sorcerer (22), 0x1C Acid (25), 0x20 Super Sorcerer (26), 0x24 IT (27). §3.2 already used real type numbers, which is where the two sections disagreed.
-- **Contradicted and corrected:** the sorcerer special case does not "skip physical movement; only animate and shoot from distance". At 0x411E2 it branches directly to the shared movement/collision body at 0x4126A, bypassing the frame gate, the attack-animation advance, and `monster_find_and_shoot`; the shooting path is what it skips. Its apparent immobility comes from a NULL `monster_anim_moving_ptrs` entry, so it reuses idle pictures while relocating.
+- **Contradicted and corrected:** the sorcerer special case does not "skip physical movement; only animate and shoot from distance". At 0x411E2 it branches directly to the shared movement/collision body at 0x4126A, bypassing the frame gate, the attack-animation advance, and `monster_find_and_shoot`; the shooting path is what it skips. Bit 4 is its blink: it walks on unseen (corrected 2026-12-24; its `monster_anim_strike_ptrs` entry is 0x59226, not NULL).
 - **Contradicted and corrected:** acid's 0x1E is a rate mask, not a "fixed direction advance value". It is ANDed with the frame byte at 0x413FA, so an acid puddle acts only when `frame & 0x1E` is zero, once every 16 frames in normal play (the frame word there is twice the counter; corrected in the 2026-12-03 pass above), and the literal substitutes for its own `monster_oddangle_table` +1 byte (0x02). IT takes its mask from that +1 byte through the same gate.
 - **Verified:** a fourth attack-state special case was missing from §3.3. At 0x41208–0x4121E the lobber (offset 0x0C) selects `anim_tiles_lobber_throw` where every other family selects `anim_tiles_monster_special_attack`.
-- **Verified:** `monster_oddangle_table` (0x40E1E) is ten four-byte records whose bytes have distinct roles: +0 an attack-transition selector tested for zero and sign (0x4143C), +1 a frame rate mask (0x413FA/0x41460), +2 an animation-counter addend whose bit 0 also gates entry into the attack state with picture 0x1709 (0x41424, 0x4146E–0x4148A), and +3 the moving-state animation-counter addend (0x411C0). The former "per-type direction adjustment" summary covered only part of that.
-- **Verified:** the bit-4 monster state is an attack-animation state rather than a distinct pursuit mode. It advances the counter by 0x2000 per step and calls `monster_find_and_shoot` on carry; the idle state reaches the same routine after the `((slot | 2) ^ frame) & 0x1E` turn stagger, and both fall through to the movement body that writes the H/V words and calls `move_mob_slot` or `monster_playerhit` (0x41336–0x413C2).
+- **Verified:** `monster_oddangle_table` (0x40E1E) is ten four-byte records whose bytes have distinct roles: +0 what a refused step does, by zero and sign (0x4143C), +1 a frame rate mask (0x413FA/0x41460), +2 an animation-counter addend whose bit 0 also gates entry into the attack state with picture 0x1709 (0x41424, 0x4146E–0x4148A), and +3 the strike counter's preload (0x411C0). The former "per-type direction adjustment" summary covered only part of that.
+- **Verified:** the bit-4 monster state is an attack-animation state rather than a distinct pursuit mode. It advances the counter by 0x2000 per step and calls `monster_find_and_shoot` on carry; the walking state reaches the same routine after the `((slot | 2) ^ frame) & 0x1E` turn stagger, and both fall through to the movement body that writes the H/V words and calls `move_mob_slot` or `monster_playerhit` (0x41336–0x413C2).
 - **Contradicted and corrected:** the short OS RAM test does not apply its walking-one/zero patterns across each requested range. The watchdog `MOVE.W` at 0x0B1E clears carry after `CMPA` and before `BCS`, limiting both high-bit-first stages to A1. The full service-mode test shares that defect in four high-bit-first stages (the restore worker has the analogous write at 0x0BA8), but its low-bit-first and per-word inversion workers still traverse the complete range.
 - **Strong inference:** the decoded `0x800000–0x801FFF` main-RAM aperture is physically unfitted on Gauntlet II. The external schematic-derived FPGA reconstruction records those sockets as populated only for Vindicators II, surviving Gauntlet board photographs show empty sockets, and neither shipped ROM contains an ordinary operand reference into the aperture. Gauntlet II uses `0x904000–0x904FFF` video spare RAM for its stack and general variables.
 - **Verified on original hardware:** horizontal control PROM 4R intentionally clips wide MOBs near the right edge and suppresses them beyond the drawable region. An external FPGA signal trace isolated the PROM behavior and a real-PCB diagnostic photograph reproduced the clipping; MAME's complete diagnostic squares are therefore visually cleaner but hardware-inaccurate. Gameplay normally covers that region with the alpha status panel.

@@ -115,6 +115,49 @@ The Valkyrie has a reason to offer the Wizard shelter. The game does not
 assign her a protective role. It supplies the costs from which the friends
 can make that arrangement.
 
+## What each upgrade buys
+
+Six special potions each improve one of these numbers for as long as the
+hero keeps them. Players have long compared notes on which hero should
+take which, and some of the answers are odd. The tables settle them.
+
+| Upgrade | Warrior | Valkyrie | Wizard | Elf |
+|---------|---------|----------|--------|-----|
+| Shot speed, pixels a frame | 3 to 4 | 4 to 5 | 4 to 5 | 5 to 7 |
+| Shot power, damage | 2 to 2 or 3 | 1 to 2 | 1 or 2 to 2 | 1 to 2 |
+| Speed, average pixels a frame | 1.5 to 2 | 1.75 to 2 | 1.5 to 2 | 2 to 2.5 |
+| Fight, damage to a monster | 2 to 3 | 2 to 3 | 1 to 2 | 1 to 2 |
+| Fight, blows in four that hurt a generator | 3 to 4 | 2 to 3 | 0 to 0 | 0 to 1 |
+
+Extra speed makes anyone as fast as an ordinary Elf. Extra shot speed does
+that for the Valkyrie and Wizard, but not for the Warrior, whose axe only
+catches up with their ordinary shots.
+
+Extra fight is the odd one. It adds one point against monsters for
+everybody. A Warrior or Valkyrie then kills any monster that can be fought
+with one blow, and a Wizard hits as hard as an ordinary Warrior. Against
+generators it helps everyone except the Wizard. His entry is zero before
+the potion and zero after it, so he can never break a generator by hand.
+The Elf, who could not either, now succeeds one time in four.
+
+Does extra speed also make a hero fight better? Many players have thought
+so. No blow is stronger or quicker for it. The first lands seven frames
+after contact and the rest follow every sixteen, at any speed. But each
+kill ends the fight, and the next cannot begin until the hero has walked
+into the next monster. A faster hero gets there sooner. In a test corridor
+packed with ten strong grunts, a Warrior needed about 303 frames without
+the potion and 283 with it, and lost a fifth less health. An Elf, already
+quick enough, gained almost nothing.
+
+Extra magic makes every hero's potion destroy all the ordinary monsters in
+range. The rest of its value is in the generators. An Elf's carried potion
+becomes the equal of a Wizard's. A Wizard's carried potion was already
+perfect, so he gains only when he shoots one: the strongest generators,
+which used to survive as the weakest kind, are now destroyed.
+
+Upgrade potions should be picked up, not shot. A shot one goes off like
+any other potion on the floor, and the upgrade is lost.
+
 ## A request is not a displacement
 
 Now the Elf presses diagonally toward the entrance. The game does not
@@ -282,11 +325,12 @@ current camera center before expanding the extent. In a view crossing
 that seam, 12 can be treated as 524. The midpoint of those two illustrative
 points is then 516, not 260.
 
-Very distant live positions also receive special handling: a separation
-greater than 320 pixels invokes a 200-pixel outlier adjustment. That is
-neither a universal 200-pixel extent cap nor simply “ignore the distant
-player.” Finally, non-wrapping levels clamp the resulting scroll
-registers to their allowed bounds.
+Very distant heroes also receive special handling: one more than 320
+pixels beyond the far side of the party, on either axis, does not count
+on that axis. The code moves such a position 200 pixels closer, but that
+never brings it to the edge of the party's extent, so the effect is
+simply to ignore the distant player. Finally, non-wrapping levels clamp
+the resulting scroll registers to their allowed bounds.
 
 The Elf's movement check uses different quantities. Unless the level
 permits players off screen, the proposed horizontal anchor relative to
@@ -310,8 +354,9 @@ The Wizard wants it. The Warrior is closer.
 There is no shared inventory. Each hero has a combined capacity of twelve
 keys and ordinary potions, not twelve of each. A Warrior with nine keys
 and three potions is full. Spending a key or using a potion creates room
-for either kind. If another active player can still accept the pickup,
-a full hero does not simply add it to an invisible thirteenth pocket.
+for either kind. A full hero who walks into a key is stopped by it, and
+it stays on the floor, as long as any hero in play holds fewer than
+twelve keys. If every one of them holds twelve, the key is destroyed.
 
 Keys outlive their owner. When a hero's health runs out, the game puts a
 pile holding every key that hero carried on the cell where they fell,
@@ -444,6 +489,12 @@ They have fewer decisions to make, but there are many more of them.
   `0x4A92C–0x4A95C`. The ordinary-maze qualification excludes the
   maze-number ≥115 speed override. Hand-power bases and the separately
   position-indexed random term are documented in §4.2.1.
+- The upgrade table reads `0x580A8`/`0x580B8` (speed), `0x5B7D4`/`0x5B7EC`
+  (blows against monsters and generators), `0x576E2` (shot speed),
+  `0x596B6` (shot power) and `potion_effect_matrix`. The fight and potion
+  entries were confirmed by running the ROM's routines under Unicorn. The
+  corridor of grunts is a constructed test, not a maze from the game; the
+  ROM and gauntpy gave the same frames and the same health.
 - The incoming demon-shot example uses the first two rows at `0x596CE`,
   with ordinary generated-shot strength bits clear. The carried-magic
   comparison uses the ghost row and type-30 generator row of

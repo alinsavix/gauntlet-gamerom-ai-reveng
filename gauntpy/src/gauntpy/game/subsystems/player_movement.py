@@ -427,7 +427,7 @@ def _shove_hero(state: GameState, player_index: int, blocker: int, push: int,
         state.player_deferred_move_flags[target_index] |= back             # 0x41E3C
 
     # 0x41E46: well off centre, the shove also slides the hero away to its own side, unless
-    # the mover is pressing toward that side itself.
+    # the mover is pressing toward the opposite side.
     held = push
     if push in (JOY_RIGHT, JOY_LEFT):
         if state.collision_dist_V >= _SHOVE_SLIDE_OVERLAP:
@@ -638,8 +638,9 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
 
     # The arms follow the ROM's layout of mob_collision_test's cases (0x5227A-0x52864).
 
-    # 0x5227A dispatches on the type alone, and only the thief's records carry 0x0F: its own,
-    # and the transport placeholder it leaves, even over a hero's cell.
+    # 0x5227A dispatches on the type alone, and 0x0F here is nearly always the thief: its own
+    # record, or the transport placeholder it leaves, even over a hero's cell. An unused start
+    # cell on a fake-exit level carries it too, and takes the same arm.
     if obj_type == int(MazeObjIds.PLAYERSTART):
         if state.player_fighting_dir[player_index]:
             from .thief import thief_remove_and_drop_loot
@@ -654,8 +655,8 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
         return _fight_blocks(state)
 
     if obj_type in (int(MazeObjIds.DOOR_HORIZ), int(MazeObjIds.DOOR_VERT)):
-        # 0x522D8: a door reacts only inside the 0x5C0 x 0x4C0 box on its open
-        # sides, using the separations the probe just recorded; elsewhere the
+        # 0x522D8: a door reacts only within 0x5C0 across and 0x4C0 up or down, on the
+        # sides where the door runs on, using the separations the probe just recorded; elsewhere the
         # hero passes (0x52308 -> 0x52600) and keeps closing on it.
         from .shot_collision import shot_onscreen_check
 

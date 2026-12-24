@@ -305,7 +305,7 @@ def dragon_choose_move_direction(state: GameState, head_slot: int) -> None:
     """Pack the closest legal player, facing, and distance exactly as 0x53E4A."""
     # 0x53E66-0x53F28: native position words, (H + 0x800) >> 7 and (V + 0x800) >> 7 for the
     # head and +0x600 / +0x400 for a hero, never folded into the screen: a head below the
-    # bottom edge, V just under 0, is below the heroes, not above them.
+    # bottom edge, V just under 0, counts as far above the heroes, not below them.
     dragon_x = hpos_x(state.mobs.hpos[head_slot]) + 16
     dragon_v = vpos_v(state.mobs.vpos[head_slot]) + 16
     chosen_player = 4
@@ -449,9 +449,9 @@ def dragon_fire_setup(state: GameState, shot_slot: int) -> None:
     which is what makes ``shots.py`` give it the large fixed hitbox, the
     0x50 velocity block, its every-other-frame cadence, the
     ``special_projectile_picture_table`` animation and the tier-3 row of
-    ``monstshot_damage_tbl`` -- the row that also raises the "shoot the
-    dragon's head" dialog and spends the *Don't Get Hit* objective.  The
-    long-range fireball (0x54894) is an ordinary tier-2 shot.
+    ``monstshot_damage_tbl``.  The long-range fireball (0x54894) is a tier-2
+    shot.  Either one raises the "shoot the dragon's head" dialog and counts
+    against the *Don't Get Hit* objective (0x4B2A2).
 
     Position is taken from ``dragon_seg_mob_ids[0]`` (0x547DC/0x547EE), even
     though the *owner* recorded for the shot is the pose-selected segment.
@@ -578,10 +578,11 @@ def _switch_path_matching_byte(state: GameState, old_byte: int) -> None:
 # ROM: part game:0x54112 | Extracted ninth-hit cleanup, two loot creations, bonus and secret-objective branch.
 def _dragon_die(state: GameState, shooter_id: int) -> None:
     primary = state.dragon_seg_mob_ids[0]
-    # 0x54248-0x542E2: the head's words, less 0x400 each, plus a per-facing step from
-    # dragon_spawn_offset_a/b (0x5D408-0x5D427), in native units: V grows up the screen.
-    loot_h = (position_field(state.mobs.hpos[primary]) - 0x400) & 0xFFFF
-    loot_v = (position_field(state.mobs.vpos[primary]) - 0x400) & 0xFFFF
+    # 0x54242-0x542E2: the head's words plus a per-facing step from dragon_spawn_offset_a/b
+    # (0x5D408-0x5D427), in native units: V grows up the screen. The 0x400 added for the
+    # flash below (0x54242) is taken off again before the steps (0x542B6).
+    loot_h = position_field(state.mobs.hpos[primary])
+    loot_v = position_field(state.mobs.vpos[primary])
     facing_index = (state.dragon_facing & 0x06) >> 1
     loot_a_h = (0, 0x800, 0, 0)
     loot_a_v = (0x800, 0, 0, 0)
@@ -605,7 +606,8 @@ def _dragon_die(state: GameState, shooter_id: int) -> None:
         if slot:
             state.mobs.unlink_and_clear(slot)
     # 0x5440A clears only the first id. The other three, the head words and the
-    # state word keep their values; nothing reads them once the first is zero.
+    # state word keep their values. Two shot routines do not test the first id
+    # (0x54B84, 0x5413C): a shot that takes a stray word for the dragon still reads them.
     state.dragon_seg_mob_ids[0] = 0
 
     from ..maze import placement_geometry

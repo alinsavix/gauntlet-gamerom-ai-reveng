@@ -178,8 +178,8 @@ def refresh_tile_visual(state: GameState, slot: int, object_type: int) -> None:
         )
         for dx, dy, refresh_floor in refreshes:
             neighbour = coords.pack_slot(row + dy, col + dx)
-            # 0x5E8BC and 0x5EAB8 read the type from the record's link word, so an exit that has
-            # moved or been taken is the type its cell holds now. Row 0 is all wall to 0x5EA32.
+            # 0x5E8BC and 0x5EAB8 read the type from the record's link word, so a cell whose exit has
+            # moved, or was a fake one and is gone, counts as what it holds now. Row 0 is all wall to 0x5EA32.
             neighbour_type = (
                 state.mobs.obj_type(neighbour) if neighbour >> 5
                 else int(MazeObjIds.WALL_REGULAR)

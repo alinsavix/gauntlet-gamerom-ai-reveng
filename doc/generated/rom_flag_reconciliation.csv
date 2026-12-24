@@ -25,7 +25,7 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x40102,17,game.joystick_label,,game_joystick_label,exact_header_match,Verified
 0x40113,22,game.fire_label,,game_fire_label,exact_header_match,Verified
 0x40129,23,game.magic_label,,game_magic_label,exact_header_match,Verified
-0x405C0,8,forcefield_color_steps,"Forcefield color table (4 words, one per animation step)",,exact_catalog_match,Verified
+0x405C0,8,forcefield_color_steps,frame_counter & 0xC,,exact_catalog_match,Verified
 0x405C8,16,palette_offset_by_floorpattern,palette_offset_by_floorpattern,,exact_catalog_match,Verified
 0x405D8,16,palette_offset2_by_floorpattern,palette_offset2_by_floorpattern,,exact_catalog_match,Verified
 0x405E8,64,vscroll_alpha_gradient,vscroll_alpha_gradient,,exact_catalog_match,Verified
@@ -37,8 +37,8 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x40BD8,160,shot_collision_probe_offsets,shot_collision_probe_offsets,,exact_catalog_match,Verified
 0x40D78,18,monster_kill_score_by_multiplier,monster_kill_score_by_multiplier,,exact_catalog_match,Verified
 0x40D8A,40,monster_shoot_axis_thresholds,monster_shoot_axis_thresholds,,exact_catalog_match,Verified
-0x40DB2,40,monster_anim_idle_ptrs,monster_anim_idle_ptrs,,exact_catalog_match,Verified
-0x40DDA,40,monster_anim_moving_ptrs,monster_anim_moving_ptrs,,exact_catalog_match,Verified
+0x40DB2,40,monster_anim_idle_ptrs,monster_anim_walk_ptrs,,exact_catalog_match,Verified
+0x40DDA,40,monster_anim_moving_ptrs,monster_anim_strike_ptrs,,exact_catalog_match,Verified
 0x40E02,28,monster_level_flag_overrides,monster_level_flag_overrides,,exact_catalog_match,Verified
 0x40E1E,40,monster_oddangle_table,monster_oddangle_table,,exact_catalog_match,Verified
 0x40E46,32,monster_spawn_probability_table,monster_spawn_probability_table,,exact_catalog_match,Verified
@@ -196,15 +196,15 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x58F20,6,invulnerable_food_pictures,invulnerable_food_pictures,,exact_catalog_match,Verified
 0x58F26,128,anim_tiles_ghost,anim_tiles_ghost,,exact_catalog_match,Verified
 0x58FA6,128,anim_tiles_grunt,anim_tiles_grunt,,exact_catalog_match,Verified
-0x59026,128,anim_tiles_grunt_moving,anim_tiles_grunt_moving,,exact_catalog_match,Verified
+0x59026,128,anim_tiles_grunt_moving,anim_tiles_grunt_strike,,exact_catalog_match,Verified
 0x590A6,128,anim_tiles_demon,anim_tiles_demon,,exact_catalog_match,Verified
-0x59126,128,anim_tiles_demon_moving,anim_tiles_demon_moving,,exact_catalog_match,Verified
+0x59126,128,anim_tiles_demon_moving,anim_tiles_demon_strike,,exact_catalog_match,Verified
 0x591A6,128,anim_tiles_lobber,anim_tiles_lobber,,exact_catalog_match,Verified
-0x59226,128,anim_tiles_sorcerer_moving,anim_tiles_sorcerer_moving,,exact_catalog_match,Verified
+0x59226,128,anim_tiles_sorcerer_moving,anim_tiles_sorcerer_strike,,exact_catalog_match,Verified
 0x592A6,128,anim_tiles_death,anim_tiles_death,,exact_catalog_match,Verified
-0x592B6,128,anim_tiles_death_moving_view,anim_tiles_death_moving_view,,exact_catalog_match,Verified
+0x592B6,128,anim_tiles_death_moving_view,anim_tiles_death_strike_view,,exact_catalog_match,Verified
 0x59336,128,anim_tiles_acid,anim_tiles_acid,,exact_catalog_match,Verified
-0x593B6,128,anim_tiles_acid_moving,anim_tiles_acid_moving,,exact_catalog_match,Verified
+0x593B6,128,anim_tiles_acid_moving,anim_tiles_acid_strike,,exact_catalog_match,Verified
 0x59436,128,anim_tiles_it,anim_tiles_it,,exact_catalog_match,Verified
 0x594B6,128,anim_tiles_it_special,anim_tiles_it_special,,exact_catalog_match,Verified
 0x59536,128,anim_tiles_monster_special_attack,anim_tiles_monster_special_attack,,exact_catalog_match,Verified

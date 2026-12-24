@@ -309,7 +309,9 @@ restarting it. The wake is visible: every sixteen frames the head takes
 the next picture of its waking sequence, and a turn shows its own frames
 every eight.
 
-Potion magic has a separate dragon branch. It checks all four pieces
+Using a carried potion has a separate dragon branch. Shooting a potion on
+the floor does not: that never stuns the dragon, and near one it ends a
+stun already in force. The carried potion's branch checks all four pieces
 against the wider near-screen region. An eligible active dragon gains
 a stun flag, freezing its active path, pose, and firing work. This is
 not ordinary potion damage and does not subtract from the nine-hit

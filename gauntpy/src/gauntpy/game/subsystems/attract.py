@@ -42,7 +42,7 @@ from .sound import sound_play
 _LOADED_TIMER = {
     int(GameMode.SCORES): 0x258,    # ~10 s
     int(GameMode.TITLE): 0x5DD,     # ~25 s
-    int(GameMode.DEMO): 0x1C20,     # ~119 s
+    int(GameMode.DEMO): 0x1C20,     # 120 s
     int(GameMode.LEGEND): 0x258,    # ~10 s
 }
 

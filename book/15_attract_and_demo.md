@@ -374,8 +374,10 @@ same as destroying it.
 
 The short labels cannot express all the rules behind them. A
 [dragon](12_fighting_the_dragon.md) marked YES under Shoot still
-has a vulnerable phase. The Super Sorcerer's magic response includes
-revealing a phasing creature, not a universal persistent stun timer.
+has a vulnerable phase. STUN on the Super Sorcerer applies only while it
+is hidden: magic reveals it and holds it for about two seconds. One
+already in sight is destroyed. Acid that is still held from one potion is
+destroyed by a second.
 The matrix is an introduction to useful choices, not a replacement
 for learning timing and state.
 

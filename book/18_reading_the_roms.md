@@ -527,7 +527,7 @@ The clearest case is a level number. The game keeps the current level in
 one word, and thirteen places in the maze and drawing code compare it with
 9999. Nothing in either ROM ever stores that value. The level word is set
 to 1 when a game starts, and otherwise copied from the next-level word.
-That word is only ever the current level plus the exit's step, folded back
+That word is only ever the current level plus one, folded back
 past 999, or a fixed 6. Absence of a store is the kind of claim the
 previous section warned about, so it matters that the argument goes
 further: it follows every route by which a level number is made, and none
@@ -552,8 +552,9 @@ Other unreachable code says less about intent and more about construction.
 The routine that replaces a cell's contents can install anything: a wall
 with its marker, a trap, a stun tile, an exit, a door with its frame, an
 item, even the three extra cells a dragon occupies. In the shipped game
-every caller asks it for floor, except the one that turns walls into exits
-when a level has stalled for too long. Either the routine was written
+every caller asks it for floor, except two that ask for exits: the one that
+turns walls into exits when a level has stalled for too long, and the one
+that sets up a secret room. Either the routine was written
 general from the start, or features that placed walls and objects during
 play existed at some stage and were later removed. The code does not say
 which.

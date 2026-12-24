@@ -98,8 +98,10 @@ hands red's keys back first and then adds red's key count as the
 potions, so red comes out with as many potions as keys, plus any
 potions found in the room.
 
-On the way out the panel is not redrawn, so it goes on showing the
-room's counts until something else redraws it.
+The routine that hands the counts back does not redraw the panel. Nobody
+sees that when the hero leaves by the exit, because the whole panel is
+rebuilt a moment later. When the room's time runs out instead, the room's
+counts stay up until the next level's start screen.
 
 gauntpy reproduces all of this.
 
@@ -893,7 +895,7 @@ test does not match what the hint says.
 
 | Hint | What the exit actually accepts |
 |------|--------------------------------|
-| DON'T GET HIT (the dragon's trick) | Never being hit by the dragon's fire, as the hint says, but also being hit exactly four or eight times; and never killing the dragon, which fails the trick however the hero fared. Below. |
+| DON'T GET HIT (the dragon's trick) | Never being hit by the dragon's fire, as the hint says, but also being hit exactly four or eight times; and not killing the dragon, which fails the trick unless its last shots then hit the killer. Below. |
 | GO ON A DIET | The same two-bit test on the food a hero eats: none, four, eight. Poisoned food is not counted at all. |
 | DON'T BE GREEDY (one trick for keys and potions, one for treasure) | A count whose lowest three bits are clear: none, eight, sixteen. |
 | DON'T HURT FRIENDS | No hero's shot having touched any hero. Harmless hits count, and so does a hero's own reflected shot: the test is made before the game checks the damage or who fired. |
@@ -922,6 +924,10 @@ dragon, so a party can let one hero kill it while another avoids its
 fire and qualifies. The game arms this trick only from level 12, the
 first level on which the dragon appears. Killing the dragon still pays
 its usual reward; it is only the trick that is lost.
+
+Even that has a loophole. The dragon's death does not remove the shots it
+has already fired, and each one that hits the killer still adds one. A
+clean killer hit twice more ends on 4, and passes.
 
 A hero who joins partway through a level starts with a count of 255
 rather than 0, which fails every trick that wants nothing to have

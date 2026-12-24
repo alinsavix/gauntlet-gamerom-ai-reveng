@@ -175,7 +175,8 @@ break a pursuer's trail. We will follow that consequence next chapter.
 
 Beyond pad B the forcefield flashes. A field is a beam strung between
 two hubs, found when the level is set up: rightward from a hub, or
-downward, up to fifteen cells, stopping at any wall. A rightward beam
+downward, up to fifteen cells, stopping at any wall, exit, transporter,
+trap trigger or stun tile. A rightward beam
 may run off the edge of the maze and come back in on the same row,
 even in a level whose edges do not otherwise join; a downward one
 never does. It does not stop movement like
@@ -196,8 +197,8 @@ For an illustrative six-frame exposure, a Wizard loses 36 health, or
 30 with extra armor. A Valkyrie loses 12, or 6 with extra armor.
 This calculation isolates forcefield damage: six successful contact
 checks while lit, sufficient starting health, and no other damage
-or exceptional state. The forcefield branch also skips players with
-an active acid timer.
+or exceptional state. The forcefield branch also skips players who are
+invulnerable.
 
 Armor does not change a Wizard's six into the Valkyrie's two.
 It selects the second half of a character-indexed table, reducing
@@ -243,7 +244,8 @@ W = wall; . = clear participating cell
 
 Cyclic walls carry one of three group assignments. On an update,
 the outgoing group's existing walls disappear, while the incoming
-group's cells receive walls only where the live picture is empty.
+group's cells receive walls only where the live picture is empty and the
+thief is not standing.
 The assignment survives the open interval so the cell can participate
 again later.
 
@@ -488,7 +490,8 @@ interaction—and the game can revise each agreement separately.
   `0x41BF0` under Unicorn (subsystem §4.2).
 - The door's reach is `mob_collision_test`'s door arm at `0x522D8`,
   which calls `shot_onscreen_check` (`0x4AEA0`) with limits `0x5C0`
-  along and `0x4C0` across the door's open sides (subsystem §4.2).
+  horizontally and `0x4C0` vertically, whichever way the door runs
+  (subsystem §4.2).
   `0x4C0` is 9.5 pixels. The stopping position was checked by running
   ROM `0x41BF0` under Unicorn on a horizontal door, with and without a key.
 - A first-shot wall's branch is `0x5305C–0x53098`: it clears the four MOB

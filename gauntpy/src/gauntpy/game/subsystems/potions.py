@@ -16,7 +16,7 @@ below). Its per-character damage values are nuanced: e.g. a Warrior drink does
 2 to a Ghost (which survives as a weaker tier), while a Wizard or Elf drink,
 and any Magic-power potion, destroy it outright. The documented invariants
 hold in the data -- Death/Acid/Super-Sorcerer rows are all-zero (any potion
-kills them), the Wizard column is zero everywhere, and the Elf column is zero
+kills them), the Wizard's drink column is zero everywhere, and the Elf column is zero
 for monster rows.
 """
 
@@ -27,7 +27,7 @@ from collections.abc import Iterator
 from ..constants import GameMode, MazeObjIds, PlayerPower
 from ..mob import EndlessWalk
 from ..state import GameState
-from ..coords import HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
+from ..coords import HPOS_FLAG_ATTACK, HPOS_FLAG_STRIKE
 from .display import ALPHA_PALETTE_INIT
 from .monster_state import _ANIM_TILES_ACID, monster_update_anim_tile
 from .monsters import _in_cull_rect, _update_cull_rect
@@ -106,7 +106,7 @@ _GENERATOR_BASE_PICTURES = (
 # 2 to a Ghost, which survives), for generators it replaces the type field.
 # The data confirms the documented invariants: Death/Acid/Super-Sorcerer rows
 # (0x18-0x1A) are all-zero, IT (0x1B) is an unreachable all-0x1B filler row, the
-# Wizard column is zero everywhere, and the Elf column is zero for monster rows.
+# Wizard's drink column is zero everywhere, and the Elf column is zero for monster rows.
 _POTION_EFFECT_MATRIX: dict[int, list[int]] = {
     0x12: [2, 2, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],   # MONST_GHOST
     0x13: [2, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],   # MONST_GRUNT
@@ -311,7 +311,7 @@ def _apply_potion_effect(state: GameState, slot: int, obj_type: int,
     if obj_type == int(MazeObjIds.MONST_SUPERSORC):
         if state.mobs.hpos[slot] & HPOS_FLAG_ATTACK:
             state.mobs.state_link[slot] &= 0x1FFF
-            state.mobs.hpos[slot] &= ~(HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK)
+            state.mobs.hpos[slot] &= ~(HPOS_FLAG_STRIKE | HPOS_FLAG_ATTACK)
             monster_update_anim_tile(state, slot, obj_type)
             return
     elif obj_type == int(MazeObjIds.MONST_ACID):

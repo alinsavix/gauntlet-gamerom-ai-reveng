@@ -106,9 +106,8 @@ def _camera_target(state: GameState) -> tuple[int, int]:
 def main_scroll_playfield(state: GameState) -> None:
     """0x46CAA -- move the shared camera toward the party.
 
-    Bounding extent of the active players (honouring wraparound), the 0x140
-    outlier threshold so one adventurous player cannot yank the camera away from
-    three cooperating ones, a target at the midpoint offset so the maze
+    Bounding extent of the active players (honouring wraparound), leaving
+    out on each axis a hero more than 0x140 pixels beyond the far side of the rest, a target at the midpoint offset so the maze
     viewport centres rather than the full screen, 2 px per axis per frame with
     a snap when close, then ``set_scroll_pos`` clamps.
     """

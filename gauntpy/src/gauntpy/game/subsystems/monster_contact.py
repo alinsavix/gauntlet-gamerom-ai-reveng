@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..constants import MazeObjIds, PlayerPower
 from ..state import GameState
-from ..coords import HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
+from ..coords import HPOS_FLAG_ATTACK, HPOS_FLAG_STRIKE
 from .secret_rooms import TRICK_NOUSEINVUL, secret_trick_progress, secret_trick_set
 from .score import dialog_first_encounter, player_add_score_with_mult
 from .shot_damage import death_damage_accumulate
@@ -171,10 +171,10 @@ def monster_playerhit(state: GameState, player_index: int,
         # the looping death-touch timer before the damage gate.
         _death_touch_update(state, player_index)
 
-    # Attack-state windup (0x498EE): a creature that is not yet in its moving
-    # state only *enters* it on this contact and deals nothing this frame.
-    if not (state.mobs.hpos[monster_slot] & HPOS_FLAG_MOVING):
-        state.mobs.hpos[monster_slot] |= HPOS_FLAG_MOVING
+    # 0x498EE: a creature that is not yet striking only *starts* to on this
+    # contact and deals nothing this frame.
+    if not (state.mobs.hpos[monster_slot] & HPOS_FLAG_STRIKE):
+        state.mobs.hpos[monster_slot] |= HPOS_FLAG_STRIKE
         if obj_type == int(MazeObjIds.MONST_ACID):
             _acid_windup(state, player_index, monster_slot, row)
         return

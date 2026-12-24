@@ -17,9 +17,9 @@ Four ROM facts shape every test below:
   camera-derived SLIP buckets, and the culling rectangle trims what is left
   (0x49076/0x40FF6), so a test that wants a monster to act has to point the
   camera at it;
-* the *idle* state is the normal one -- the mover runs from it every frame.
-  The moving flag marks a creature that is animating a step or recovering from
-  a blow, and the mover clears it again (0x41348);
+* the *walking* state is the normal one -- the mover runs from it every frame.
+  The strike flag marks a creature hitting a hero it touched, and the mover
+  clears it at the next step (0x41348);
 * movement is by ray-marched *axis components* (0x4126A), so a diagonal walker
   slides along a wall instead of stopping dead.
 """
@@ -38,7 +38,7 @@ from gauntpy.game.constants import (
 )
 from gauntpy.game.coords import (
     decode_hpos, encode_hpos, encode_vpos_at_y, hpos_x, native_v, pack_slot, vpos_y,
-    HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING, mob_cell_of,
+    HPOS_FLAG_ATTACK, HPOS_FLAG_STRIKE, mob_cell_of,
 )
 from gauntpy.game.state import GameState
 from gauntpy.game.subsystems.secret_rooms import (
@@ -92,8 +92,8 @@ from gauntpy.game.subsystems.monster_movement import (
     _MONSTER_SPEED_BASE, _MONSTER_SPEED_FAST, _monster_move_engine, _monster_speed, _probe_phase,
 )
 from gauntpy.game.subsystems.monster_state import (
-    _MONSTER_IDLE_ANIMS,
-    _MONSTER_MOVING_ANIMS,
+    _MONSTER_WALK_ANIMS,
+    _MONSTER_STRIKE_ANIMS,
     _aim_direction,
     _monster_animation_index,
     monster_update_anim_tile,
@@ -147,7 +147,7 @@ def _place_monster(state: GameState, slot: int, obj_type: int,
     """Create a monster MOB at a maze slot, centred in its cell."""
     row, col = slot >> 5, slot & 0x1F
     x, y = col * 16, row * 16
-    flags = HPOS_FLAG_MOVING if moving else 0
+    flags = HPOS_FLAG_STRIKE if moving else 0
     state.mobs.create(
         slot,
         tile=1,
@@ -652,7 +652,7 @@ class TestMovementEngine:
 
         moved = pack_slot(10, 11)
         assert state.mobs.obj_type(moved) == int(MazeObjIds.MONST_GRUNT)
-        assert state.mobs.picture[moved] == _MONSTER_IDLE_ANIMS[
+        assert state.mobs.picture[moved] == _MONSTER_WALK_ANIMS[
             int(MazeObjIds.MONST_GRUNT)
         ][_monster_animation_index(state, moved)]
 
@@ -665,7 +665,7 @@ class TestMovementEngine:
                        moving=True)
         _monster_move_engine(state, slot, int(MazeObjIds.MONST_GRUNT), 1, 0)
         moved = _monster_slot(state, MazeObjIds.MONST_GRUNT)
-        assert not state.mobs.hpos[moved] & HPOS_FLAG_MOVING
+        assert not state.mobs.hpos[moved] & HPOS_FLAG_STRIKE
 
 
 # ---------------------------------------------------------------------------
@@ -681,13 +681,13 @@ class TestAnimationState:
         _place_monster(state, slot, MazeObjIds.MONST_GRUNT, direction=2,
                        moving=True)
         monster_special_handler(state, slot, int(MazeObjIds.MONST_GRUNT), 0)
-        assert state.mobs.hpos[slot] & HPOS_FLAG_MOVING, "still animating"
+        assert state.mobs.hpos[slot] & HPOS_FLAG_STRIKE, "still animating"
         assert state.mobs.state_link[slot] & 0xE000 == 0x2000
         # Seven more gated frames wrap the counter and release the step.
         for _ in range(7):
             monster_special_handler(state, slot, int(MazeObjIds.MONST_GRUNT), 0)
         moved = _monster_slot(state, MazeObjIds.MONST_GRUNT)
-        assert not state.mobs.hpos[moved] & HPOS_FLAG_MOVING
+        assert not state.mobs.hpos[moved] & HPOS_FLAG_STRIKE
         assert decode_hpos(state.mobs.hpos[moved])[0] == 160 + _MONSTER_SPEED_BASE
 
     def test_moving_state_is_gated_by_the_frame(self):
@@ -1742,7 +1742,7 @@ class TestIterationAndContact:
                        moving=True)
         x = (monster_slot & 0x1F) * 16 + 12
         state.mobs.hpos[monster_slot] = encode_hpos(x, palette=4,
-                                                    flags=HPOS_FLAG_MOVING)
+                                                    flags=HPOS_FLAG_STRIKE)
         _monster_move_engine(state, monster_slot, int(MazeObjIds.MONST_GRUNT), 1, 0)
         assert state.players[0].health < 1000, \
             "contact must key off the cell the player's record occupies"
@@ -1771,7 +1771,7 @@ class TestIterationAndContact:
             x = (slot & 0x1F) * 16 - 4
             y = (slot >> 5) * 16
             state.mobs.hpos[slot] = encode_hpos(
-                x, palette=4, flags=HPOS_FLAG_MOVING,
+                x, palette=4, flags=HPOS_FLAG_STRIKE,
             )
             state.mobs.vpos[slot] = encode_vpos_at_y(y, 3, 3)
             _monster_move_engine(
@@ -1792,7 +1792,7 @@ class TestSuperSorcerer:
     """0x4106A -- fade out, teleport, fade in, fire."""
 
     def _blinked_out(self, state: GameState, slot: int) -> None:
-        state.mobs.hpos[slot] |= HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK
+        state.mobs.hpos[slot] |= HPOS_FLAG_STRIKE | HPOS_FLAG_ATTACK
         state.mobs.picture[slot] = 0x1709
 
     def test_relocates_behind_player(self):
@@ -1815,7 +1815,7 @@ class TestSuperSorcerer:
         assert (r, c) != (9, 9), "should have teleported"
         assert r == 10 and c < 10, "should be relocated to the player's left"
         assert state.mobs.state(found[0]) & 7 == 2, "faces back at the player"
-        assert not state.mobs.hpos[found[0]] & (HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK), \
+        assert not state.mobs.hpos[found[0]] & (HPOS_FLAG_STRIKE | HPOS_FLAG_ATTACK), \
             "0x410BE: it arrives solid again"
         assert state.mobs.picture[found[0]] != 0x1709
 
@@ -1916,7 +1916,7 @@ class TestSuperSorcerer:
         state.mobs.state_link[slot] |= 0xE000          # one step from the wrap
         _supersorc_dispatch(state, slot, 0)
         assert state.mobs.hpos[slot] & HPOS_FLAG_ATTACK
-        assert not state.mobs.hpos[slot] & HPOS_FLAG_MOVING
+        assert not state.mobs.hpos[slot] & HPOS_FLAG_STRIKE
         assert state.mobs.picture[slot] == 0x1709
 
     def test_fade_in_restores_the_walking_state(self):
@@ -1929,7 +1929,7 @@ class TestSuperSorcerer:
         state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
         state.mobs.state_link[slot] |= 0xE000
         _supersorc_dispatch(state, slot, 0)
-        assert state.mobs.hpos[slot] & HPOS_FLAG_MOVING
+        assert state.mobs.hpos[slot] & HPOS_FLAG_STRIKE
 
     def test_idle_phase_fires_down_a_demon_channel(self):
         """0x41142: the Super Sorcerer's bolt borrows slots 5-8."""
@@ -1941,7 +1941,7 @@ class TestSuperSorcerer:
         state.mobs.state_link[slot] |= 0xE000
         _supersorc_dispatch(state, slot, 0)
         assert any(state.mobs.picture[s] for s in range(5, 9))
-        assert state.mobs.hpos[slot] & HPOS_FLAG_MOVING
+        assert state.mobs.hpos[slot] & HPOS_FLAG_STRIKE
 
 
 # ---------------------------------------------------------------------------
@@ -1982,10 +1982,10 @@ class TestContactDamageExact:
         assert state.players[0].health == 1000 - 7
 
     def test_windup_gate_costs_the_first_frame(self):
-        """0x498EE: a creature not yet in its moving state only enters it."""
+        """0x498EE: a creature not yet striking only starts to."""
         state, mslot = self._hit(MazeObjIds.MONST_GRUNT, nibble=4, moving=False)
         assert state.players[0].health == 1000, "windup frame deals nothing"
-        assert state.mobs.hpos[mslot] & HPOS_FLAG_MOVING, "attack state entered"
+        assert state.mobs.hpos[mslot] & HPOS_FLAG_STRIKE, "strike started"
         monster_playerhit(state, 0, mslot)           # now it is committed
         assert state.players[0].health == 1000 - 8
 
@@ -2768,7 +2768,7 @@ def _place_monster_corrected(state: GameState, slot: int,
 
 
 # ---------------------------------------------------------------------------
-# Spawn artwork: monster_anim_idle_ptrs (0x40DB2) frame 0
+# Spawn artwork: monster_anim_walk_ptrs (0x40DB2) frame 0
 # ---------------------------------------------------------------------------
 
 #: ROM 0x40DB2's ten pointers, and the eight animation-frame-0 words each names.
@@ -2798,11 +2798,11 @@ class TestSpawnPictures:
             assert len(_MONSTER_WALK_PICTURES[monster_type]) == 8, monster_type
 
     def test_full_idle_and_moving_banks_have_all_eight_frames(self):
-        assert all(len(table) == 64 for table in _MONSTER_IDLE_ANIMS.values())
-        assert all(len(table) == 64 for table in _MONSTER_MOVING_ANIMS.values())
+        assert all(len(table) == 64 for table in _MONSTER_WALK_ANIMS.values())
+        assert all(len(table) == 64 for table in _MONSTER_STRIKE_ANIMS.values())
 
     def test_picture_refresh_uses_live_facing_and_animation_frame(self):
-        from gauntpy.game.subsystems.monster_state import monster_show_moving
+        from gauntpy.game.subsystems.monster_state import monster_show_strike
 
         state = GameState()
         slot = pack_slot(8, 8)
@@ -2811,10 +2811,10 @@ class TestSpawnPictures:
         )
         state.mobs.set_state(slot, (3 << 3) | 6)
 
-        monster_show_moving(state, slot, int(MazeObjIds.MONST_GRUNT))
+        monster_show_strike(state, slot, int(MazeObjIds.MONST_GRUNT))
 
         # Left is direction 6; frame 3 starts at word 24.
-        assert state.mobs.picture[slot] == _MONSTER_MOVING_ANIMS[
+        assert state.mobs.picture[slot] == _MONSTER_STRIKE_ANIMS[
             int(MazeObjIds.MONST_GRUNT)
         ][24 + 6]
 
@@ -2859,12 +2859,12 @@ class TestSpawnPictures:
 
         monster_update_anim_tile(state, slot, int(MazeObjIds.MONST_GRUNT))
 
-        assert state.mobs.picture[slot] == _MONSTER_IDLE_ANIMS[
+        assert state.mobs.picture[slot] == _MONSTER_WALK_ANIMS[
             int(MazeObjIds.MONST_GRUNT)
         ][24 + 6]
 
     def test_the_super_sorcerer_fades_through_its_own_bank(self):
-        """0x410E4 selects 0x59636, not the idle bank at 0x58C0A."""
+        """0x410E4 selects 0x59636, not the walking bank at 0x58C0A."""
         from gauntpy.game.subsystems.monster_state import _ANIM_TILES_MONSTER_SPECIAL_STATE
 
         state = GameState()
@@ -2931,32 +2931,32 @@ class TestSpawnPictures:
         from gauntpy.game.subsystems.monster_state import (
             _ANIM_TILES_ACID,
             _ANIM_TILES_DEATH,
-            _ANIM_TILES_DEATH_MOVING_VIEW,
+            _ANIM_TILES_DEATH_STRIKE_VIEW,
             _ANIM_TILES_DEMON,
-            _ANIM_TILES_DEMON_MOVING,
+            _ANIM_TILES_DEMON_STRIKE,
             _ANIM_TILES_MONSTER_SPECIAL_ATTACK,
             _ANIM_TILES_GHOST,
             _ANIM_TILES_GRUNT,
-            _ANIM_TILES_GRUNT_MOVING,
+            _ANIM_TILES_GRUNT_STRIKE,
             _ANIM_TILES_IT,
             _ANIM_TILES_IT_SPECIAL,
             _ANIM_TILES_LOBBER,
             _ANIM_TILES_LOBBER_THROW,
             _ANIM_TILES_SORCERER,
-            _ANIM_TILES_SORCERER_MOVING,
+            _ANIM_TILES_SORCERER_STRIKE,
         )
 
         tables = (
             (0x58C0A, _ANIM_TILES_SORCERER),
             (0x58F26, _ANIM_TILES_GHOST),
             (0x58FA6, _ANIM_TILES_GRUNT),
-            (0x59026, _ANIM_TILES_GRUNT_MOVING),
+            (0x59026, _ANIM_TILES_GRUNT_STRIKE),
             (0x590A6, _ANIM_TILES_DEMON),
-            (0x59126, _ANIM_TILES_DEMON_MOVING),
+            (0x59126, _ANIM_TILES_DEMON_STRIKE),
             (0x591A6, _ANIM_TILES_LOBBER),
-            (0x59226, _ANIM_TILES_SORCERER_MOVING),
+            (0x59226, _ANIM_TILES_SORCERER_STRIKE),
             (0x592A6, _ANIM_TILES_DEATH),
-            (0x592B6, _ANIM_TILES_DEATH_MOVING_VIEW),
+            (0x592B6, _ANIM_TILES_DEATH_STRIKE_VIEW),
             (0x59336, _ANIM_TILES_ACID),
             (0x59436, _ANIM_TILES_IT),
             (0x594B6, _ANIM_TILES_IT_SPECIAL),
@@ -3020,11 +3020,11 @@ class TestSpawnPictures:
         )
 
         store = AssetStore()
-        for monster_type, table in _MONSTER_IDLE_ANIMS.items():
+        for monster_type, table in _MONSTER_WALK_ANIMS.items():
             kind = _MONSTER_ENTITY[monster_type]
             for picture in table:
                 store.sprite_frame(picture, kind=kind)
-        for monster_type, table in _MONSTER_MOVING_ANIMS.items():
+        for monster_type, table in _MONSTER_STRIKE_ANIMS.items():
             kind = _MONSTER_ENTITY[monster_type]
             for picture in table:
                 store.sprite_frame(picture, kind=kind)

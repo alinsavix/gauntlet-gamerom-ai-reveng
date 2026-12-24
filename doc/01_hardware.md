@@ -468,14 +468,14 @@ The first 30 MOB slots (IDs 0–29) are reserved:
 |----|---------|
 | 0 | Linked-list null terminator |
 | 1–4 | Player shots (one per player) |
-| 5–8 | Demon shots |
+| 5–8 | Demon and Super Sorcerer shots, and the dragon's fire |
 | 9–12 | Lobber shots |
 | 13–16 | Shot explosion animations; also the four sparkle channels `tport_cycle_start` (0x47C0E) reuses for transporter and wall-dissolve effects (`04_game_subsystems.md` §7.1) |
 | 17–20 | Floating score popups |
 | 21–24 | Player exit animations |
 | 25–29 | Transporter pad animations |
 
-Dynamic maze objects use slots 30–1023.
+Dynamic maze objects use slots 32–1023; 30 and 31 hold wall markers of the maze's top row.
 
 ### 8.8 Right-edge MOB clipping
 

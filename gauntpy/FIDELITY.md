@@ -543,7 +543,7 @@ implementation specification.
      and link a player shot when it is created.
 109. **A monster's picture changes only at the ROM's write sites.** Many paths
      keep the old picture, so never refresh after a dispatch. Each site names
-     its bank: `monster_update_anim_tile` is the idle bank alone, whatever
+     its bank: `monster_update_anim_tile` is the walking bank alone, whatever
      flags the creature carries. See doc/04 §3.3.
 110. **`frame_overflow` is set only by level setup and level entry, on purpose.**
      The arcade sets it whenever a frame outlasts a field, which depends on how

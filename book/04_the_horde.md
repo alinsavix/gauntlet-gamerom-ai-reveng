@@ -171,11 +171,11 @@ from targeting, while repulsion can reverse the resulting pursuit
 direction for relevant creatures. The crowd is responding to state,
 not reading which human looks most vulnerable.
 
-Most creatures share one behavior body with moving, attacking, and idle
-states. Idle target decisions are staggered by the object's slot and
-the working frame. Between decisions, the creature can continue along
-its current direction. Animation counters and family-specific rules
-decide when it changes phase.
+Most creatures share one behavior body with walking, striking, and
+winding-up states. A walking creature's target decisions are staggered
+by the object's slot and the working frame. Between decisions, the
+creature can continue along its current direction. Animation counters
+and family-specific rules decide when it changes phase.
 
 The movement attempt is local. It tests the route immediately ahead and
 the destination's occupancy. A clear destination allows the monster's
@@ -390,10 +390,12 @@ movement can defeat a lobber feint while the Elf's chosen facing still
 changes which directions the Super Sorcerer considers “behind.”
 
 A potion against a phasing Super Sorcerer reveals it, clears its phase
-state, and skips its remaining action on that potion pass. This is not
-an indefinite immobilization. Later idle updates advance its state and
-can lead to firing. A party that treats the reveal as permanent safety
-can be surprised from behind.
+state, and skips its remaining action on that potion pass. It then stands
+in plain sight for about two seconds before it fires, where after a blink
+of its own it fires almost at once. A party that treats the reveal as
+permanent safety can be surprised from behind. A potion that catches a
+Super Sorcerer already in sight destroys it, and so does a single shot
+from any hero.
 
 Acid is slower and less purposeful. Its idle decision rolls a direction
 rather than picking a hero to chase, and its special phase uses a slow

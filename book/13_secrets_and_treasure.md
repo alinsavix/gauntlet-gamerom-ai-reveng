@@ -197,9 +197,11 @@ is exactly one, which it leaves alone. So:
 | Hit any number of times, then killed it | 1 or 2 | No |
 
 Avoiding the fire passes, as the hint says, and so, oddly, does being
-hit exactly four times. Killing the dragon always fails, however
-cleanly it was done, but only for the hero whose shot killed it:
-a companion who avoided the fire still qualifies. The objective is
+hit exactly four times. Killing the dragon fails, however cleanly it
+was done, but only for the hero whose shot killed it: a companion who
+avoided the fire still qualifies. The killer has one unlikely way back.
+Shots already in the air outlive the dragon and still count, so two of
+them hitting a clean killer bring the count to four. The objective is
 armed only from level 12, where dragons begin. The appendix of
 [bugs in the original game](appendix_bugs.md) collects this with the
 other objectives whose tests differ from their hints.

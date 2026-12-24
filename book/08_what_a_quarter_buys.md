@@ -108,7 +108,8 @@ of sixty-four in the global game frame counter. It does so only when
 the routine runs for an active player. A dialog bypasses the routine,
 so elapsed time spent reading does not create a backlog of missed
 health charges. Armor changes applicable attack damage, not this
-background rate.
+background rate. Invulnerability replaces it with a faster one: twelve
+points in every sixty-four frames.
 
 Return to the side corridor. If reaching ordinary food costs sixty
 health in damage and time, its hundred-point refill leaves a gain of

@@ -335,12 +335,14 @@ fight. A shared animation counter advances, and after it passes fifteen
 the contact path removes the blocker. A crowded corridor can delay the
 thief without reliably imprisoning it.
 
-Shooting brings a different response. The dodge check looks for an active
-player aligned on one of the eight directional rays whose shot direction
-opposes the thief's direction. It is not a simulation of every projectile's
-future path. Finding that particular threat starts a dodge and temporarily
-switches which route the visitor follows; the routine remembers the
-shooter and direction so it can end the dodge when the direction changes.
+Shooting brings a different response. The dodge check looks for a hero's
+shot coming straight at the thief: in flight, heading opposite to the
+thief's direction, and within fifteen pixels of its line. It is not a
+simulation of every projectile's future path. Finding that particular
+threat starts a dodge and temporarily switches which route the thief
+follows; the routine remembers the shooter and direction so it can end
+the dodge when the shot is gone or changes direction. A mugger never
+dodges.
 
 The escape information is therefore useful even before a successful
 theft. It gives the visitor somewhere to retreat from an aligned attack.

@@ -1125,7 +1125,7 @@ def _shot_ray_matches(direction: int, dx: int, dy: int) -> bool:
 
 # ROM: direct game:0x4FCF0 | Represents the opposing-direction player-shot ray scan; helper arithmetic is not independently callable in ROM.
 def thief_find_aligned_shooter(state: GameState) -> int:
-    """0x4FCF0 -- return the first player shot that is exactly on the thief's ray."""
+    """0x4FCF0 -- return the first hero whose shot flies at the thief, within 15 pixels of its line."""
     slot = _slot_for_thief(state)
     thief_x = hpos_x(state.mobs.hpos[slot])
     # 0x4FD14-0x4FDC8: the V words themselves, shifted down to 9 bits and subtracted, not screen
@@ -1153,8 +1153,8 @@ def thief_find_aligned_shooter(state: GameState) -> int:
 def _escape_animation(state: GameState) -> bool:
     """Advance the post-theft jump at 0x4E90C-0x4E99C; True when it holds the thief still.
 
-    For its first 0x1C frames the thief keeps running and only counts (0x4E916,
-    0x4E99C). After that it stands and plays the jump, then taunts.
+    For its first 0x1C frames the thief only counts (0x4E916, 0x4E99C) and goes on
+    with its turn. After that it stands and plays the jump, then taunts.
     """
     if not state.thief_mode & THIEF_JUMPJUMP:
         return False

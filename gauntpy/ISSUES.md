@@ -89,6 +89,37 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-323 · The subsystems chapter line by line
+
+`doc/04_game_subsystems.md` was read beside the disassembly statement by statement, and the claims most likely to
+surprise were run on the ROM. About 210 passages of
+the chapter changed, with what repeated them in the other documents, the book and the code's comments. No difference
+in play between gauntpy and the ROM turned up. The ones that would mislead most:
+
+* **Bit 5 of a creature's H word means it is striking a hero, not moving** (set at 0x49926, cleared by the next step at
+  0x41348). The pictures at 0x40DDA are the strike; every creature walks on the bank at 0x40DB2. S-316's "correction"
+  of that table was itself wrong. The names are now `monster_anim_walk_ptrs`, `monster_anim_strike_ptrs`,
+  `anim_tiles_*_strike` and `HPOS_FLAG_STRIKE`.
+* **A monster's shot destroys only a ghost generator** (0x4BCCA-0x4BCF2). Any other at its weakest is left as it was.
+* **The camera ignores a far hero.** Its 200-pixel shift never reaches the party's extent (0x46CAA).
+* **A door's reach** is 0x5C0 across and 0x4C0 up or down whichever way the door runs, and the bits it tests are the
+  sides with another door cell, not the open ones.
+* **The dragon's killer can still pass trick 9.** Shots already flying go on counting: two bring the byte from 2 to 4.
+* **A stun is about two seconds** (113-128 frames), and only for acid or a hidden Super Sorcerer.
+* **Extra Speed** gives no blow more strength or pace, but the hero reaches the next monster sooner. **Extra Fight**
+  adds a point against monsters for everyone, and one chance in four against generators for all but the Wizard, who
+  has none.
+
+Chapter 3 of the book has a new section on what each upgrade buys. In the code, only the arithmetic of the dragon's
+drop changed: the ROM adds 0x400 to the head's words before it takes 0x400 off (0x54242, 0x542B6). The drop lands on the
+same cells as before for a head on its cell, which is the only place one stands.
+
+`tests/test_rom_odd_rules.py` holds four of these on the ROM and in gauntpy. Not checked again: statements that rest on
+earlier MAME captures or long seeded runs, and what 11.3 and 11.6 say about the sound ROM.
+
+**Left alone:** the sibling `python-gex` project's `walk` animations for grunts, demons, sorcerers, Death and acid
+use the strike tables.
+
 ### S-322 · Four high scores per character are saved, as on the cabinet
 
 gauntpy's save file held all ten places of each character's table, so a fifth to tenth place outlasted a restart. The
@@ -240,7 +271,8 @@ every address and all the tables were right; the sentences around them had aged.
   fast as the thief; the next one kills it. `doc/` and `book/` did not mention this and now do.
 * **The short message boxes** (0x4C4D0-0x4C4F8) are used in play, not in attract mode.
 * **`thief_speed`'s** two values were named the wrong way round, though the code had them right.
-* **`monster_anim_moving_ptrs`** (0x40DDA) holds the walking pictures, not the attack.
+* **`monster_anim_moving_ptrs`** (0x40DDA) holds the walking pictures, not the attack. (Wrong: it is the
+  strike after all, S-323.)
 * **A generator's eight tries** take the cardinals from a random start on, then the diagonals, and last the cardinals it
   skipped. Two comments said all four cardinals come first.
 * **Joining**: only a level's first hero takes a start cell, and the starting health comes with the coin.

@@ -64,11 +64,11 @@ _SOUND_REFLECT = 0x2C
 # ROM: direct game:0x4AEA0 | Door-direction and recorded-separation predicate, despite its name.
 def shot_onscreen_check(state: GameState, target: int,
                         h_limit: int, v_limit: int) -> int:
-    """0x4AEA0 -- does the door at ``target`` face the shot that just hit it?
+    """0x4AEA0 -- is the shot or hero near enough to the door at ``target``?
 
     Reads the separations ``shot_collision_candidate_core`` recorded for the
-    accepted candidate and compares them against the door's own open-direction
-    bits in ``mob_state_link``.  -1 = react, 0 = ignore.
+    accepted candidate and compares them, on the sides where the door runs on
+    into another door cell (its bits in ``mob_state_link``), with the limits.  -1 = react, 0 = ignore.
     """
     door = state.mobs.state_link[target]
 

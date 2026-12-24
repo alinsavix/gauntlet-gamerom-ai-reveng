@@ -130,8 +130,8 @@ def secret_name_entry_update(state: GameState) -> None:
     cursor = player.initials_cursor
     dirs = (~(state.player_input_raw[winner] >> 4)) & 0x0F
     # 0x5502A-0x55078, in the ROM's unsigned word arithmetic. Up or right adds
-    # one and caps at 0xA0 with an unsigned compare, so a negative velocity jumps
-    # straight to the top. Down or left zeroes any nonzero velocity (``tst`` then
+    # one and caps at 0xA0 with an unsigned compare, so a velocity of -1 goes to
+    # 0 and any other negative one would jump to the top. Down or left zeroes any nonzero velocity (``tst`` then
     # ``bhi``) and otherwise takes one off, so it alternates 0 and -1.
     velocity = player.name_entry_scroll_velocity & 0xFFFF
     if dirs & 0x09:

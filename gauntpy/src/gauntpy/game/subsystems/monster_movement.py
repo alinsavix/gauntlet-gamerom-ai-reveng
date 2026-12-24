@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from ..constants import MazeObjIds
-from ..coords import POS_SHIFT, mob_cell_of, HPOS_FLAG_ATTACK, HPOS_FLAG_MOVING
+from ..coords import POS_SHIFT, mob_cell_of, HPOS_FLAG_ATTACK, HPOS_FLAG_STRIKE
 from ..state import GameState
 from ..words import signed_word
 from .monster_data import _BLANK_PICTURE, _MONSTER_ODDANGLE_TABLE, _OVERLAP, _SOFTWARE_MOB_BIAS
 from .monster_state import (
-    _anim_add_high, _anim_advance, _get_direction, _set_direction, monster_show_moving,
+    _anim_add_high, _anim_advance, _get_direction, _set_direction, monster_show_strike,
     monster_update_anim_tile,
 )
 
@@ -203,8 +203,8 @@ def _march_hit_player(state: GameState, slot: int, blocker: int, h: int, v: int)
     """0x4129A/0x413B0 -- a blocked probe that ran into a player is contact.
 
     The ROM branches out of the probe loop *before* it commits the heading or
-    drops the moving flag (0x41348), so the creature neither moves nor leaves
-    its attack state: this is the frame it lands a blow.  Afterwards it turns
+    drops the strike flag (0x41348), so the creature neither moves nor stops
+    striking: this is the frame it lands a blow.  Afterwards it turns
     to face what it hit (0x413CC), unless the contact removed it -- a ghost
     exploding on the player. ``h`` and ``v`` are the registers it turns from:
     any step an earlier clear probe kept, which the record does not have yet.
@@ -224,8 +224,8 @@ def _march_hit_player(state: GameState, slot: int, blocker: int, h: int, v: int)
         return
     apply_direction_from_delta(state, slot, blocker, h, v)  # 0x413CC
     obj_type = state.mobs.obj_type(slot)
-    if state.mobs.hpos[slot] & HPOS_FLAG_MOVING:     # 0x413D2
-        monster_show_moving(state, slot, obj_type)
+    if state.mobs.hpos[slot] & HPOS_FLAG_STRIKE:     # 0x413D2
+        monster_show_strike(state, slot, obj_type)
     else:
         monster_update_anim_tile(state, slot, obj_type)
 
@@ -267,7 +267,7 @@ def _commit_move(state: GameState, slot: int, index: int, d6: int, h: int,
                  v: int, clear: bool, frame_word: int, acted: bool) -> None:
     """0x4133E-0x413AE -- store the heading, then relocate if a probe was clear."""
     _write_direction(state, slot, d6)
-    h &= ~HPOS_FLAG_MOVING                    # 0x41348: bclr #5
+    h &= ~HPOS_FLAG_STRIKE                    # 0x41348: bclr #5
     state.mobs.hpos[slot] = h
 
     if not clear:
@@ -309,8 +309,8 @@ def _move_tail(state: GameState, slot: int, index: int, frame_word: int,
     flag instead.  When the counter wraps, byte 2 either bumps it further or --
     with bit 0 set -- flips the creature into its blink state.
 
-    The idle picture (0x414A4) changes only where this tail lets it: after the
-    frame mask passes on a creature not in its attack state, when an attack or
+    The walking picture (0x414A4) changes only where this tail lets it: after the
+    frame mask passes on a creature not winding up a shot, when an attack or
     blink ends, and after a refused step that followed an action. A step that
     the mask gates off keeps the old picture.
     """

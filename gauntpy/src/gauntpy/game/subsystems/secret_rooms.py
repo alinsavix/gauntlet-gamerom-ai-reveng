@@ -407,8 +407,9 @@ def _secret_room_payout(state: GameState, completed: bool) -> None:
     player.keysnum = (player.keysnum + state.monster_spawn_probability_bonus) & 0xFF  # 0x4D86E
     player.potionsnum = (player.potionsnum + state.players[0].keysnum) & 0xFF
     player.supershot = (player.supershot + state.secret_saved_supershot) & 0xFF
-    # 0x4D86E-0x4D8A0 hands the stash back without redrawing the inventory: the
-    # panel keeps showing the room's keys and potions until something redraws it.
+    # 0x4D86E-0x4D8A0 hands the stash back without redrawing the inventory. When the
+    # hero left by the exit, setup_infopanel redraws it in the same pass (0x4ACC2); when time
+    # ran out, the panel shows the room's keys and potions until the next start screen.
     state.secret_saved_keys = state.monster_spawn_probability_bonus
     state.secret_saved_potions = state.players[0].keysnum
 

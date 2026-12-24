@@ -5,7 +5,7 @@ from __future__ import annotations
 from ..constants import SLOT_DEMON_SHOTS, MazeObjIds, GSETTING_DIFFICULTY_MASK
 from ..coords import (
     POS_SHIFT, encode_hpos, encode_vpos_at_y, native_v, replace_position, HPOS_FLAG_ATTACK,
-    HPOS_FLAG_MOVING,
+    HPOS_FLAG_STRIKE,
 )
 from ..state import GameState
 from ..words import signed_byte
@@ -92,11 +92,11 @@ _GENERATOR_SPAWN_TIER_PENALTY = (2, 1, 0)
 # its own candidate cells.
 _SPAWN_HPOS_CORRECTION = 4
 
-# ``monster_anim_idle_ptrs`` (0x40DB2) -- ten longword pointers, one per creature
+# ``monster_anim_walk_ptrs`` (0x40DB2) -- ten longword pointers, one per creature
 # type 0x12-0x1B, each naming a 64-word animation table laid out as eight
-# animation frames of eight directions.  Its sibling ``monster_anim_moving_ptrs``
-# (0x40DDA) holds the walking pictures and is zero for the four families that have
-# none of their own (ghost, lobber, super sorcerer, IT).  The shared per-frame picture writer
+# animation frames of eight directions.  Its sibling ``monster_anim_strike_ptrs``
+# (0x40DDA) holds the pictures of a blow and is zero for the four families that
+# never strike (ghost, lobber, super sorcerer, IT).  The shared per-frame picture writer
 # at 0x414A4-0x414B8 indexes the selected table with ``(state_byte & 0xFC) >> 1``
 # -- which is the MOB state word itself, animation counter in bits 5-3 and
 # direction in bits 2-0.
@@ -438,7 +438,7 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
     animation counter every other family uses.
     """
     hpos = state.mobs.hpos[slot]
-    moving = hpos & HPOS_FLAG_MOVING
+    moving = hpos & HPOS_FLAG_STRIKE
     attack = hpos & HPOS_FLAG_ATTACK
 
     if moving and attack:                       # 0x41078: blinked out -- jump
@@ -452,7 +452,7 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
                 state.monster_iter_ptr = dest
             state.mobs.move_slot(slot, dest)                            # 0x410B0
         _anim_add_high(state, dest, 0xE0)       # 0x410B8
-        state.mobs.hpos[dest] &= ~(HPOS_FLAG_MOVING | HPOS_FLAG_ATTACK)
+        state.mobs.hpos[dest] &= ~(HPOS_FLAG_STRIKE | HPOS_FLAG_ATTACK)
         monster_update_anim_tile(
             state, dest, int(MazeObjIds.MONST_SUPERSORC),
         )
@@ -465,7 +465,7 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
             monster_set_anim_picture(state, slot, _ANIM_TILES_MONSTER_SPECIAL_STATE)  # 0x410EA
             return
         state.mobs.hpos[slot] |= HPOS_FLAG_ATTACK
-        state.mobs.hpos[slot] &= ~HPOS_FLAG_MOVING
+        state.mobs.hpos[slot] &= ~HPOS_FLAG_STRIKE
         state.mobs.picture[slot] = _BLANK_PICTURE
         return
 
@@ -474,7 +474,7 @@ def _supersorc_dispatch(state: GameState, slot: int, frame_word: int) -> None:
             return
         if not _anim_advance(state, slot):
             return
-        state.mobs.hpos[slot] |= HPOS_FLAG_MOVING
+        state.mobs.hpos[slot] |= HPOS_FLAG_STRIKE
         return
 
     if frame_word & 0x1E:                       # 0x4112C: idle, then fire
@@ -494,7 +494,7 @@ def _supersorc_shoot(state: GameState, slot: int) -> None:
     monster_create_shot(state, slot, _get_direction(state, slot), shot_slot)
     state.mobs.hpos[shot_slot] |= HPOS_FLAG_ATTACK      # 0x41178
     _anim_add_high(state, slot, 0x40)                     # 0x4117E
-    state.mobs.hpos[slot] |= HPOS_FLAG_MOVING
+    state.mobs.hpos[slot] |= HPOS_FLAG_STRIKE
     state.mobs.hpos[slot] &= ~HPOS_FLAG_ATTACK
     monster_set_anim_picture(state, slot, _ANIM_TILES_MONSTER_SPECIAL_STATE)  # 0x41190
 

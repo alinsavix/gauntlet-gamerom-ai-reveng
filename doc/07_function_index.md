@@ -86,7 +86,7 @@ The non-normal control-transfer cases in this group are:
 | 0x45C00 | `main_open_doors` | Advances up to 8 live `door_endpoint_pos` fronts, dispatching directions 0–3 through 0x45C46. One next-cell probe per channel: up/down accept 0x9D7C–0x9DAC; left/right accept 0x9D3C–0x9D6E. Junction pictures 0x9D18–0x9D38 always turn left (0→3, 1→0, 2→1, 3→2), not according to connectivity. Removes through `moblist_remove_and_clear` without restamping neighbors; mismatches park the front. Horizontal steps wrap within a row; Up rejects row zero, Down rejects ≥0x400. |
 | 0x4664C | `main_handle_death` | Advances the per-player forcefield-hurt and Death-touch looping-sound timers, issuing their start and silencer commands |
 | 0x466F6 | `main_health_countdown` | Automatic per-frame health drain; advances the low-health heartbeat/HUD-pulse timer and schedules heartbeat sounds using mask table 0x576A8 |
-| 0x46CAA | `main_scroll_playfield` | Recenters the camera each frame while `level_players_active` is set and `game_mode` (0x904918) is 0 or -3: seeds the extent with the current camera centre, adds each in-flight transport destination (`player_tport_phase` ≥ 0) from `player_tile_or_tport_dest`, then each `active_mob_ids` player's `mob_hpos`/`mob_vpos`, wrapping points into the maze torus by ±0x200 and pulling an outlier more than 0x140 away back by 0xC8; averages in upward V before inverting, steps 2 px per frame or snaps within 2, and commits through `set_scroll_pos` |
+| 0x46CAA | `main_scroll_playfield` | Recenters the camera each frame while `level_players_active` is set and `game_mode` (0x904918) is 0 or -3: seeds the extent with the current camera centre, adds each in-flight transport destination (`player_tport_phase` ≥ 0) from `player_tile_or_tport_dest`, then each `active_mob_ids` player's `mob_hpos`/`mob_vpos`, wrapping points into the maze torus by ±0x200 and ignoring, on that axis, a hero more than 0x140 beyond the opposite extreme; averages in upward V before inverting, steps 2 px per frame or snaps within 2, and commits through `set_scroll_pos` |
 | 0x46FEA | `main_handle_potions` | Per-frame potion handling for players 0–3: skips empty `active_mob_ids` slots; normal play matches code 0x1C from `debounce_shift_magic` (0x905F58), while nonzero game modes synthesize that code by testing active-low Magic bit 0 directly at the current replayed `demo_ptr`; plays deny sound 0x44 when `player_potionsnum` (0x904055) is zero or 0x904000 ≥ 0x73, otherwise spends one potion, records `potion_player` (0x904022), plays 0x1D, and applies the effect through `player_inv_update`, `dialog_first_encounter` and `dragon_any_segment_near_screen` |
 | 0x4715E | `main_score_update` | Advances temporary score/effect timers and the thief, transporter, player-transition, and shared effect animations |
 | 0x474F6 | `main_handle_shots` | Per-frame processing for exactly 12 projectile slots (0–3 player, 4–7 ordinary monster, 8–11 special/dragon): decrements each slot's animation/lifetime counter, reloads it from the character/slot-indexed table at 0x578C2 when appropriate, advances the class-specific picture sequence, performs MOB/tile collision and visibility handling, and removes or explodes expired shots |
@@ -96,7 +96,7 @@ The non-normal control-transfer cases in this group are:
 | 0x4AE20 | `main_update_sound` | Processes sound queue and sends to sound CPU |
 | 0x4CCBC | `main_msgbox_countdown` | Decrements the dialog timer through the pointer at 0x904A9E and, only on the transition to zero, erases the message box by walking 0x904A9C rows × 0x904A9A columns, clearing each word through the auto-incrementing write pointer at 0x904A96 and advancing it by `(0x40 - width) × 2` per row |
 | 0x4D29E | `main_treasure_timer` | Decrements `treasure_timer` (0x9049E8) each frame while the UI delay and `game_mode` allow it and the maze number is at least 0x68; `divu.w #0x3C` converts frames to seconds and each new second announces the count through OS `display_large_decimal_value` (0x272) at alpha (34,2) plus `sound_play` using the voice tables at 0x5ABE0/0x5ABF0/0x5AC08, and reaching zero calls `show_level_end_bonus_screen` when a player remains |
-| 0x4DCBA | `main_logo_updcolors` | Title-screen palette animator: when `game_mode` is -1 it defers to `score_screen_color_cycle`; otherwise it counts `logo_cycle_timer` (0x904A18) down to reload a 10 × 7-word block into color RAM at 0x910204/0x910206, counts `logo_bright_timer` (0x904A1A) down to step `logo_color_dir` clamped by 0x5BA6C/0x5BA6E into 0x910332, and walks the logo motion script at `logo_scroll_ptr` (0x904A10) calling `scroll_apply` |
+| 0x4DCBA | `main_logo_updcolors` | Title-screen palette animator: when `game_mode` is -1 it defers to `score_screen_color_cycle`; otherwise it counts `logo_cycle_timer` (0x904A18) down to move eight words down one place in each of ten palettes from 0x910204, counts `logo_bright_timer` (0x904A1A) down to step `logo_color_dir` clamped by 0x5BA6C/0x5BA6E into 0x910332, and walks the logo motion script at `logo_scroll_ptr` (0x904A10) calling `scroll_apply` |
 | 0x4DEB8 | `main_start_thief` | Ticks `thief_enter_time` (0x904B9E): decrements it while nonzero, parks it at -1 when a thief already exists (`thief_current_pos` 0x904BA4), otherwise tests `thief_start_location` (0x904BBA) with `tile_occupancy_test` and either retries after 0x12C frames or spawns the thief via `mob_create`, `tport_cycle_start` and `thief_compute_path`, sets the timer to 0x3C, and plays sound 0x2D or 0x29 |
 | 0x4E8DC | `main_thief_anim` | Per-frame thief movement/animation state machine; increments `thief_anim_counter` as the shared escape/fight/compact animation counter, including the 16-frame monster-fight dwell |
 | 0x5287C | `main_exit_move` | Handles periodically relocating exits (ExitMoves flag) |
@@ -194,7 +194,7 @@ the applicable generated contract catalogs.
 | 0x4438E | `load_attract_display_tilemap` | Expand the palette/run control stream at 0x5850E over the 1000 tile words at 0x5CB28 and write a 40×25 playfield display, then initialize scroll to (16,16) |
 | 0x49BD0 | `highscore_table_init` | Load settings/high-score state through the OS EEPROM APIs; for each class, copy the factory list at ROM 0x57EBA from rank 0 when rank 0 is empty, or from rank 4 when rank 4 is (0x49C44), which it is at every power-on because the OS saves only ranks 0–3 (`02_os_rom.md` §8.9); then initialize the four initials work buffers |
 | 0x40644 | `input_debounce` | Sample the four player input ports into 0x904920–0x904926 and rotate each port's first two serial button bits into the eight debounce shift registers at 0x905F58–0x905F66 |
-| 0x431EE | `eeprom_periodic_write` (aka `eeprom_timer`) | Counts the long timer through the pointer at 0x904012 down to zero, then reloads it with 0x8CA0 ticks and compares the six mirrored EEPROM shadow fields at 0x904B8E–0x904B94 against the live values 0x904010, 0x90400E, 0x904018, 0x904016, 0x904B86 and `game_settings` (0x904A24), calling `eeprom_write` only when at least one differs |
+| 0x431EE | `eeprom_periodic_write` (aka `eeprom_timer`) | Counts the long timer at 0x904012 down to zero, then reloads it with 0x8CA0 ticks and compares the six mirrored EEPROM shadow fields at 0x904B8E–0x904B94 against the live values 0x904010, 0x90400E, 0x904018, 0x904016, 0x904B86 and `game_settings` (0x904A24), calling `eeprom_write` only when at least one differs |
 | 0x42D0A | `sound_response` | Per-frame sound-CPU handshake: polls OS API 0x178 for a response byte and, using the counter block at 0x9049EE–0x9049F4, clears retry state on 0xFF, invokes `sound_system_reset` through A2 on no-response and on timeout, re-issues the pending command through OS API 0x172 when the 0xF0-tick delay expires, and gives up after 0xB4 retries |
 | 0x42DF4 | `character_select_input_update` | For each player in status 0x10, decode the active-low direction bits into class 0–3 and redraw that HUD slot when the selection changes; it does not search for an unused class |
 | 0x44A82 | `game_playfield_init` | OS-called playfield-init hook reached through fixed jump-table slot 0x40030: load the attract display tilemap, write words 0x5000–0x500F at 0x901480, and clear OS words reached through vectors 0x1D8/0x1DC |
@@ -229,7 +229,7 @@ results, and exceptional entry conventions below.
 
 | Address | Name | Arguments | Return | Convention exception |
 |---|---|---|---|---|
-| 0x40E6A | `monsters_everything` | `uint16 first_mob_offset` | void | Frameless; saves `D2-D7/A2-A6` before reading the normal argument |
+| 0x40E6A | `monsters_everything` | `uint16 first_mob_slot` | void | Frameless; saves `D2-D7/A2-A6` before reading the normal argument |
 | 0x40FAE | `monster_loop_core` | `D2.w` current doubled MOB offset; `A2-A6` arrays; outer local stack | Continues outer iteration/epilogue | Interior branch entry |
 | 0x4119A | `monster_special_handler` | `D2.w` current offset, `D4/D5` H/V state, `D6.w` type; `A2-A6` arrays; pushed type word | Continues outer iteration/epilogue | Interior branch entry |
 | 0x414A4 | `monster_update_anim_tile` | `D2.w` current offset, `D6.w` animation-table selector; `A2` picture, `A6` state | Continues outer iteration/epilogue | Interior branch entry |
@@ -240,7 +240,7 @@ results, and exceptional entry conventions below.
 | 0x490DC | `monster_create_shot` | `uint16 monster_slot, uint16 direction, uint16 shot_slot` | void | — |
 | 0x492C0 | `handle_generate` | `uint16 generator_slot, uint16 generated_type, uint16 spawn_probability` | void | — |
 | 0x495A6 | `monster_playerhit` | `uint16 player_slot, uint16 monster_slot` | void | — |
-| 0x40906 | `shot_mob_collision` | `uint16 shot_mob_slot, uint16 shooter_id` | `D0.w` target slot or `-1` | Frameless; reads arguments before saving `D2-D7/A2-A3` |
+| 0x40906 | `shot_mob_collision` | `uint16 shot_cell, uint16 shooter_id` | `D0.w` target slot or `-1` | Frameless; reads arguments before saving `D2-D7/A2-A3` |
 | 0x40A78 | `shot_collision_candidate_core` | Candidate/shooter/limits/self/coordinates in `D0-D7`; H/V/picture arrays in `A0-A2` | `D0.w` candidate; `D2.w` type/result or `-1`; N = reject | BSR-only register entry; exact roles in CSV |
 | 0x4AF50 | `resolve_shot_hit` | `uint16 target_slot_or_playfield_code, uint16 shooter_id` | `D0.l=0` survives or `-1` consumed | — |
 | 0x4AEA0 | `shot_onscreen_check` | `uint16 target_slot, uint16 horizontal_limit, uint16 vertical_limit` | `D0.l=-1` in range or zero outside | — |
@@ -272,7 +272,7 @@ runtime, movement, collision, and path contracts.
 | 0x48754 | `speech_welcome` | Plays the join speech for one player through the cooldown counter at 0x904AC6: emits lead-in phrase 0x59 when `level_players_active` is 1 or the counter has reached 0x258, and when the counter is at or above 0x258 pushes the per-character phrase long from the table at 0x596F6 indexed by `player_character[p]*4 + p*4`, calls `sound_speech_play`, and reloads the counter to 0x258 |
 | 0x487CA | `player_lowhealth` | Play a one-shot contextual low-health voice warning for one player; gated by `player_lowhealth_spoken` and the signed respawn/speech timer, then loads that timer with 0x0708 frames |
 | 0x488CA | `player_coindrop` (aka `player_init_for_coin`) | Initialize player slot when a coin is inserted |
-| 0x48A36 | `player_join_finalize` | Finalize a successful join: optional coin initialization/config persistence, status and on-level state, join sound, HUD redraw, and welcome speech |
+| 0x48A36 | `player_join_finalize` | Finalize a successful join: optional coin initialization, play-time tracking, status and on-level state, join sound, HUD redraw, and welcome speech |
 | 0x48BB6 | `player_join` | Byte-index outer wrapper: call `player_start_inner`, then `player_join_finalize` only when placement succeeds |
 | 0x49D0E | `highscore_check` | Rank the player's score-per-coin through OS 0x1C6; load `player_state_timer` with 2700 frames for initials entry or 600 frames for GAME OVER |
 | 0x4D900 | `player_activecount` | Return the count of player statuses 1, 2, 8, or 0x10; statuses 0, 4, 0x20, and other values are excluded |
@@ -569,7 +569,7 @@ movement, segment, and shot contracts.
 | 0x549EA | `dragon_player_proximity` | Detect previous/current-cell entry into the wrapped 10x10 dragon box; start/reverse wake or clear stun |
 | 0x5496E | `dragon_setup_segments` | Derive and store all four 2×2 dragon segment MOB IDs from the primary cell and initialize dragon state/facing/movement/hit counters |
 | 0x54748 | `dragon_fire_setup` | Arms one *monster*-shot channel (MOB slots 5–8) with the dragon's projectile: sets fire cooldown (0x90487C) = 8; records the origin segment MOB via `dragon_fire_segment_tbl` 0x5D4B8[(byte>>1)+facing*2] (the path byte is halved at 0x54790 before the index is formed at 0x5479E) into `active_mob_ids[shot_slot-1]`; writes `shot_direction[shot_slot-1] = dragon_facing` — every per-channel word is indexed by `shot_slot - 1`, never by the MOB slot. Two branches on the caller's flag: close-range breath (0x5480A, counter 0x13, `special_projectile_picture_table`, H low byte 0x38 = max-tier bits + palette 8, V low byte 0x12 = live 3x3 size) and long-range fireball (0x54894, `shot_counter_reload`, `projectile_picture_table`, H low byte 0x2E, V low byte 9 = 2x2). Position comes from `dragon_seg_mob_ids[0]` masked 0xFF80, not from the origin segment |
-| 0x53E4A | `dragon_choose_move_direction` | Compare the dragon with active players, test candidate maze cells, and update packed movement state/facing toward the best unobstructed direction |
+| 0x53E4A | `dragon_choose_move_direction` | Pick the nearest hero under 240 pixels along the larger axis with no wall before the dragon, and pack target, direction and distance; the dragon turns but never moves |
 | 0x53D10 | `dragon_update_fire_lock` | Muzzle-alignment test: set state bit 3 (sustained flame) when the selected hero is within the lock window of the muzzle, clear it otherwise. |
 | 0x540E8 | `dragon_find_free_shot_slot` | Scan the ordinary monster-shot MOB slots 8 down to 5 and return logical subslot 4 down to 1 for the first empty picture (0 if none); the caller adds 4 back. The dragon has no channels of its own and never uses the lobber channels 9–12 |
 | 0x545FA | `dragon_head_pose_update` | At a path phase boundary, index the **32**-entry head tables with `path byte + dragon_facing*4` (0x54616–0x54626): picture from 0x5D528 into `mob_picture[dragon_seg_mob_ids[0]]`, then `dragon_head_hpos/vpos` (0x904882/84) = `(delta + segment word) & 0xFF80`. Distinct from the 16-entry `(byte>>1) + facing*2` index the fire/segment tables use |
@@ -612,7 +612,7 @@ checked transition/animation contracts.
 | Address | Name | Brief Description |
 |---------|------|-------------------|
 | 0x52B06 | `exit_get_id` | Return the zero-based index of a packed position in `exit_pos_table`, or `level_exit_count` when absent |
-| 0x52B40 | `player_exit_sequence` | Player exiting state machine; advance to next level when all done |
+| 0x52B40 | `player_exit_sequence` | Settle a leaving hero: secret trick, status 8, exit animation, and the next level's number; `main_start_game` changes the level |
 | 0x5DF80 | `exit_create_player_anim` | Four-instruction frameless entry: saves D3–D7/A5–A6, reads the animation channel from `0x26(A7)`, adds 0x15 to select the exit-animation slot, and branches into the shared depth-sorted insertion body `insert_mob_depth_sorted` at 0x5DFA6, which takes the source slot at `0x22(A7)` as the depth key |
 
 ### 9.1 Dragon / thief / exit callable contracts
@@ -676,7 +676,7 @@ selection, and checked contracts.
 | 0x4CB50 | `dialog_position_box` (aka `compute_screen_coords`) | Position dialog box near player or at center |
 | 0x4D476 | `show_level_end_bonus_screen` | Clear the alpha display, calculate and render ordinary treasure-room or secret-room coin bonuses, remove departing sprites, restore secret-room state, and advance to the saved maze/level |
 | 0x4A124 | `attract_highscores` | Shows 4-way-split high-score-per-coin attract screen |
-| 0x44C7E | `show_continue_prompt` | When no level players remain and all statuses are empty/selecting, draw the five-line PRESS START/WITHIN/TO CONTINUE prompt and seed title state; it does not decrement the active-player count |
+| 0x44C7E | `show_continue_prompt` | When no level players remain and all statuses are empty/selecting, draw the four-line PRESS START/WITHIN/TO CONTINUE prompt and seed title state; it does not decrement the active-player count |
 
 **Confidence: Verified** for caller locations, stack offsets, returns, and
 exceptional conventions below. Normal rows use the stack ABI from
@@ -741,7 +741,7 @@ the start of this chapter.
 | 0x4E172 | `thief_end_dodge` | void | void | Clears dodge bit 3, flips low mode bits, and repairs route state when active |
 | 0x4E1B8 | `thief_begin_dodge` | void | void | Sets dodge bit 3, flips low mode bits, and repairs route state when active |
 | 0x4E630 | `thief_track_victim_move` | `uint16 new_packed_pos, uint16 player_index` | void | Updates only for the current victim and a changed position |
-| 0x4FCF0 | `thief_find_aligned_shooter` | void | D0.l=player 0–3; -1 if none | Scans active players for an opposite-direction shot on the exact wrapped ray |
+| 0x4FCF0 | `thief_find_aligned_shooter` | void | D0.l=player 0–3; -1 if none | Scans the four heroes' shots for one flying the opposite way on the wrapped ray, to within 15 pixels |
 | 0x54BE0 | `secret_code_build` | void | void | Frameless global-buffer routine; preserves D2 |
 | 0x54EC6 | `secret_getname` | void | void | Uses global winner/settings state; initializes entry or completes winner state |
 
@@ -829,7 +829,7 @@ inference** as labeled in its contract row.
 | 0x5F7FA | `pf_door_update_surrounding` | Redraws the 4 neighbors of a changed tile if they are doors (register-args entry at 0x5F7F0 = `pf_door_update_surrounding_xy`) |
 | 0x5F5A0 | `refresh_tile_visual` | Dispatch on tile type → select descriptor → write to VRAM (fully traced — see `05_data_reference.md` §5 descriptor tables; floors offset tile codes by floorpattern×0x30, walls use per-pattern blocks + 8-neighbor connectivity) |
 | 0x5E542 | `pf_stamp_update_regs` | Register entry that writes a four-word 2×2 descriptor plus a uniform addend to playfield VRAM |
-| 0x5F876 | `pf_door_draw_xy` | Register-args entry (a0=x, a1=y, d0=door type) into `pf_door_draw` |
+| 0x5F876 | `pf_door_draw_xy` | Register-args entry (a0=row, a1=column, d0=door type) into `pf_door_draw` |
 | 0x5F880 | `pf_door_draw` | Door tile graphic updater (860 B, was `fcn_5F880`): adjacent-door mask → picture table 0x5F9CE; isolated type-2/3 doors oriented by surrounding floor; stores mask in bits 10–13 of `0x904066[tile]` |
 | 0x5EA2E | `pf_isblankfloor` | Register predicate with a row-0 short circuit: returns -1 immediately when the first coordinate argument masked with 0x1F is zero (`andi.w`/`beq` at 0x5EA2E–0x5EA32); otherwise indexes `vram.mob_picture` at the packed row/column cell and returns -1 only when that picture word is 0x8000 and the object type `(byte@0x903800[idx] >> 2)` is not 0x3F, else 0. The relation is a short-circuit OR, not the conjunction previously documented |
 | 0x5E888 | `pf_floor_draw_xy` | Register-args entry into `pf_floor_update` (0x5E892); floor descriptor from 0x5BAE0, tile code += floorpattern×0x30 |
@@ -838,11 +838,11 @@ inference** as labeled in its contract row.
 | 0x5EA26 | `pf_isblankfloor_stack` | Unreferenced stack-argument wrapper retained in the shipped code: loads `(x,y)` words from 6(A7)/10(A7) and falls through to register-entry `pf_isblankfloor` at 0x5EA2E |
 | 0x5F2C0 | `maze_init_walls` | No-argument 32×32 wall-render pass. Unless level-flags byte 2 bit 7 suppresses it (except level 9999), draws cells whose picture is 0x8000 or 0x8003 through `pf_wall_draw_xy`; preserves D2–D3/A2 |
 | 0x5F7C0 | `maze_doors_setup` | No-argument initial door-render pass over packed rows 1–31 and columns 0–31. Calls `pf_isdoor`; for each nonzero door type, passes the row/column pair in A0/A1 and the type in D0 to `pf_door_draw_xy` |
-| 0x5F024 | `wall_place_playfield_update` | Redraws one wall tile from `D0.w` = x, `D1.w` = y: aborts when bit 7 of `level_flags` byte 0x90491D or 0x90491C is set; otherwise builds an 8-bit neighbour-connectivity mask by testing the eight surrounding cells for picture 0x8000 and link types 0x1C00/0x2000/0x2400, selects a four-word descriptor keyed by that mask and `wallpattern` (0x904B5E) — using `random_word` for the randomised pattern sets — and writes only its own quadrants at `0x900000 + (y<<8) + (x<<2)` offsets 0, 0x2, 0x80 and 0x82, each plus the 0x7000 palette addend. It touches no neighbouring tile |
+| 0x5F024 | `wall_place_playfield_update` | Redraws one wall tile from `D0.w` = row, `D1.w` = column: aborts when bit 7 of `level_flags` byte 0x90491D or 0x90491C is set; otherwise builds an 8-bit neighbour-connectivity mask by testing the eight surrounding cells for picture 0x8000 and link types 0x1C00/0x2000/0x2400, selects a four-word descriptor keyed by that mask and `wallpattern` (0x904B5E) — using `random_word` for the randomised pattern sets — and writes only its own quadrants at `0x900000 + (y<<8) + (x<<2)` offsets 0, 0x2, 0x80 and 0x82, each plus the 0x7000 palette addend. It touches no neighbouring tile |
 | 0x5F598 | `refresh_tile_visual_stack` | Two-instruction frameless wrapper: loads `packed_slot` from `6(A7)` and `object_type` from `0xA(A7)` into D0/D1 and falls through into the register body `refresh_tile_visual` at 0x5F5A0; it performs no work of its own |
-| 0x5F644 | `refresh_tile_visual_legacy` | Unreferenced legacy 3×3 refresh: splits the packed slot into x = `D0>>5` and y = `D0&0x1F`, draws the centre cell with `pf_wall_draw` (0x5EAB8) when `D1` = 2 else `pf_floor_draw_xy` (0x5E888), then tests each of the eight neighbours with `pf_isblankfloor` through A2 = 0x5EA2E to choose floor or wall redraw, finishing with `pf_door_update_surrounding_xy`; no caller exists |
+| 0x5F644 | `refresh_tile_visual_legacy` | Unreferenced legacy 3×3 refresh: splits the packed slot into row = `D0>>5` and column = `D0&0x1F`, draws the centre cell with `pf_wall_draw` (0x5EAB8) when `D1` = 2 else `pf_floor_draw_xy` (0x5E888), then tests each of the eight neighbours with `pf_isblankfloor` through A2 = 0x5EA2E to choose floor or wall redraw, finishing with `pf_door_update_surrounding_xy`; no caller exists |
 | 0x5F310 | `mob_place_tile` | Shared tile and MOB replacement for packed slot `D0.w` and object type `D1.w`: removes any occupant via `moblist_remove_and_clear`, clears both arrays for type 0, writes marker 0x8000 (types 2, 4–9, 0x3F) or 0x8001 (types 1, 0xA–0xC, 0x10, 0x11, 0x3E) plus the hpos/vpos words from descriptor table 0x5858C for wall types, and otherwise spawns a MOB with `mob_create`; door types 0xD/0xE then call `pf_door_draw_xy` and dragon type 0x3C reserves three cells with `dragon_reserve_footprint_cell`, finishing through `refresh_tile_visual` and `pf_door_update_surrounding_xy` |
-| 0x5EAC2 | `pf_wall_draw_stack` | Shipped normal-stack `(x,y)` wall renderer sharing the 0x5EAB8 body; no discovered direct control site |
+| 0x5EAC2 | `pf_wall_draw_stack` | Shipped normal-stack `(row,column)` wall renderer sharing the 0x5EAB8 body; no discovered direct control site |
 
 ### 13.1 Playfield stamp, visibility, and floor callable contracts
 
@@ -861,8 +861,8 @@ are exact D0.l results.
 | 0x5E7A6 | `maze_place_object_types` | `uint8 object_type` | D0.l=1 only if a tile of type `object_type - 3` was found; plain `object_type` matches are stamped but do not set the result | Frameless byte argument at saved A7+0x1B; calls `tile_near_screen_d4` and `mob_place_tile` |
 | 0x5E80C | `maze_convert_walls_to_exits` | void | D0.l=1 if any conversion occurred; else 0 | — |
 | 0x5E868 | `maze_special_floor` | void | void | — |
-| 0x5E888 | `pf_floor_draw_xy` | D0.w=x, D1.w=y | void | Register wrapper that skips stack argument loads |
-| 0x5E892 | `pf_floor_update` | `uint16 x, uint16 y` | void | Normal-stack entry to shared renderer |
+| 0x5E888 | `pf_floor_draw_xy` | D0.w=row, D1.w=column | void | Register wrapper that skips stack argument loads |
+| 0x5E892 | `pf_floor_update` | `uint16 row, uint16 column` | void | Normal-stack entry to shared renderer |
 | 0x5EA00 | `maze_floor_decor` | void | void | Calls register entry for all 32×32 cells |
 | 0x5EA26 | `pf_isblankfloor_stack` | `uint16 x, uint16 y` | D0.l=-1 eligible; 0 otherwise | Unreferenced stack wrapper falling through to 0x5EA2E |
 | 0x5EA2E | `pf_isblankfloor` | D0.w=x, D1.w=y | D0.l=-1 eligible; 0 otherwise | Register body |
@@ -881,9 +881,9 @@ condition codes for the void render/update routines.
 
 | Address | Name | Arguments | Return | Convention exception |
 |---|---|---|---|---|
-| 0x5EAB8 | `pf_wall_draw` | D0.w=x, D1.w=y | void | Register wrapper into shared wall body |
+| 0x5EAB8 | `pf_wall_draw` | D0.w=row, D1.w=column | void | Register wrapper into shared wall body |
 | 0x5EAC2 | `pf_wall_draw_stack` | `uint16 x, uint16 y` | void | Normal-stack shared-body entry; no discovered direct site |
-| 0x5F024 | `wall_place_playfield_update` | D0.w=x, D1.w=y | void | Register entry |
+| 0x5F024 | `wall_place_playfield_update` | D0.w=row, D1.w=column | void | Register entry |
 | 0x5F2C0 | `maze_init_walls` | void | void | 32×32 initialization pass |
 | 0x5F310 | `mob_place_tile` | D0.w=packed slot, D1.w=new object type | void | Register wrapper into shared replacement body |
 | 0x5F31E | `pf_replace` | `uint16 packed_slot, uint16 new_object_type` | void | Normal-stack shared-body entry |
@@ -895,7 +895,7 @@ condition codes for the void render/update routines.
 | 0x5F7C0 | `maze_doors_setup` | void | void | 31×32 pass; X begins at 1 |
 | 0x5F7F0 | `pf_door_update_surrounding_xy` | D0.w=x, D1.w=y | void | Register wrapper into shared four-neighbor body |
 | 0x5F7FA | `pf_door_update_surrounding` | `uint16 x, uint16 y` | void | Normal-stack shared-body entry |
-| 0x5F876 | `pf_door_draw_xy` | A0.w=x, A1.w=y, D0.w=door class | void | Register wrapper into shared door renderer |
+| 0x5F876 | `pf_door_draw_xy` | A0.w=row, A1.w=column, D0.w=door class | void | Register wrapper into shared door renderer |
 | 0x5F880 | `pf_door_draw` | `uint16 x, uint16 y, uint16 door_class` | void | Calls fixed `pf_isdoor` indirectly through A2=0x5F77A |
 
 Machine-readable source: [`generated/wall_door_contracts.csv`](generated/wall_door_contracts.csv),
@@ -992,10 +992,10 @@ tables, and checked return polarity.
 | 0x490DC | `monster_create_shot` | Create a monster shot MOB; link into shot list |
 | 0x53666 | `player_create_shot` | If the player's shot slot is free, create the direction/class-specific shot or explosion, play its class sound, and consume one supershot charge when present |
 | 0x4AF50 | `resolve_shot_hit` | Full combat resolution for all target types (~0xED4 B, fully analyzed — see `04_game_subsystems.md` §26): `(target, shooter) → 0` shot survives / `-1` shot consumed; computed JMP 0x4B334 with table 0x4B338–0x4BB3; damage tables 0x596B6/0x596C2/0x596CE; monster tier system, generator degradation, secret-wall prizes, supershot/reflect |
-| 0x40906 | `shot_mob_collision` | Swept bounding-box collision for the shot slot at `6(A7)` against the shooter at `0xA(A7)`: derives the hitbox from `player_character` or the `mob_hpos` flag bits through the tables at 0x40B98/0x40BC8, then calls `shot_collision_candidate_core` at up to five points stepped along the direction table at 0x40BD8, returning the struck MOB slot in `D0.w` or -1, and invoking `dragon_shot_hitbox_adjust` when the struck tile class is 0x3C |
+| 0x40906 | `shot_mob_collision` | Swept bounding-box collision for the shot over the maze cell at `6(A7)` against the shooter at `0xA(A7)`: derives the hitbox from `player_character` or the `mob_hpos` flag bits through the tables at 0x40B98/0x40BC8, then calls `shot_collision_candidate_core` at up to five points stepped along the direction table at 0x40BD8, returning the struck MOB slot in `D0.w` or -1, and invoking `dragon_shot_hitbox_adjust` when the struck tile class is 0x3C |
 | 0x52192 | `mob_collision_test` | Bounding-box overlap + type dispatch for combat/pickup/warp |
 | 0x47DAE | `shot_impact_spawn` | Spawns an impact/explosion effect at the target in shared effect MOB slots 0x0D–0x10 |
-| 0x4AEA0 | `shot_onscreen_check` | Door-side gate despite its name: compares the separations the last probe or shot candidate recorded (0x904024-0x90402A) with the given H/V limits on the door's open sides (state bits 0x2000/0x0800/0x1000/0x0400). Shots use 0x2C0/0x2C0; `mob_collision_test`'s door arm uses 0x5C0/0x4C0 |
+| 0x4AEA0 | `shot_onscreen_check` | Door-side gate despite its name: compares the separations the last probe or shot candidate recorded (0x904024-0x90402A) with the given H/V limits on the sides where the door runs on (state bits 0x2000/0x0800/0x1000/0x0400). Shots use 0x2C0/0x2C0; `mob_collision_test`'s door arm uses 0x5C0/0x4C0 |
 | 0x53818 | `shot_reflect_calc` | Computed-dispatch reflection body: reads the shot's current direction from `shot_direction` (0x9049C4) indexed by shooter ID, selects one of five PC-relative jump tables (0x538FE/0x53924/0x53948/0x5396A/0x53992) by the signed wall delta, and returns the reflected direction in `D0.w`. It never writes `shot_direction` itself; its caller `resolve_shot_hit` stores the result at 0x4B4D6. The other writers are the three routines that create shots |
 | 0x5303A | `wall_crumble` | Applies shot damage to a destructible wall (called from `resolve_shot_hit` with (target, damage)) |
 | 0x54112 | `dragon_shot_hit` | Dragon damage handler: requires the post-shift 0x0800 moving-head tag produced by `dragon_shot_hitbox_adjust`'s doubled-index `+0x1000`; hit counts only while breathing fire and not sleeping/turning; 9th hit kills; on hit picks a new random path program with pose-matched fast-forward |
@@ -1085,13 +1085,13 @@ These functions are called from multiple top-level subsystems:
 | 0x4E630 | `thief_track_victim_move` | When the supplied player is the thief's victim and changed packed position, write the direction into the path grid and update `thief_victim_pos` |
 | 0x4DE76 | `score_screen_color_cycle` | Every 16th frame: saves 4 words from 0x910140 area, shifts 11 color RAM entries one slot, writes saved words back to start — creates scrolling rainbow on high-score text |
 | 0x4D956 | `scroll_apply` | Apply signed scroll deltas for title-screen animation. Both deltas zero → writes 0x75 to 5 scroll anchor slots at 0x9038DE (stride 0x24) and returns D0.l=-1. Non-zero → walks MOB list for scroll anchor tiles (picture in range 0x2700–0x2728) and returns D0.l=0 |
-| 0x4DA3E | `title_logo_init` | No-argument TITLE initializer: build the multi-row logo MOBs, initialize brightness/color and full/short motion-program state, then start the logo off-screen with `scroll_apply(-128, 0)` |
+| 0x4DA3E | `title_logo_init` | No-argument TITLE initializer: build the multi-row logo MOBs, initialize brightness/color and full/short motion-program state, then write the band heads with `scroll_apply(-128, 0)` |
 | 0x449D4 | `attract_demo_init` (aka `demo_setup`) | Initialize maze 102 for the DEMO attract screen, set up Elf player 1, and install demo stream pointer 0x581C4 |
 | 0x40D24 | `maze_select_bank` (formerly `load_level_tileset` — corrected) | Frameless Slapstic bank selector: calls `find_maze`, doubles the returned bank index, masks interrupts (`SR = 0x2700`), issues the sequence through `slapstic_cmd_bankX` (0x56E84) with base A0 = 0x38010, restores SR, and stores the command offset at `ram.maze_slapstic_cmd_offset` (0x904B8C). Identical to `maze_select_alt_bank` except it omits the `eori.w #6` on the offset, and it performs no VRAM transfer |
 | 0x4CD1C | `load_legend_page` | Load maze 103 for LEGEND mode and render the overview (selector 0), rules (selector 2), or monsters (other selector) page. The former `load_demo_level` name was contradicted by the body |
 | 0x44DB4 | `show_level_start_screen` | Build the between-level/start display; after a secret-room win, replace the trick ID with a random 0x50–0x5D challenge, select maze 115 for tasks 0x50–0x56 or maze 116 for tasks 0x57–0x5D, set its timer, and show its qualifier |
 | 0x40CF2 | `maze_init` | Frameless wrapper: calls `find_maze`, loads the Slapstic bank-select bases 0x380A4 and 0x380C8 + index into A0/A1, masks interrupts (`SR = 0x2700`), runs the sequence through `slapstic_cmd_maze_init` (0x56E90), restores SR, and stores `bank XOR 6` into `ram.maze_slapstic_cmd_offset` (0x904B8C) |
-| 0x4FCF0 | `thief_find_aligned_shooter` | Return the first active player 0–3 whose shot direction is opposite the thief's and whose wrapped position lies exactly on that shot ray; -1 if none |
+| 0x4FCF0 | `thief_find_aligned_shooter` | Return the first player 0–3 whose shot is in flight opposite to the thief's direction, with the shot's wrapped position on its ray to within 15 pixels; -1 if none |
 | 0x4EE7A | `thief_move_engine` | Applies one thief move step from the flag word at `0xA(A6)` and the 0x80-biased H/V deltas: proposes each native axis word, calls `thief_probe_axis` with callbacks 0x408A0/0x406B6/0x40732/0x4083A, handles walls/players/items, applies the directional arms' one-pixel perpendicular response to an offset high-bit wall flank, derives the destination slot with the +12 H/+8 V body bias, and relinks through `moblist_replace` when empty; returns `thief_collision_direction_code` plus the movement-result flag |
 | 0x4F912 | `thief_compute_path` | Compute the thief's next maze position/direction, including diagonal alternatives and passability tests |
 | 0x4E1B8 | `thief_begin_dodge` | Enter the shot-dodge submode and repair route state; formerly misnamed `mark_item_stolen` |
@@ -1115,7 +1115,7 @@ These functions are called from multiple top-level subsystems:
 | 0x42598 | `mob_collision_test_preserve_d1_a` | First of two byte-identical register wrappers: convert doubled MOB offsets D1/D5 back to slot IDs, call `mob_collision_test`, restore D1, and return its boolean in condition codes |
 | 0x425B4 | `mob_collision_test_preserve_d1_b` | Second byte-identical copy of the D1-preserving `mob_collision_test` wrapper, reached by the alternate movement branches |
 | 0x5E888 | `pf_floor_draw_xy` (aka `refresh_floor_visual`) | Refresh floor visual after wall removal |
-| 0x5EAB8 | `pf_wall_draw` (aka `refresh_wall_visual`) | Register `(D0=x,D1=y)` wall renderer: 8-neighbor connectivity mask → variant table 0x5EE24 (0x5EF24 for patterns 6/0xB); descriptor base by `wallpattern` (0–5: 0x5BBE0 + offsets 0x5EDD4; 6: 0x5D2F8; destructible ≥6: 0x5D3D0; 7+: random of 6 sets at 0x5EDF4) |
+| 0x5EAB8 | `pf_wall_draw` (aka `refresh_wall_visual`) | Register `(D0=row,D1=column)` wall renderer: 8-neighbor connectivity mask → variant table 0x5EE24 (0x5EF24 for patterns 6/0xB); descriptor base by `wallpattern` (0–5: 0x5BBE0 + offsets 0x5EDD4; 6: 0x5D2F8; destructible ≥6: 0x5D3D0; 7+: random of 6 sets at 0x5EDF4) |
 | 0x5EAC2 | `pf_wall_draw_stack` | Normal-stack `(uint16 x,uint16 y)` entry to the same wall-rendering body; retained but with no discovered direct control site |
 | 0x4ADD6 | `enqueue_sound` | Low-level sound ID enqueue into ring buffer at 0x90404B; called by play_sound |
 | 0x40CC4 | `maze_select_alt_bank` | Call `find_maze`, switch the Slapstic through the alternate bank-selection path, and store the resulting command offset at 0x904B8C. It does not clear maze state. |

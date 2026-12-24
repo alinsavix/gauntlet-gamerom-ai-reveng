@@ -52,7 +52,7 @@ _UNREACHABLE_REASONS = {
                      "and every maze whose header turns them on (level_flags bit 11) has pattern 3 or lower; "
                      "the random level flags (0x57012) never add it",
     "pf_replace types": "every caller of pf_replace/mob_place_tile passes type 0, or 0x10 from "
-                        "maze_convert_walls_to_exits, so the wall, stun, EXITTO6 and object arms never run",
+                        "maze_convert_walls_to_exits and the secret-room setup (0x43CEA), so the wall, stun, EXITTO6 and object arms never run",
     "maze runs": "no shipped maze encodes these objects in maze_tile_write_at's runs: the level-load check "
                  "decodes all 117 mazes without reaching them, and maze 79 under all four mirrors uses the "
                  "unmirrored writer (0x46012) instead",

@@ -243,9 +243,6 @@ SLOT_SCORE_POPUPS = range(17, 21)
 SLOT_EXIT_ANIMS = range(21, 25)
 SLOT_TPORT_ANIMS = range(25, 30)
 
-#: Dynamic slots: a maze object's slot number *is* its packed cell address.
-FIRST_DYNAMIC_SLOT = 30
-
 #: Row 0 (slots 0-31) overlaps the reserved block, so ``maze_setupnew`` fills
 #: it with solid-wall markers immediately after decode (SOL-02, resolved).
 FIRST_PLAYABLE_SLOT = 0x20

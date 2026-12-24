@@ -614,9 +614,10 @@ def forcefield_segments_setup(state: GameState) -> None:
     """0x53398 -- build the packed forcefield segment table and mark the hubs.
 
     For each hub in slot order, a horizontal scan looks right for another hub,
-    wrapping within the row whatever the level's wrap flags, up to 15 cells
-    (16 from column 0); then a vertical scan looks down, never wrapping, up to
-    15 rows. A wall or exit marker picture ends a scan, and a hub next door
+    up to 15 cells, or up to 17 when it runs off the right edge and comes back
+    in on the same row, which it does whatever the level's wrap flags; then a vertical scan looks down, never wrapping, up to
+    15 rows. A 0x8000 or 0x8001 marker picture (a wall, or an exit, transporter, trap
+    trigger or stun floor) ends a scan, and a hub next door
     makes no segment. Each segment found marks its far hub's state word (0x2000
     across, 0x400 down) and its near hub's (0x800, 0x1000); the floor renderer
     reads those bits back (0x5E892).

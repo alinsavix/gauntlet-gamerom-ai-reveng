@@ -80,7 +80,7 @@ def _play_random_character_voice(state: GameState, character: int) -> None:
 
 # ROM: direct game:0x44C7E | Continue-prompt gate, text/sound and title-state boundary; OS drawing services are callees, not this routine's provenance.
 def show_continue_prompt(state: GameState) -> None:
-    """0x44C7E -- the five-line PRESS START continue prompt (§10.5).
+    """0x44C7E -- the four-line PRESS START continue prompt (§10.5).
 
     Verified gates, all of them RAM: ``level_players_active == 0``, a level
     other than 1, ``attract_timer`` not holding its disabled sentinel, and
@@ -88,7 +88,7 @@ def show_continue_prompt(state: GameState) -> None:
     0x3B ("Gauntlet II Theme Song") plays and ``title_intro_state`` becomes 1.
     It does **not** decrement ``level_players_active``.
 
-    The five text lines go through the fixed OS ``draw_string`` service.
+    The four text lines, and a blank one either side, go through the fixed OS ``draw_string`` service.
     """
     if state.level_players_active != 0:
         return

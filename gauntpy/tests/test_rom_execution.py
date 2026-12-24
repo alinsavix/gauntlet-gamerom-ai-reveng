@@ -1359,7 +1359,7 @@ def _walk_layout(seed: int, odd_angle: bool = False) -> GameState:
     import random
 
     from gauntpy.game.coords import encode_hpos
-    from gauntpy.game.subsystems.monster_state import _MONSTER_MOVING_ANIMS
+    from gauntpy.game.subsystems.monster_state import _MONSTER_STRIKE_ANIMS
 
     rng = random.Random(seed)
     state = GameState(game_mode=GameMode.NORMAL)
@@ -1384,10 +1384,10 @@ def _walk_layout(seed: int, odd_angle: bool = False) -> GameState:
             vpos=encode_vpos_at_y((cell >> 5) * 16 + dy), obj_type=obj_type, state=rng.randrange(64),
         )
         # Only the flags the family uses: the Super Sorcerer's blink phases, and the
-        # moving flag where the family has a moving bank (0x40DDA).
+        # strike flag where the family has a strike bank (0x40DDA).
         if obj_type == int(MazeObjIds.MONST_SUPERSORC) and rng.random() < 0.7:
             state.mobs.hpos[cell] |= rng.choice((0x20, 0x10, 0x30))
-        elif obj_type in _MONSTER_MOVING_ANIMS and rng.random() < 0.5:
+        elif obj_type in _MONSTER_STRIKE_ANIMS and rng.random() < 0.5:
             state.mobs.hpos[cell] |= 0x20
     if odd_angle:
         state.level_flags = rng.randrange(1, 0x100) & 0x73 or 0x01

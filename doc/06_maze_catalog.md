@@ -231,9 +231,9 @@ the end-of-level path, only while `mazenum_current` < 104 and
 The zero test precedes the decrement, but the live sequence reaches zero by
 decrementing one on the transition that immediately calls
 `show_level_start_screen`; that routine interleaves the treasure room without a
-pre-room tally. The room's exit/timeout later reaches
+pre-room tally. The room's exit later reaches
 `show_level_end_bonus_screen` through the separate `mazenum_current >= 104`
-branch. The 0x4A77A already-zero ordinary-state arm exists in the image but is
+branch, and its timeout calls that routine directly (0x4D466). The 0x4A77A already-zero ordinary-state arm exists in the image but is
 not a state normal level setup produces.
 
 `show_level_start_screen` (0x44E92–0x44F38) fires when the countdown is

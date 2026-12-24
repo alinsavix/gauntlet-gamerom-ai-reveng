@@ -156,7 +156,7 @@ def handle_tport(state: GameState, source_slot: int, player_index: int) -> None:
 
     The ROM claims the *fixed* per-player slot ``player_index + 0x19`` out of
     the five transporter-animation MOBs (§1.2, slots 25-29), clearing whatever
-    was there, then copies the source MOB's tile-aligned position with the same
+    was there, then copies the source MOB's position with the same
     +1 / +0x12 nudges the rest of the effect placement uses (0x47D66/0x47D8A)
     and installs picture 0x1DCF (0x578F2).
 
@@ -656,7 +656,7 @@ def tport_player_move(state: GameState, player_index: int) -> None:
 # ROM: direct game:0x42744 | Transport-power, recursive-pass and candidate-type gate before corner_squeeze_geometry.
 def squeeze_through_check(state: GameState, candidate_slot: int,
                           current_slot: int, player_index: int) -> int:
-    """0x42744 -- gate and dispatch invulnerable corner squeezing."""
+    """0x42744 -- gate and dispatch corner squeezing under Transportability."""
     player = state.players[player_index]
     if not (player.powers & PlayerPower.TRANSPORT):
         return 0
