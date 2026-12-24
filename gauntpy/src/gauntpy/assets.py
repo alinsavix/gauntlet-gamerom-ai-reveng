@@ -142,8 +142,9 @@ class SpriteFrame(NamedTuple):
 def _index_entities(entities: dict) -> dict[int, SpriteFrame]:
     """Reverse ``{name: entity}`` into a picture-number -> frame map.
 
-    Within one entity, actions can *share* base tiles: for the NULL-moving
-    families "idle" is literally "walk", and a hero's actions overlap too. So
+    Within one entity, actions can *share* base tiles: a monster's
+    "idle" is literally its "walk", its "strike" reuses some of it, and a
+    hero's actions overlap too. So
     a tile can be claimed by more than one action, and the winner must be
     deterministic (not "whichever JSON key happened to come last"). Resolve
     by a fixed precedence -- "walk" is the canonical identity of a placed

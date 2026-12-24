@@ -881,7 +881,7 @@ class TestKindAttributesEveryFrame:
                         entity.anims[frame.action][frame.direction][frame.frame_index] == tile
                     ), (where, frame)
                     checked += 1
-        assert checked == 1520, "gex's animation data changed size -- re-read this test"
+        assert checked == 1976, "gex's animation data changed size -- re-read this test"
 
     def test_every_frame_also_resolves_within_its_family(self):
         """The coarse kinds work too, for a caller that knows it is holding a

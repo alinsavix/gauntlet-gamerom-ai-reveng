@@ -9,7 +9,7 @@ record).
 
 All 28 main-loop calls and `one_time_init` are implemented. The test suite
 requires the ROMs, `gex`, Unicorn and Capstone, and stops at once without them
-(S-286, S-287). The last recorded sibling gex result is **701 passed**. The six original blocked ROM tables have been transcribed
+(S-286, S-287). The last recorded sibling gex result is **724 passed**. The six original blocked ROM tables have been transcribed
 from `row76.bin`, the
 disassembly-verifiable constants (player speed, exit timer, monster-speed
 cadence, Death-contact damage) confirmed against radare2, and the
@@ -89,6 +89,17 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-324 · python-gex's monsters walk on the walking pictures
+
+`python-gex` took the `walk` animations of the grunt, demon, sorcerer, Death and acid from the strike bank (0x40DDA),
+the mistake S-323 corrected here, and for all but the ghost and IT it dropped repeated pictures, which shortened the
+cycle. `walk` is now the walking bank (0x40DB2) for all nine families, `strike` is a new action holding the other, and
+`idle` is the same as `walk`, since the ROM has no standing animation for monsters. Its tests now compare every bank with
+the ROM.
+
+gauntpy draws the same as before: it looks a picture up by number, and all 542 numbers still belong to the same
+creature. Only the count of frames in `tests/test_assets.py` changed, from 1,520 to 1,976.
+
 ### S-323 · The subsystems chapter line by line
 
 `doc/04_game_subsystems.md` was read beside the disassembly statement by statement, and the claims most likely to
@@ -117,8 +128,7 @@ same cells as before for a head on its cell, which is the only place one stands.
 `tests/test_rom_odd_rules.py` holds four of these on the ROM and in gauntpy. Not checked again: statements that rest on
 earlier MAME captures or long seeded runs, and what 11.3 and 11.6 say about the sound ROM.
 
-**Left alone:** the sibling `python-gex` project's `walk` animations for grunts, demons, sorcerers, Death and acid
-use the strike tables.
+The sibling `python-gex` project had the same mistake in its `walk` animations; S-324 corrects it.
 
 ### S-322 · Four high scores per character are saved, as on the cabinet
 
