@@ -463,7 +463,7 @@ def test_the_stored_maze_rotation_and_game_count_are_checked_as_on_the_rom():
         machine.call(0x42F86)
         state = GameState()
         state.eeprom_storage.write(EepromImage(
-            game_settings=0, coin_multiplier=None, high_scores=None, games_played=games,
+            game_settings=0, coin_multiplier=None, high_scores=None, games_played_counter=games,
             rotation=EepromRotation(maze_number=byte, maze_stride=byte, treas_mazerand_num=byte,
                                        treas_mazerand_adder=byte)))
         eeprom.eeprom_load_config(state)

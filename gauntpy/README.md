@@ -268,11 +268,10 @@ with an error that says so, and saves the state in the same place. The arcade
 machine restarts itself there; see "The blank Death that stops the game" in
 [the book's appendix](../book/appendix_bugs.md).
 
-Saved states are versioned, exact runtime snapshots. Original schema-1 captures
-are migrated for the handful of fields added since F4 shipped; an otherwise
-incompatible schema or `GameState` shape is rejected rather than partially
-loaded. Resumed sessions do not write EEPROM JSON, so loading an older gameplay
-snapshot cannot roll back newer settings, high scores, or maze rotation.
+Saved states are versioned, exact runtime snapshots. A dump whose schema or
+`GameState` shape is not this version's is refused; none is converted. Resumed
+sessions do not write EEPROM JSON, so loading an older gameplay snapshot
+cannot roll back newer settings, high scores, or maze rotation.
 Synthetic-scenario dumps additionally embed the complete normalized fixture,
 its SHA-256 and source filename, plus event progress, so resume never depends on
 the original file remaining present or unchanged.

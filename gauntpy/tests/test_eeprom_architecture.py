@@ -88,7 +88,7 @@ def test_file_transport_does_not_apply_rom_normalization(tmp_path):
     path = tmp_path / "eeprom.json"
     path.write_text(json.dumps({
         "game_settings": 66666,
-        "two_player_mode": 0x10002,
+        "coin_multiplier": 0x10002,
         "high_scores": [[[0x1234567, "a1 "]], [], [], []],
         "rotation": {
             "maze_number": 999, "maze_stride": 255,
@@ -122,11 +122,11 @@ def test_storage_write_failure_propagates_without_updating_settings_shadow():
 ])
 def test_file_binding_reloads_external_operator_changes(tmp_path, policy):
     path = tmp_path / "eeprom.json"
-    path.write_text('{"game_settings": 9029, "two_player_mode": 0}')
+    path.write_text('{"game_settings": 9029, "coin_multiplier": 0}')
     state = bind_eeprom_storage(GameState(eeprom_save_path=str(path)), policy=policy)
     eeprom.eeprom_load_config(state)
     assert state.game_settings == 9029
-    path.write_text('{"game_settings": 57488, "two_player_mode": 1, "games_played": 0}')
+    path.write_text('{"game_settings": 57488, "coin_multiplier": 1, "games_played_counter": 0}')
     eeprom.eeprom_load_config(state)
     assert state.game_settings == 57488
     assert state.coin_multiplier == 1
@@ -262,7 +262,7 @@ def test_missing_image_is_an_unprogrammed_part_without_warning(tmp_path, caplog)
 def test_invalid_optional_blocks_warn_but_preserve_valid_settings(tmp_path, caplog):
     path = tmp_path / "eeprom.json"
     path.write_text(json.dumps({
-        "game_settings": 9029, "two_player_mode": [],
+        "game_settings": 9029, "coin_multiplier": [],
         "high_scores": False, "rotation": {},
     }))
     storage = FileEepromStorage(path, policy=PersistencePolicy.READ_WRITE)

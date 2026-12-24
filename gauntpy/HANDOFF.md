@@ -39,7 +39,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-326) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-327) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.

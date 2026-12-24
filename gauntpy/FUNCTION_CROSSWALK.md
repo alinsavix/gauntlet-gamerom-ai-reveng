@@ -7,7 +7,7 @@ comments at Python definitions, not these generated lists.
 
 This inventory contains **591 documented ROM callable entries**
 (322 game and 269 OS)
-and **994 named Python definitions** under `src/gauntpy`.
+and **992 named Python definitions** under `src/gauntpy`.
 The ROM inputs are `../doc/generated/callable_contract_coverage.csv`
 (game) and `../doc/generated/os_all_function_contracts.csv` (OS).
 OS API veneer targets come from `os_callable_contracts.csv`.
@@ -49,7 +49,7 @@ The CSVs are the machine-readable views:
 | many-to-many | 326 | 121 |
 | adapted-or-partial | 13 | 13 |
 | python-only | 117 | 0 |
-| infrastructure | 301 | 0 |
+| infrastructure | 299 | 0 |
 | unresolved | 0 | 0 |
 | rom-only | 0 | 296 |
 
@@ -979,10 +979,10 @@ must preserve the intended simulation and observation boundaries.
 | [`gauntpy.host.eeprom._rotation`](src/gauntpy/host/eeprom.py#L57) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.eeprom.serialize_eeprom_snapshot`](src/gauntpy/host/eeprom.py#L70) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.eeprom.parse_eeprom_snapshot`](src/gauntpy/host/eeprom.py#L88) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.eeprom.FileEepromStorage.__init__`](src/gauntpy/host/eeprom.py#L129) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.eeprom.FileEepromStorage.read`](src/gauntpy/host/eeprom.py#L137) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.eeprom.FileEepromStorage.write`](src/gauntpy/host/eeprom.py#L180) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.eeprom.bind_eeprom_storage`](src/gauntpy/host/eeprom.py#L211) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.eeprom.FileEepromStorage.__init__`](src/gauntpy/host/eeprom.py#L120) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.eeprom.FileEepromStorage.read`](src/gauntpy/host/eeprom.py#L128) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.eeprom.FileEepromStorage.write`](src/gauntpy/host/eeprom.py#L169) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.eeprom.bind_eeprom_storage`](src/gauntpy/host/eeprom.py#L197) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.level_restart._isolated_copy`](src/gauntpy/host/level_restart.py#L13) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.level_restart.LevelRestart.__init__`](src/gauntpy/host/level_restart.py#L29) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.level_restart.LevelRestart.observe`](src/gauntpy/host/level_restart.py#L35) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
@@ -1025,19 +1025,17 @@ must preserve the intended simulation and observation boundaries.
 | [`gauntpy.host.startup.build_cold_boot_state`](src/gauntpy/host/startup.py#L22) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.startup.spawn_player`](src/gauntpy/host/startup.py#L37) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.host.startup.build_state`](src/gauntpy/host/startup.py#L76) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._json_value`](src/gauntpy/host/state_dump.py#L82) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump.state_dump_payload`](src/gauntpy/host/state_dump.py#L148) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._mapping_key`](src/gauntpy/host/state_dump.py#L166) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._mapping`](src/gauntpy/host/state_dump.py#L173) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._restore_bytearray`](src/gauntpy/host/state_dump.py#L190) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._restore_dataclass`](src/gauntpy/host/state_dump.py#L220) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._restore_mobs`](src/gauntpy/host/state_dump.py#L249) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._restore_bytes`](src/gauntpy/host/state_dump.py#L271) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._rename_fields`](src/gauntpy/host/state_dump.py#L276) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump._convert_decoded_maze`](src/gauntpy/host/state_dump.py#L284) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump.game_state_from_payload`](src/gauntpy/host/state_dump.py#L302) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump.load_game_state`](src/gauntpy/host/state_dump.py#L420) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
-| [`gauntpy.host.state_dump.dump_game_state`](src/gauntpy/host/state_dump.py#L438) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump._json_value`](src/gauntpy/host/state_dump.py#L28) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump.state_dump_payload`](src/gauntpy/host/state_dump.py#L94) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump._mapping_key`](src/gauntpy/host/state_dump.py#L112) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump._mapping`](src/gauntpy/host/state_dump.py#L119) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump._restore_bytearray`](src/gauntpy/host/state_dump.py#L136) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump._restore_dataclass`](src/gauntpy/host/state_dump.py#L150) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump._restore_mobs`](src/gauntpy/host/state_dump.py#L179) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump._restore_bytes`](src/gauntpy/host/state_dump.py#L201) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump.game_state_from_payload`](src/gauntpy/host/state_dump.py#L206) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump.load_game_state`](src/gauntpy/host/state_dump.py#L291) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
+| [`gauntpy.host.state_dump.dump_game_state`](src/gauntpy/host/state_dump.py#L309) | infrastructure (infrastructure) | - | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart. |
 | [`gauntpy.maze_rom._window_read`](src/gauntpy/maze_rom.py#L45) | infrastructure (infrastructure) | - | Reads the Slapstic data as the game sees it in the window, one bank selected. |
 | [`gauntpy.maze_rom.maze_record_read`](src/gauntpy/maze_rom.py#L66) | infrastructure (infrastructure) | - | What ptr_maze_data points at with the maze's bank selected; a record has no length, so this is everything to the end of the window. |
 | [`gauntpy.maze_rom.food_invuln_pictures_read`](src/gauntpy/maze_rom.py#L85) | infrastructure (infrastructure) | - | Cached acquisition of the literal invulnerable-food picture table; 0x58F20 is data, not an entry. |

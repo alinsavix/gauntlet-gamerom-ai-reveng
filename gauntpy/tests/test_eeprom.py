@@ -386,7 +386,7 @@ class TestHighScorePersistence:
         """The settings-only files this module used to write must still load,
         and must hand the factory seeding back to ``highscore_table_init``."""
         save_path = tmp_path / "eeprom.json"
-        save_path.write_text('{"game_settings": 57488, "games_played": 0}')
+        save_path.write_text('{"game_settings": 57488, "games_played_counter": 0}')
 
         state = _persisted_state(eeprom_save_path=str(save_path))
         ee.eeprom_load_config(state)
@@ -559,25 +559,6 @@ def test_a_score_reset_request_returns_the_ladders_to_factory_at_boot(tmp_path):
     assert booted.eeprom_storage.read().game_settings == 0x6090
 
 
-def test_a_save_from_before_the_games_counter_keeps_its_scores(tmp_path):
-    """Those files carry the factory word's bit 15 only because nothing cleared it."""
-    import json
-
-    _, save_path = _saved_ladder_boot(tmp_path, 0x6090)
-    data = json.loads(save_path.read_text(encoding="utf-8"))
-    del data["games_played"]
-    data["game_settings"] = 0xE490
-    save_path.write_text(json.dumps(data), encoding="utf-8")
-
-    from gauntpy.game.subsystems.boot import one_time_init
-
-    booted = _persisted_state(eeprom_save_path=str(save_path))
-    one_time_init(booted)
-
-    assert high_scores(booted)[1][0] == (31337, "BOO")
-    assert booted.game_settings == 0x6490
-
-
 def test_the_games_counter_survives_a_power_cycle(tmp_path):
     booted, _ = _saved_ladder_boot(tmp_path, 0x6090, games_played_counter=1234)
     assert booted.games_played_counter == 1234
@@ -595,7 +576,7 @@ def test_a_new_games_count_is_saved_by_the_periodic_write(tmp_path):
     booted.games_played_counter = 7
     booted.eeprom_write_timer = 1
     ee.eeprom_periodic_write(booted)
-    assert booted.eeprom_storage.read().games_played == 7
+    assert booted.eeprom_storage.read().games_played_counter == 7
 
 
 # ---------------------------------------------------------------------------
@@ -701,7 +682,7 @@ class TestRotationPersistence:
         """The settings-only and settings+scores files this module used to
         write must still load."""
         save_path = tmp_path / "eeprom.json"
-        save_path.write_text('{"game_settings": 57488, "games_played": 0}')
+        save_path.write_text('{"game_settings": 57488, "games_played_counter": 0}')
 
         state = _persisted_state(eeprom_save_path=str(save_path))
         ee.eeprom_load_config(state)

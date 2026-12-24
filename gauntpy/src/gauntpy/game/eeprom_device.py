@@ -22,7 +22,7 @@ class EepromImage:
     coin_multiplier: int | None = None
     high_scores: HighScoreImage | None = None
     rotation: EepromRotation | None = None
-    games_played: int = 0
+    games_played_counter: int = 0
 
 
 class EepromStorage(Protocol):

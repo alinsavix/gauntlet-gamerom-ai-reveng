@@ -91,10 +91,10 @@ including `score.player_add_score_with_mult` and
 
 ## Persisted-data policy
 
-- Schema-1 state dumps require the current `GameState` field names. The
-  renamed-field migration has been removed; only the independently existing
-  schema-1 added-field and bytearray-shape handling remains.
-- EEPROM rotation JSON uses `maze_number`, `maze_stride`,
+- State dumps (schema 2) hold exactly the current `GameState` field names. A
+  dump of another schema or shape is refused, and nothing is converted.
+- EEPROM JSON uses the RAM reference's names: `coin_multiplier`,
+  `games_played_counter`, and in the rotation `maze_number`, `maze_stride`,
   `treas_mazerand_num`, and `treas_mazerand_adder`. There is no renamed-key
   lookup.
 - The deterministic scripted-run golden was audited and contains no affected

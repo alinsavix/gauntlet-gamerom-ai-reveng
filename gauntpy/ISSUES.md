@@ -89,6 +89,15 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-327 · Saved files use the documents' names
+
+The EEPROM file and the EEPROM part of a state dump now call their fields `coin_multiplier` and `games_played_counter`,
+as the RAM reference and the code do. They were `two_player_mode` and `games_played`. The owner does not need older saves
+to load, so everything that translated them is gone: the lists of renamed, retired and added fields, the conversion of
+the old decoded maze, the `repr` form of byte arrays, and dumps with no EEPROM. State dumps are now schema 2, and any
+other is refused. An EEPROM file with no games count is no longer given special treatment: its settings word is taken as
+it stands, so bit 15 asks for the scores to be reset, as on the cabinet.
+
 ### S-326 · The data reference, table by table
 
 `doc/05_data_reference.md` was read beside the disassembly. A script compared every list of values with the ROM and
@@ -96,8 +105,7 @@ printed, for every row, the instructions that use its address and the ones it ci
 descriptions of what a table or variable is *for* were not. The ones that would mislead most:
 
 * **0x9049E2 is not a two-player flag.** It holds what a coin is worth, from OS `get_coin_multiplier`, and 0 means free
-  play. It is now `coin_multiplier` here and in the documents. Saved EEPROM files keep their old key, and older state
-  dumps still load.
+  play. It is now `coin_multiplier` here and in the documents. Saved files follow in S-327.
 * **`treasure_timer` is the time left**, not the time spent.
 * **`random_wall_target` starts as the last random wall**, not the first, and `random_wall_timer` counts to the next
   pass, while the walls of the present one change one a call.

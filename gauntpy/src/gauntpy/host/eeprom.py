@@ -73,13 +73,13 @@ def serialize_eeprom_snapshot(image: EepromImage | None) -> dict[str, object]:
     if image is not None:
         data = {
             "game_settings": image.game_settings,
-            "two_player_mode": image.coin_multiplier,    # the key older saves use
+            "coin_multiplier": image.coin_multiplier,
             "high_scores": None if image.high_scores is None else [
                 [[score, initials] for score, initials in ladder]
                 for ladder in image.high_scores
             ],
             "rotation": None if image.rotation is None else asdict(image.rotation),
-            "games_played": image.games_played,
+            "games_played_counter": image.games_played_counter,
         }
     return {"schema": 1, "image": data}
 
@@ -94,20 +94,16 @@ def parse_eeprom_snapshot(payload: object) -> EepromImage | None:
     data = payload["image"]
     if data is None:
         return None
-    # Snapshots from before games_played were recorded omit it.
-    if not isinstance(data, dict) or (
-        set(data) | {"games_played"} != set(EepromImage.__dataclass_fields__)
-        - {"coin_multiplier"} | {"two_player_mode"}
-    ):
+    if not isinstance(data, dict) or set(data) != set(EepromImage.__dataclass_fields__):
         raise ValueError("EEPROM image fields are incomplete or unknown")
-    games = data.get("games_played", 0)
+    games = data["games_played_counter"]
     if type(games) is not int:
-        raise ValueError("EEPROM games_played must be an integer")
+        raise ValueError("EEPROM games_played_counter must be an integer")
     if type(data["game_settings"]) is not int:
         raise ValueError("EEPROM game_settings must be an integer")
-    pricing = data["two_player_mode"]
+    pricing = data["coin_multiplier"]
     if pricing is not None and type(pricing) is not int:
-        raise ValueError("EEPROM two_player_mode must be an integer or null")
+        raise ValueError("EEPROM coin_multiplier must be an integer or null")
     scores = None if data["high_scores"] is None else _high_scores(data["high_scores"])
     rotation = data["rotation"]
     if rotation is not None:
@@ -115,11 +111,6 @@ def parse_eeprom_snapshot(payload: object) -> EepromImage | None:
             raise ValueError("EEPROM rotation fields are incomplete or unknown")
         rotation = _rotation(rotation)
     return EepromImage(data["game_settings"], pricing, scores, rotation, games)
-
-
-#: Files written before games_played existed never cleared this bit, which came in with the
-#: factory word, so it does not mean a reset was asked for and their scores must survive.
-_SCORE_RESET_BIT = 0x8000
 
 
 class FileEepromStorage:
@@ -149,11 +140,11 @@ class FileEepromStorage:
             return None
 
         pricing = None
-        if "two_player_mode" in data:
+        if "coin_multiplier" in data:
             try:
-                pricing = int(data["two_player_mode"])
+                pricing = int(data["coin_multiplier"])
             except (ValueError, TypeError, OverflowError) as exc:
-                _LOG.warning("Ignoring corrupt EEPROM two_player_mode in %s: %s", self.path, exc)
+                _LOG.warning("Ignoring corrupt EEPROM coin_multiplier in %s: %s", self.path, exc)
         scores = None
         if "high_scores" in data:
             try:
@@ -167,13 +158,11 @@ class FileEepromStorage:
             except ValueError as exc:
                 _LOG.warning("Ignoring corrupt EEPROM rotation in %s: %s", self.path, exc)
         games = 0
-        if "games_played" in data:
+        if "games_played_counter" in data:
             try:
-                games = int(data["games_played"])
+                games = int(data["games_played_counter"])
             except (ValueError, TypeError, OverflowError) as exc:
-                _LOG.warning("Ignoring corrupt EEPROM games_played in %s: %s", self.path, exc)
-        else:
-            settings &= ~_SCORE_RESET_BIT
+                _LOG.warning("Ignoring corrupt EEPROM games_played_counter in %s: %s", self.path, exc)
         return EepromImage(settings, pricing, scores, rotation, games)
 
     # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
@@ -182,10 +171,7 @@ class FileEepromStorage:
             self._overlay = image
             return
 
-        data = {
-            "two_player_mode" if name == "coin_multiplier" else name: value
-            for name, value in asdict(image).items() if value is not None
-        }
+        data = {name: value for name, value in asdict(image).items() if value is not None}
         # Retain the human-readable fields in the existing host file format.
         data["game_difficulty"] = (
             image.game_settings & GSETTING_DIFFICULTY_MASK

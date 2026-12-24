@@ -367,7 +367,7 @@ def eeprom_load_config(state: GameState) -> None:
 
     # 0x43070-0x43080: a count past the limit reads back as zero. The test is signed, so one of
     # 0x8000 or more, which only a damaged part holds, is kept.
-    games = image.games_played & 0xFFFF
+    games = image.games_played_counter & 0xFFFF
     state.games_played_counter = 0 if GAMES_PLAYED_LIMIT < games < 0x8000 else games
 
 
@@ -395,7 +395,7 @@ def eeprom_image(state: GameState) -> EepromImage:
             for ladder in _high_score_image(state.high_scores)
         ),
         rotation=EepromRotation(**_rotation_image(state)),
-        games_played=state.games_played_counter,
+        games_played_counter=state.games_played_counter,
     )
 
 
@@ -483,7 +483,7 @@ def eeprom_periodic_write(state: GameState) -> None:
     scores_changed = _high_score_image(state.high_scores) != stored_scores
     rotation_changed = _rotation_image(state) != stored_rotation
     stored = state.eeprom_storage.read()
-    games_changed = state.games_played_counter != (stored.games_played if stored else 0)
+    games_changed = state.games_played_counter != (stored.games_played_counter if stored else 0)
 
     if (settings_changed or pricing_changed or scores_changed or rotation_changed
             or games_changed):

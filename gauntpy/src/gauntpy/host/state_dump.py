@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-import ast
 from dataclasses import fields, is_dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -15,63 +14,10 @@ from ..game.eeprom_device import MemoryEepromStorage
 from ..game.mob import MobTable
 from ..game.rng import GameRandom
 from ..game.state import GameState
-from .eeprom import (
-    PersistencePolicy,
-    bind_eeprom_storage,
-    parse_eeprom_snapshot,
-    serialize_eeprom_snapshot,
-)
+from .eeprom import parse_eeprom_snapshot, serialize_eeprom_snapshot
 
-STATE_DUMP_SCHEMA = 1
-_SCHEMA_1_RETIRED_FIELDS = {
-    "suppress_first_encounter_messages",
-    # Python-only latches and a mirror of the walls' state words, gone in S-273.
-    "random_pickups_setup_done", "thief_level_setup_done", "movable_wall_hits",
-    # The splash latch, gone in S-274: the countdown and the game mode say the same.
-    "level_start_pending",
-    # The tally's total, gone in S-275: the ROM draws each sum and keeps none.
-    "bonus_amount",
-    # The decoded maze and the latch on its flags, gone in S-310: the records and the header words say
-    # the same. An old dump's maze becomes the header it was read from.
-    "maze", "pickup_config_maze",
-}
-#: Names changed in S-313 to the ones doc/05 gives the same RAM: what a dump made before then calls each.
-_SCHEMA_1_RENAMED_FIELDS = {
-    "two_player_mode": "coin_multiplier",
-    "playfield_floorpattern": "floorpattern",
-    "playfield_wallpattern": "wallpattern",
-    "playfield_floorcolor": "floorcolor",
-    "playfield_wallcolor": "wallcolor",
-    "dialog_pos_ptr": "ptr_dialog_pos",
-    "demo_timers": "demo_timer",
-    "thief_tport_timer": "tport_frame_counter",
-    "thief_tport_dest": "tport_transition_mob",
-    "thief_stolen_item": "thief_anim_counter",
-    "player_tport_saved_picture": "tport_saved_picture",
-    "player_repulse_timer": "repulse_timer",
-    "player_dizzy_timer": "dizzy_timer",
-    "player_invis_timer": "invis_timer",
-}
-_SCHEMA_1_RENAMED_PLAYER_FIELDS = {
-    "direction": "facing_dir",
-    "name_entry_velocity": "name_entry_scroll_velocity",
-    "cumulative_damage": "damage_total",
-    "score_per_coin": "scorepercoin",
-    "coin_count": "coincount",
-}
+STATE_DUMP_SCHEMA = 2
 DEFAULT_STATE_DUMP_DIR = Path(__file__).resolve().parents[3] / "traces" / "state-dumps"
-_SCHEMA_1_ADDED_FIELDS = {
-    "hurt_speech_timer",
-    "playfield_color_latch",
-    "playfield_color_base",
-    "eeprom_persistence_enabled",
-    "dialog_once_flags",
-    "vblank_hscroll_word",
-    "ptr_maze_data",
-    "floorcolor",
-    "wallcolor",
-    "floorpattern",
-}
 
 
 class StateDumpError(ValueError):
@@ -197,22 +143,6 @@ def _restore_bytearray(value: object) -> bytearray:
             return bytearray.fromhex(value["data"])
         except ValueError as exc:
             raise StateDumpError("invalid hexadecimal bytearray data") from exc
-
-    # Schema-1 dumps made before resumable states represented bytearray through
-    # repr(). Parse only its bytes literal, never evaluate the surrounding call.
-    if isinstance(value, dict) and value.get("type") == "bytearray":
-        representation = value.get("repr")
-        if (
-            isinstance(representation, str)
-            and representation.startswith("bytearray(")
-            and representation.endswith(")")
-        ):
-            try:
-                raw = ast.literal_eval(representation[10:-1])
-            except (SyntaxError, ValueError) as exc:
-                raise StateDumpError("invalid legacy bytearray state") from exc
-            if isinstance(raw, bytes):
-                return bytearray(raw)
     raise StateDumpError("invalid byte array")
 
 
@@ -273,34 +203,8 @@ def _restore_bytes(value: object) -> bytes | None:
 
 
 # ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
-def _rename_fields(serialized: dict, names: dict[str, str]) -> None:
-    """Give the fields of an older dump the names they have now."""
-    for old, new in names.items():
-        if old in serialized:
-            serialized[new] = serialized.pop(old)
-
-
-# ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
-def _convert_decoded_maze(serialized: dict, maze: object) -> None:
-    """Fill the maze's header fields from the decoded maze that older dumps held instead."""
-    header = None
-    if maze is not None:
-        if not isinstance(maze, dict):
-            raise StateDumpError("expected an object for maze")
-        header = (
-            bytes([maze["secret"]]) + maze["flags"].to_bytes(4, "big")
-            + bytes([maze["floorpattern"] << 4 | maze["wallpattern"],
-                     maze["floorcolor"] << 4 | maze["wallcolor"], 0, 0, 0, 0])
-        )
-    serialized["ptr_maze_data"] = None if header is None else {"encoding": "hex", "data": header.hex()}
-    serialized["floorpattern"] = maze["floorpattern"] if maze else 0
-    serialized["floorcolor"] = maze["floorcolor"] if maze else 0
-    serialized["wallcolor"] = maze["wallcolor"] if maze else 0
-
-
-# ROM: infrastructure | Host lifecycle, I/O or inspection infrastructure; no game/OS-ROM callable counterpart.
 def game_state_from_payload(payload: object) -> GameState:
-    """Reconstruct a runnable ``GameState`` from a schema-1 dump payload."""
+    """Reconstruct a runnable ``GameState`` from a dump payload."""
     if not isinstance(payload, dict):
         raise StateDumpError("saved state root must be a JSON object")
     if payload.get("schema") != STATE_DUMP_SCHEMA:
@@ -313,14 +217,8 @@ def game_state_from_payload(payload: object) -> GameState:
         raise StateDumpError("saved state has no GameState object")
     state = GameState()
     expected = {field.name for field in fields(state)}
-    _rename_fields(serialized, _SCHEMA_1_RENAMED_FIELDS)
-    if "ptr_maze_data" not in serialized:
-        _convert_decoded_maze(serialized, serialized.get("maze"))
-    for name in _SCHEMA_1_RETIRED_FIELDS:
-        serialized.pop(name, None)
-    missing_fields = expected - set(serialized)
-    if set(serialized) - expected or missing_fields - _SCHEMA_1_ADDED_FIELDS:
-        missing = sorted(missing_fields)
+    if set(serialized) != expected:
+        missing = sorted(expected - set(serialized))
         extra = sorted(set(serialized) - expected)
         details = []
         if missing:
@@ -328,30 +226,6 @@ def game_state_from_payload(payload: object) -> GameState:
         if extra:
             details.append(f"unknown fields: {', '.join(extra)}")
         raise StateDumpError(f"GameState shape mismatch ({'; '.join(details)})")
-
-    if "hurt_speech_timer" not in serialized:
-        serialized["hurt_speech_timer"] = [0] * len(state.players)
-    if "playfield_color_base" not in serialized:
-        colors = serialized.get("playfield_color_ram")
-        base = colors[8] if isinstance(colors, list) and len(colors) > 8 else 0
-        serialized["playfield_color_base"] = base
-    if "playfield_color_latch" not in serialized:
-        serialized["playfield_color_latch"] = serialized["playfield_color_base"]
-    if "eeprom_persistence_enabled" not in serialized:
-        serialized["eeprom_persistence_enabled"] = True
-    if "dialog_once_flags" not in serialized:
-        serialized["dialog_once_flags"] = 0
-    if "vblank_hscroll_word" not in serialized:
-        # 0x930000 as the last VBLANK left it: the shadow it copies, which the next VBLANK writes.
-        serialized["vblank_hscroll_word"] = int(serialized.get("scroll_x", 0)) & 0xFFFF
-    players = serialized.get("players")
-    if isinstance(players, list):
-        for player in players:
-            if isinstance(player, dict):
-                _rename_fields(player, _SCHEMA_1_RENAMED_PLAYER_FIELDS)
-                if "damage_sample_count" not in player:
-                    player["damage_sample_count"] = 0
-                    player["damage_total"] = 0
 
     for field in fields(state):
         name = field.name
@@ -405,14 +279,11 @@ def game_state_from_payload(payload: object) -> GameState:
             restore_synthetic_runtime(state, payload["synthetic_scenario"])
         except SyntheticScenarioError as exc:
             raise StateDumpError(f"invalid synthetic scenario metadata: {exc}") from exc
-    if "eeprom" in payload:
-        try:
-            image = parse_eeprom_snapshot(payload["eeprom"])
-        except ValueError as exc:
-            raise StateDumpError(f"invalid EEPROM snapshot: {exc}") from exc
-        state.eeprom_storage = MemoryEepromStorage(image)
-    else:
-        bind_eeprom_storage(state, policy=PersistencePolicy.ISOLATED)
+    try:
+        image = parse_eeprom_snapshot(payload.get("eeprom"))
+    except ValueError as exc:
+        raise StateDumpError(f"invalid EEPROM snapshot: {exc}") from exc
+    state.eeprom_storage = MemoryEepromStorage(image)
     return state
 
 
