@@ -217,6 +217,8 @@ CANONICAL_FLAG_NAMES = {
     0x904F4C: "ram.player_time_last_vblank",
     0x904F50: "ram.player_time_counters",
     0x40DB2: "monster_anim_walk_ptrs",
+    0x9049E2: "ram.coin_multiplier",
+    0x57578: "panel_text_records",
     0x40DDA: "monster_anim_strike_ptrs",
     0x59026: "anim_tiles_grunt_strike",
     0x59126: "anim_tiles_demon_strike",

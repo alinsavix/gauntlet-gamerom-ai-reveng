@@ -914,9 +914,9 @@ class TestCharacterFightTables:
     """mob_collision_test 0x521AE-0x52438 table selection."""
 
     def test_fight_tables_match_the_rom(self):
-        assert player_movement._HAND_POWER == (2, 2, 1, 1, 3, 3, 2, 2)
-        assert player_movement._HAND_RANDOM == (0, 0, 0, 2)
-        assert player_movement._GENERATOR_FIGHT_POWER == (3, 2, 0, 0, 4, 3, 0, 1)
+        assert player_movement._MELEE_DAMAGE == (2, 2, 1, 1, 3, 3, 2, 2)
+        assert player_movement._MELEE_RANDOM == (0, 0, 0, 2)
+        assert player_movement._GENERATOR_MELEE_CHANCE == (3, 2, 0, 0, 4, 3, 0, 1)
 
     def test_extra_fight_power_selects_the_second_character_row(self):
         for character, powered, expected_damage in (

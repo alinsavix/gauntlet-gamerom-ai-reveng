@@ -106,7 +106,7 @@ FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
     ('state', 'shot_direction', 0x9049c4, 2, 2),
     ('state', 'player_it', 0x9049dc, 2, 2),
     ('state', 'maze_player_start_slot', 0x9049e0, 2, 2),
-    ('state', 'two_player_mode', 0x9049e2, 2, 2),
+    ('state', 'coin_multiplier', 0x9049e2, 2, 2),
     ('state', 'dialog_first_encounter_flags', 0x9049e4, 4, 4),
     ('state', 'treasure_timer', 0x9049e8, 2, 2),
     ('state', 'sound_holdoff', 0x9049ee, 2, 2),

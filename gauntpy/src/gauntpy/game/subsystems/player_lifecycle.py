@@ -509,7 +509,7 @@ def player_join_finalize(state: GameState, player_index: int) -> None:
     """
     player = state.players[player_index]
     if (
-        (not state.two_player_mode or state.game_mode == int(GameMode.DEMO))
+        (not state.coin_multiplier or state.game_mode == int(GameMode.DEMO))
         and player.status == int(PlayerStatus.REMOVED)
     ):
         from .session import player_coindrop

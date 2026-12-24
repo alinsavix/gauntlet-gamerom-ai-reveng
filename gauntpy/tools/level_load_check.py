@@ -246,7 +246,7 @@ def _rom_with_party(state: GameState) -> rom_exec.RomMachine:
     machine.write_words(0x905000, state.alpha_ram[:64 * 30])
     for address, value in (
         (0x904000, state.mazenum_current), (0x904004, state.levelnum_current),
-        (0x9049E2, state.two_player_mode), (0x904A24, state.game_settings),
+        (0x9049E2, state.coin_multiplier), (0x904A24, state.game_settings),
         (0x904B7C, state.attract_timer & 0xFFFF), (0x904A4E, state.global_delay_timer),
         (0x904B7E, state.level_next_potion), (0x904B80, state.level_next_treasure),
         (0x904878, state.secret_possible_counter), (0x904B52, state.level_next),
@@ -317,7 +317,7 @@ def _after_a_press(machine: rom_exec.RomMachine, state: GameState) -> dict[str, 
 def check_first_hero(maze: int, level: int, seed: int, pricing: int, attract_timer: int):
     """The first hero to press on a level part played: a continue, or free play."""
     state = new_state(level, seed)
-    state.two_player_mode = pricing
+    state.coin_multiplier = pricing
     state.mazenum_current = maze
     state.level_next_treasure = 3
     state.level_next_potion = level % 4
@@ -349,7 +349,7 @@ def check_second_hero(maze: int, level: int, seed: int, pricing: int, attract_ti
     through player_join_finalize (0x48A36) rather than player_start_inner. Which of the two arms
     gets there (0x485BC, 0x486AE) goes by the attract timer's sign, as for a first hero."""
     state = new_state(level, seed)
-    state.two_player_mode = pricing
+    state.coin_multiplier = pricing
     state.mazenum_current = maze
     state.level_next_treasure = 3
     state.level_next = level + 1
@@ -406,7 +406,7 @@ def check_new_game(seed: int, character: int):
         state = GameState()
         state.game_mode = GameMode.DEMO
         state.rng.seed = seed
-        state.two_player_mode = 1
+        state.coin_multiplier = 1
         state.levelnum_current = 1
         state.mazenum_current = 0
         state.attract_timer = 300
@@ -443,7 +443,7 @@ def check_attract_screen(mode: int, seed: int, legend_page: int = 2) -> list[str
     state.game_mode = int(GameMode.TITLE)
     state.rng.seed = seed
     state.levelnum_current = 1
-    state.two_player_mode = 1
+    state.coin_multiplier = 1
     state.attract_count = 1
     state.title_intro_state = 3
     state.attract_legend = 2
@@ -510,7 +510,7 @@ def panel_state(rng: random.Random) -> GameState:
     state.levelnum_current = rng.choice((2, 8, 60))
     state.mazenum_current = rng.choice((20, 20, 106, 115))
     state.level_next = rng.randint(2, 99)
-    state.two_player_mode = rng.choice((0, 1))
+    state.coin_multiplier = rng.choice((0, 1))
     state.game_settings = rng.choice((0, 0x100, 0x200, 0x300, 0x400, 0x403, 0x1F))
     for player in state.players:
         player.status = rng.choice((0, 0, 1, 1, 1, 2, 8, 0x10, 0x20))
@@ -533,7 +533,7 @@ def check_panel(rng: random.Random) -> list[str]:
     selector = rng.choice((-1, -1, 0, 1, 2, 3))
     machine = rom_exec.RomMachine.from_state(state, reuse=True)   # load_state only reads it
     machine.write_words(0x905000, state.alpha_ram[:64 * 30])
-    machine.w16(0x9049E2, state.two_player_mode)
+    machine.w16(0x9049E2, state.coin_multiplier)
     machine.w16(0x904A24, state.game_settings)
     machine.w16(0x904918, int(state.game_mode) & 0xFFFF)
     machine.w16(0x904004, state.levelnum_current)

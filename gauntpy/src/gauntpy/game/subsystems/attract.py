@@ -584,7 +584,7 @@ def _enter_legend(state: GameState) -> None:
 def _refresh_operator_settings(state: GameState) -> None:
     """0x444A4-0x444C2 -- re-read the operator configuration every 13th TITLE.
 
-    The ROM calls OS ``get_coin_multiplier`` (0x236) into ``two_player_mode`` and OS
+    The ROM calls OS ``get_coin_multiplier`` (0x236) into ``coin_multiplier`` and OS
     ``read_game_config`` (0x1A8) into ``game_settings``, so a change made in
     the operator menu takes effect without a reboot. Those two words are all it
     reads: the high scores, the maze rotation and the games counter stay as RAM
@@ -596,8 +596,8 @@ def _refresh_operator_settings(state: GameState) -> None:
     if image is None:
         return
     state.game_settings = image.game_settings & 0xFFFF           # 0x444B8-0x444C2
-    if image.two_player_mode is not None:
-        state.two_player_mode = image.two_player_mode & 0xFFFF   # 0x444AC-0x444B2
+    if image.coin_multiplier is not None:
+        state.coin_multiplier = image.coin_multiplier & 0xFFFF   # 0x444AC-0x444B2
 
 
 # ROM: direct game:0x44414 | Attract screen transition/dispatch boundary; display, legend and demo callees are not additional whole-body mappings.
@@ -790,7 +790,7 @@ def _check_attract_interrupt(state: GameState, mode: int) -> bool:
 def _button_pressed(state: GameState, position: int) -> bool:
     """FIRE (paid: or MAGIC) held at a raw-input position (active low; §6.4)."""
     raw = state.player_input_raw[position]
-    mask = (_FIRE_BIT | _MAGIC_BIT) if state.two_player_mode else _FIRE_BIT
+    mask = (_FIRE_BIT | _MAGIC_BIT) if state.coin_multiplier else _FIRE_BIT
     return (raw & mask) != mask
 
 

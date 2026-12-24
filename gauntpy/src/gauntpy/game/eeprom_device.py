@@ -19,7 +19,7 @@ class EepromRotation:
 @dataclass(frozen=True)
 class EepromImage:
     game_settings: int
-    two_player_mode: int | None = None
+    coin_multiplier: int | None = None
     high_scores: HighScoreImage | None = None
     rotation: EepromRotation | None = None
     games_played: int = 0

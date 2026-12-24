@@ -39,7 +39,7 @@ When the ROM and a document disagree, the ROM wins: correct the document.
 
 ## Read first
 
-1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-325) describe
+1. `ISSUES.md`: the ledger. "Open issues" is what is left. The newest resolved entries (S-259 to S-326) describe
    the current state of the harness and the code.
 2. `FIDELITY.md`: the rules. Read it whole before changing game code.
 3. `README.md`: layout, how to run things, the tool list.
@@ -280,8 +280,8 @@ From `ISSUES.md`'s open issues and the last review:
 
 ## Repository hygiene
 
-- Untracked owner files are never committed: `ROMs/`, `row*.bin`, `soundrom.bin`, `eeprom.bin`, `cfg/`, `nvram/`,
-  `snap/`, `extra_docs/`, `python-gex/`, `BOOK_HANDOFF.md`, `GAUNTPY_HANDOFF_OLD.md`, `.papercuts.jsonl`,
+- Files the owner keeps untracked are never committed, whatever they are, among them `ROMs/`, `row*.bin`,
+  `soundrom.bin`, `eeprom.bin`, `cfg/`, `nvram/`, `snap/`, `python-gex/`, `BOOK_HANDOFF.md`, `GAUNTPY_HANDOFF_OLD.md`, `.papercuts.jsonl`,
   `S-133_debugging.md` (on Windows) and `gauntpy/gauntpy_eeprom.json` (a test artefact).
 - Stage files by name; don't stash, reset or amend the owner's work.
 - Scratch scripts and outputs go in the session's scratchpad directory, not the repo.

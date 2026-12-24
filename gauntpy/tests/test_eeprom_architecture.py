@@ -78,7 +78,7 @@ def test_rom_normalization_is_identical_for_memory_input():
     eeprom.eeprom_load_config(state)
     assert state.game_settings == 66666 & 0xFFFF
     assert state.eeprom_settings_cache == state.game_settings
-    assert state.two_player_mode == 2
+    assert state.coin_multiplier == 2
     assert state.high_scores == [[(0xFFFFFF, "A1 ")], [], [], []]
     assert (state.maze_number, state.maze_stride) == (5, 7)
     assert (state.treas_mazerand_num, state.treas_mazerand_adder) == (104, 3)
@@ -129,7 +129,7 @@ def test_file_binding_reloads_external_operator_changes(tmp_path, policy):
     path.write_text('{"game_settings": 57488, "two_player_mode": 1, "games_played": 0}')
     eeprom.eeprom_load_config(state)
     assert state.game_settings == 57488
-    assert state.two_player_mode == 1
+    assert state.coin_multiplier == 1
     assert state.eeprom_settings_cache == 57488
 
 

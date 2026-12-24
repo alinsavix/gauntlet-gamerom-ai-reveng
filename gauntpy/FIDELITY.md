@@ -626,7 +626,7 @@ implementation specification.
    correction histories, captured port failures, or maintenance instructions.
    Keep host usage in its dedicated gauntpy chapter and follow `book/OUTLINE.md`.
 5. Commit the completed, verified batch at the end of the turn. Do not include
-   ROMs, local EEPROM/NVRAM, `extra_docs/`, or generated traces.
+   ROMs, local EEPROM/NVRAM, other untracked files, or generated traces.
 6. To ask what a routine does in one exact situation, run it:
    `tools/rom_exec.py` executes original routines under Unicorn on a `GameState`,
    `tests/test_rom_execution.py` pins the results, `tests/test_rom_movement.py` enters each hero-movement

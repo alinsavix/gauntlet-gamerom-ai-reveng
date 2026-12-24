@@ -351,8 +351,8 @@ def eeprom_load_config(state: GameState) -> None:
     else:
         state.game_settings = settings
         state.eeprom_settings_cache = state.game_settings
-    if image.two_player_mode is not None:
-        state.two_player_mode = image.two_player_mode & 0xFFFF
+    if image.coin_multiplier is not None:
+        state.coin_multiplier = image.coin_multiplier & 0xFFFF
 
     if image.high_scores is not None:
         state.high_scores = [
@@ -389,7 +389,7 @@ def eeprom_image(state: GameState) -> EepromImage:
     """Snapshot the ROM-normalized records without changing working RAM."""
     return EepromImage(
         game_settings=state.game_settings,
-        two_player_mode=state.two_player_mode,
+        coin_multiplier=state.coin_multiplier,
         high_scores=tuple(
             tuple((score, initials) for score, initials in ladder)
             for ladder in _high_score_image(state.high_scores)
@@ -404,7 +404,7 @@ def eeprom_write(state: GameState) -> None:
     """Write the current EEPROM image through the cabinet's bound device.
 
     The *effect* of the ROM's routine (0x43192) flushing the write buffer via OS 0x24E, not the physical
-    Hamming-encoded layout. ``two_player_mode`` is the pricing/DIP seam re-read
+    Hamming-encoded layout. ``coin_multiplier`` is the coin setting, re-read
     alongside ``game_settings``. The storage backend owns external write policy
     and transport atomicity; failures propagate without updating the shadow.
     """
@@ -428,7 +428,7 @@ def _stored_image(state: GameState) -> tuple[int | None, int | None, list, dict]
     if image is None:
         return None, None, empty_ladders, _factory_rotation()
 
-    pricing = None if image.two_player_mode is None else image.two_player_mode & 0xFFFF
+    pricing = None if image.coin_multiplier is None else image.coin_multiplier & 0xFFFF
     ladders = empty_ladders if image.high_scores is None else [
         [_stored_record(score, initials) for score, initials in ladder[:HIGHSCORE_SAVED_RANKS]]
         for ladder in image.high_scores
@@ -476,9 +476,9 @@ def eeprom_periodic_write(state: GameState) -> None:
     _stored_settings, stored_pricing, stored_scores, stored_rotation = _stored_image(state)
     settings_changed = state.game_settings != state.eeprom_settings_cache
     pricing_changed = (
-        state.two_player_mode != 1
+        state.coin_multiplier != 1
         if stored_pricing is None
-        else state.two_player_mode != stored_pricing
+        else state.coin_multiplier != stored_pricing
     )
     scores_changed = _high_score_image(state.high_scores) != stored_scores
     rotation_changed = _rotation_image(state) != stored_rotation

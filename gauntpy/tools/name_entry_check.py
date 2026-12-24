@@ -53,7 +53,7 @@ def _machine(state: GameState, player: int) -> rom_exec.RomMachine:
     machine.cpu.mem_write(0x904B1A + 4 * player, struct.pack(">I", hero.scorepercoin))
     machine.w16(0x9048E8 + 2 * player, int(hero.character))
     machine.w16(0x9048C8 + 2 * player, 0)
-    machine.w16(0x9049E2, state.two_player_mode)
+    machine.w16(0x9049E2, state.coin_multiplier)
     machine.w16(0x904B7C, state.attract_timer)
     machine.w16(0x904B86, state.games_played_counter)
     return machine

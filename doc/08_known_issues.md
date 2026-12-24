@@ -505,10 +505,10 @@ paths while drafting the corresponding book chapters. All were checked against
   pointers, headers, and record boundaries against `generated/maze_catalog.csv`.
 - **Verified:** the fine ROM-byte audit now classifies every byte in the mixed
   regions 0x40000–0x5561F and 0x56E54–0x5FFB1 as analyzed code or a named ROM
-  range. `generated/rom_catalog_reconciliation.csv` gives all 322 parsed §5 rows an
-  exact project-flag match, and `generated/rom_flag_reconciliation.csv` gives all 347
+  range. `generated/rom_catalog_reconciliation.csv` gives all 323 parsed §5 rows an
+  exact project-flag match, and `generated/rom_flag_reconciliation.csv` gives all 348
   non-code ROM flags an exact §5 or header-table row;
-  `generated/rom_range_overlaps.csv` records eight intentional
+  `generated/rom_range_overlaps.csv` records nine intentional
   nested/alternate views; there are zero unknown segments, suspicious
   code/data overlaps, or analysis failures. The sweep added 27 shipped
   callable entries (15 header veneers, the exception body, eight

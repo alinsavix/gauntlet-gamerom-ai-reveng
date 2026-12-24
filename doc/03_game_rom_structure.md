@@ -442,10 +442,10 @@ control-target, detailed byte-range, and RAM-operand reports.
 - **Verified:** `generated/rom_byte_coverage.csv` classifies every byte in both mixed
   code/data regions as analyzed instructions or a named ROM range;
   `generated/rom_catalog_reconciliation.csv` gives every §5 row an exact matching flag
-  (322 parsed rows over 321 distinct addresses; the one repeat is a deliberate
+  (323 parsed rows over 322 distinct addresses; the one repeat is a deliberate
   aggregate/subview pair documented in §5),
-  `generated/rom_flag_reconciliation.csv` gives all 347 non-code ROM flags an exact §5
-  or header-table row, and `generated/rom_range_overlaps.csv` records the eight intentional
+  `generated/rom_flag_reconciliation.csv` gives all 348 non-code ROM flags an exact §5
+  or header-table row, and `generated/rom_range_overlaps.csv` records the nine intentional
   nested/alternate table views. No mixed-region byte or analysis failure
   remains unclassified.
 
@@ -516,7 +516,7 @@ Called once from the main loop before the first VBLANK wait. Performs full game 
 1. **Sound system reset** — flushes the sound ring, loads the recovery holdoff, and sends the hardware reset command via OS 0x254
 2. **Clear game state** — zeros `0x90400C`
 3. **Initialize display** — calls `init_display` (0x43486) with args (0, 0)
-4. **Read hardware config** — calls OS 0x236 (DIP switches → `0x9049E2`), OS 0x1A8 slot 0xC (game settings → `0x904A24`), OS 0x1A8 slot 0xB (game options, sanitizes via OS 0x1C0)
+4. **Read hardware config** — calls OS 0x236 (coin multiplier, 0 for free play → `0x9049E2`), OS 0x1A8 slot 0xC (game settings → `0x904A24`), OS 0x1A8 slot 0xB (game options, sanitizes via OS 0x1C0)
 5. **ROM version check** — checks bit 12 of settings; if set, reads from ROM 0x40070 and updates EEPROM
 6. **Initialize persistent state/subsystems** — calls `eeprom_load_config` (0x42F86), `highscore_table_init` (0x49BD0), and OS 0x14E (hardware init)
 7. **Initialize RAM variables** — sets timers, clears state variables, sets default character types {0,1,2,3}

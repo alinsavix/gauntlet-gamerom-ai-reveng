@@ -131,9 +131,9 @@ start,end_inclusive,size_bytes,classification,rom_flags,catalog_rows,confidence
 0x574B4,0x574B7,4,named_rom_range,challenge_it_text,challenge_it_text,Verified
 0x574B8,0x5751D,102,named_rom_range,character_glyph_rows,character_glyph_rows,Verified
 0x5751E,0x57577,90,named_rom_range,ui_status_strings,pea.l 0x5751E,Verified
-0x57578,0x5758D,22,named_rom_range,dip_switch_display_records,DIP-switch display records; exact range 0x57578–0x57633. The chain's last node begins at 0x57628 with flags 0x0200 and its four-byte back-link 0x0005761C occupies 0x57630–0x57633,Verified
-0x5758E,0x5759B,14,named_rom_range,bonus_time_header_desc;dip_switch_display_records,DIP-switch display records; exact range 0x57578–0x57633. The chain's last node begins at 0x57628 with flags 0x0200 and its four-byte back-link 0x0005761C occupies 0x57630–0x57633;bonus_time_header_desc,Verified
-0x5759C,0x57633,152,named_rom_range,dip_switch_display_records,DIP-switch display records; exact range 0x57578–0x57633. The chain's last node begins at 0x57628 with flags 0x0200 and its four-byte back-link 0x0005761C occupies 0x57630–0x57633,Verified
+0x57578,0x5758D,22,named_rom_range,dip_switch_display_records,COIN MIN.,Verified
+0x5758E,0x5759B,14,named_rom_range,bonus_time_header_desc;dip_switch_display_records,COIN MIN.;bonus_time_header_desc,Verified
+0x5759C,0x57633,152,named_rom_range,dip_switch_display_records,COIN MIN.,Verified
 0x57634,0x57643,16,named_rom_range,continue_screen_header,text_desc,Verified
 0x57644,0x57657,20,named_rom_range,continue_blank_line,continue_blank_line,Verified
 0x57658,0x5766B,20,named_rom_range,continue_press_start,continue_press_start,Verified

@@ -137,7 +137,7 @@ _FREE_PLAY_START_HEALTH = 0x7D0     # 2000
 # ROM: part game:0x488CA | Extracted free-play/paid-health choice from player_coindrop; the health table itself is data.
 def configured_start_health(state: GameState) -> int:
     """The full health assigned when a player starts or continues."""
-    if not state.two_player_mode:
+    if not state.coin_multiplier:
         return _FREE_PLAY_START_HEALTH
     return _HEALTH_PER_COIN_TABLE[state.game_settings & GSETTING_COINHEALTH]
 
@@ -201,7 +201,7 @@ def coincheck(state: GameState) -> None:
 
     # 0x42BA4: free play ignores coin effects, but the shadow still tracks the
     # hardware counters so switching pricing modes cannot replay old events.
-    if state.two_player_mode == 0:
+    if state.coin_multiplier == 0:
         return
 
     from .sound import sound_play
@@ -334,7 +334,7 @@ def _press_is_accepted(state: GameState, player_index: int) -> bool:
         and state.game_mode >= 0
     ):
         return True
-    if not state.two_player_mode:
+    if not state.coin_multiplier:
         return selecting or not player.status or state.game_mode < 0
     return False
 
@@ -388,7 +388,7 @@ def _handle_start_press(state: GameState, player_index: int) -> None:
     from .sound import sound_play
 
     player = state.players[player_index]
-    free_play = not state.two_player_mode
+    free_play = not state.coin_multiplier
     if free_play and state.game_mode < 0:              # 0x484A8-0x484CA
         start_attract_to_game(state)
         player_coindrop(state, player_index)
@@ -435,7 +435,7 @@ def main_start_game(state: GameState) -> None:
       - ``player_start_inner`` applies the first-player class byte at 0x40E66
         to ``monster_spawn_probability_bonus``; it is not a score multiplier.
 
-    In free play (``two_player_mode == 0``) a Magic press while in attract mode
+    In free play (``coin_multiplier == 0``) a Magic press while in attract mode
     starts the session (``start_attract_to_game``, 0x484B8) and credits the
     pressing player into character select (``player_coindrop``, 0x484BE).
     Reference: doc/04_game_subsystems.md §6.4.

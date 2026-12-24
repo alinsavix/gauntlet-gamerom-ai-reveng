@@ -463,7 +463,7 @@ def test_the_stored_maze_rotation_and_game_count_are_checked_as_on_the_rom():
         machine.call(0x42F86)
         state = GameState()
         state.eeprom_storage.write(EepromImage(
-            game_settings=0, two_player_mode=None, high_scores=None, games_played=games,
+            game_settings=0, coin_multiplier=None, high_scores=None, games_played=games,
             rotation=EepromRotation(maze_number=byte, maze_stride=byte, treas_mazerand_num=byte,
                                        treas_mazerand_adder=byte)))
         eeprom.eeprom_load_config(state)
@@ -492,9 +492,9 @@ def test_the_settings_and_scores_loaded_at_boot_match_the_rom(settings, pricing)
     machine.hook_add(rom_exec.unicorn.UC_HOOK_CODE, lambda cpu, *_: cpu.emu_stop(), begin=0x43300, end=0x43300)
     machine.call(0x4327A)
     assert machine.fault_pc is None
-    state.eeprom_storage.write(EepromImage(game_settings=settings, two_player_mode=pricing, high_scores=kept))
+    state.eeprom_storage.write(EepromImage(game_settings=settings, coin_multiplier=pricing, high_scores=kept))
     eeprom.eeprom_load_config(state)
-    assert (state.game_settings, state.two_player_mode) == (machine.r16(0x904A24), machine.r16(0x9049E2))
+    assert (state.game_settings, state.coin_multiplier) == (machine.r16(0x904A24), machine.r16(0x9049E2))
     for character, ladder in enumerate(state.high_scores):
         stored = [_os_entry(machine, character, rank) for rank in range(10)]
         assert stored == ladder + [(0, "   ")] * 6

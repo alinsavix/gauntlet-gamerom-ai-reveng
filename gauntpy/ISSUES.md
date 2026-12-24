@@ -89,6 +89,31 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-326 · The data reference, table by table
+
+`doc/05_data_reference.md` was read beside the disassembly. A script compared every list of values with the ROM and
+printed, for every row, the instructions that use its address and the ones it cites. Every list was right. About forty
+descriptions of what a table or variable is *for* were not. The ones that would mislead most:
+
+* **0x9049E2 is not a two-player flag.** It holds what a coin is worth, from OS `get_coin_multiplier`, and 0 means free
+  play. It is now `coin_multiplier` here and in the documents. Saved EEPROM files keep their old key, and older state
+  dumps still load.
+* **`treasure_timer` is the time left**, not the time spent.
+* **`random_wall_target` starts as the last random wall**, not the first, and `random_wall_timer` counts to the next
+  pass, while the walls of the present one change one a call.
+* **The transporter's colour step runs 0 to 5 and back**, not 0 to 4.
+* **The points table at 0x40D78 is for potions only.** The sound tables at 0x578DA, 0x5B6FA and 0x5B702 are a hero's
+  poisoned and dying sounds, the thief's laugh and its taunt.
+* **The picture tables at 0x58E3E and 0x58EDE** are the dragon's close breath and the Lobber's rock, and nothing else.
+* **Text descriptors are column first.** Four rows had it backwards.
+* **Coins to Start is read in five places**, not one.
+* **A grunt's walk is 0-0-0-1-2-2-1-0.** Only the one facing left has a fourth picture, in place of its second.
+
+All twelve text-cell names are now verified, and so is the pair of words in each row of `monster_shoot_axis_thresholds`.
+Some table names and comments were replaced by plainer ones of our own. Nothing about play changed.
+`tests/test_rom_tables.py` now compares the document's lists of values with the ROM, and `tests/test_documents.py` its
+audit totals, which were one row out of date, with the generated reports.
+
 ### S-325 · The tenth gameplay tip, and which ROM never shows it
 
 The owner doubted the note that `JOYSTICK CONTROLS / EXIT FROM TRANSPORTER` never appears. It holds for this ROM set:
@@ -111,9 +136,9 @@ creature. Only the count of frames in `tests/test_assets.py` changed, from 1,520
 ### S-323 · The subsystems chapter line by line
 
 `doc/04_game_subsystems.md` was read beside the disassembly statement by statement, and the claims most likely to
-surprise were run on the ROM. About 210 passages of
-the chapter changed, with what repeated them in the other documents, the book and the code's comments. No difference
-in play between gauntpy and the ROM turned up. The ones that would mislead most:
+surprise were run on the ROM. About 210 passages of the chapter changed, with what repeated them in the other documents,
+the book and the code's comments. No difference in play between gauntpy and the ROM turned up. The ones that would
+mislead most:
 
 * **Bit 5 of a creature's H word means it is striking a hero, not moving** (set at 0x49926, cleared by the next step at
   0x41348). The pictures at 0x40DDA are the strike; every creature walks on the bank at 0x40DB2. S-316's "correction"
@@ -5066,7 +5091,7 @@ effective address. On expiry, the level splash now also performs `maze_show`
 
 The ROM-free large-font renderer now assigns digit/letter quadrant images through
 the same OS 0x34A2 index map as the live alpha writer rather than enumerating
-`0-9A-Z` against the quadrant table. The five `M_DUNGEON` glyph rows are also
+`0-9A-Z` against the quadrant table. The five glyph rows of the word DUNGEON are also
 literal transcriptions of ROM 0x574B8 rather than generated contiguous ranges.
 
 ### S-84 · level splash glyphs were corrupt and its hold never expired
@@ -5403,7 +5428,7 @@ remembered live slot before resetting the per-player RAM.
   palette 1; palette slots 12-15 resolve through the character/player colour
   bank, restoring Warrior arrows and the palette-14 demon/Super-Sorcerer shots.
 - **S-39 · inventory keys used player-text colours.** Alpha keys and potions now
-  use the dedicated KEYPAL/BOMBPAL IRGB ramps from `colors.c`, rather than the
+  use their own IRGB ramps from the ROM, rather than the
   score/health palette. The exact 0xE000/0xF000 attribute families are recorded.
 - **S-40 · enemy shots could not find roaming player records.** The Python port
   kept each hero in its PLAYERSTART record while changing H/V; the ROM migrates
@@ -5427,15 +5452,15 @@ remembered live slot before resetting the per-player RAM.
 
 ### Fourth-pass source/MAME fidelity audit (S-28 … S-35)
 
-- **S-28 · fixed-point scale and camera conversion.** The new original C
-  sources and MAME confirm that hardware positions and velocities are `<<7`.
+- **S-28 · fixed-point scale and camera conversion.** The ROM and MAME
+  confirm that hardware positions and velocities are `<<7`.
   Player, monster, thief, straight-shot and lobber vectors were converted once
   on import at the time; vertical camera, culling and shot windows use the
   ROM's inverted-V algebra. (S-56 later removed the conversion entirely by
   storing the hardware words themselves.)
-- **S-29 · food identities were reversed.** `FOOD000` and `FOOD001-3` heal 100,
-  `RFOD001` (0x277B) uses the exact 20-entry adaptive table, and only `PFOD001`
-  (0x25ED) poisons for 50. Both destructible and shot-resistant food disappear
+- **S-29 · food identities were reversed.** Ordinary food heals 100,
+  the picture 0x277B uses the exact 20-entry adaptive table, and only the
+  picture 0x25ED poisons for 50. Both destructible and shot-resistant food disappear
   when eaten.
 - **S-30 · player collision dispatch was incomplete.** Movement now applies the
   horizontal axis before probing vertical, uses the hero-centre cell bias, and

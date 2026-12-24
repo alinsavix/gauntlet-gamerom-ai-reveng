@@ -557,7 +557,7 @@ _CONVERSIONS = frozenset(("bool", "int", "any", "all"))
 
 # Records that are not the game state but carry some of its fields' names.
 _OTHER_RECORDS = {
-    "image",    # a saved EEPROM image (eeprom.py, attract.py): its ``two_player_mode`` is what was stored
+    "image",    # a saved EEPROM image (eeprom.py, attract.py): its ``coin_multiplier`` is what was stored
     "field",    # the info panel's record of a player's line (score.py): the score and health it shows
 }
 

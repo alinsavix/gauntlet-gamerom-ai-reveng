@@ -338,7 +338,7 @@ def write_pricing_lines(state: GameState) -> None:
 
     from .display import TextDescriptor, display_text
 
-    paid = state.two_player_mode
+    paid = state.coin_multiplier
     display_text(state, TextDescriptor(30, 28, romtext.TEXT_PRICE_HEALTH), 0x8000)  # 0x453A6: 0x575C2
     if paid:
         display_text(state, TextDescriptor(33, 27, romtext.TEXT_ONE_COIN), 0x8000)   # 0x5759C
@@ -382,14 +382,14 @@ def write_player_panel_status(state: GameState, player_index: int) -> None:
     ):                                                          # 0x455D8
         write_alpha_text(state, PANEL_COLUMN, row, romtext.TEXT_GAME_OVER, attribute - 0x1000)
         return
-    if (not player.health or demo) and state.two_player_mode:  # 0x45628
+    if (not player.health or demo) and state.coin_multiplier:  # 0x45628
         if not state.game_settings & GSETTING_TEXT_REDUCE:      # 0x4564C
             write_alpha_text(
                 state, PANEL_COLUMN, row, romtext.TEXT_INSERT_COIN, attribute - 0x1000,
             )
         return
     unplaced = (no_mob and player.status != int(PlayerStatus.ALIVENEXT)) or demo
-    if unplaced and state.two_player_mode:                      # 0x45682
+    if unplaced and state.coin_multiplier:                      # 0x45682
         needed = coins_to_start(state) - player.coincount      # 0x456BA-0x456D8
         if needed > 0:
             text = romtext.TEXT_ADD_COINS if needed > 1 else romtext.TEXT_ADD_COIN

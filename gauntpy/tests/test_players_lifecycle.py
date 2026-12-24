@@ -51,7 +51,7 @@ from gauntpy.game.subsystems.input import JOY_LEFT, JOY_RIGHT, JOY_UP, JOY_DOWN
 # =============================================================================
 
 _DOOR_PICTURE = 0x9D48         # a live door's, as a level holds it
-_WHOLESOME_FOOD_PICTURE = 0x0963    # FOOD000
+_WHOLESOME_FOOD_PICTURE = 0x0963    # ordinary food
 
 
 def _active_state(game_mode: int = GameMode.NORMAL) -> GameState:
@@ -89,7 +89,7 @@ def _make_food_slot(state: GameState, destructable: bool = True,
                     poisoned: bool = False) -> int:
     """Insert a food MOB into slot 32 and return its slot number.
 
-    Only PFOD001 is poisoned; ordinary FOOD000 and FOOD001-3 are good.
+    Only the picture 0x25ED is poisoned; ordinary food is good.
     """
     slot = 32
     obj_type = (int(MazeObjIds.FOOD_DESTRUCTABLE) if destructable
@@ -2915,7 +2915,7 @@ class TestDemoDoesNotDisturbAttractOrTheSession:
 
     def test_demo_does_not_start_a_free_play_session(self):
         state = self._run_demo(400)
-        state.two_player_mode = 0        # free play: a Magic edge would join
+        state.coin_multiplier = 0        # free play: a Magic edge would join
         assert state.game_mode == int(GameMode.DEMO)
         assert [int(p.status) for p in (state.players[0], state.players[2],
                                         state.players[3])] == [0, 0, 0]

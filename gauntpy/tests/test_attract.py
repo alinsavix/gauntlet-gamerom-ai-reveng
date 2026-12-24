@@ -215,10 +215,10 @@ class TestInputLockout:
         assert state.game_mode == int(GameMode.DEMO)
 
     def test_free_play_ignores_magic_only(self):
-        """In free play (two_player_mode 0) only FIRE qualifies, not MAGIC."""
+        """In free play (coin_multiplier 0) only FIRE qualifies, not MAGIC."""
         state = GameState()
         _attract(state, int(GameMode.SCORES))
-        state.two_player_mode = 0
+        state.coin_multiplier = 0
         state.attract_timer = _INPUT_THRESHOLD[int(GameMode.SCORES)]
         state.player_input_raw[0] = _IDLE & ~0x01   # MAGIC only
         main_attract(state)
@@ -227,7 +227,7 @@ class TestInputLockout:
     def test_paid_play_accepts_magic(self):
         state = GameState()
         _attract(state, int(GameMode.SCORES))
-        state.two_player_mode = 1
+        state.coin_multiplier = 1
         state.attract_timer = _INPUT_THRESHOLD[int(GameMode.SCORES)]
         state.player_input_raw[0] = _IDLE & ~0x01   # MAGIC
         main_attract(state)
@@ -363,20 +363,20 @@ class TestStartAttractScreen:
         saved.eeprom_save_path = str(tmp_path / "eeprom.json")
         bind_eeprom_storage(saved)
         saved.game_settings = GSETTING_ATTRACT_SOUNDS
-        saved.two_player_mode = 0
+        saved.coin_multiplier = 0
         eeprom_write(saved)
 
         state = GameState()
         state.eeprom_save_path = saved.eeprom_save_path
         bind_eeprom_storage(state)
         state.game_settings = 0
-        state.two_player_mode = 1
+        state.coin_multiplier = 1
         for _ in range(_TITLE_SETTINGS_REFRESH_CYCLE - 1):
             start_attract_screen(state, int(GameMode.TITLE))
         assert state.game_settings == 0, "no re-read before the 13th screen"
         start_attract_screen(state, int(GameMode.TITLE))
         assert state.game_settings == GSETTING_ATTRACT_SOUNDS
-        assert state.two_player_mode == 0
+        assert state.coin_multiplier == 0
 
 
 class TestDemoInit:

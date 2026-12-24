@@ -260,7 +260,7 @@ def test_snapshot_preserves_device_image_distinct_from_live_ram(tmp_path):
         0x2345, 0, (((12345, "ABC"),), (), (), ()),
         EepromRotation(55, 2, 110, 3),
     )
-    state = GameState(game_settings=0x2468, maze_number=99, two_player_mode=1)
+    state = GameState(game_settings=0x2468, maze_number=99, coin_multiplier=1)
     state.high_scores[0] = [(99999, "RAM")]
     state.eeprom_storage = MemoryEepromStorage(image)
     before = state_dump_payload(state)["state"]
@@ -276,7 +276,7 @@ def test_snapshot_preserves_device_image_distinct_from_live_ram(tmp_path):
 
     eeprom_load_config(restored)
     assert restored.game_settings == 0x2345
-    assert restored.two_player_mode == 0
+    assert restored.coin_multiplier == 0
     assert restored.maze_number == 55
     assert restored.high_scores[0] == [(12345, "ABC")]
 
@@ -335,7 +335,7 @@ def test_legacy_snapshot_seeds_isolated_device_from_reconstructed_ram():
     from gauntpy.game.subsystems.eeprom import eeprom_image
 
     state = GameState(
-        game_settings=0x2345, two_player_mode=0, maze_number=47,
+        game_settings=0x2345, coin_multiplier=0, maze_number=47,
         maze_stride=3, treas_mazerand_num=110, treas_mazerand_adder=2,
     )
     state.high_scores[1] = [(98765, "OLD")]

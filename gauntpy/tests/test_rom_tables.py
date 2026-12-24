@@ -6,6 +6,7 @@ only where a level draws it, so each table is checked whole here.
 
 from __future__ import annotations
 
+import re
 import struct
 from pathlib import Path
 
@@ -95,3 +96,49 @@ def test_every_object_types_picture_size_and_place_are_the_roms():
     assert [maze_rom.hpos_correction(kind) & 0xFFFF for kind in kinds] == _words(0x5858C, 64)
     assert [maze_rom.hsize_tier(kind) for kind in kinds] == _bytes(0x5864C, 64)
     assert [maze_rom.vpos_offset(kind) for kind in kinds] == _bytes(0x5860C, 64)
+
+
+# Lists doc/05 gives for something other than the row's own consecutive words.
+_NOT_A_RUN_OF_WORDS = {
+    0x40E02,    # the first byte of each four-byte record
+}
+
+
+def _listed_values(text: str) -> list[int] | None:
+    try:
+        return [int(item.strip().replace("−", "-"), 0) for item in text.split(",")]
+    except ValueError:
+        return None
+
+
+def _holds(address: int, size: int, values: list[int]) -> bool:
+    """Whether the range holds the values one after another, as bytes, words or longwords."""
+    data = _ROM[address - _BASE:address - _BASE + size]
+    for width in (1, 2, 4):
+        top = 1 << 8 * width
+        if all(-(top >> 1) <= value < top for value in values):
+            wanted = b"".join((value % top).to_bytes(width, "big") for value in values)
+            if any(data.startswith(wanted, at) for at in range(0, len(data), width)):
+                return True
+    return False
+
+
+def test_every_list_of_values_in_the_data_reference_is_the_roms():
+    document = Path(__file__).resolve().parents[2] / "doc" / "05_data_reference.md"
+    checked, wrong = 0, []
+    for line in document.read_text(encoding="utf-8").splitlines():
+        row = re.match(r"\| 0x(5[0-9A-F]{4}|4[0-9A-F]{4}) \| ([\d,]+) (B|W) ", line)
+        if row is None or int(row[1], 16) in _NOT_A_RUN_OF_WORDS:
+            continue
+        size = int(row[2].replace(",", "")) * (2 if row[3] == "W" else 1)
+        text = re.sub(r"[Tt]he former [^.]*?\{[^}]*\}", "", line)
+        text = re.sub(r"and the value list `\{[^}]*\}`", "", text)
+        for listed in re.findall(r"\{([^{}]*)\}", text):
+            values = _listed_values(listed)
+            if values is None or len(values) < 2:
+                continue
+            checked += 1
+            if not _holds(int(row[1], 16), size, values):
+                wrong.append((row[1], listed))
+    assert wrong == []
+    assert checked > 60

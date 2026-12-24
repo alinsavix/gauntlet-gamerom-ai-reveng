@@ -34,9 +34,9 @@ def _python(source: str) -> dict[str, set[str]]:
 
 
 def test_a_field_is_read_off_the_record_that_holds_it():
-    """A saved EEPROM image's two_player_mode is what was stored, not the game's."""
-    found = _python("def f(state, image):\n    if image.two_player_mode is not None:\n        state.two_player_mode = 1\n")
-    assert found == {"two_player_mode": {"write"}}
+    """A saved EEPROM image's coin_multiplier is what was stored, not the game's."""
+    found = _python("def f(state, image):\n    if image.coin_multiplier is not None:\n        state.coin_multiplier = 1\n")
+    assert found == {"coin_multiplier": {"write"}}
 
 
 def test_a_conversion_carries_its_argument_to_the_branch():

@@ -73,7 +73,7 @@ def serialize_eeprom_snapshot(image: EepromImage | None) -> dict[str, object]:
     if image is not None:
         data = {
             "game_settings": image.game_settings,
-            "two_player_mode": image.two_player_mode,
+            "two_player_mode": image.coin_multiplier,    # the key older saves use
             "high_scores": None if image.high_scores is None else [
                 [[score, initials] for score, initials in ladder]
                 for ladder in image.high_scores
@@ -97,6 +97,7 @@ def parse_eeprom_snapshot(payload: object) -> EepromImage | None:
     # Snapshots from before games_played were recorded omit it.
     if not isinstance(data, dict) or (
         set(data) | {"games_played"} != set(EepromImage.__dataclass_fields__)
+        - {"coin_multiplier"} | {"two_player_mode"}
     ):
         raise ValueError("EEPROM image fields are incomplete or unknown")
     games = data.get("games_played", 0)
@@ -181,7 +182,10 @@ class FileEepromStorage:
             self._overlay = image
             return
 
-        data = {name: value for name, value in asdict(image).items() if value is not None}
+        data = {
+            "two_player_mode" if name == "coin_multiplier" else name: value
+            for name, value in asdict(image).items() if value is not None
+        }
         # Retain the human-readable fields in the existing host file format.
         data["game_difficulty"] = (
             image.game_settings & GSETTING_DIFFICULTY_MASK

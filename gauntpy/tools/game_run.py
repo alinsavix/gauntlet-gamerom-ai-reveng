@@ -227,7 +227,7 @@ class Lockstep:
             if not settings & _ATTRACT_SOUND:
                 self.state.title_intro_state = 0xFFFF
         if pricing is not None:
-            self.state.two_player_mode = pricing & 0xFFFF
+            self.state.coin_multiplier = pricing & 0xFFFF
         self.machine = rom_exec.RomMachine()
         self.frame = 0
         self.ram_compared = False
@@ -392,7 +392,7 @@ class Lockstep:
         """What eeprom_load_config and highscore_table_init leave, from gauntpy's own copy."""
         machine, state = self.machine, self.state
         for address, value in (
-            (0x904A24, state.game_settings), (0x9049E2, state.two_player_mode),
+            (0x904A24, state.game_settings), (0x9049E2, state.coin_multiplier),
             (0x904010, state.maze_number), (0x90400E, state.maze_stride),
             (0x904018, state.treas_mazerand_num), (0x904016, state.treas_mazerand_adder),
             (0x904B86, state.games_played_counter),
@@ -938,7 +938,7 @@ class Pilot:
         rng, player = self.rng, state.players[index]
         cell = player.mob_slot
         if not player.active or cell < 0x20:
-            if self.edges and state.two_player_mode == 0 and frame < _FREE_PLAY_WAIT:
+            if self.edges and state.coin_multiplier == 0 and frame < _FREE_PLAY_WAIT:
                 # Free play starts on any press, and never returns to attract, so --edges holds
                 # the heroes back a while: its attract presses then reach the title, the demo and
                 # the legend's pages, and one of them starts the game (0x44646-0x448CE).
@@ -1182,7 +1182,7 @@ class Pilot:
         if self.edges and not self.games_set:
             lockstep.set_games(2000)
             self.games_set = True
-        if (self.edges and state.two_player_mode == 0 and frame - self.arrived > 200 and state.dialog_timer > 0
+        if (self.edges and state.coin_multiplier == 0 and frame - self.arrived > 200 and state.dialog_timer > 0
                 and state.level_players_active == 1 and self.rng.random() < 1 / 40):
             # In free play: the last hero dying while a message box is up cuts the box short
             # (0x46B30-0x46B48).
@@ -1310,7 +1310,7 @@ class Pilot:
             # Settings that want several coins before a start hold a hero in character select:
             # one held there for two seconds gets another coin.
             if player.status == PlayerStatus.SELECT:
-                if not self.selecting[index] and self.edges and state.two_player_mode == 0:
+                if not self.selecting[index] and self.edges and state.coin_multiplier == 0:
                     # In free play, now and then a hero leaves character select alone until it
                     # times out, and the game starts all the same (0x448A4-0x448CE).
                     self.loiter[index] = self.rng.random() < 0.3

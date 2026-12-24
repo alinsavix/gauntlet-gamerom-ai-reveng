@@ -1704,7 +1704,7 @@ Issues the bank-switch command sequence to the Slapstic chip. Reads current bank
 
 Four attract screens cycle in sequence:
 1. **SCORES** (0xFFFF): Timer 0x258 (~10 sec). Calls `attract_highscores` (0x4A124): shows 4-way-split high-score-per-coin display.
-2. **TITLE** (0xFFFE): Timer 0x5DD (~25 sec). Power-on starts here (0x4334A). Sets up title screen; manages logo color cycling and scroll animation. Every 13th cycle (0x4449E-0x444C2): re-reads the operator's pricing through OS `get_coin_multiplier` (API 0x236) into `two_player_mode`, and the settings word through `read_config_word(0xC)` (API 0x1A8) into `game_settings`, after OS `update_active_player_time_stats` (API 0x1BA). Nothing else is reloaded: the high scores, the maze rotation, `games_played_counter` and the settings cache at 0x904B94 keep their RAM values. If attract sounds are enabled, the theme 0x3B plays on every third title: `title_intro_state` (0x904B82) must be 0, playing sets it to 2, and each other title takes one off (0x444E8-0x444FE).
+2. **TITLE** (0xFFFE): Timer 0x5DD (~25 sec). Power-on starts here (0x4334A). Sets up title screen; manages logo color cycling and scroll animation. Every 13th cycle (0x4449E-0x444C2): re-reads the operator's pricing through OS `get_coin_multiplier` (API 0x236) into `coin_multiplier`, and the settings word through `read_config_word(0xC)` (API 0x1A8) into `game_settings`, after OS `update_active_player_time_stats` (API 0x1BA). Nothing else is reloaded: the high scores, the maze rotation, `games_played_counter` and the settings cache at 0x904B94 keep their RAM values. If attract sounds are enabled, the theme 0x3B plays on every third title: `title_intro_state` (0x904B82) must be 0, playing sets it to 2, and each other title takes one off (0x444E8-0x444FE).
 3. **DEMO** (0xFFFD): Timer 0x1C20 (120 sec; a clean demo ends a little sooner, when the last hero has left). Calls `attract_demo_init` (0x449D4): loads demo level (maze 102) and resets frame counter. It starts with player 1 alone; players 0 and 3 join from their own streams near the end (§6.2).
 4. **LEGEND** (0xFFFC): Timer 0x258 for each of its three pages (rules, monsters, overview). Hides the maze, clears the panel, and calls `load_legend_page` (0x4CD1C). That routine always loads maze 103 and dispatches selector 0 to the overview page, selector 2 to the rules page, and other values to the monsters page.
 
@@ -1878,7 +1878,7 @@ level.
 
 During attract mode, the game checks the raw input words at
 `player_input_raw` (0x904920) for **all four** positions, tested in pairs.
-With paid pricing (`two_player_mode` 0x9049E2 nonzero) it masks with `0x03`,
+With paid pricing (`coin_multiplier` 0x9049E2 nonzero) it masks with `0x03`,
 so either FIRE or MAGIC qualifies; in free play (multiplier 0) it masks with
 `0x02`, so only FIRE does. The words are active low, so a masked value equal
 to the mask means nothing is pressed.
@@ -2632,7 +2632,7 @@ record selection, and observed OS service use.
 
 ### 10.1 Coin Detection (`coincheck`, 0x42B6A)
 
-Called every frame. Change-detection pattern: compares `ram.coin_counters` (`0x904FEC`) against cached `ram.last_coin_state` (`0x9049EA`). If they differ, it goes through all 4 player slots, and for each one spends coins through API 0x166 (0x42B96), one credit at a time, until that slot has none left (0x42CF2). With free play set (`two_player_mode` 0, 0x42BA4) it does nothing more for the slot.
+Called every frame. Change-detection pattern: compares `ram.coin_counters` (`0x904FEC`) against cached `ram.last_coin_state` (`0x9049EA`). If they differ, it goes through all 4 player slots, and for each one spends coins through API 0x166 (0x42B96), one credit at a time, until that slot has none left (0x42CF2). With free play set (`coin_multiplier` 0, 0x42BA4) it does nothing more for the slot.
 
 Per-player logic:
 - If all players have zero health OR `game_mode` is DEMO, AND `game_mode` < 0: call `start_attract_to_game` (0x42BE2). The extra DEMO test at 0x42BD0 exists because the demo's scripted heroes do hold health.
@@ -3306,8 +3306,8 @@ name, labels, score, health and `player_inv_update`, sends status 4 to
 |-----------|-------------------|-----------|
 | No MOB, `game_mode >= 0`, status 2 or 0x20 | `ON LEVEL:` at column 30, `level_next` in three digits at 39 | `A-0x1000`, digits `A` |
 | No MOB, `game_mode >= 0`, health 0, state timer not 0xFFFF | `GAME OVER` (0x57564) | `A-0x1000` |
-| Health 0 or DEMO, and `two_player_mode` set | `INSERT COIN` (0x57556) unless `game_settings` bit 10 is set; the row is left alone either way | `A-0x1000` |
-| (No MOB and status not 2, or DEMO), `two_player_mode` set, coins-to-start − `player_coincount` > 0 | `ADD   COIN`/`ADD   COINS` (0x5753A/0x57548), count in one digit at column 35 | `A-0x2000` |
+| Health 0 or DEMO, and `coin_multiplier` set | `INSERT COIN` (0x57556) unless `game_settings` bit 10 is set; the row is left alone either way | `A-0x1000` |
+| (No MOB and status not 2, or DEMO), `coin_multiplier` set, coins-to-start − `player_coincount` > 0 | `ADD   COIN`/`ADD   COINS` (0x5753A/0x57548), count in one digit at column 35 | `A-0x2000` |
 | Status 0x10 | `SELECT HERO` (0x5751E) | `A-0x2000` |
 | No MOB and status not 2, or DEMO | `PRESS START` (0x5752C) | `A-0x2000` |
 

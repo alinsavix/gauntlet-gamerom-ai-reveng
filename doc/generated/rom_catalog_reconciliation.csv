@@ -252,7 +252,7 @@ address,size_bytes,catalog_name,matching_flags,status,confidence
 0x5751E,90,pea.l 0x5751E,ui_status_strings,exact_match,Verified
 0x5815C,48,dialog_tip_ptrs,dialog_tip_ptrs,exact_match,Verified
 0x5828C,642,dialog_tip_records,dialog_tip_records,exact_match,Verified
-0x57578,188,DIP-switch display records; exact range 0x57578–0x57633. The chain's last node begins at 0x57628 with flags 0x0200 and its four-byte back-link 0x0005761C occupies 0x57630–0x57633,dip_switch_display_records,exact_match,Verified
+0x57578,188,COIN MIN.,dip_switch_display_records,exact_match,Verified
 0x57634,16,text_desc,continue_screen_header,exact_match,Verified
 0x57644,20,continue_blank_line,continue_blank_line,exact_match,Verified
 0x57658,20,continue_press_start,continue_press_start,exact_match,Verified

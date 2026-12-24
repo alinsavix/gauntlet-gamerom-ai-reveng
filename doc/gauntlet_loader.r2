@@ -977,7 +977,7 @@ f challenge_it_desc 8 0x000574ac
 f challenge_it_text 4 0x000574b4
 f character_glyph_rows 102 0x000574b8
 f ui_status_strings 90 0x0005751e
-f dip_switch_display_records 188 0x00057578
+f panel_text_records 188 0x00057578
 f bonus_time_header_desc 14 0x0005758e
 f continue_screen_header 16 0x00057634
 f continue_blank_line 20 0x00057644
@@ -1429,7 +1429,7 @@ f ram.shot_direction 24 0x009049c4
 f ram.it_player 2 0x009049dc
 f ram.mob_depth_list_tail 2 0x009049de
 f ram.maze_player_start_slot 2 0x009049e0
-f ram.two_player_mode 2 0x009049e2
+f ram.coin_multiplier 2 0x009049e2
 f ram.dialog_first_encounter_flags 4 0x009049e4
 f ram.treasure_timer 2 0x009049e8
 f ram.last_coin_state 4 0x009049ea

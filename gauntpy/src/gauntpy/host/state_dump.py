@@ -37,6 +37,7 @@ _SCHEMA_1_RETIRED_FIELDS = {
 }
 #: Names changed in S-313 to the ones doc/05 gives the same RAM: what a dump made before then calls each.
 _SCHEMA_1_RENAMED_FIELDS = {
+    "two_player_mode": "coin_multiplier",
     "playfield_floorpattern": "floorpattern",
     "playfield_wallpattern": "wallpattern",
     "playfield_floorcolor": "floorcolor",

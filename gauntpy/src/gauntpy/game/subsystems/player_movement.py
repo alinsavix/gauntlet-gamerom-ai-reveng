@@ -43,9 +43,9 @@ _SCREEN_H_SPAN = 0x7000                               # 0x41C66
 _SCREEN_V_SPAN = 0x7400                               # 0x420A6
 _DOOR_REACT_H_LIMIT = 0x5C0                           # 0x522DC
 _DOOR_REACT_V_LIMIT = 0x4C0                           # 0x522D8
-_HAND_POWER = (2, 2, 1, 1, 3, 3, 2, 2)                # fight.c handpower
-_HAND_RANDOM = (0, 0, 0, 2)                           # fight.c rhandpower
-_GENERATOR_FIGHT_POWER = (3, 2, 0, 0, 4, 3, 0, 1)    # fight.c generpwr
+_MELEE_DAMAGE = (2, 2, 1, 1, 3, 3, 2, 2)              # 0x5B7D4
+_MELEE_RANDOM = (0, 0, 0, 2)                          # 0x5B7E4
+_GENERATOR_MELEE_CHANCE = (3, 2, 0, 0, 4, 3, 0, 1)    # 0x5B7EC
 
 #: 0x41BD0, indexed [target character][mover character]: whether a hero
 #: pressing back toward the mover can still be shoved by that class.
@@ -702,9 +702,9 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
 
         dragon_player_proximity(state, slot)                       # 0x523E2
 
-        # fight.c indexes rhandpower by cabinet player slot, not character.
-        random_bound = _HAND_RANDOM[player_index & 3]
-        damage = _HAND_POWER[power_index] + state.getrandom(random_bound)
+        # 0x5B7E4 is indexed by the player's position, not the character.
+        random_bound = _MELEE_RANDOM[player_index & 3]
+        damage = _MELEE_DAMAGE[power_index] + state.getrandom(random_bound)
         # The whole word takes the hit, so a killing blow borrows from the position, and
         # the effect placed below reads what is left.
         state.mobs.hpos[slot] = (state.mobs.hpos[slot] - damage) & 0xFFFF
@@ -729,7 +729,7 @@ def mob_collision_test(state: GameState, slot: int, player_index: int) -> int:
         return _fight_blocks(state)
 
     if obj_type in GENERATOR_TYPES:
-        fight_power = _GENERATOR_FIGHT_POWER[power_index]
+        fight_power = _GENERATOR_MELEE_CHANCE[power_index]
         if not state.player_fighting_dir[player_index]:
             if fight_power > 0 and state.movement_type == 1:
                 state.player_fighting_dir[player_index] = (

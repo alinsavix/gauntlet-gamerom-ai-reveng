@@ -220,7 +220,7 @@ def test_saving_creates_missing_parent_directories(tmp_path):
     save_path = tmp_path / "nested" / "deeper" / "eeprom.json"
     state = _persisted_state(
         game_settings=0x0F0F,
-        two_player_mode=0,
+        coin_multiplier=0,
         eeprom_save_path=str(save_path),
     )
     ee.eeprom_write(state)
@@ -228,7 +228,7 @@ def test_saving_creates_missing_parent_directories(tmp_path):
     reader = _persisted_state(eeprom_save_path=str(save_path))
     ee.eeprom_load_config(reader)
     assert reader.game_settings == 0x0F0F
-    assert reader.two_player_mode == 0
+    assert reader.coin_multiplier == 0
 
 
 def test_saving_leaves_no_temporary_file_behind(tmp_path):

@@ -6,7 +6,7 @@ Reference: ``doc/03_game_rom_structure.md`` §5, §2.2; ``book/16_waking_the_cab
 ``g2mainloop``. It is not part of the per-frame band, so it is not tracked in
 ``test_mainloop``'s implemented-calls roster.
 
-Scope note. The ROM's ``one_time_init`` also drives display setup, the DIP/EEPROM
+Scope note. The ROM's ``one_time_init`` also drives display setup, the coin and EEPROM
 reads through OS services, and the "restore factory defaults" request in settings
 bit 12 (0x432D8-0x432FA). Alpha VRAM/color RAM are now modeled; unrelated
 hardware and OS-service concerns remain host boundaries. Everything the simulation can observe is
@@ -27,7 +27,7 @@ from .sound import SOUND_RESET_HOLDOFF
 
 
 
-# ROM: direct game:0x4327A | Named one-time boot boundary with extracted state setup and typed-device services; hardware/DIP and full OS initialization are not claimed.
+# ROM: direct game:0x4327A | Named one-time boot boundary with extracted state setup and typed-device services; hardware and full OS initialization are not claimed.
 def one_time_init(state: GameState) -> None:
     """0x4327A -- full game initialization before the first frame (§5).
 

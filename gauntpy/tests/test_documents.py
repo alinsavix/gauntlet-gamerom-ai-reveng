@@ -120,3 +120,15 @@ def test_a_mistake_is_noticed():
         ("01_a.md:1", "02_b.md §3")]
     assert _missing_sections("01_a.md", "see §9.9", {"01_a.md": {"9"}}) == [("01_a.md:1", "01_a.md §9.9")]
     assert _wrong_sizes([("here", "| 0x40000–0x4000F | 15 B | x |")]) != []
+
+
+def test_the_audits_counts_are_the_reports():
+    """The table audit's totals, which four documents quote."""
+    def rows(name: str) -> int:
+        return len((REPO / "doc" / "generated" / f"{name}.csv").read_text(encoding="utf-8").splitlines()) - 1
+
+    text = (REPO / "doc" / "05_data_reference.md").read_text(encoding="utf-8")
+    assert f"All {rows('rom_catalog_reconciliation')} parsed §5" in text
+    assert f"gives all {rows('rom_flag_reconciliation')} non-code ROM flags" in text
+    assert f"classifies {rows('rom_range_overlaps')} deliberate" in text
+    assert f"extracts {rows('ram_operands')} distinct explicit" in text

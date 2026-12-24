@@ -702,10 +702,9 @@ class GameState:
     coin_counters: int = 0
     # 0x9049EA: shadow of coin_counters from the previous frame.
     last_coin_state: int = 0
-    # 0x9049E2: pricing mode flag; nonzero = paid (coins required), 0 = free play.
-    # 0x9049E2, hardware pricing/two-player DIP word. The host defaults to paid
-    # play; tests/operators can set zero for free play.
-    two_player_mode: int = 1
+    # 0x9049E2: what OS get_coin_multiplier returned, 1-4, or 0 for free play.
+    # The game only tests it for zero. The host defaults to paid play.
+    coin_multiplier: int = 1
     # Character currently displayed during selection (per player, before commit).
     # 0x9048E8: same address as player.character, but used as the tentative value
     # during SELECT status before the player commits.

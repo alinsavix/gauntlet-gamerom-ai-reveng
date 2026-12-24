@@ -197,7 +197,7 @@ def test_coincheck_updates_last_coin_state():
 def test_coincheck_free_play_shadows_but_ignores_coin_effects():
     """0x42BA4: free play skips credit/health/select effects after shadowing."""
     state = GameState(game_mode=GameMode.NORMAL)
-    state.two_player_mode = 0
+    state.coin_multiplier = 0
 
     _coin_for_player(state, 0)
     coincheck(state)
@@ -451,10 +451,10 @@ def test_main_start_game_later_join_clears_spawn_bonus_not_multiplier():
 
 
 def test_main_start_game_free_play_magic_in_attract_starts_game():
-    """In free play (two_player_mode == 0), Magic in attract starts a session."""
+    """In free play (coin_multiplier == 0), Magic in attract starts a session."""
     state = GameState()
     state.game_mode = GameMode.TITLE   # attract, < 0
-    state.two_player_mode = 0          # free play
+    state.coin_multiplier = 0          # free play
 
     # Player 0 is not SELECT -- this is the free-play attract interruption.
     state.players[0].status = PlayerStatus.REMOVED
@@ -468,10 +468,10 @@ def test_main_start_game_free_play_magic_in_attract_starts_game():
 
 
 def test_main_start_game_paid_play_magic_in_attract_no_effect():
-    """In paid play (two_player_mode != 0), Magic alone in attract does nothing."""
+    """In paid play (coin_multiplier != 0), Magic alone in attract does nothing."""
     state = GameState()
     state.game_mode = GameMode.TITLE
-    state.two_player_mode = 1  # paid play
+    state.coin_multiplier = 1  # paid play
 
     state.players[0].status = PlayerStatus.REMOVED
     _make_magic_edge(state, 0)
@@ -598,7 +598,7 @@ class TestPlayerInitForCoin:
     def test_free_play_health_and_one_coin(self):
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.two_player_mode = 0
+        state.coin_multiplier = 0
         player_coindrop(state, 2)
         p = state.players[2]
         assert p.health == 0x7D0            # 0x578A0 free-play start
@@ -610,7 +610,7 @@ class TestPlayerInitForCoin:
     def test_new_credit_resets_stale_health(self):
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.two_player_mode = 0
+        state.coin_multiplier = 0
         state.players[0].health = 17
 
         player_coindrop(state, 0)
@@ -621,7 +621,7 @@ class TestPlayerInitForCoin:
     def test_paid_play_health_comes_from_the_coin_table(self):
         state = GameState()
         state.game_mode = GameMode.NORMAL
-        state.two_player_mode = 1
+        state.coin_multiplier = 1
         state.game_settings = 8             # table index 8 -> 350
         player_coindrop(state, 0)
         assert state.players[0].health == 350

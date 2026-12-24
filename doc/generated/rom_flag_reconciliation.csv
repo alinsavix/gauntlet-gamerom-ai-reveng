@@ -102,7 +102,7 @@ address,size_bytes,flag_name,matching_catalog_rows,matching_header_rows,status,c
 0x574B4,4,challenge_it_text,challenge_it_text,,exact_catalog_match,Verified
 0x574B8,102,character_glyph_rows,character_glyph_rows,,exact_catalog_match,Verified
 0x5751E,90,ui_status_strings,pea.l 0x5751E,,exact_catalog_match,Verified
-0x57578,188,dip_switch_display_records,DIP-switch display records; exact range 0x57578–0x57633. The chain's last node begins at 0x57628 with flags 0x0200 and its four-byte back-link 0x0005761C occupies 0x57630–0x57633,,exact_catalog_match,Verified
+0x57578,188,dip_switch_display_records,COIN MIN.,,exact_catalog_match,Verified
 0x5758E,14,bonus_time_header_desc,bonus_time_header_desc,,exact_catalog_match,Verified
 0x57634,16,continue_screen_header,text_desc,,exact_catalog_match,Verified
 0x57644,20,continue_blank_line,continue_blank_line,,exact_catalog_match,Verified
