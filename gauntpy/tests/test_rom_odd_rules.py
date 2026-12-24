@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from gauntpy.game import romtext
 from gauntpy.game.constants import GameMode, MazeObjIds, PlayerStatus
 from gauntpy.game.coords import HPOS_FLAG_STRIKE, encode_hpos, encode_vpos_at_y
 from gauntpy.game.state import GameState
@@ -116,6 +117,24 @@ def test_a_monster_shot_destroys_only_a_ghost_generator(generator):
         weakest = (generator - int(MazeObjIds.GEN_GHOST1)) % 3 == 0
         assert rom[1] == (generator if weakest else generator - 1)
     assert (rom[0] == 0) is (generator == int(MazeObjIds.GEN_GHOST1))
+
+
+def test_the_tenth_tip_is_never_drawn():
+    """0x4C12A draws one of nine tips from a table of ten, whatever the seed."""
+    state = GameState(game_mode=GameMode.NORMAL)
+    machine = rom_exec.RomMachine.from_state(state)
+    push, count = machine.r16(0x4C12A), machine.r16(0x4C12C)
+    assert (push, count) == (0x4878, 9)              # pea 9.w
+    drawn = set()
+    for seed in range(0x10000):
+        machine.w16(0x904BFC, seed)
+        drawn.add(machine.call(0x5FC4E, count))
+    assert drawn == set(range(9))
+    assert romtext.GAMEPLAY_TIPS[9] == ("JOYSTICK CONTROLS", "EXIT FROM TRANSPORTER")
+    for table, line in ((0x59736, 0), (0x5975E, 1)):
+        text = romtext.GAMEPLAY_TIPS[9][line].encode() + b"\0"
+        address = machine.r32(table + 4 * 9)
+        assert bytes(machine.r8(address + i) for i in range(len(text))) == text
 
 
 def test_bit_5_of_a_creatures_h_word_is_a_blow_not_a_step():

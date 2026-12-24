@@ -263,7 +263,9 @@ SECRET_OBJECTIVE_HINTS = (
 )
 
 #: Gameplay tip strings, ROM 0x5999C-0x59B53, paired into the two-line units
-#: the game shows them as. The final entry is a single line.
+#: the game shows them as. The final entry is a single line, shown on level 1.
+#: The one before it, about the joystick and the transporter, is never shown:
+#: 0x4C12A draws from the first nine.
 GAMEPLAY_TIPS = (
     ("MORE PLAYERS ALLOWS HIGHER", "BONUS MULTIPLIER"),
     ("ADD MORE PLAYERS FOR", "GREATER FIREPOWER"),

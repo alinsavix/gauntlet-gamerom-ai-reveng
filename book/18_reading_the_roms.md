@@ -554,10 +554,15 @@ with its marker, a trap, a stun tile, an exit, a door with its frame, an
 item, even the three extra cells a dragon occupies. In the shipped game
 every caller asks it for floor, except two that ask for exits: the one that
 turns walls into exits when a level has stalled for too long, and the one
-that sets up a secret room. Either the routine was written
-general from the start, or features that placed walls and objects during
-play existed at some stage and were later removed. The code does not say
-which.
+that sets up a secret room. Either the routine was written general from
+the start, or features that placed walls and objects during play existed
+at some stage and were later removed. The code does not say which.
+
+One leftover is a single number. Between levels the game picks a tip at
+random, such as ADD COINS ANYTIME / FOR EXTRA HEALTH. Its table holds ten,
+and the tenth is good advice: JOYSTICK CONTROLS / EXIT FROM TRANSPORTER.
+The code asks for one of nine, so in the version studied here that tip
+never appears.
 
 Some combinations exist in the engine but not in the content. The
 drawing code for cycling trap walls handles every wall texture, including

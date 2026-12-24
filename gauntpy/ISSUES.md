@@ -89,6 +89,14 @@ None of these is a known difference in play the harness can see; each is a limit
 
 ## Resolved issues
 
+### S-325 · The tenth gameplay tip, and which ROM never shows it
+
+The owner doubted the note that `JOYSTICK CONTROLS / EXIT FROM TRANSPORTER` never appears. It holds for this ROM set:
+the push at 0x4C12A is 9, `getrandom` gives 0-8 for all 65,536 seeds, nothing else points at the tables or the strings,
+and the dump has MAME's checksums. The note now names the set it is about, since the game has other
+releases. The German and two-player sets were not available to check. `tests/test_rom_odd_rules.py`
+holds the draw, and chapter 18 of the book mentions the tip.
+
 ### S-324 · python-gex's monsters walk on the walking pictures
 
 `python-gex` took the `walk` animations of the grunt, demon, sorcerer, Death and acid from the strike bank (0x40DDA),

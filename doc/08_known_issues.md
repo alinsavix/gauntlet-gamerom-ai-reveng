@@ -20,9 +20,11 @@ This is the authoritative prioritized backlog. A bare § below is a section of `
   vertically whichever way it runs (0x4AEA0, §4.2). **Confidence: Verified.**
 - **A dragon's killer can still pass *Don't Get Hit*:** shots already in flight go on
   counting, and two of them bring the count from 2 to 4 (§10.6). **Confidence: Verified.**
-- **A tenth gameplay tip never shows:** the tables at 0x59736 and 0x5975E end with
-  `JOYSTICK CONTROLS` / `EXIT FROM TRANSPORTER`, but 0x4C12A draws from nine.
-  **Confidence: Verified.**
+- **A tenth gameplay tip never shows in this ROM set:** the tables at 0x59736 and 0x5975E
+  end with `JOYSTICK CONTROLS` / `EXIT FROM TRANSPORTER`, but 0x4C12A calls `getrandom(9)`,
+  which gives 0-8 for every seed. Nothing else points at the tables or at the two strings.
+  **Confidence: Verified** for the four-player English set (136043-1109/1110/1121/1122). The
+  German and two-player sets have not been examined.
 
 ## Found in the 2026-12-22 reading of the OS ROM
 
